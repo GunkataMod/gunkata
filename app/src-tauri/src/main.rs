@@ -258,23 +258,24 @@ async fn clear_song_cache() -> Result<()> {
 #[tauri::command]
 async fn open_url(url: String) -> Result<()> {
     blocking(move || {
-        if let Some(problem) = library::link_problem(&url) {
+        if let Some(problem) = library::browser_link_problem(&url) {
             return Err(err("bad_link", format!("That link cannot be opened: {problem}."), ""));
         }
         platform::open_external(&url).map_err(|error| err("open_failed", format!("The browser could not be opened: {error}"), "Copy the link and open it yourself."))
     }).await
 }
 
-/// Show a file the app wrote (a submission) in the system's file manager.
+/// Show a file the app wrote (a submission, in the Downloads folder) in the system's file manager, selected,
+/// ready to be dragged; or a folder inside the app's data folder.
 #[tauri::command]
 async fn reveal(path: PathBuf) -> Result<()> {
     blocking(move || {
-        let data = platform::data_dir();
         let folder = if path.is_dir() { path.clone() } else { path.parent().map(PathBuf::from).unwrap_or_default() };
-        if !folder.starts_with(&data) || !folder.is_dir() {
-            return Err(err("bad_path", "Only folders the app wrote can be shown.", ""));
+        if !platform::may_reveal(&path, &platform::data_dir(), &platform::downloads_dir()) {
+            return Err(err("bad_path", "Only folders and files the app wrote can be shown.", ""));
         }
-        platform::open_external(&folder.to_string_lossy()).map_err(|error| err("open_failed", format!("The folder could not be opened: {error}"), ""))
+        let shown = if path.is_file() { platform::reveal_file(&path) } else { platform::open_external(&folder.to_string_lossy()) };
+        shown.map_err(|error| err("open_failed", format!("The folder could not be opened: {error}"), ""))
     }).await
 }
 

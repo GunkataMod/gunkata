@@ -10,7 +10,13 @@ The easy way is the Gunkata app:
 2. Open the app's **Submit a level** page and pick the built level (.zip).
 3. Give the link to the exact recording you charted to, the title, artist, your mapper name, a description and tags.
 4. The app packs the level without its audio, checks it, and tells you in plain words what to fix.
-5. It writes one file, `<slug>.gunkata-submission.zip`, and opens a filled-in issue form here. Attach the file to the issue and send it.
+5. It writes one file, `<slug>.gunkata-submission.zip`, to your Downloads folder, and opens a filled-in issue form here ("Open submission page"). You need a free GitHub account, signed in in your browser.
+6. Attach the file: press "Show the file" in the app and drag the file from your Downloads folder into the form's **Submission file** box, or click the bar under that box ("Paste, drop, or click to add files") and choose it. Wait until a line ending in `.gunkata-submission.zip)` appears in the box. GitHub takes ZIP files up to 25 MB; a level without audio is well under 1 MB.
+7. Check the **Audio** answer, tick the four boxes and press **Create**.
+
+If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link in the submission. The level is added to the library after the kit change is released. The form has a **Kit pull request link** field for it.
+
+Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days. You will get a reply on your submission either way.
 
 By hand, with the Gunkata repository:
 
@@ -38,9 +44,11 @@ Then open a **Level submission** issue here and attach the ZIP. The ZIP holds on
 
 ## What happens next
 
-1. A check runs on the attached file and comments what it found. (The workflow that does this is a sample that has not run yet; until it does, the maintainer runs the same check.)
-2. The maintainer downloads the level and plays it on their own headset.
-3. It is accepted and appears in the index, or it is closed with the reason. You can fix it and send it again.
+Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days. You will get a reply on your submission either way.
+
+1. Within a minute or two a check runs on the attached file and comments on the issue what it found. If it names problems, fix them, make the file again, and edit the issue to attach the new file: the check runs again.
+2. The maintainer downloads the level and plays it on their own headset. This is one person's spare time, so it can take days.
+3. It is accepted and appears in the library (the issue is closed with "Accepted"), or it is closed with the reason. You can fix it and send it again in a new issue. GitHub emails you each time.
 
 ## Why a level is turned down
 
@@ -64,15 +72,29 @@ from 1 to 5. Your latest rating counts. The index collects the ratings into `rat
 
 ## For the maintainer
 
+The routine, start to finish. It was rehearsed end to end on 2026-11-29 with a test submission (issue #1).
+
+1. **Notification.** A submission is an issue labelled `submission`; GitHub emails you when one is opened (watch the repository: Watch > All Activity). The `Submission` workflow has usually commented by the time you look: either the file passes every check, or the list of problems the submitter has to fix. Nothing needs doing for one that fails until they attach a new file.
+2. **List.** `python3 tools/review.py list` shows the open submissions, and which ones you have fetched.
+3. **Fetch.** `python3 tools/review.py fetch 12` downloads the attachment into `review/12-<slug>/`, unpacks it entry by entry and runs `validate --strict` on it. If the download fails, download the file in the browser and pass it with `--file`.
+4. **Playtest.** Gunkata app > Settings: turn on "Maintainer" and choose this repository's `review/` folder as the review folder. The Maintainer page then lists the fetched submission and sends it to the headset as "REVIEW – <title>" (you supply the song as for any level). Play it to the end. Also look at what no check can see: that the title, description, cover and previews are fit to publish, that the song, artist and link are right, that it is a deliberate mod-kit level, and that it does not duplicate a level that is already here.
+5. **Accept or reject.**
+   - `python3 tools/review.py accept 12 --dry-run` shows exactly what accepting would add (the files, the index entry, the level count) on a scratch copy and changes nothing.
+   - `python3 tools/review.py accept 12` copies the level under `levels/`, stamps the date, rebuilds the index and stages the change. It commits nothing and prints the next commands. `--replace` is for a new version of a level that is already listed.
+   - `python3 tools/review.py reject 12 --reason "..."` prints the command that closes the issue as "not planned" with your reason; add `--post` to run it. A posted reject also removes the fetched copy from `review/`.
+6. **Publish.** `tools/publish_site.sh -m "Add <title>"` fetches the pinned Gunkata tools, rebuilds `index.json`, `index.html` and `ratings.json`, validates every level strictly, commits, pushes `main`, pushes the `levels/` tree to the `gh-pages` branch (which GitHub Pages serves) and waits until the public `index.json` is the new one. `-n` is a dry run. Then run the two commands `accept` printed: close the issue with "Accepted", and open the level's rating thread.
+
 ```sh
-python3 tools/review.py list                      # open submissions
-python3 tools/review.py fetch 12                  # download into review/12-<slug>/ and validate
-#   play it: Gunkata app > Settings > Maintainer, review folder = this repository's review/ folder,
-#   then the Maintainer page sends it to the headset as "REVIEW – <title>"
-python3 tools/review.py accept 12                 # copy under levels/, stamp the date, rebuild the index, stage
-python3 tools/review.py reject 12 --reason "..."  # prints the closing command; --post runs it
+python3 tools/review.py list
+python3 tools/review.py fetch 12
+python3 tools/review.py accept 12 --dry-run
+python3 tools/review.py accept 12                 # or: reject 12 --reason "..." --post
+tools/publish_site.sh -m "Add Song - Stage"
 ```
 
-`accept` stages the change and prints the commit, push, close and rating-thread commands. It runs none of them. `review.py` needs `gh` signed in and `tools/share_level.py` from the Gunkata repository (`--tool`, or `GUNKATA_SHARE_TOOL`, or a checkout beside this one). `review/` is ignored by git.
+Things to know:
 
-Before accepting, also look at what no check can see: that the title, description, cover and previews are fit to publish, that the song and artist are right, and that the level is a deliberate mod-kit level (the checks refuse a stock-game one, `stock_level`).
+- `review.py` needs `gh` signed in and `tools/share_level.py` from the Gunkata repository (`--tool`, or `GUNKATA_SHARE_TOOL`, or a checkout beside this one). `publish_site.sh` uses the tools at the commit pinned as `GUNKATA_REF` in `.github/workflows/submission.yml` (kept under `.tools/`), the same version the automatic check uses. To take a newer version of the tools, change that line in both workflow files.
+- `review/` and `.tools/` are ignored by git.
+- The `Levels` workflow, which was meant to publish the site, is disabled: it needs Actions artifact storage and the account's quota is full. `publish_site.sh` replaces it, so the site only changes when you run it. Ratings are collected at the same moment: run it with no change to refresh `ratings.json`.
+- To take a level out of the library: `git rm -r levels/<slug>`, then `tools/publish_site.sh -m "Remove <title>"`.

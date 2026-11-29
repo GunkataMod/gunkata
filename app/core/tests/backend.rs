@@ -48,7 +48,8 @@ impl World {
         // No test may ever start a real yt-dlp: the song helper is a file that does not exist unless a test makes a fake one.
         let settings = Settings { adb_path: adb.to_string_lossy().into(), modkit_helper: helper.to_string_lossy().into(),
                                   ytdlp_path: dir.path().join("no-yt-dlp").to_string_lossy().into(), ..Settings::default() };
-        let world = World { dir, env: Env { data, settings, remote: gunkata_core::remote::Remote::none() } };
+        let downloads = dir.path().join("Downloads");
+        let world = World { dir, env: Env { downloads, data, settings, remote: gunkata_core::remote::Remote::none() } };
         world.set_devices(serde_json::json!([{ "serial": SERIAL, "state": "device", "model": "Quest_3", "product": "eureka", "version": version }]));
         fs::write(world.obb(), ORIGINAL).unwrap();
         world
@@ -658,7 +659,7 @@ fn library_paths_cannot_leave_the_library() {
     assert_eq!(library::parse_source("ftp://example.org/x").unwrap_err().code, "bad_library");
     // An empty setting means the public library; the user's own choice comes first. With no address at all there is none.
     let dir = tempfile::tempdir().unwrap();
-    let mut env = Env { data: dir.path().into(), settings: Settings::default(), remote: gunkata_core::remote::Remote::default() };
+    let mut env = Env { data: dir.path().into(), downloads: dir.path().join("Downloads"), settings: Settings::default(), remote: gunkata_core::remote::Remote::default() };
     assert!(env.public_library());
     assert_eq!(env.library_source(), "https://mikecerisano.github.io/gunkata-levels/index.json");
     env.settings.index_source = " /some/folder ".into();
@@ -1607,6 +1608,16 @@ fn a_built_level_becomes_one_checked_submission_file() {
     assert_eq!((made.slug.as_str(), made.title.as_str()), ("kit-song-arena", "Kit Song - Arena"));
     let file = Path::new(&made.file);
     assert_eq!(file.file_name().unwrap(), "kit-song-arena.gunkata-submission.zip");
+    // The file is written where the person will look for it, not in the hidden data folder; the app may show it there.
+    assert_eq!(file.parent().unwrap(), world.env.downloads);
+    assert!(!world.env.data.join("submissions/kit-song-arena.gunkata-submission.zip").exists());
+    assert!(gunkata_core::platform::may_reveal(file, &world.env.data, &world.env.downloads));
+    assert!(gunkata_core::platform::may_reveal(Path::new(&made.folder), &world.env.data, &world.env.downloads));
+    let other = world.env.downloads.join("notes.txt");
+    fs::write(&other, "x").unwrap();
+    assert!(!gunkata_core::platform::may_reveal(&other, &world.env.data, &world.env.downloads), "only a submission file in Downloads");
+    assert!(!gunkata_core::platform::may_reveal(&world.env.downloads, &world.env.data, &world.env.downloads));
+    assert!(!gunkata_core::platform::may_reveal(&world.env.downloads.join("missing.gunkata-submission.zip"), &world.env.data, &world.env.downloads));
     let names = zip_names(file);
     assert_eq!(names, ["kit-song-arena/cover.png", "kit-song-arena/level.gunkata.zip", "kit-song-arena/manifest.json", "kit-song-arena/preview-1.png"]);
     let manifest: serde_json::Value = serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap();
@@ -1630,14 +1641,35 @@ fn a_built_level_becomes_one_checked_submission_file() {
                  "&tags=Neon%20Grid", "&audio_declaration=No%20audio%20in%20the%20file"] {
         assert!(url.contains(part), "{part} in {url}");
     }
-    assert_eq!(library::link_problem(url), None, "the app's own opener accepts it");
+    assert_eq!(library::browser_link_problem(url), None, "the app's own opener accepts it");
+    // A real submission's address is longer than a source link may be (the first one ever made was 571
+    // characters, and the opener refused it). However much is typed, the address stays one the opener takes.
+    let wordy = submit::Draft { description: "A long description, with commas; and “quotes”. ".repeat(40), tags: vec!["neon".into(); 8],
+                                song_title: "é".repeat(200), artist: "ü".repeat(200), ..draft.clone() };
+    let long = submit::issue_url("mikecerisano/gunkata-levels", &"Ω".repeat(200), &wordy);
+    assert!(long.len() > 500 && long.len() <= submit::MAX_ISSUE_URL, "{}", long.len());
+    assert_eq!(library::browser_link_problem(&long), None);
+    assert!(long.contains("&description=A%20long%20description") && long.contains("&audio_declaration=No%20audio"), "{long}");
+    assert!(library::link_problem(&long).is_some(), "a level's source link is still held to 500 characters");
+    assert!(library::browser_link_problem(&format!("https://example.org/{}", "a".repeat(library::MAX_BROWSER_LINK))).is_some());
+    // A level that needs a change to the kit names the pull request; the form carries it. Without one the field is left out.
+    assert!(!url.contains("kit_pull_request"));
+    let with_kit = submit::Draft { kit_pull_request: " https://github.com/mikecerisano/gunkata/pull/12 ".into(), ..draft.clone() };
+    assert!(submit::issue_url("mikecerisano/gunkata-levels", &made.title, &with_kit).ends_with("&kit_pull_request=https%3A%2F%2Fgithub.com%2Fmikecerisano%2Fgunkata%2Fpull%2F12"));
+    for good in ["", "https://github.com/mikecerisano/gunkata/pull/12", "https://github.com/some-one/a.fork_2/pull/7"] {
+        assert_eq!(submit::kit_pull_request_problem(good), None, "{good}");
+    }
+    for bad in ["http://github.com/o/r/pull/1", "https://github.com/o/r/issues/1", "https://github.com/o/r/pull/", "https://github.com/o/r/pull/x1",
+                "https://github.com/o/r/pull/1/files", "https://github.com/o/pull/1", "https://example.org/o/r/pull/1", "https://github.com/o/r/pull/1?x=1", "github.com/o/r/pull/1"] {
+        assert!(submit::kit_pull_request_problem(bad).is_some(), "{bad}");
+    }
 
     // Problems are reported, every one, and then there is no file to send.
     world.env.settings.share_helper = share_helper(&world, None);
     let failed = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
     assert!(!failed.ok && failed.file.is_empty() && failed.issue_url.is_empty());
     assert_eq!(failed.problems.iter().map(|problem| problem.code.as_str()).collect::<Vec<_>>(), ["no_preview"]);
-    assert!(!world.env.data.join("submissions/kit-song-arena.gunkata-submission.zip").exists() || fs::metadata(file).is_ok());
+    assert!(fs::metadata(file).is_ok(), "the file of the run that passed is still there");
 
     // What is wrong with the form is said before any work is done.
     let bad = |change: &dyn Fn(&mut submit::Draft)| {
@@ -1651,6 +1683,7 @@ fn a_built_level_becomes_one_checked_submission_file() {
     assert_eq!(bad(&|draft| { draft.include_audio = true; draft.licence = "own work".into(); draft.licence_note = "mine".into(); }), "bad_audio_licence");
     assert_eq!(bad(&|draft| draft.level_zip = fixture.join("library/kit-song-arena/level.gunkata.zip")), "no_audio");
     assert_eq!(bad(&|draft| draft.level_version = "v27".into()), "bad_version");
+    assert_eq!(bad(&|draft| draft.kit_pull_request = "https://github.com/mikecerisano/gunkata/issues/3".into()), "bad_kit_pull_request");
 }
 
 #[test]
@@ -1664,7 +1697,7 @@ fn a_stock_game_level_is_refused_for_submission_with_the_reason() {
     assert!(error.message.contains("stock-game level") && error.hint.contains("without --stock") && error.hint.contains("game's own tools"), "{} {}", error.message, error.hint);
     let draft = submit::Draft { level_zip: fixture.join("built-stock.zip"), source_url: "https://example.org/song".into(), ..Default::default() };
     assert_eq!(submit::prepare(&world.env, &draft, None, &|_| {}).unwrap_err().code, "stock_level");
-    assert!(!world.env.data.join("submissions/kit-song-arena-stock.gunkata-submission.zip").exists());
+    assert!(!world.env.downloads.join("kit-song-arena-stock.gunkata-submission.zip").exists());
     // A level that needs the kit only for its colours is a Gunkata level; the form says what it uses.
     assert_eq!(submit::describe(&fixture.join("built-paint.zip")).unwrap().requires, ["materials:Paint"]);
     assert_eq!(submit::describe(&fixture.join("built-kit.zip")).unwrap().requires, ["obstacleSet:Hidden", "enemySet:Marines"]);

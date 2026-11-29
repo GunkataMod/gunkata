@@ -1,5 +1,5 @@
-# UNTESTED SAMPLE - this workflow has never run on GitHub. Read it and try it on a test issue before
-# relying on it. Until it works, tools/review.py fetch does the same checks on the maintainer's computer.
+# Checks a submitted level. It ran for the first time on 2026-11-29 (issue #1, a rehearsal) and worked.
+# tools/review.py fetch does the same checks on the maintainer's computer.
 #
 # When an issue carries the "submission" label, this downloads the attached .gunkata-submission.zip,
 # checks it with share_level.py validate --strict and comments the result on the issue.
@@ -10,7 +10,10 @@
 # anything that is not a packed level; the validator only reads. The job can comment on issues and
 # read the repository, nothing else.
 #
-# Replace GUNKATA_REF with a full commit hash of the Gunkata repository, which must be public.
+# GUNKATA_REF is a full commit hash of the Gunkata repository, which must be public. tools/publish_site.sh
+# reads the same line, so the check here and the maintainer's publish use the same version of the tools.
+# Opening a form issue fires "opened" and "labeled" together: one of the two runs is cancelled, by design.
+# It uses no artifacts or caches, so the account's storage quota does not matter to it.
 name: Submission
 
 on:

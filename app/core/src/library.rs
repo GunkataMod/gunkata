@@ -45,7 +45,22 @@ pub struct Workout {
 
 /// Why `url` is not a plain https link, or None. The same rules as tools/share_level.py `source_problem`.
 pub fn link_problem(url: &str) -> Option<&'static str> {
-    if url.is_empty() || url.len() > 500 || url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
+    link_problem_within(url, 500)
+}
+
+/// The longest address the app hands to the browser. A level's source link stays within 500 characters
+/// (`link_problem`); the filled-in submission form carries the level's title and description in its
+/// address and is several times that.
+pub const MAX_BROWSER_LINK: usize = 8000;
+
+/// Why the app will not open `url` in the browser, or None: the rules of `link_problem`, with room for
+/// the pages the app builds itself.
+pub fn browser_link_problem(url: &str) -> Option<&'static str> {
+    link_problem_within(url, MAX_BROWSER_LINK)
+}
+
+fn link_problem_within(url: &str, longest: usize) -> Option<&'static str> {
+    if url.is_empty() || url.len() > longest || url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
         return Some("it is empty, too long or contains a space");
     }
     let Some(rest) = url.strip_prefix("https://") else { return Some("it does not start with https://") };

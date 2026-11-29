@@ -152,6 +152,8 @@ codesign --verify --deep --strict "$APP"
 sh app/release.sh --package-only --notes notes.txt
 ```
 
+**From a fresh checkout** (0.1.2 was made in a separate `git worktree`, because the main tree held unfinished work): there is no `helper/dist/`, `vendor/platform-tools/` or `node_modules/` yet, and `cargo test` fails at the app's build script until the first two exist. Before step 1 run `sh app/helper/build.sh`, `sh app/vendor/fetch-adb.sh` and `(cd app && npm install)`. The Python tests need the sequence cache, which is git-ignored: `GUNKATA_SEQUENCES=/path/to/local-data/sequences.json python3 -m unittest discover -s tests`. Everything else is as above; the helper's `source_sha256` (printed by `gunkata-modkit version`) says which kit source was frozen.
+
 After step 5, unpack the update file somewhere and look through it before uploading: no path under your home folder and no key should be in it. Two things that search does find and that are expected: the name of the Developer ID certificate in every signed file, and the e-mail addresses of library authors in the Python standard library's credits. Each notarisation took under two minutes for 0.1.1.
 
 What notarisation is most likely to object to, and where to look: a Mach-O file without a signature or timestamp (the script signs every one it finds with `file`; the log names any it missed), or a file signed without the hardened runtime.

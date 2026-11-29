@@ -53,6 +53,13 @@
     return node;
   }
 
+  // Put `nodes` in place of what `root` holds, skipping null and false as h() does. The DOM's own
+  // replaceChildren writes the word "null" for a null child, which is how "nullnullnull" once appeared
+  // under a finished job's progress bar.
+  function setChildren(root, ...nodes) {
+    root.replaceChildren(...nodes.flat().filter((node) => node != null && node !== false));
+  }
+
   const button = (label, onclick, kind, disabled) => h('button', { class: kind || 'plain', onclick, disabled: !!disabled }, label);
 
   function errorBox(error, extra) {
@@ -310,7 +317,7 @@
     root.classList.remove('hidden');
     const known = job.error && typeof job.error === 'object' && job.error.message;
     const reachable = job.kind !== 'install' || !!job.context;
-    root.replaceChildren(
+    setChildren(root, 
       h('div', { class: 'row spread' }, h('strong', { id: 'activity-title' }, job.title),
         h('div', { class: 'row' }, reachable ? button('Show', showJob) : null, job.running ? null : button('Dismiss', dismissJob))),
       ...progressParts(job, { stage: 'activity-stage' }),
@@ -362,7 +369,7 @@
   // ---------------------------------------------------------------- Device
 
   async function loadDevices() {
-    page('device').replaceChildren(h('h2', null, 'Device'), h('p', { class: 'lead' }, 'Looking for your headset…'));
+    setChildren(page('device'), h('h2', null, 'Device'), h('p', { class: 'lead' }, 'Looking for your headset…'));
     try {
       state.devices = await invoke('devices');
       state.serial = View.pickHeadset(state.devices.devices, state.serial);
@@ -430,7 +437,7 @@
           h('ol', null, data.help.map((step) => h('li', null, step)))));
       }
     }
-    root.replaceChildren(...parts);
+    setChildren(root, ...parts);
   }
 
   // ---------------------------------------------------------------- Setup (first run, and whenever the game needs Gunkata again)
@@ -574,7 +581,7 @@
     const word = { done: 'Done', current: 'Do this now', todo: 'Later' };
     const pending = state.pending;
     const ready = !!pending && View.kitGate(state.modkit, pending.context.level.requires).state === 'ready';
-    page('setup').replaceChildren(
+    setChildren(page('setup'), 
       h('h2', null, 'Set up Gunkata'),
       h('p', { class: 'lead' }, 'Five steps, once. You need your own copy of Pistol Whip on a Quest and a USB cable that carries data. Nothing else has to be installed.'),
       state.deviceError ? errorBox(state.deviceError) : null,
@@ -843,7 +850,7 @@
       link ? h('div', { class: 'row' }, button('Open link', () => openUrl(link))) : null,
       h('div', { class: 'drop', id: 'song-drop' }, h('p', null, 'Drop the song file here'), button('Choose file…', async () => useFile(await pickFile()), failure || !link ? 'action' : 'plain', busy())),
       h('p', { class: 'small muted' }, 'The app checks it is the same recording and lines it up. Your file is not changed.'));
-    root.replaceChildren(h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'song-title' },
+    setChildren(root, h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'song-title' },
       h('h2', { id: 'song-title' }, failure ? 'The song could not be fetched' : 'This level needs its song'),
       failure ? h('div', { class: 'panel error', role: 'alert', id: 'song-reason' }, h('p', null, h('strong', null, failure.reason)),
         failure.detail ? h('p', { class: 'small' }, failure.detail) : null,
@@ -999,7 +1006,7 @@
     grid.style.paddingTop = view.padTop + 'px';
     grid.style.paddingBottom = view.padBottom + 'px';
     grid.style.gridTemplateColumns = 'repeat(' + columns + ', 1fr)';
-    grid.replaceChildren(...state.shown.slice(view.first, view.last).map(card));
+    setChildren(grid, ...state.shown.slice(view.first, view.last).map(card));
   }
 
   function setFilter(change) {
@@ -1052,7 +1059,7 @@
   function renderLibrary() {
     const root = page('library');
     if (state.level) {
-      root.replaceChildren(...levelDetail(state.level).filter(Boolean));
+      setChildren(root, ...levelDetail(state.level).filter(Boolean));
       return renderActivity();
     }
     const loading = !!state.libraryLoading;
@@ -1088,7 +1095,7 @@
         h('div', { class: 'grid virtual', id: 'library-grid' }),
         h('p', { class: 'small muted' }, 'Want one for your own song? ', button('Make a level', () => show('make'))));
     }
-    root.replaceChildren(...parts);
+    setChildren(root, ...parts);
     if (state.library) refreshGrid();
     return renderActivity();
   }
@@ -1100,14 +1107,14 @@
     const head = [h('div', { class: 'row spread' }, h('h2', null, 'Installed'), button('Refresh', loadInstalled)),
       h('p', { class: 'lead' }, 'Custom levels in the game’s folder on the headset. The app names the ones it sends “Gunkata-” and the level’s short name.')];
     if (!state.serial) {
-      return root.replaceChildren(...head, h('div', { class: 'panel' }, h('p', null, 'No headset is selected. '), button('Open the Device page', () => show('device'), 'action')));
+      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'No headset is selected. '), button('Open the Device page', () => show('device'), 'action')));
     }
-    root.replaceChildren(...head, h('p', { 'aria-live': 'polite' }, 'Reading the headset…'));
+    setChildren(root, ...head, h('p', { 'aria-live': 'polite' }, 'Reading the headset…'));
     let levels;
     try {
       levels = await invoke('installed', { serial: state.serial });
     } catch (error) {
-      return root.replaceChildren(...head, errorBox(error, h('div', { class: 'row' }, button('Try again', loadInstalled, 'action'))));
+      return setChildren(root, ...head, errorBox(error, h('div', { class: 'row' }, button('Try again', loadInstalled, 'action'))));
     }
     const notice = h('div', { id: 'installed-notice' });
     const draw = () => {
@@ -1119,7 +1126,7 @@
             h('span', { class: 'small muted' }, tidy === 1 ? '1 older copy is on the headset too.' : tidy + ' older copies are on the headset too.')) : null),
         h('td', null, level.location === 'mix' ? 'Imported' : 'Waiting for the game’s next start'),
         h('td', null, button(state.removing === level.location + ':' + level.name ? 'Removing…' : 'Remove', () => remove(level), 'danger', working))));
-      root.replaceChildren(...head, notice, levels.length
+      setChildren(root, ...head, notice, levels.length
         ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
         : h('div', { class: 'panel' }, h('p', { class: 'muted' }, 'No custom levels on this headset yet.'),
           h('div', { class: 'row' }, button('Open the library', () => show('library'), 'action'), button('Make a level', () => show('make')))));
@@ -1137,7 +1144,7 @@
       } catch (error) {
         state.removing = '';
         draw();
-        notice.replaceChildren(errorBox(error));
+        setChildren(notice, errorBox(error));
       }
     };
     const remove = async (level) => {
@@ -1183,7 +1190,7 @@
       input.addEventListener('input', () => { make[key] = input.value; box.value = prompt(); copied.textContent = ''; });
       return [h('label', { for: 'make-' + key }, label), input];
     };
-    root.replaceChildren(
+    setChildren(root, 
       h('h2', null, 'Make a level'),
       h('p', { class: 'lead' }, 'Levels are built from code by an AI coding assistant working in the Gunkata repository. You say which song and what world; it charts, builds, checks and sends the level to your headset, and you tell it how it played.'),
       h('h3', null, 'What you need'),
@@ -1212,6 +1219,7 @@
       h('p', { id: 'make-next' }, 'The assistant listens to the song, drafts a chart and a world, builds the level, runs the repository’s checks, sends it to your headset, then asks how it played.'),
       h('h3', null, 'When you are happy'),
       h('p', null, 'Offer it to the library: ', button('Submit it here', () => show('submit'), 'action')),
+      h('p', { class: 'small muted', id: 'make-kit' }, 'If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link in the submission. The level is added to the library after the kit change is released.'),
       state.linkError ? errorBox(state.linkError) : null);
   }
 
@@ -1219,7 +1227,7 @@
 
   function emptyDraft() {
     return { level_zip: '', source_url: '', start_offset_hint: null, song_title: '', artist: '', mapper: '', description: '', tags: '',
-      level_version: '1.0.0', include_audio: false, licence: '', licence_note: '' };
+      level_version: '1.0.0', include_audio: false, licence: '', licence_note: '', kit_pull_request: '' };
   }
 
   async function chooseLevelZip() {
@@ -1232,8 +1240,10 @@
     renderSubmit();
     try {
       const found = await invoke('submit_describe', { level: picked });
+      // The builder writes its own name as the level file's mapper. That is not the person's name, so it is not offered as theirs.
+      const builder = ['Gunkata', 'WhipFit'].includes(found.mapper);
       form.draft = Object.assign(emptyDraft(), form.draft || {}, { level_zip: picked, song_title: found.song_title, artist: found.artist,
-        mapper: found.mapper, description: found.description });
+        mapper: builder ? '' : found.mapper, description: found.description });
       form.title = found.title;
       form.seconds = found.seconds;
       form.requires = found.requires || [];
@@ -1250,7 +1260,20 @@
   // Pack and check: a job, with its stages, and Cancel. The result or the reason it failed lands on the form.
   function prepareSubmission() {
     const form = state.submit;
-    const draft = Object.assign({}, form.draft, { tags: View.splitTags(form.draft.tags),
+    if (!String(form.draft.mapper || '').trim()) {
+      form.result = null;
+      form.error = { code: 'no_mapper', message: 'Say who made this level.', hint: 'Type the name to credit under “Mapper (you)”. It is shown with the level in the library.' };
+      renderSubmit();
+      return;
+    }
+    const kit = String(form.draft.kit_pull_request || '').trim();
+    if (kit && !View.isPullRequestLink(kit)) {
+      form.result = null;
+      form.error = { code: 'bad_kit_pull_request', message: 'The kit pull request link is not the address of a pull request.', hint: 'It looks like https://github.com/mikecerisano/gunkata/pull/12. Or leave the field empty.' };
+      renderSubmit();
+      return;
+    }
+    const draft = Object.assign({}, form.draft, { kit_pull_request: kit, tags: View.splitTags(form.draft.tags),
       start_offset_hint: form.draft.start_offset_hint === '' || form.draft.start_offset_hint == null ? null : Number(form.draft.start_offset_hint) });
     const job = begin('submit', null, { onDone: (result) => { form.result = result; }, onFail: (error) => { form.error = error; } });
     if (!job) return;
@@ -1291,10 +1314,11 @@
       parts.push(h('h3', null, '2. About it'),
         ...input('source_url', 'Link to the recording', 'Where the exact recording you charted to can be found, normally its YouTube page. Players’ copies of the app fetch the song from it. Required.', { placeholder: 'https://' }),
         ...input('start_offset_hint', 'Seconds into that recording where your audio starts (optional)', 'Leave empty when your audio starts where the linked one does.', { type: 'number', step: '0.1' }),
-        ...input('song_title', 'Song'), ...input('artist', 'Artist'), ...input('mapper', 'Mapper (you)'),
+        ...input('song_title', 'Song'), ...input('artist', 'Artist'), ...input('mapper', 'Mapper (you)', null, { placeholder: 'The name to credit' }),
         ...input('level_version', 'Version of the level', 'Three numbers. 1.0.0 for a new level; raise it when you submit a revision of one that is already in the library.', { placeholder: '1.0.0' }),
         ...input('description', 'Description', 'A sentence or two about the level.', { rows: '3' }),
         ...input('tags', 'World or theme tags', 'Short words, separated by commas. For example: neon, city, chase.'),
+        ...input('kit_pull_request', 'Kit pull request link (optional)', 'If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link here. The level is added to the library after the kit change is released.', { placeholder: 'https://github.com/mikecerisano/gunkata/pull/…' }),
         h('h3', null, '3. The audio'),
         h('p', null, 'Levels are shared without their song. Include the audio only if it is yours to share.'),
         h('label', { class: 'inline', for: 'submit-include' }, include, ' Include the audio: I have the right to share it'),
@@ -1317,24 +1341,26 @@
     }
     if (result && result.ok) {
       parts.push(h('div', { class: 'panel success', id: 'submit-done' },
-        h('p', null, h('strong', null, 'It passed every check.'), ' The submission file is ready:'),
+        h('p', null, h('strong', null, 'It passed every check.'), ' The submission file is ready, in your Downloads folder:'),
         h('p', { class: 'mono' }, result.file),
-        h('ol', null, h('li', null, 'Open the submission page. The form is already filled in.'),
-          h('li', null, 'Drag the file into the box at the bottom of the form.'),
-          h('li', null, 'Tick the boxes and press “Submit new issue”. You need a free GitHub account.')),
+        h('ol', null, h('li', null, 'Open the submission page. It is a form on GitHub, already filled in. You need a free GitHub account, signed in in your browser.'),
+          h('li', null, 'Press “Show the file” here (it is in your Downloads folder), and drag the file into the box named “Submission file” near the bottom of the form. Or click the bar under that box (“Paste, drop, or click to add files”) and choose it. Wait until a line ending in .gunkata-submission.zip) appears in the box.'),
+          h('li', null, 'Tick the four boxes and press “Create”.'),
+          h('li', null, 'Within a minute or two an automatic check comments on your submission. Then the maintainer plays the level on a headset; GitHub emails you the answer.')),
+        h('p', { id: 'submit-review' }, 'Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days. You will get a reply on your submission either way.'),
         h('div', { class: 'row' }, button('Open submission page', () => openUrl(result.issue_url), 'action'),
           button('Show the file', () => invoke('reveal', { path: result.file }).catch((error) => { form.error = error; renderSubmit(); }))),
         h('p', { class: 'small muted' }, 'The app sends nothing itself and has no access to your GitHub account.')));
     }
     if (state.linkError) parts.push(errorBox(state.linkError));
-    root.replaceChildren(...parts.filter(Boolean));
+    setChildren(root, ...parts.filter(Boolean));
     renderActivity();
   }
 
   // ---------------------------------------------------------------- Maintainer (hidden unless switched on in Settings)
 
   async function loadMaintainer() {
-    page('maintainer').replaceChildren(h('h2', null, 'Maintainer'), h('p', { class: 'lead' }, 'Reading the review folder…'));
+    setChildren(page('maintainer'), h('h2', null, 'Maintainer'), h('p', { class: 'lead' }, 'Reading the review folder…'));
     try {
       const items = await invoke('review_list');
       state.reviews = items.map((item) => Object.assign(item, { name: String(item.folder).split(/[\\/]/).filter(Boolean).pop() }));
@@ -1351,7 +1377,7 @@
     const root = page('maintainer');
     if (state.review) {
       const item = state.review;
-      return root.replaceChildren(...levelDetail(item.level, item).filter(Boolean),
+      return setChildren(root, ...levelDetail(item.level, item).filter(Boolean),
         h('h3', null, 'The submission'),
         h('p', null, 'Issue #' + item.issue + ' by ' + (item.author || 'unknown') + ', fetched ' + item.fetched + '. ',
           item.url ? button('Open the issue', () => openUrl(item.url)) : null),
@@ -1373,7 +1399,7 @@
           h('td', null, h('span', { class: 'status ' + (item.ok ? 'ok' : 'bad') }, item.ok ? 'Passed' : item.problems.length + ' problems')),
           h('td', null, button('Open', () => { state.review = item; if (!busy()) state.job = null; renderMaintainer(); }, 'action')))))));
     }
-    root.replaceChildren(...parts);
+    setChildren(root, ...parts);
     renderActivity();
   }
 
@@ -1400,13 +1426,13 @@
     if (!root) return;
     const close = () => { root.classList.remove('open'); root.replaceChildren(); };
     root.classList.add('open');
-    root.replaceChildren(h('div', { class: 'dialog note', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'welcome-title' },
+    setChildren(root, h('div', { class: 'dialog note', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'welcome-title' },
       h('h2', { id: 'welcome-title' }, Welcome.title), ...welcomeNote(close)));
   }
 
   function renderAbout() {
     const about = state.overview || {};
-    page('about').replaceChildren(
+    setChildren(page('about'), 
       h('h2', null, 'About Gunkata'),
       h('div', { class: 'panel note', id: 'about-note' }, ...welcomeNote(null)),
       h('p', null, 'Version ' + (about.version || '')),
@@ -1456,7 +1482,7 @@
       state.updateChecking = false;
       if (state.page === 'settings') renderSettings();
     };
-    if (state.updateCheckError) updateNote.replaceChildren(errorBox(state.updateCheckError));
+    if (state.updateCheckError) setChildren(updateNote, errorBox(state.updateCheckError));
     const maintainer = h('input', { type: 'checkbox', id: 'setting-maintainer', checked: !!settings.maintainer });
     maintainer.addEventListener('change', () => { settings.maintainer = maintainer.checked; });
     const refresh = async () => {
@@ -1469,12 +1495,12 @@
         await refresh();
         state.library = null;
         state.images.clear();
-        notice.replaceChildren(h('div', { class: 'panel success' }, h('p', null, h('strong', null, 'Saved.'))));
+        setChildren(notice, h('div', { class: 'panel success' }, h('p', null, h('strong', null, 'Saved.'))));
       } catch (error) {
-        notice.replaceChildren(errorBox(error));
+        setChildren(notice, errorBox(error));
       }
     };
-    root.replaceChildren(
+    setChildren(root, 
       h('h2', null, 'Settings'),
       h('p', { class: 'lead' }, 'The app contacts the level library and, at start, the project’s page for a small settings file and for news of a new version. If you install the song helper, the app downloads it from the yt-dlp project, and the helper then contacts the links levels were built with. Nothing else is sent anywhere.'),
       ...field('index_source', 'Level library', 'A folder of packed levels on this computer, or the web address of an index.json. Empty: '
@@ -1510,7 +1536,7 @@
         updateNote),
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
-      h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the files made by “Submit a level”, and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
+      h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the levels packed by “Submit a level” (the submission file itself goes to your Downloads folder), and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
     renderGamePanel();
     renderHelperPanel();
     renderActivity();
@@ -1561,7 +1587,7 @@
     const working = busy() && (state.job.kind === 'helper_install' || state.job.kind === 'helper_update');
     const idle = !busy() && !state.helperBusy;
     const showFolder = (path) => invoke('reveal', { path }).catch((error) => { state.helperError = error; renderHelperPanel(); });
-    root.replaceChildren(
+    setChildren(root, 
       h('div', { class: 'row spread' }, h('strong', null, 'yt-dlp'),
         h('span', { class: 'status ' + (helper.found ? 'ok' : '') }, helper.found ? (helper.managed ? 'Installed by Gunkata' : 'Found on this computer') : 'Not installed')),
       h('p', { class: 'small muted' }, 'A free program from the yt-dlp project, not part of Gunkata. With it, the app fetches each song from the link its level was built with. It is only installed when you ask. You are responsible for having the right to the audio you fetch.'),
@@ -1595,7 +1621,7 @@
     const word = !status ? '' : { stock: 'Original game file: Gunkata is not set up', patched: 'Gunkata is set up', unknown: 'Unknown game file', missing: 'Game file missing' }[kind];
     const original = View.originalNote(status);
     const restoring = busy() && state.job.kind === 'restore';
-    root.replaceChildren(h('div', { class: 'panel' },
+    setChildren(root, h('div', { class: 'panel' },
       !state.serial ? h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device')))
         : state.modkitError ? errorBox(state.modkitError, h('div', { class: 'row' }, button('Check again', loadModkit, 'plain', state.modkitChecking)))
         : !status ? h('p', { 'aria-live': 'polite' }, 'Checking the game file on the headset…')
@@ -1660,7 +1686,7 @@
       if (state.updateNotes) parts.push(h('div', { class: 'notes', id: 'update-notes' }, offer.notes || 'No notes came with this version.'));
     }
     root.classList.toggle('hidden', parts.length === 0);
-    root.replaceChildren(...parts);
+    setChildren(root, ...parts);
   }
 
   // ---------------------------------------------------------------- start
@@ -1689,7 +1715,7 @@
       state.overview = await invoke('overview');
       state.serial = state.overview.settings.serial || '';
     } catch (error) {
-      page('device').replaceChildren(errorBox(error));
+      setChildren(page('device'), errorBox(error));
     }
     showMaintainerTab();
     invoke('update_status').then((found) => { state.update = found; renderBanner(); }).catch(() => {});

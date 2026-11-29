@@ -28,9 +28,10 @@ pub const MAX_AUDIO_BITS_PER_SECOND: f64 = 192_000.0;
 pub const LICENCES: [&str; 11] = ["own work", "permission", "CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-3.0", "CC-BY-SA-4.0",
                                   "CC-BY-NC-3.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-3.0", "CC-BY-NC-SA-4.0"];
 pub const ISSUE_TEMPLATE: &str = "level-submission.yml";
-/// The two answers of the issue form's `audio_declaration` field, exactly as the form spells them.
+/// The two answers of the issue form's `audio_declaration` field, as the form's own help text spells them.
+/// It is a text field: GitHub fills text fields from the address and leaves a dropdown empty.
 pub const AUDIO_NOT_INCLUDED: &str = "No audio in the file (players fetch it from the link)";
-pub const AUDIO_INCLUDED: &str = "Audio included: I have the right to share it";
+pub const AUDIO_INCLUDED: &str = "Audio included, I have the right to share it";
 
 /// What the person filled in on the Submit page.
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -51,6 +52,8 @@ pub struct Draft {
     pub licence_note: String,
     /// The level's own version, three numbers. Empty: 1.0.0.
     pub level_version: String,
+    /// The pull request on the Gunkata repository that adds what this level needs from the mod kit. Empty: none.
+    pub kit_pull_request: String,
 }
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -195,6 +198,10 @@ fn check_draft(draft: &Draft) -> Result<()> {
         return Err(err("bad_source", format!("The link to the recording is not usable: {problem}."),
                        "Paste the https address where the exact recording you charted to can be found. Normally that is its YouTube page."));
     }
+    if let Some(problem) = kit_pull_request_problem(draft.kit_pull_request.trim()) {
+        return Err(err("bad_kit_pull_request", format!("The kit pull request link is not usable: {problem}."),
+                       "Paste the address of the pull request, like https://github.com/mikecerisano/gunkata/pull/12, or leave the field empty."));
+    }
     if draft.include_audio {
         if !LICENCES.contains(&draft.licence.as_str()) {
             return Err(err("bad_audio_licence", "Say why you may share the audio.", "Choose one of the listed reasons, or leave the audio out."));
@@ -205,6 +212,22 @@ fn check_draft(draft: &Draft) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Why `url` is not the address of a pull request on GitHub (`https://github.com/<owner>/<name>/pull/<number>`),
+/// or None. Empty is fine: most levels need no change to the kit.
+pub fn kit_pull_request_problem(url: &str) -> Option<&'static str> {
+    if url.is_empty() {
+        return None;
+    }
+    let Some(rest) = url.strip_prefix("https://github.com/") else { return Some("it does not start with https://github.com/") };
+    let parts: Vec<&str> = rest.split('/').collect();
+    let name = |part: &str| !part.is_empty() && part.len() <= 100 && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
+    let number = |part: &str| !part.is_empty() && part.len() <= 9 && !part.starts_with('0') && part.bytes().all(|byte| byte.is_ascii_digit());
+    if parts.len() != 4 || !name(parts[0]) || !name(parts[1]) || parts[2] != "pull" || !number(parts[3]) {
+        return Some("it is not the address of a pull request (https://github.com/owner/name/pull/number)");
+    }
+    None
 }
 
 fn percent(text: &str) -> String {
@@ -218,10 +241,26 @@ fn clip(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
+/// The longest address `issue_url` makes: within what the app's opener takes (`library::MAX_BROWSER_LINK`)
+/// and what GitHub answers.
+pub const MAX_ISSUE_URL: usize = 6000;
+
 /// The new-issue page of the index repository with the "Level submission" form filled in. The person
-/// attaches the submission file there themselves and presses the button.
+/// attaches the submission file there themselves and presses the button. A long description is cut
+/// shorter until the address fits; the whole description is in the manifest either way.
 pub fn issue_url(repository: &str, title: &str, draft: &Draft) -> String {
-    let fields: [(&str, String); 10] = [
+    let mut description = 1500;
+    loop {
+        let url = issue_url_with(repository, title, draft, description);
+        if url.len() <= MAX_ISSUE_URL || description == 0 {
+            return url;
+        }
+        description /= 2;
+    }
+}
+
+fn issue_url_with(repository: &str, title: &str, draft: &Draft, description: usize) -> String {
+    let fields: [(&str, String); 11] = [
         ("template", ISSUE_TEMPLATE.to_string()),
         ("title", format!("Submission: {}", clip(title, 120))),
         ("level_title", clip(title, 120)),
@@ -229,9 +268,10 @@ pub fn issue_url(repository: &str, title: &str, draft: &Draft) -> String {
         ("artist", clip(&draft.artist, 120)),
         ("mapper", clip(&draft.mapper, 120)),
         ("source_url", draft.source_url.trim().to_string()),
-        ("description", clip(&draft.description, 1500)),
+        ("description", clip(&draft.description, description)),
         ("tags", clip(&draft.tags.join(", "), 200)),
         ("audio_declaration", if draft.include_audio { AUDIO_INCLUDED } else { AUDIO_NOT_INCLUDED }.to_string()),
+        ("kit_pull_request", draft.kit_pull_request.trim().to_string()),
     ];
     let mut query: Vec<String> = fields.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| format!("{name}={}", percent(value))).collect();
     if draft.include_audio {
@@ -265,7 +305,9 @@ fn zip_folder(folder: &Path, slug: &str) -> Result<Vec<u8>> {
 pub const STAGES: [&str; 6] = ["Reading the level", "Listening to the song", "Preparing the audio",
                                "Packing the level and drawing its preview pictures", "Checking the level", "Writing the submission file"];
 
-/// Pack, check and wrap a level for submission. Writes under `submissions/` in the data folder.
+/// Pack, check and wrap a level for submission. The packed folder is kept under `submissions/` in the data
+/// folder; the submission file goes to the person's Downloads folder, where they will look for it (or beside
+/// the packed folder if that one cannot be written to).
 pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progress: &dyn Fn(&str)) -> Result<Submission> {
     check_draft(draft)?;
     if !repository_ok(env.settings.repository()) {
@@ -348,8 +390,14 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
                                           previews: packed["previews"].as_u64().unwrap_or(0), ..Default::default() };
         if passed {
             on_progress("Writing the submission file");
-            let file = root.join(format!("{slug}.gunkata-submission.zip"));
-            write_atomic(&file, &zip_folder(&kept, &slug)?)?;
+            let name = format!("{slug}{}", platform::SUBMISSION_SUFFIX);
+            let bytes = zip_folder(&kept, &slug)?;
+            let _ = std::fs::create_dir_all(&env.downloads);
+            let mut file = env.downloads.join(&name);
+            if write_atomic(&file, &bytes).is_err() {
+                file = root.join(&name);
+                write_atomic(&file, &bytes)?;
+            }
             submission.file = file.to_string_lossy().to_string();
             submission.issue_url = issue_url(env.settings.repository(), &title, draft);
         }

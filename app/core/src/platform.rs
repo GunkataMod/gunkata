@@ -42,6 +42,30 @@ pub fn data_dir() -> PathBuf {
     pick_data_dir(&base, name, legacy)
 }
 
+/// The person's Downloads folder, where the app writes the one file they have to find again (a submission).
+/// `GUNKATA_DOWNLOADS` names another folder (tests).
+pub fn downloads_dir() -> PathBuf {
+    if let Some(custom) = env::var_os("GUNKATA_DOWNLOADS") {
+        return PathBuf::from(custom);
+    }
+    home().unwrap_or_else(|| PathBuf::from(".")).join("Downloads")
+}
+
+/// The ending of the file "Submit a level" writes.
+pub const SUBMISSION_SUFFIX: &str = ".gunkata-submission.zip";
+
+/// Whether the app may show `path` in the file manager: anything inside its own data folder, and a
+/// submission file in the Downloads folder. Nothing else.
+pub fn may_reveal(path: &Path, data: &Path, downloads: &Path) -> bool {
+    let folder = if path.is_dir() { path } else { path.parent().unwrap_or(Path::new("")) };
+    if !folder.is_dir() {
+        return false;
+    }
+    let submission = path.is_file() && folder == downloads
+        && path.file_name().is_some_and(|name| name.to_string_lossy().ends_with(SUBMISSION_SUFFIX));
+    folder.starts_with(data) || submission
+}
+
 /// The data folder under `base`: `name`, unless only the folder the app used under its former
 /// name (`legacy`) exists. That one holds the saved original game file, so it stays in use where it is.
 pub fn pick_data_dir(base: &Path, name: &str, legacy: &str) -> PathBuf {
@@ -173,6 +197,23 @@ pub fn adb_install_help() -> Vec<String> {
 /// The share helper that ships inside the app: tools/share_level.py, frozen beside the mod-kit helper.
 pub fn bundled_share_helper() -> Option<PathBuf> {
     resource(&format!("helper/gunkata-modkit/{}", exe("gunkata-share")))
+}
+
+/// Show a file in the system's file manager with the file selected, so it can be dragged from there.
+/// Where the file manager cannot select (Linux), and under `GUNKATA_OPENER`, its folder is opened.
+pub fn reveal_file(file: &Path) -> std::io::Result<()> {
+    let quiet = |command: &mut Command| command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map(|_| ());
+    if env::var_os("GUNKATA_OPENER").is_none() {
+        if cfg!(target_os = "macos") {
+            return quiet(Command::new("open").arg("-R").arg(file));
+        }
+        if cfg!(windows) {
+            let mut select = std::ffi::OsString::from("/select,");
+            select.push(file);
+            return quiet(command(Path::new("explorer")).arg(select));
+        }
+    }
+    open_external(&file.parent().unwrap_or(Path::new(".")).to_string_lossy())
 }
 
 /// Hand an https address to the system's browser, or a folder to its file manager. `GUNKATA_OPENER`

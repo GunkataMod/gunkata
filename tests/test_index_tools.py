@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -412,7 +413,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIn(f'levels/{self.slug}/manifest.json', staged)
         self.assertFalse(any(name.startswith('review/') for name in staged))
         # The commands are printed for the maintainer. None of them ran: no commit, no call to gh.
-        for command in ('git commit -m', 'git push', 'gh issue close 12 --comment', 'gh issue create --label level-rating'):
+        for command in ('tools/publish_site.sh -m', 'gh issue close 12 --comment', 'gh issue create --label level-rating'):
             self.assertIn(command, out)
         self.assertIn(f'gunkata-level: {self.slug}', out)
         self.assertEqual(len(self.calls()), before)
@@ -443,6 +444,69 @@ class ReviewTests(unittest.TestCase):
         self.assertIn('The link is dead.', call[-1])
         self.assertEqual(self.run_tool('reject', '12', '--reason', '  ')[0], 2)
 
+    def test_a_posted_reject_removes_the_fetched_copy(self):
+        self.assertEqual(self.run_tool('fetch', '12')[0], 0)
+        folder = self.root / 'review' / f'12-{self.slug}'
+        self.assertEqual(self.run_tool('reject', '12', '--reason', 'No.')[0], 0)
+        self.assertTrue(folder.is_dir(), 'printing the command changes nothing')
+        status, out, _ = self.run_tool('reject', '12', '--reason', 'No.', '--post')
+        self.assertEqual(status, 0)
+        self.assertFalse(folder.exists())
+        self.assertIn('Removed', out)
+
+    def test_accept_dry_run_shows_what_would_be_added_and_changes_nothing(self):
+        self.assertEqual(self.run_tool('fetch', '12')[0], 0)
+        before = len(self.calls())
+        status, out, errors = self.run_tool('accept', '12', '--dry-run')
+        self.assertEqual(status, 0, errors)
+        self.assertIn('DRY RUN', out)
+        self.assertIn(f'add levels/{self.slug}/', out)
+        self.assertIn('manifest.json', out)
+        self.assertIn('0 -> 1 levels', out)
+        self.assertIn('still pass validate --strict', out)
+        self.assertEqual(list((self.root / 'levels').iterdir()), [], 'levels/ is untouched')
+        self.assertEqual(self.staged(), [])
+        self.assertEqual(len(self.calls()), before, 'no call to gh')
+        # On a level that is already listed it needs --replace, like the real thing, and says "replace".
+        self.assertEqual(self.run_tool('accept', '12')[0], 0)
+        listed = (self.root / 'levels' / 'index.json').read_bytes()
+        self.assertEqual(self.run_tool('accept', '12', '--dry-run')[0], 2)
+        status, out, _ = self.run_tool('accept', '12', '--dry-run', '--replace')
+        self.assertEqual(status, 0)
+        self.assertIn(f'replace levels/{self.slug}/', out)
+        self.assertIn('1 -> 1 levels', out)
+        self.assertEqual((self.root / 'levels' / 'index.json').read_bytes(), listed)
+
+
+class DownloadTests(unittest.TestCase):
+    """A Python without its own certificates (common on macOS) falls back to the system's bundle."""
+
+    def test_a_certificate_failure_is_retried_with_the_system_bundle(self):
+        import ssl
+        import urllib.error
+        from unittest import mock
+        for module in (review, ratings):
+            seen = []
+
+            def opened(request, timeout, context=None):
+                seen.append(context)
+                if context is None:
+                    raise urllib.error.URLError(ssl.SSLCertVerificationError('unable to get local issuer certificate'))
+                return 'answer'
+            with tempfile.NamedTemporaryFile() as bundle, mock.patch.object(module, 'CA_BUNDLES', (bundle.name,)), \
+                    mock.patch.object(module.ssl, 'create_default_context', lambda cafile: f'context:{cafile}'), \
+                    mock.patch.object(module.urllib.request, 'urlopen', opened):
+                self.assertEqual(module.open_url('request', 5), 'answer')
+                self.assertEqual(seen, [None, f'context:{bundle.name}'])
+            # No bundle to fall back on, or another kind of failure: the error stands.
+            with mock.patch.object(module, 'CA_BUNDLES', ()), mock.patch.object(module.urllib.request, 'urlopen', opened):
+                self.assertRaises(urllib.error.URLError, module.open_url, 'request', 5)
+
+            def refused(request, timeout, context=None):
+                raise urllib.error.URLError('connection refused')
+            with mock.patch.object(module.urllib.request, 'urlopen', refused):
+                self.assertRaises(urllib.error.URLError, module.open_url, 'request', 5)
+
 
 class SampleFilesTests(unittest.TestCase):
     """The files meant for the index repository agree with what the tools and the app expect."""
@@ -450,18 +514,35 @@ class SampleFilesTests(unittest.TestCase):
     def test_the_issue_form_has_the_fields_the_app_fills(self):
         text = (ROOT / 'docs' / 'index-repo' / '.github' / 'ISSUE_TEMPLATE' / 'level-submission.yml').read_text()
         for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
-                      'audio_declaration', 'licence', 'submission_file', 'checks'):
+                      'audio_declaration', 'licence', 'kit_pull_request', 'submission_file', 'checks'):
             self.assertIn(f'    id: {field}\n', text)
         self.assertIn('labels: ["submission"]', text)
+        # GitHub fills text fields from the address the app opens, and nothing else: a dropdown stays empty
+        # and loses its default. So every field the app fills is an input or a textarea.
+        fields = {name: kind for kind, name in re.findall(r'  - type: (\w+)\n    id: (\w+)\n', text)}
+        for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
+                      'audio_declaration', 'licence', 'kit_pull_request'):
+            self.assertIn(fields[field], ('input', 'textarea'), field)
+        # How long review takes, and what a level that needs a kit change must bring: said on the form and in the guide.
+        guide = (ROOT / 'docs' / 'index-repo' / 'CONTRIBUTING.md').read_text()
+        for words in ('This can take up to five days. You will get a reply on your submission either way.',
+                      'also open a pull request on the Gunkata repository with your changes to the mod kit'):
+            self.assertIn(words, text)
+            self.assertIn(words, guide)
         self.assertEqual(review.LABEL, 'submission')
         self.assertEqual((ratings.LABEL, review.RATING_LABEL), ('level-rating', 'level-rating'))
 
-    def test_the_workflows_say_they_are_untested_and_never_paste_issue_text_into_a_script(self):
+    def test_the_workflows_say_where_they_stand_and_never_paste_issue_text_into_a_script(self):
         folder = ROOT / 'docs' / 'index-repo' / '.github' / 'workflows'
         for name in ('levels.yml', 'submission.yml'):
             text = (folder / name).read_text()
-            self.assertTrue(text.startswith('# UNTESTED SAMPLE'), name)
             self.assertNotIn('pull_request_target', text.replace('never pull_request_target', ''))
+        # The publishing workflow has never run to the end and is disabled; the submission check has run.
+        levels = (folder / 'levels.yml').read_text()
+        self.assertTrue(levels.startswith('# UNTESTED SAMPLE'))
+        self.assertIn('DISABLED', levels)
+        self.assertIn('tools/publish_site.sh', levels)
+        self.assertNotIn('UNTESTED', (folder / 'submission.yml').read_text())
         text = (folder / 'submission.yml').read_text()
         script = text[text.index("python3 - <<'PY'"):]
         self.assertNotIn('${{', script[:script.index('PY\n', 20)])
@@ -470,3 +551,55 @@ class SampleFilesTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PublishScriptTests(unittest.TestCase):
+    """tools/publish_site.sh against a local "origin": the dry run changes nothing, a real run commits, pushes
+    main and puts the levels/ tree on gh-pages. The wait for the public site is not run here."""
+
+    def test_it_reads_the_pin_and_refuses_an_unclean_or_unpinned_clone(self):
+        script = TOOLS / 'publish_site.sh'
+        self.assertTrue(os.access(script, os.X_OK))
+        self.assertEqual(subprocess.run(['bash', '-n', str(script)]).returncode, 0)
+        scratch = Path(tempfile.mkdtemp(prefix='gunkata-publish-test-'))
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        origin, clone = scratch / 'origin.git', scratch / 'clone'
+        git = lambda *argv, cwd=clone: subprocess.run(
+            ['git', '-c', 'user.name=T', '-c', 'user.email=t@example.org', *argv], cwd=cwd, check=True,
+            capture_output=True, text=True).stdout
+        subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(origin)], check=True)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(clone)], check=True)
+        shutil.copytree(TOOLS, clone / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
+        (clone / 'levels').mkdir()
+        (clone / 'levels' / 'index.json').write_text('{"levels": []}\n')
+        (clone / '.github' / 'workflows').mkdir(parents=True)
+        shutil.copy(ROOT / 'docs' / 'index-repo' / '.github' / 'workflows' / 'submission.yml', clone / '.github' / 'workflows')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'start')
+        git('remote', 'add', 'origin', str(origin))
+        git('push', '-q', 'origin', 'main')
+        run = lambda *argv, **env: subprocess.run(['bash', str(clone / 'tools' / 'publish_site.sh'), *argv], cwd=scratch,
+                                                  capture_output=True, text=True,
+                                                  env={**os.environ, 'GUNKATA_API': 'http://127.0.0.1:9', **env})
+        # origin is not a GitHub address here, and the sample workflow carries no pinned commit: both are refused.
+        result = run('-n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('not a GitHub repository address', result.stderr)
+        git('remote', 'set-url', 'origin', 'https://github.com/o/r.git')
+        git('config', 'url.' + str(origin) + '.insteadOf', 'https://github.com/o/r.git')
+        result = run('-n')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('GUNKATA_REF', result.stderr)
+        # A change outside levels/ stops it before anything else.
+        (clone / 'tools' / 'review.py').write_text('changed\n')
+        result = run('-n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('outside levels/', result.stderr)
+        git('checkout', '--', 'tools/review.py')
+        # With a tool named, the dry run builds and validates a scratch copy and leaves the clone as it was.
+        result = run('-n', GUNKATA_SHARE_TOOL=str(share_helpers.TOOL), GITHUB_TOKEN='', GUNKATA_GH='false',
+                     GUNKATA_API='http://127.0.0.1:9')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Nothing was committed or pushed', result.stdout)
+        self.assertEqual(git('status', '--porcelain'), '')
+        self.assertEqual((clone / 'levels' / 'index.json').read_text(), '{"levels": []}\n')

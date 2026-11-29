@@ -29,6 +29,8 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub struct Env {
     pub data: PathBuf,
+    /// The person's Downloads folder: where a submission file is written, so that it is easy to find.
+    pub downloads: PathBuf,
     pub settings: settings::Settings,
     /// The addresses in use: the remote config kept from the last fetch, or the compiled values.
     pub remote: remote::Remote,
@@ -39,7 +41,7 @@ impl Env {
         let data = platform::data_dir();
         let settings = settings::load(&data);
         let remote = remote::cached(&data);
-        Env { data, settings, remote }
+        Env { data, downloads: platform::downloads_dir(), settings, remote }
     }
 
     /// The library to open: the user's choice, or the public one when they have made none.

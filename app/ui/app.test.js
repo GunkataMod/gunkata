@@ -126,7 +126,7 @@ async function boot(options) {
     reveal: () => {},
     clear_song_cache: () => {},
     review_list: () => world.reviews,
-    submit_describe: () => { if (world.describeFails) throw world.describeFails; return { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] }; },
+    submit_describe: () => { if (world.describeFails) throw world.describeFails; if (world.described) return world.described; return { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] }; },
   };
   const tauri = {
     core: { invoke: async (command, args) => {
@@ -486,6 +486,62 @@ test('the level page shows the song link, the workout, what it needs, and the ra
 
 // ---------------------------------------------------------------- submitting and reviewing
 
+test('a finished job seen from another page shows no stray "null"', async () => {
+  const app = await boot({ picked: '/levels/mine.zip',
+    submission: { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/home/Downloads/mine-stage.gunkata-submission.zip', problems: [], issue_url: 'https://github.com/o/r/issues/new' } });
+  await app.document.getElementById('tab-submit').click();
+  await flush();
+  const root = app.page('submit');
+  await app.press('Choose the built level', root);
+  const link = root.querySelector('#submit-source_url');
+  link.value = LINK;
+  await link.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  assert.ok(root.querySelector('#submit-done'));
+  for (const tab of ['settings', 'library', 'installed', 'about', 'make', 'device', 'setup', 'submit']) {
+    await app.document.getElementById('tab-' + tab).click();
+    await flush();
+    assert.doesNotMatch(app.document.body.textContent, /null|undefined/, tab);
+  }
+  assert.match(app.document.getElementById('activity').textContent, /^$|making the submission file/);
+});
+
+test('the builder\'s own name is not offered as the mapper, and a submission needs one', async () => {
+  const app = await boot({ picked: '/levels/mine.zip', described: { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Gunkata', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] },
+    submission: { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/home/Downloads/mine-stage.gunkata-submission.zip', problems: [], issue_url: 'https://github.com/o/r/issues/new' } });
+  await app.document.getElementById('tab-submit').click();
+  await flush();
+  const root = app.page('submit');
+  await app.press('Choose the built level', root);
+  assert.equal(root.querySelector('#submit-mapper').value, '', 'every built level says "Gunkata": that is the tool, not the person');
+  const link = root.querySelector('#submit-source_url');
+  link.value = LINK;
+  await link.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  assert.equal(app.jobs('submit').length, 0, 'nothing is packed without a name to credit');
+  assert.match(root.textContent, /Say who made this level/);
+  const mapper = root.querySelector('#submit-mapper');
+  mapper.value = 'Me';
+  await mapper.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  assert.equal(app.jobs('submit')[0].draft.mapper, 'Me');
+  assert.equal(app.jobs('submit')[0].draft.kit_pull_request, '');
+  assert.doesNotMatch(root.textContent, /Say who made this level/);
+  // A level that needs a change to the kit says so with the pull request's link; anything else in that field is refused here.
+  assert.match(root.textContent, /also open a pull request on the Gunkata repository with your changes to the mod kit/);
+  const kit = root.querySelector('#submit-kit_pull_request');
+  kit.value = 'https://github.com/mikecerisano/gunkata/issues/3';
+  await kit.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  assert.equal(app.jobs('submit').length, 1);
+  assert.match(root.textContent, /not the address of a pull request/);
+  const again = root.querySelector('#submit-kit_pull_request');
+  again.value = ' https://github.com/mikecerisano/gunkata/pull/12 ';
+  await again.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  assert.equal(app.jobs('submit')[1].draft.kit_pull_request, 'https://github.com/mikecerisano/gunkata/pull/12');
+});
+
 test('the submit page says what is wrong in plain words, or hands over the file and the filled-in form', async () => {
   const app = await boot({ picked: '/levels/mine.zip', submission: { ok: false, slug: 'mine-stage', title: 'Mine - Stage', file: '', issue_url: '',
     problems: [{ code: 'no_preview', message: 'The level has no preview image (files.previews is empty).' }, { code: 'audio_bitrate', message: 'audio.ogg: The audio averages 205 kbit/s; the limit is 192.' }] } });
@@ -511,11 +567,14 @@ test('the submit page says what is wrong in plain words, or hands over the file 
   assert.match(problems, /The audio is over 192 kbit\/s/);
   assert.equal(app.button('Open submission page', root), undefined);
 
-  app.world.submission = { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/data/submissions/mine-stage.gunkata-submission.zip', problems: [],
+  app.world.submission = { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/home/Downloads/mine-stage.gunkata-submission.zip', problems: [],
     issue_url: 'https://github.com/o/r/issues/new?template=level-submission.yml&title=Submission%3A%20Mine' };
   await app.press('Check the level and make the submission file', root);
   assert.match(root.querySelector('#submit-done').textContent, /mine-stage\.gunkata-submission\.zip/);
-  assert.match(root.querySelector('#submit-done').textContent, /Drag the file into the box/);
+  assert.match(root.querySelector('#submit-done').textContent, /drag the file into the box named “Submission file”/);
+  assert.match(root.querySelector('#submit-done').textContent, /press “Create”/);
+  assert.match(root.querySelector('#submit-done').textContent, /in your Downloads folder/);
+  assert.match(root.querySelector('#submit-review').textContent, /^Submissions are reviewed by hand: each one is played before it is accepted\. This can take up to five days\. You will get a reply on your submission either way\.$/);
   await app.press('Open submission page', root);
   assert.deepEqual(app.commands('open_url'), [{ url: app.world.submission.issue_url }]);
   await app.press('Show the file', root);

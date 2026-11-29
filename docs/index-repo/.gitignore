@@ -3,3 +3,5 @@ review/
 __pycache__/
 *.part
 .DS_Store
+# The pinned Gunkata tools fetched by tools/publish_site.sh.
+.tools/

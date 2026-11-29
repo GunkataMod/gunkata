@@ -261,14 +261,14 @@ Both files are a function of the manifests alone: levels are sorted by folder na
 
 ## The public index
 
-The public index is a GitHub repository, `mikecerisano/gunkata-levels`, to be served by GitHub Pages. Everything that belongs in it is kept in this repository under `docs/index-repo/` (so that its workflows do not run here) and copied over: the workflows, the issue form, `CONTRIBUTING.md`, and the maintainer's two scripts.
+The public index is a GitHub repository, `mikecerisano/gunkata-levels`, to be served by GitHub Pages. Everything that belongs in it is kept in this repository under `docs/index-repo/` (so that its workflows do not run here) and copied over: the workflows, the issue form, `CONTRIBUTING.md`, and the maintainer's scripts.
 
 ```text
 gunkata-levels/
-  .github/workflows/levels.yml         validate, build index.json and ratings.json, publish levels/ to Pages
+  .github/workflows/levels.yml         validate, build index.json and ratings.json, publish levels/ to Pages (disabled, see below)
   .github/workflows/submission.yml     validate a submitted file and comment the result
   .github/ISSUE_TEMPLATE/level-submission.yml
-  tools/review.py  tools/ratings.py
+  tools/review.py  tools/ratings.py  tools/publish_site.sh
   README.md  LICENSE  CONTRIBUTING.md
   levels/
     genesis-hotel-after-hours/
@@ -287,8 +287,12 @@ The submitter:
 
 1. Builds the level and plays it to the end in a headset.
 2. Opens the app's **Submit a level** page, chooses the built ZIP, pastes the link to the recording, fills in title, artist, mapper, description and tags, and ticks the audio declaration only if the audio is theirs to share.
-3. Presses **Check the level and make the submission file**. The app packs the level without its song and without game data, runs `validate --strict`, and either lists what is wrong in plain words or writes `<slug>.gunkata-submission.zip` (the packed folder, zipped).
+3. Presses **Check the level and make the submission file**. The app packs the level without its song and without game data, runs `validate --strict`, and either lists what is wrong in plain words or writes `<slug>.gunkata-submission.zip` (the packed folder, zipped) to the Downloads folder. **Show the file** selects it there.
 4. Presses **Open submission page**. The browser opens the index repository's "Level submission" issue form with the fields filled in. They drag the file into the form and submit it. The app has no GitHub token and sends nothing itself.
+
+**A level that needs a change to the kit.** Until levels can carry their own enemy models (planned for 0.2), a level file alone cannot bring kit changes with it. If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link in the submission. The level is added to the library after the kit change is released. The Submit page and the issue form have an optional **Kit pull request link** field for it, which takes only an address of the form `https://github.com/<owner>/<name>/pull/<number>`.
+
+**How long it takes.** Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days. You will get a reply on your submission either way.
 
 Without the app: `pack --index --source-url …`, `validate --strict`, zip the folder as `<slug>.gunkata-submission.zip` with the folder as its one top entry, and open the same form by hand.
 
@@ -297,7 +301,10 @@ The maintainer, in a clone of the index repository (`gh` signed in):
 1. `python3 tools/review.py list` shows open submissions.
 2. `python3 tools/review.py fetch N` downloads the attachment of issue N, unpacks it by hand into `review/N-<slug>/<slug>/` (only the file names a pack has; nothing is executed), runs `validate --strict` and writes `review/N-<slug>/review.json`.
 3. In the app, with **Show the Maintainer page** on and the `review` folder chosen in Settings, the Maintainer page lists those folders. **Send to headset as a test** installs one by the same path as a library level, named `REVIEW – <title>` in the game.
-4. After playing it: `python3 tools/review.py accept N` copies the pack to `levels/<slug>/`, stamps `added`, rebuilds the index and stages the changes, then prints the `git commit`, `git push`, `gh issue close` and rating-thread `gh issue create` commands for the maintainer to run. `python3 tools/review.py reject N --reason "…"` prints the closing command (`--post` runs it).
+4. After playing it: `python3 tools/review.py accept N` copies the pack to `levels/<slug>/`, stamps `added`, rebuilds the index and stages the changes, then prints the publish, `gh issue close` and rating-thread `gh issue create` commands for the maintainer to run. `accept N --dry-run` does the same on a scratch copy and shows what would be added, changing nothing. `python3 tools/review.py reject N --reason "…"` prints the closing command (`--post` runs it, and removes the fetched copy).
+5. `tools/publish_site.sh -m "Add <title>"` publishes: it fetches the Gunkata tools at the commit pinned as `GUNKATA_REF` in `submission.yml`, rebuilds `index.json`, `index.html` and `ratings.json`, runs `validate --strict --all levels`, commits, pushes `main`, pushes the `levels/` tree as one commit to the `gh-pages` branch that GitHub Pages serves, and waits until the public files are the new ones. `-n` is a dry run.
+
+The whole flow was rehearsed on 2026-11-29 with a test submission (issue #1 of the index repository): made by the app, attached in a browser, checked by the workflow, fetched, dry-run accepted, rejected. What it turned up is fixed: the app's opener refused the form's address as too long (over 500 characters); GitHub fills only text fields from that address, so the form's Audio answer is now a text field; `fetch` failed on a Python without its own certificates.
 
 `CONTRIBUTING.md` in the index repository states the bar: every check passes, the link leads to the exact recording, the submitter has played it, audio only when cleared, and the maintainer's playtest. The submission workflow (`submission.yml`) repeats the validation on GitHub and comments the result on the issue.
 
@@ -311,7 +318,7 @@ Limits: without a token GitHub allows 60 API requests an hour per address; the w
 
 ### What the workflows check
 
-Both are samples that have never run on GitHub. They check out this repository at a pinned commit for the tools and need no secrets beyond the workflow's own token.
+`submission.yml` has run and works. `levels.yml` has never run to the end and is disabled in the index repository: it publishes through a Pages artifact and the account's Actions storage quota is full, so `tools/publish_site.sh` does its work from the maintainer's computer, and ratings are as fresh as the last publish. They check out this repository at a pinned commit for the tools and need no secrets beyond the workflow's own token.
 
 - `levels.yml`, on a pull request: `validate --strict` on every `levels/<slug>` folder the pull request touches, with a read-only token.
 - `levels.yml`, on a push to the default branch, every six hours and on request: `validate --strict --all levels`, then the index and `ratings.json` are built in a clean copy and published to Pages. A push that fails validation publishes nothing.

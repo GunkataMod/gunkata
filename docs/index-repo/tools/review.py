@@ -3,7 +3,7 @@
 
     python3 tools/review.py list
     python3 tools/review.py fetch N [--file PATH]
-    python3 tools/review.py accept N [--replace]
+    python3 tools/review.py accept N [--replace] [--dry-run]
     python3 tools/review.py reject N --reason "..." [--post]
 
 A submission is an issue labelled ``submission`` with one attached file, ``<slug>.gunkata-submission.zip``:
@@ -11,9 +11,10 @@ a ZIP holding one packed level folder. ``fetch`` downloads it into ``review/<N>-
 ignores), unpacks it there entry by entry, and runs ``share_level.py validate --strict`` on it. The
 Gunkata app's Maintainer page lists that folder and sends the level to your headset as a test level.
 After you have played it, ``accept`` copies it under ``levels/``, stamps the date, rebuilds the index and
-stages the change. It prints the commands that commit, push, close the issue and open the level's rating
-thread. It does not run them. ``reject`` prints the command that closes the issue with your reason, and
-runs it only with ``--post``.
+stages the change. It prints the commands that publish it (``tools/publish_site.sh``), close the issue and
+open the level's rating thread. It does not run them. ``accept --dry-run`` does the same on a scratch copy
+of ``levels/`` and shows what would be added, changing nothing. ``reject`` prints the command that closes
+the issue with your reason, and runs it only with ``--post``.
 
 ``gh`` (GitHub's command-line tool, signed in) does the talking to GitHub; set GUNKATA_GH to use another
 program. The share tool is ``tools/share_level.py`` of the Gunkata repository: ``--tool PATH``, else the
@@ -29,8 +30,10 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import ssl
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import zipfile
@@ -83,11 +86,28 @@ def load_share_tool(root, explicit=None):
                       'or set GUNKATA_SHARE_TOOL.')
 
 
+CA_BUNDLES = ('/etc/ssl/cert.pem', '/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt')
+
+
+def open_url(request, timeout):
+    """urlopen, and once more with the system's certificate bundle when this Python has none of its own
+    (python.org and Xcode builds on macOS: "certificate verify failed: unable to get local issuer")."""
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.URLError as error:
+        if not isinstance(error.reason, ssl.SSLCertVerificationError):
+            raise
+        bundle = next((path for path in CA_BUNDLES if os.path.isfile(path)), None)
+        if not bundle:
+            raise
+        return urllib.request.urlopen(request, timeout=timeout, context=ssl.create_default_context(cafile=bundle))
+
+
 def download(url):
     """The attached file's bytes. Replaced in the tests."""
     request = urllib.request.Request(url, headers={'User-Agent': 'gunkata-review'})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with open_url(request, 60) as response:
             data = response.read(MAX_DOWNLOAD_BYTES + 1)
     except (urllib.error.URLError, OSError) as error:
         raise ReviewError(f'The attachment could not be downloaded ({error}). Download it in the browser and '
@@ -226,6 +246,45 @@ def cmd_fetch(args):
     return 0 if report['ok'] else 1
 
 
+def describe_entry(entry):
+    song = entry.get('song') or {}
+    return (f"{entry.get('title')} (version {entry.get('version') or 'none'}) by {entry.get('mapper')}; "
+            f"song: {song.get('artist')} - {song.get('title')}; tags: {', '.join(entry.get('tags') or []) or 'none'}; "
+            f"added {entry.get('added')}")
+
+
+def accept_dry_run(args, share, pack, slug):
+    """Do the accept on a scratch copy of levels/ and say what it would change. Nothing here is touched."""
+    levels = args.root / 'levels'
+    before = json.loads((levels / 'index.json').read_text(encoding='utf-8'))['levels'] \
+        if (levels / 'index.json').is_file() else []
+    with tempfile.TemporaryDirectory(prefix='gunkata-accept-') as scratch:
+        stage = Path(scratch) / 'levels'
+        if levels.is_dir():
+            shutil.copytree(levels, stage)
+        else:
+            stage.mkdir()
+        if (stage / slug).exists():
+            shutil.rmtree(stage / slug)
+        shutil.copytree(pack, stage / slug)
+        share.set_details(stage / slug, added=today())
+        index = share.build_index(stage)
+        whole = share.validate(all_in=stage, strict=True)
+        entry = next(level for level in index['levels'] if level['slug'] == slug)
+        print(f'DRY RUN. Nothing was changed. Accepting #{args.number} would:')
+        print(f"  {'replace' if (levels / slug).exists() else 'add'} levels/{slug}/")
+        for path in sorted((stage / slug).iterdir()):
+            print(f'    {path.name:<20} {path.stat().st_size:>9} bytes')
+        print(f"  list it in levels/index.json and index.html: {len(before)} -> {len(index['levels'])} levels")
+        print(f'    {describe_entry(entry)}')
+        print('  the library as a whole would ' + ('still pass validate --strict.' if whole['ok']
+                                                    else 'NOT pass validate --strict:'))
+        if not whole['ok']:
+            say_validation(share, whole)
+    print(f'To do it: python3 tools/review.py accept {args.number}' + (' --replace' if args.replace else ''))
+    return 0 if whole['ok'] else 1
+
+
 def cmd_accept(args):
     folder = review_folder(args.root, args.number)
     record = json.loads((folder / 'review.json').read_text(encoding='utf-8'))
@@ -242,6 +301,9 @@ def cmd_accept(args):
             raise ReviewError(f'levels/{slug} already exists. Pass --replace if this submission updates that level.')
         if not (target / 'manifest.json').is_file():
             raise ReviewError(f'levels/{slug} exists and is not a level folder. Remove it yourself.')
+    if args.dry_run:
+        return accept_dry_run(args, share, pack, slug)
+    if target.exists():
         shutil.rmtree(target)
     (args.root / 'levels').mkdir(exist_ok=True)
     shutil.copytree(pack, target)
@@ -258,14 +320,14 @@ def cmd_accept(args):
     quote = shlex.quote
     print(f"Added levels/{slug} ({title}); the index now lists {len(index['levels'])} levels. The change is staged.")
     print('Nothing was committed and the issue is still open. When you are ready, run:')
-    print(f"  git commit -m {quote('Add ' + title)}")
-    print('  git push')
+    print(f"  tools/publish_site.sh -m {quote('Add ' + title)}     # checks, commits, pushes, republishes the site")
     print(f"  gh issue close {args.number} --comment {quote('Accepted. Thank you: ' + title + ' is in the index.')}")
     if args.replace:
         print('This replaces a level that is already listed, so its rating thread stays as it is.')
     else:
         print(f"  gh issue create --label {RATING_LABEL} --title {quote('Rate: ' + title)} "
               f"--body {quote(ratings.thread_body(slug, title))}")
+    print(f'To undo before publishing: git restore --staged levels && git checkout -- levels && git clean -fd levels/{slug}')
     return 0
 
 
@@ -279,6 +341,11 @@ def cmd_reject(args):
     if args.post:
         gh(*command)
         print(f'Closed #{args.number} with your reason.')
+        # The fetched copy has served its purpose; leaving it would keep it on the app's Maintainer page.
+        for old in (args.root / 'review').glob(f'{args.number}-*') if (args.root / 'review').is_dir() else ():
+            if (old / 'review.json').is_file():
+                shutil.rmtree(old)
+                print(f'Removed {old}')
     else:
         program = os.environ.get('GUNKATA_GH') or 'gh'
         print('Nothing was posted. To close the issue with this reason, run (or repeat with --post):')
@@ -298,6 +365,8 @@ def main(argv=None):
     p = commands.add_parser('accept', help='Add a fetched submission under levels/ and stage it.')
     p.add_argument('number', type=int)
     p.add_argument('--replace', action='store_true', help='Replace a level with the same slug.')
+    p.add_argument('--dry-run', action='store_true',
+                   help='Show what accepting would add, on a scratch copy. Nothing is changed.')
     p = commands.add_parser('reject', help='Close a submission with a reason.')
     p.add_argument('number', type=int)
     p.add_argument('--reason', required=True)

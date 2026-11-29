@@ -256,6 +256,8 @@ python3 tools/share_level.py validate --strict out/<slug>
 
 1. The level has been played to the end in a headset by the person (step 8). Do not suggest submitting a level that has only desktop checks.
 2. Either the person opens the desktop app's **Submit a level** page and chooses the built ZIP (the app packs, checks and makes the file; it refuses a stock-game build), or you pack and validate as above and zip the folder: `cd out && zip -r <slug>.gunkata-submission.zip <slug>`.
-3. The person opens the "Level submission" form on the index repository (the app's **Open submission page** fills it in), attaches the file and submits it under their own GitHub account. You do not open issues for them.
+3. The person opens the "Level submission" form on the index repository (the app's **Open submission page** fills it in), attaches the file (the app writes it to their Downloads folder) and submits it under their own GitHub account. You do not open issues for them.
+4. Until levels can carry their own enemy models (planned for 0.2), a level file alone cannot bring kit changes with it. If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link in the submission. The level is added to the library after the kit change is released. Opening that pull request is something you may do when the person asks: it holds the changes under `modkit/` only, never the level, the song or anything of the game's. The link goes in the form's "Kit pull request link" field.
+5. Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days. You will get a reply on your submission either way.
 
 [docs/sharing.md](docs/sharing.md) has the format, the rules for hosted audio, the public level index and the maintainer's side.

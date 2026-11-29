@@ -247,6 +247,11 @@
 
   // ---------------------------------------------------------------- submitting
 
+  // The address of a pull request on GitHub, as core/src/submit.rs `kit_pull_request_problem` accepts it.
+  function isPullRequestLink(text) {
+    return /^https:\/\/github\.com\/[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9][0-9]{0,8}$/.test(String(text || ''));
+  }
+
   const PROBLEMS = {
     no_source: 'The level does not say where its recording can be found. Paste the link.',
     bad_source: 'The link to the recording is not a usable https address.',
@@ -402,7 +407,7 @@
   const api = { clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
-    problemText, splitTags, welcomeParagraphs };
+    isPullRequestLink, problemText, splitTags, welcomeParagraphs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;
 })(typeof window !== 'undefined' ? window : globalThis);

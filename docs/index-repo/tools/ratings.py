@@ -25,6 +25,7 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import sys
 import urllib.error
 import urllib.request
@@ -43,6 +44,23 @@ class FetchError(Exception):
     """GitHub could not be read. Nothing is written when this is raised."""
 
 
+CA_BUNDLES = ('/etc/ssl/cert.pem', '/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt')
+
+
+def open_url(request, timeout):
+    """urlopen, and once more with the system's certificate bundle when this Python has none of its own
+    (python.org and Xcode builds on macOS: "certificate verify failed: unable to get local issuer")."""
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.URLError as error:
+        if not isinstance(error.reason, ssl.SSLCertVerificationError):
+            raise
+        bundle = next((path for path in CA_BUNDLES if os.path.isfile(path)), None)
+        if not bundle:
+            raise
+        return urllib.request.urlopen(request, timeout=timeout, context=ssl.create_default_context(cafile=bundle))
+
+
 def http_get(url, token=None):
     """One page of the GitHub API as parsed JSON."""
     headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
@@ -50,7 +68,7 @@ def http_get(url, token=None):
     if token:
         headers['Authorization'] = f'Bearer {token}'
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as response:
+        with open_url(urllib.request.Request(url, headers=headers), 30) as response:
             body = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
         limited = error.code in (403, 429)

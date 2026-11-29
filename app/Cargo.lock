@@ -1352,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "gunkata-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "gunkata-core",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "gunkata-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "flate2",

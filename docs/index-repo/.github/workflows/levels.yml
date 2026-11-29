@@ -1,4 +1,8 @@
-# UNTESTED SAMPLE - this workflow has never run on GitHub. Read it and try it before relying on it.
+# UNTESTED SAMPLE - this workflow has never run to the end on GitHub. Read it and try it before relying on it.
+# It is DISABLED in the index repository (Actions > Levels > Disable workflow): it publishes through a Pages
+# artifact, and the account's Actions storage quota is full. Until that changes, the maintainer runs
+# tools/publish_site.sh, which does the same from their own computer and pushes levels/ to the gh-pages branch
+# (Settings > Pages > Source: the gh-pages branch).
 #
 # It checks the levels, builds the index and the ratings file, and publishes levels/ to GitHub Pages.
 # The same file is kept in the Gunkata repository as docs/index-repo/.github/workflows/levels.yml.
