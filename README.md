@@ -48,6 +48,8 @@ Gunkata is a desktop app that puts levels on your headset, a kit of enemies and 
 
 You need an Apple-silicon Mac, a Meta Quest in developer mode with a USB cable, and Pistol Whip 1.6.0.2 from the Meta Quest Store. The app gets each level's song from the level itself when its audio is cleared for sharing, and otherwise from your own copy.
 
+**Turning on developer mode.** In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app's first-run guide covers this, and [Meta's own guide](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup) has the details.
+
 How it fits together:
 
 - **Setting up patches your own copy of the game once.** That one patch adds everything in Gunkata's kit: all of its enemy sets (today the Space-Marine-style *Marines* and the neon *Programs*), the paint colours, the invisible rising obstacles, the projectile and death effects, and the boltgun. Levels do not install enemies.
@@ -153,6 +155,8 @@ python3 -m gunkata cinematic "local-scenes/Derezzed - Grid Pursuit.zip" --track 
 That is the Gunkata build, the default: it plays on a game that has been set up with Gunkata's kit. Add `--stock` (and name the file `… (stock).zip`) for a version that plays on the unmodified game; the app and the public library deal only in Gunkata levels.
 
 ## How levels are shared
+
+Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days, and you get a reply either way.
 
 A level names the kit enemy set and obstacles it uses; it does not contain them. A built level does contain the song and the definitions of the game's enemy sequences it uses, so levels are shared without either. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. It replaces the sequence definitions with their names; the installer puts them back from the installing player's own copy of the game, and `validate` rejects a shared level that carries one. Every shared level also records a link to the exact recording it was charted to. A level carries its audio only when its submitter declares the right to share it.
 
