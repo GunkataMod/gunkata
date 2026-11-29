@@ -690,7 +690,8 @@ class PublishScriptTests(unittest.TestCase):
         git('push', '-q', 'origin', 'main')
         run = lambda *argv, **env: subprocess.run(['bash', str(clone / 'tools' / 'publish_site.sh'), *argv], cwd=scratch,
                                                   capture_output=True, text=True,
-                                                  env={**os.environ, 'GUNKATA_API': 'http://127.0.0.1:9', **env})
+                                                  env={**os.environ, 'GUNKATA_API': 'http://127.0.0.1:9', 'GIT_AUTHOR_EMAIL': 't@example.org', 'GIT_AUTHOR_NAME': 'T',
+                                                       'GIT_COMMITTER_EMAIL': 't@example.org', 'GIT_COMMITTER_NAME': 'T', **env})
         # origin is not a GitHub address here, and the sample workflow carries no pinned commit: both are refused.
         result = run('-n')
         self.assertEqual(result.returncode, 1)

@@ -16,6 +16,7 @@
 #
 # It refuses to run off the main branch, behind origin, or with changes outside levels/.
 # Needs git, python3, curl and, for the ratings, gh signed in (or GITHUB_TOKEN).
+# Its commits are made as the GitHub no-reply address of the account gh is signed in to (see below).
 # GUNKATA_SHARE_TOOL=/path/to/tools/share_level.py uses that tool instead of the pinned one.
 # GUNKATA_GH names another program than gh; GUNKATA_API another address than api.github.com (tests).
 set -euo pipefail
@@ -103,6 +104,24 @@ if [ "$DRY" = 1 ]; then
 fi
 
 build levels
+
+# The commits made here are public. They carry the GitHub no-reply address of whoever is signed in to gh, never
+# the address in git's own configuration (a personal one, usually). GIT_AUTHOR_EMAIL set by the caller is kept.
+if [ -z "${GIT_AUTHOR_EMAIL:-}" ]; then
+  GH=${GUNKATA_GH:-gh}
+  LOGIN=$("$GH" api user --jq .login 2>/dev/null || true)
+  NUMBER=$("$GH" api user --jq .id 2>/dev/null || true)
+  if [ -n "$LOGIN" ] && [ -n "$NUMBER" ]; then
+    WHO=$("$GH" api user --jq '.name // .login' 2>/dev/null || echo "$LOGIN")
+    export GIT_AUTHOR_NAME="$WHO" GIT_COMMITTER_NAME="$WHO"
+    export GIT_AUTHOR_EMAIL="${NUMBER}+${LOGIN}@users.noreply.github.com" GIT_COMMITTER_EMAIL="${NUMBER}+${LOGIN}@users.noreply.github.com"
+  else
+    case "$(git config user.email || true)" in
+      *@users.noreply.github.com) ;;
+      *) [ "${GUNKATA_ANY_IDENTITY:-0}" = 1 ] || stop 'the commits would carry the e-mail address in your git configuration, in public. Sign in to gh (its no-reply address is used), or set GIT_AUTHOR_EMAIL and GIT_COMMITTER_EMAIL, or GUNKATA_ANY_IDENTITY=1 to go on anyway.' ;;
+    esac
+  fi
+fi
 
 step 'Committing and pushing main'
 git add -A -- levels
