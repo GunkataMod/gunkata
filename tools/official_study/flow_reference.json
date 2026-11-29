@@ -1,0 +1,26 @@
+{
+ "about": "Percentiles of the flow metrics over the built-in Pistol Whip 1.6.0.2 Hard charts. Statistics only: no chart content. Produced by `python3 tools/flow_metrics.py --official DIR --write-reference` from decoded charts, with the same metrics() that measures a level.",
+ "charts": 43,
+ "selection": "every *_Hard chart longer than 100 s with more than 60 enemies and a tempo under 400 BPM",
+ "columns": [
+  "10th percentile",
+  "median",
+  "90th percentile"
+ ],
+ "metrics": {
+  "enemies/min": [53.31, 64.54, 77.71],
+  "strike share %": [0.0, 0.0, 12.5],
+  "body moves/min": [2.95, 11.36, 25.42],
+  "raised share %": [15.76, 28.78, 43.46],
+  "aim swing, deg (median)": [11.79, 19.45, 30.12],
+  "big swings % (>40 deg)": [4.94, 16.36, 40.35],
+  "strike groups": [0, 0, 13],
+  "strikes per group": [0, 0, 2.92],
+  "strikes handed to a shot %": [0.0, 0.0, 50.0],
+  "shot/strike switches/min": [0.0, 0.0, 7.67],
+  "rest bars % (no enemy)": [8.33, 20.72, 32.31],
+  "long gaps % (2+ bars)": [3.01, 9.6, 25.87],
+  "distinct bar shapes/min": [13.15, 18.75, 23.12],
+  "longest gap, s": [4.62, 6.4, 16.57]
+ }
+}

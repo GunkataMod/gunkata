@@ -3,6 +3,7 @@
 
     make_fixture.py OUTDIR   ->  OUTDIR/library/{index.json, stock-song-arena/, kit-song-arena/}
                                  OUTDIR/right.wav (the charted song, starting 250 ms late), OUTDIR/wrong.wav
+                                 OUTDIR/sequences.json (a synthetic sequence cache), OUTDIR/built.pw_seq
 """
 import importlib.util
 from pathlib import Path
@@ -10,6 +11,7 @@ import shutil
 import sys
 
 repo = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(repo), str(repo / 'tests')]     # the gunkata package, and the tests' synthetic sequences
 spec = importlib.util.spec_from_file_location('test_share', repo / 'tests' / 'test_share.py')
 helpers = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helpers)
@@ -25,5 +27,8 @@ for title, options in (('Stock Song - Arena', {}), ("Kit Song - Arena", {'obstac
     level = helpers.level_zip(out / 'level.zip', audio, title=title, **options)
     share.pack(level, out / 'library', previews=False)
 share.build_index(out / 'library')
+# What the fake helper "reads from the game file", and the dictionary a built level carries.
+shutil.copy(helpers.sequence_fixture.PATH, out / 'sequences.json')
+(out / 'built.pw_seq').write_bytes(helpers.sequence_dictionary())
 helpers.write_wav(out / 'right.wav', helpers.shifted(samples, 0.25))
 helpers.write_wav(out / 'wrong.wav', helpers.song(12, 20))

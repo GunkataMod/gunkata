@@ -177,8 +177,16 @@ def _circuit_deck(index, plan):
 
 def street_geometry(plan, track, *, themed=False):
     """Encode visible meshes per 16-unit slice and solid ground below the play area."""
+    if track not in DISTRICTS:
+        raise ValueError(f"street_geometry: no DISTRICTS entry for {track}. Add one (half width of the road, bank "
+                         "height, skyline height) per phase: `districts` in the level's Level, or DISTRICTS in "
+                         "gunkata/terrain.py.")
     districts = DISTRICTS[track]
     cuts = [phase["start"] for phase in plan["phases"]]
+    if len(districts) < len(cuts):
+        raise ValueError(f"street_geometry: DISTRICTS[{track!r}] has {len(districts)} entries and the level has "
+                         f"{len(cuts)} phases. It needs one (half width, bank height, skyline height) per phase, "
+                         "in order.")
 
     def district_at(index):
         # Smooth terrain joins across musical changes over one 16-unit cell.

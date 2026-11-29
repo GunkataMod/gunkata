@@ -102,7 +102,7 @@ fn packed_level(folder: &Path, charted: &[f32], song_length: &str) {
     let level = levelzip::write(&entries);
     fs::write(folder.join("level.gunkata.zip"), &level).unwrap();
     let manifest = serde_json::json!({
-        "format": 1, "slug": "test", "title": "Test Song - Test Stage", "song": {"title": "Test Song", "artist": "Nobody"},
+        "format": 2, "slug": "test", "title": "Test Song - Test Stage", "song": {"title": "Test Song", "artist": "Nobody"},
         "duration_seconds": charted.len() as f64 / 2.0 / RATE as f64,
         "audio": {"file": "song.ogg", "sample_rate": RATE, "channels": 2, "fingerprint": print},
         "requires": ["obstacleSet:Hidden"],
@@ -141,7 +141,7 @@ impl Bench {
     }
 
     fn assemble(&self, audio: &Path, output: &Path) -> gunkata_core::error::Result<install::AudioReport> {
-        install::assemble(&self.env, &self.level(), audio, output, None, &|_| {})
+        install::assemble(&self.env, &self.level(), audio, output, None, &|_| {}, None)
     }
 }
 
@@ -265,9 +265,14 @@ fn a_fingerprint_made_differently_is_refused() {
     manifest["audio"]["fingerprint"]["version"] = 2.into();
     fs::write(&path, manifest.to_string()).unwrap();
     assert_eq!(bench.check(&bench.wav("same.wav", &bench.charted)).unwrap_err().code, "unsupported_fingerprint");
-    manifest["format"] = 2.into();
-    fs::write(&path, manifest.to_string()).unwrap();
-    assert_eq!(bench.check(&bench.dir.path().join("same.wav")).unwrap_err().code, "unsupported_format");
+    // Format 1 carried the game's sequence definitions inside the level: it is refused, with advice to pack again.
+    for (format, advice) in [(1, "pack it again"), (3, "Update the app")] {
+        manifest["format"] = format.into();
+        fs::write(&path, manifest.to_string()).unwrap();
+        let error = bench.check(&bench.dir.path().join("same.wav")).unwrap_err();
+        assert_eq!(error.code, "unsupported_format");
+        assert!(error.message.contains(advice), "{}", error.message);
+    }
 }
 
 #[test]
@@ -276,7 +281,7 @@ fn the_built_level_carries_the_audio_lined_up_and_nothing_else_changes() {
     let late = bench.wav("late.wav", &shifted(&bench.charted, 0.25));
     let out = bench.dir.path().join("out.zip");
     let stages = std::sync::Mutex::new(Vec::new());
-    let report = install::assemble(&bench.env, &bench.level(), &late, &out, None, &|text| stages.lock().unwrap().push(text.to_string())).unwrap();
+    let report = install::assemble(&bench.env, &bench.level(), &late, &out, None, &|text| stages.lock().unwrap().push(text.to_string()), None).unwrap();
     assert_eq!(*stages.lock().unwrap(), ["Decoding your audio", "Comparing it with the charted recording", "Lining the audio up with the chart",
                                          "Encoding Ogg Vorbis", "Writing the level"]);
     assert!(report.ok && report.action == "trim_start" && !report.song_length_changed && report.warnings.is_empty(), "{report:?}");
@@ -331,7 +336,7 @@ fn a_shorter_file_is_filled_and_a_wrong_song_length_is_corrected() {
     let short = dir.path().join("short.wav");
     write_wav(&short, &charted[..2 * 17 * RATE as usize], 2, RATE);
     let out = dir.path().join("out.zip");
-    let report = install::assemble(&env, &dir.path().join("level"), &short, &out, None, &|_| {}).unwrap();
+    let report = install::assemble(&env, &dir.path().join("level"), &short, &out, None, &|_| {}, None).unwrap();
     assert_eq!(report.warnings, ["After lining up, your file ended 3.0 s earlier than the charted one; the end was filled with silence."]);
     assert!(report.song_length_changed);
     let entries = levelzip::read(&fs::read(&out).unwrap()).unwrap();
@@ -351,7 +356,7 @@ fn a_cancelled_build_writes_nothing() {
         if text.starts_with("Encoding") {
             cancel.store(true, std::sync::atomic::Ordering::SeqCst);
         }
-    }).unwrap_err();
+    }, None).unwrap_err();
     assert_eq!(error.code, "cancelled");
     assert!(!out.exists());
 }
@@ -399,6 +404,11 @@ fn oracle() -> Option<&'static (PathBuf, serde_json::Value)> {
         let oracle = serde_json::from_str(&fs::read_to_string(out.join("oracle.json")).unwrap()).unwrap();
         Some((out, oracle))
     }).as_ref()
+}
+
+/// The synthetic sequence definitions the Python tool installed with: the player's own cache, in these tests.
+fn oracle_sequences(out: &Path) -> gunkata_core::sequences::Cache {
+    gunkata_core::sequences::Cache::parse(&fs::read_to_string(out.join("sequences.json")).unwrap()).unwrap()
 }
 
 fn rust_env() -> (tempfile::TempDir, Env) {
@@ -475,7 +485,7 @@ fn the_built_level_is_the_python_tools_except_for_the_encoded_audio() {
     let Some((out, oracle)) = oracle() else { return };
     let (dir, env) = rust_env();
     let built = dir.path().join("rust.zip");
-    let report = install::assemble(&env, &out.join("library/test-song-test-stage"), &out.join("players/late.wav"), &built, None, &|_| {}).unwrap();
+    let report = install::assemble(&env, &out.join("library/test-song-test-stage"), &out.join("players/late.wav"), &built, None, &|_| {}, Some(&oracle_sequences(out))).unwrap();
     let python_report = &oracle["install"];
     assert_eq!(report.action, python_report["action"].as_str().unwrap());
     assert_eq!(report.song_length_changed, python_report["song_length_changed"].as_bool().unwrap());
@@ -497,6 +507,13 @@ fn the_built_level_is_the_python_tools_except_for_the_encoded_audio() {
             assert_eq!(ours.content().unwrap(), theirs.content().unwrap(), "{}", ours.name);
         }
     }
+    // The level as shared lists sequence names; both tools put the same definitions back, byte for byte.
+    let shared = levelzip::read(&fs::read(out.join("library/test-song-test-stage/level.gunkata.zip")).unwrap()).unwrap();
+    let stub = String::from_utf8(shared.iter().find(|entry| entry.name.ends_with(".pw_seq")).unwrap().content().unwrap()).unwrap();
+    assert!(!stub.contains("enemyAction") && stub.contains("{\"name\":\"__DefaultEnemySequence\"}"), "{stub}");
+    let full = String::from_utf8(rust.iter().find(|entry| entry.name.ends_with(".pw_seq")).unwrap().content().unwrap()).unwrap();
+    assert!(full.contains("\"enemyAction\":\"EnemyActionMove\"") && full.contains("playerActionLerp"));
+    assert_eq!(full.as_bytes(), fs::read(out.join("built.pw_seq")).unwrap(), "the dictionary of the level as it was built");
     assert_eq!(songs[0].frames(), songs[1].frames());
     let agreement = correlation(&songs[0].samples, &songs[1].samples);
     eprintln!("audio in the two ZIPs: correlation {agreement:.4}");
@@ -514,7 +531,7 @@ fn every_format_ends_up_lined_up_by_the_python_tools_measure() {
             continue;
         }
         let built = dir.path().join("built.zip");
-        install::assemble(&env, &level, &out.join("players").join(name), &built, None, &|_| {}).unwrap();
+        install::assemble(&env, &level, &out.join("players").join(name), &built, None, &|_| {}, Some(&oracle_sequences(out))).unwrap();
         let entries = levelzip::read(&fs::read(&built).unwrap()).unwrap();
         let song = dir.path().join("song.ogg");
         fs::write(&song, entries.iter().find(|entry| entry.name == "song.ogg").unwrap().content().unwrap()).unwrap();

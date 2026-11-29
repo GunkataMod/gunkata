@@ -9,15 +9,22 @@ uses to check that every strike and shot in a chart answers something audible.
     python3 tools/listen.py song.mp3 --bpm 120 --offset 0.170
     python3 tools/listen.py song.mp3 --bpm 120 --offset 0.170 --stems stems/song --json song.accents.json
 
-``--stems`` is a folder holding drums.wav, bass.wav, other.wav and vocals.wav from
-a source separator such as Demucs (``python3 -m demucs song.mp3``). Without it
-the drums are estimated from frequency bands of the full mix, which is good
-enough for kick and sections and weaker for snares under a loud melody.
+``--stems`` is a folder holding drums.wav and other.wav (and vocals.wav if there
+is one) from a source separator such as Demucs:
+
+    python3 -m pip install demucs
+    python3 -m demucs -o local-scenes/separated song.mp3      # writes local-scenes/separated/htdemucs/song/*.wav
+
+Without it the drums are estimated from frequency bands of the full mix. That
+is good enough for the kick and the sections. Kick and snare are not told
+apart reliably: expect B on most beats of a groove and "fill" on many bars.
 
 Finding the tempo and offset: run once with your best guess and read the
-"kick lands" line. A steady non-zero figure is an offset error; a figure that
-grows through the track is a tempo error or a played recording that drifts
-(give ``--drift beat:seconds,beat:seconds`` corrections, linearly interpolated).
+"kick lands" lines (explained under the table, and below). A steady non-zero
+figure is an offset error: add it to --offset. A wide "middle half" with
+quarters that disagree is a tempo error; quarters that climb or fall steadily
+are a slightly wrong tempo or a played recording that drifts (give
+``--drift beat:seconds,beat:seconds`` corrections, linearly interpolated).
 
 Needs numpy, scipy and ffmpeg.
 """
@@ -127,6 +134,17 @@ def grid_time(bpm, offset, drift):
     return at
 
 
+def lateness(seconds, bpm, offset, drift=()):
+    """Milliseconds from the nearest half beat of the grid to a sound: positive when the sound is late."""
+    shift = 0.0
+    if drift:
+        drift = sorted(drift)
+        beat = (seconds - offset) * bpm / 60
+        shift = float(np.interp(beat, [b for b, _ in drift], [s for _, s in drift]))
+    part = (seconds - offset - shift) * bpm / 60 * 2 % 1
+    return (part - 1 if part > .5 else part) * 30 / bpm * 1000
+
+
 def accent_map(heard, bpm, offset, drift=(), first_downbeat=0):
     """Strengths on a sixteenth-note grid, and a description of every bar."""
     at = grid_time(bpm, offset, drift)
@@ -177,39 +195,80 @@ def accent_map(heard, bpm, offset, drift=(), first_downbeat=0):
             if prev['level'] - bar['level'] >= 4:
                 bar['notes'].append(f'drop out (-{prev["level"] - bar["level"]:.0f} dB)')
     strong = [k for k in heard['kick'] if k[1] >= .5]
-    late = [((t - offset) * bpm / 60 * 2 % 1) for t, _ in strong]
-    late = [(v - 1 if v > .5 else v) * 30 / bpm * 1000 for v in late]
+    late = [lateness(t, bpm, offset, drift) for t, _ in strong]
+    # The same figure for each quarter of the recording: a tempo error or drift shows as a trend.
+    quarters = []
+    for index in range(4):
+        part = [v for (t, _), v in zip(strong, late) if min(3, int(4 * t / max(heard['duration'], 1e-9))) == index]
+        quarters.append(round(float(np.median(part)), 1) if len(part) >= 4 else None)
     return {'bpm': bpm, 'offset': offset, 'drift': [list(d) for d in drift], 'duration': round(heard['duration'], 3),
             'separated': heard['separated'], 'kick_lands_ms': round(float(np.median(late)), 1) if late else None,
             'kick_spread_ms': round(float(np.percentile(late, 75) - np.percentile(late, 25)), 1) if late else None,
+            'kick_lands_by_quarter_ms': quarters,
             'bars': bars, 'grid': grid}
 
 
-def describe(found):
+LEGEND = """How to read this
+  kick lands N ms: N is the median distance of the strong kicks from the nearest half beat of the grid;
+    positive is late. "middle half within M ms" is how wide a band holds the middle half of them. "by quarter"
+    is N for each quarter of the recording ("-" where a quarter has fewer than four strong kicks).
+    Rule of thumb: N within 10 ms of zero and M under 45 ms. Steady N in every quarter: add N/1000 to --offset.
+    M far over 45 ms and quarters that disagree: wrong tempo (the kicks smear across the grid). Quarters that
+    climb or fall steadily: a slightly wrong tempo, or a played recording that drifts (--drift). M a little
+    over 45 ms with steady quarters: what was taken for the kick is not one instrument (no stems, or kicks on
+    the sixteenths); stems help. A cell of the table only hears a drum within 45 ms of it (less above 150 BPM).
+  time: seconds where the bar starts.  level: loudness of the bar in dB below the loud parts of the song (0 = as
+    loud as it gets).  # : one for every 3 dB above -24.
+  1...2...3...4... : the bar in sixteenths, the digits on the four beats.  K kick, S snare, B both at once,
+    m neither drum but a note of the tune,  . nothing.
+  notes: "kick out" / "KICK BACK" the kick leaves or returns (three or more kicks in one bar, one or none in the
+    other); "drums stop" no drum at all after a bar with drums; "HIT (+n dB)" n dB (3.5 or more) louder than
+    the bar before; "drop out (-n dB)" 4 dB or more quieter; "quiet" more than 14 dB down; "fill" three or
+    more snare cells in the second half of the bar, more than in the first.
+  downbeat: the table assumes beat --downbeat (default 0) starts a bar. In most dance and rock music the kick
+    is on 1 and 3, the snare on 2 and 4, and sections change on a bar line. If K sits under 2 and 4, or KICK BACK,
+    HIT and "kick out" bars start their change part way along the row, try --downbeat 1, 2 or 3 (or the beat
+    where the first full bar starts) and keep the one that puts those changes at the start of a row.
+  without stems kick and snare are not told apart reliably: B on most beats and "fill" on many bars means that,
+    not a busy drummer."""
+
+
+def describe(found, legend=False):
+    def ms(value):
+        return '-' if value is None else f'{value:+g}'
+
     lines = [f'{found["duration"]:.1f} s at {found["bpm"]:g} BPM, offset {found["offset"]:.3f} s, '
              f'{"separated drums" if found["separated"] else "full mix (no stems)"}',
-             f'kick lands {found["kick_lands_ms"]} ms after the grid (middle half within {found["kick_spread_ms"]} ms)',
-             'bar   time   level  1...2...3...4...  notes']
+             f'kick lands {found["kick_lands_ms"]} ms after the grid (middle half within {found["kick_spread_ms"]} ms)'
+             if found['kick_lands_ms'] is not None else
+             'no strong kick was heard: the grid cannot be checked against the drums']
+    if found.get('kick_lands_by_quarter_ms') and found['kick_lands_ms'] is not None:
+        lines.append('  by quarter of the recording: ' + ', '.join(ms(v) for v in found['kick_lands_by_quarter_ms']) + ' ms')
+    lines.append('bar   time   level  1...2...3...4...  notes')
     for bar in found['bars']:
         meter = '#' * max(0, int((bar['level'] + 24) / 3))
         lines.append(f'{bar["bar"]:3d} {bar["time"]:6.1f} {bar["level"]:6.1f}  {bar["pattern"]}  {meter:<8} '
                      + ', '.join(bar['notes']))
+    if legend:
+        lines += ['', LEGEND]
     return '\n'.join(lines)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=LEGEND,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('audio', type=Path)
     parser.add_argument('--bpm', type=float, required=True)
     parser.add_argument('--offset', type=float, default=0.0, help='Seconds of the first beat.')
     parser.add_argument('--drift', default='', help='beat:seconds corrections, comma separated.')
     parser.add_argument('--downbeat', type=float, default=0, help='A beat number that starts a bar.')
-    parser.add_argument('--stems', type=Path)
-    parser.add_argument('--json', type=Path)
+    parser.add_argument('--stems', type=Path, help='Folder with drums.wav and other.wav from a source separator.')
+    parser.add_argument('--json', type=Path, help='Also save the accent map here (keep it in local-scenes/).')
+    parser.add_argument('--no-legend', action='store_true', help='Leave out the explanation under the table.')
     args = parser.parse_args()
     drift = [tuple(float(v) for v in pair.split(':')) for pair in args.drift.split(',') if pair]
     found = accent_map(listen(args.audio, args.stems), args.bpm, args.offset, drift, args.downbeat)
-    print(describe(found))
+    print(describe(found, legend=not args.no_legend))
     if args.json:
         args.json.write_text(json.dumps(found))
 

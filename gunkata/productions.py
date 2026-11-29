@@ -116,3 +116,9 @@ def song_scene(track, duration):
                     palette_cues=PALETTE_CUES[track],
                     cover=cover_path.read_bytes())
     return draft, add_perch_colliders(stage, draft)
+
+
+# Levels written as modules of gunkata/levels/ add their BRIEFINGS, PALETTE_CUES and FAMILIES entries.
+from .levels import install as _install_levels  # noqa: E402
+
+_install_levels()

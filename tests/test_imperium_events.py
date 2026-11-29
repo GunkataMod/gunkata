@@ -81,6 +81,34 @@ class ArrivalTests(unittest.TestCase):
                     self.assertGreaterEqual(abs(float(values[0])), 12)
 
 
+class FlowTests(unittest.TestCase):
+    def test_the_chart_keeps_the_body_moving_between_set_pieces(self):
+        chart = emperor_chart(DURATION)
+        moves = sorted(t for t, row in chart.rows.items() if row["obstacles"] or row.get("dynamic"))
+        strikes = sorted(h[0] for h in chart.hits if h[1] == "s")
+        shots = sorted(h[0] for h in chart.hits if h[1] != "s")
+        self.assertGreaterEqual(len(moves) * 60 / DURATION, 9)           # a lean or a squat every six or seven seconds
+        self.assertGreaterEqual(len(strikes) * 60 / DURATION, 21)
+        # From the verse to the Thunderhawk the longest spell without a body move is the Warhound's crossing,
+        # which is strikes on its footfalls and is left clear to watch; then the Thunderhawk's break-up.
+        inside = [t for t in moves if 12 < t < 200]
+        gaps = sorted(b - a for a, b in zip(inside, inside[1:]))
+        self.assertLess(gaps[-1], 19)
+        self.assertLess(gaps[-2], 14)
+        # Strikes are spread, not stacked: no more than five moments of striking with no shot or dodge between,
+        # and no more than eight shots in a row with neither.
+        events = sorted({(round(t, 2), "strike") for t in strikes} | {(round(t, 2), "shot") for t in shots}
+                        | {(round(t, 2), "move") for t in moves})
+        longest = {"strike": 0, "shot": 0, "move": 0}
+        run, last = 0, None
+        for _, kind in events:
+            run = run + 1 if kind == last else 1
+            last = kind
+            longest[kind] = max(longest[kind], run)
+        self.assertLessEqual(longest["strike"], 5)
+        self.assertLessEqual(longest["shot"], 8)
+
+
 class BossTests(unittest.TestCase):
     def test_boss_times_are_the_charts_beats(self):
         chart = emperor_chart(DURATION)

@@ -2,20 +2,24 @@
 """Share a Pistol Whip level without its song, and put the song back on the player's machine.
 
     python3 tools/share_level.py pack LEVEL.zip OUTDIR [--song-title T] [--artist A]
-    python3 tools/share_level.py install FOLDER --audio SONG.mp3 OUT.zip
+    python3 tools/share_level.py install FOLDER --audio SONG.mp3 OUT.zip [--sequences CACHE.json]
     python3 tools/share_level.py check FOLDER --audio SONG.mp3
     python3 tools/share_level.py index DIR
     python3 tools/share_level.py validate FOLDER [FOLDER...] | --all DIR  [--strict] [--json]
 
-``pack`` writes OUTDIR/<slug>/ with the level minus its audio, a manifest, the cover and
-a few preview frames. ``install`` takes the player's own copy of the song, checks that it
-is the recording the level was charted to, lines it up with the chart and writes a ZIP the
-game imports. ``index`` lists every packed level in a folder for static hosting.
+``pack`` writes OUTDIR/<slug>/ with the level minus its audio and minus the game's enemy
+sequence definitions (only their names stay), a manifest, the cover and a few preview frames.
+``install`` takes the player's own copy of the song, checks that it is the recording the level
+was charted to, lines it up with the chart, puts the sequence definitions back from the player's
+own sequence cache (``python3 -m gunkata setup --game-file ...``) and writes a ZIP the game imports. ``index`` lists every packed level in a folder for static hosting.
 ``validate`` checks packed folders before they are published: schema, hashes, sizes, images,
-and that no audio or anything else unexpected is inside.
+and that no audio, no sequence definition and nothing else unexpected is inside.
 
 The manifest carries a fingerprint of the song (two small tables of numbers, described in
 docs/sharing.md), never audio. Nothing here edits a chart.
+
+The sequence cache is the file ``gunkata setup`` writes: ``--sequences PATH``, else the
+GUNKATA_SEQUENCES environment variable, else local-data/sequences.json beside this tool's folder.
 
 ``pack``, ``install`` and ``check`` need numpy and ffmpeg (``--ffmpeg PATH`` or the
 GUNKATA_FFMPEG environment variable when it is not on PATH); ``index`` and ``validate`` need
@@ -39,15 +43,18 @@ import tempfile
 import zipfile
 import zlib
 
-FORMAT = 1
+FORMAT = 2                  # 2: the level carries sequence names only (format 1 carried the game's definitions)
 TOOL = 'gunkata-share'
-TOOL_VERSION = '1.0.0'
+TOOL_VERSION = '2.0.0'
 LEVEL_ZIP = 'level.gunkata.zip'
 # Shares packed before the project was renamed. They are still read, validated and installed; "pack" writes LEVEL_ZIP.
 LEGACY_LEVEL_ZIPS = ('level.whipfit.zip',)
 LEVEL_ZIPS = (LEVEL_ZIP, *LEGACY_LEVEL_ZIPS)
 MANIFEST = 'manifest.json'
 MODKIT_GAME_VERSION = '1.6.0.2'
+SEQUENCE_SUFFIX = '.pw_seq'
+SEQUENCES_ENV = 'GUNKATA_SEQUENCES'
+OBB_NAME = 'main.2105.com.cloudheadgames.pistolwhip.obb'
 
 # Fingerprint parameters. Changing any of them changes every fingerprint: bump FINGERPRINT_VERSION.
 FINGERPRINT_VERSION = 1
@@ -325,6 +332,138 @@ def compare(stored, mono):
     }
 
 
+# ---------------------------------------------------------------- enemy sequences
+#
+# A built level carries a sequence dictionary: for every sequence name its chart uses, the definition
+# (what the enemy does and when). The definitions are the game's data. A shared level carries a stub
+# instead, the names alone, and ``install`` puts the definitions back from the player's own cache.
+
+def _dump(value):
+    """JSON the way gunkata/export.py writes level files, so a rebuilt dictionary has the bytes of the original."""
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
+
+
+def sequence_cache_path(explicit=None):
+    if explicit:
+        return Path(explicit).expanduser()
+    override = os.environ.get(SEQUENCES_ENV)
+    if override:
+        return Path(override).expanduser()
+    return Path(__file__).resolve().parents[1] / 'local-data' / 'sequences.json'
+
+
+def _setup_instructions():
+    return ('Read them once from your own copy of the game:\n'
+            f'  python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt\n'
+            f'  .venv/bin/python -m gunkata setup --game-file /path/to/{OBB_NAME}\n'
+            'or pass --sequences with the path of a sequences.json that "gunkata setup" wrote. '
+            'CLAUDE.md, step 1, says how to get the game file.')
+
+
+def load_sequence_cache(explicit=None):
+    """{name: definition} from the player's sequence cache."""
+    path = sequence_cache_path(explicit)
+    if not path.is_file():
+        raise ShareError('no_sequences',
+                         f"The game's enemy sequences have not been read on this computer (looked for {path}). "
+                         'A shared level names them and does not carry them. ' + _setup_instructions())
+    try:
+        entries = json.loads(path.read_text(encoding='utf-8'))['sequences']
+        return {entry['name']: entry for entry in entries}
+    except (ValueError, KeyError, TypeError) as error:
+        raise ShareError('no_sequences', f'{path} is not a sequence cache written by "gunkata setup" '
+                         f'({type(error).__name__}). ' + _setup_instructions()) from None
+
+
+def _walk(value):
+    """Every object nested anywhere in a parsed JSON value, without recursion."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            yield item
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+
+
+def sequence_bodies(parsed):
+    """How many objects in a parsed level file carry part of a sequence definition.
+
+    That is any object with an ``enemyAction`` key (one action and its timing), a ``playerActionLerp``
+    key, or an ``enemySequence`` key whose value is not text. A beat file's targets name their sequence
+    as text under ``enemySequence``; that is a name and does not count.
+    """
+    return sum(1 for item in _walk(parsed)
+               if 'enemyAction' in item or 'playerActionLerp' in item
+               or ('enemySequence' in item and not isinstance(item['enemySequence'], str)))
+
+
+def stub_names(parsed):
+    """The names in a sequence stub, or None when ``parsed`` is anything but a stub.
+
+    A stub is ``{"version": text, "sequences": [{"name": text}, ...]}`` and nothing more.
+    """
+    if not isinstance(parsed, dict) or set(parsed) - {'version', 'sequences'} \
+            or not isinstance(parsed.get('sequences'), list):
+        return None
+    names = []
+    for entry in parsed['sequences']:
+        if not isinstance(entry, dict) or set(entry) != {'name'} or not isinstance(entry['name'], str) \
+                or not entry['name']:
+            return None
+        names.append(entry['name'])
+    return names if len(set(names)) == len(names) else None
+
+
+def strip_sequences(name, data, cache):
+    """A built level's sequence dictionary as a stub: (bytes, names).
+
+    Every definition must be the one in the local cache under the same name, so that the
+    player's own cache gives the level back as it was built.
+    """
+    try:
+        parsed = _loads_lenient(data.decode('utf-8-sig'))
+        entries = parsed['sequences']
+        names = [entry['name'] for entry in entries]
+    except (ValueError, KeyError, TypeError):
+        raise ShareError('bad_level', f'{name} is not a sequence dictionary.') from None
+    if set(parsed) - {'version', 'sequences'} or len(set(names)) != len(names):
+        raise ShareError('bad_level', f'{name} has keys or repeated names a sequence dictionary does not have.')
+    own = [entry['name'] for entry in entries if cache.get(entry['name']) != entry]
+    if own:
+        raise ShareError('custom_sequence',
+                         f"{name} defines {', '.join(own)} differently from your sequence cache, or the cache "
+                         'does not have that name. A shared level carries sequence names only, so every sequence '
+                         "must be one of the game's own, unchanged. Rebuild the level with stock sequences "
+                         '(or run "gunkata setup" again if your cache is from another game version). '
+                         'Nothing was written.')
+    stub = {**({'version': parsed['version']} if 'version' in parsed else {}),
+            'sequences': [{'name': entry} for entry in names]}
+    return _dump(stub), names
+
+
+def embed_sequences(name, data, cache):
+    """A stub with the definitions put back from the cache: (bytes, names)."""
+    try:
+        parsed = json.loads(data.decode('utf-8-sig'))
+    except ValueError:
+        parsed = None
+    names = stub_names(parsed)
+    if names is None:
+        raise ShareError('sequence_data_in_level',
+                         f'{name} is not a list of sequence names. This level was not written by the current '
+                         '"pack": ask whoever shared it to pack it again.')
+    missing = [entry for entry in names if entry not in cache]
+    if missing:
+        raise ShareError('missing_sequences',
+                         f"Your sequence cache has no {', '.join(missing)}, which this level uses. "
+                         'The cache is from another game version or is incomplete. ' + _setup_instructions(),
+                         missing=missing)
+    return _dump({**({'version': parsed['version']} if 'version' in parsed else {}),
+                  'sequences': [cache[entry] for entry in names]}), names
+
+
 # ---------------------------------------------------------------- level inspection
 
 def _json(archive, name):
@@ -373,8 +512,12 @@ def inspect_level(archive):
     ground = 0
     enemies = {}
     obstacles = {}
-    for name in names:
-        if name.endswith('.pw_geo'):
+    sequences = []
+    for name in sorted(names):
+        if name.endswith(SEQUENCE_SUFFIX):
+            listed = _json(archive, name).get('sequences', ())
+            sequences += [entry['name'] for entry in listed if entry['name'] not in sequences]
+        elif name.endswith('.pw_geo'):
             ground += sum(len(chunk.get('tris', ())) // 3 for chunk in _json(archive, name).get('chunkData', ()))
         elif name.endswith('.pw_beat'):
             difficulty = name.split('/')[0] if '/' in name else level.get('difficulty', 'Normal')
@@ -383,7 +526,7 @@ def inspect_level(archive):
             obstacles[difficulty] = sum(len(beat.get('obstacles', ())) + len(beat.get('dynamicObstacles', ()))
                                         for beat in beats)
     return {
-        'level': level, 'requires': requires,
+        'level': level, 'requires': requires, 'sequences': sequences,
         'counts': {'prop_models': len(prop_triangles), 'model_triangles': sum(prop_triangles.values()),
                    'placed_triangles': placed, 'ground_triangles': ground,
                    'enemies': enemies, 'obstacles': obstacles},
@@ -433,13 +576,19 @@ def preview_frames(level_zip, folder, duration, count=3):
 # ---------------------------------------------------------------- pack
 
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
-         ffmpeg=None, overwrite=False):
+         ffmpeg=None, overwrite=False, sequences=None):
     """Write OUTDIR/<slug>/ for one level. Returns the folder."""
     ffmpeg = ffmpeg_path(ffmpeg)
     level_zip = Path(level_zip)
     with zipfile.ZipFile(level_zip) as archive:
         found = inspect_level(archive)
         level = found['level']
+        # Before anything is written: every sequence the level carries must be one the player's cache gives back.
+        stubs = {}
+        if found['sequences']:
+            cache = load_sequence_cache(sequences)
+            stubs = {item.filename: strip_sequences(item.filename, archive.read(item.filename), cache)[0]
+                     for item in archive.infolist() if item.filename.endswith(SEQUENCE_SUFFIX)}
         song_name = level.get('songLocation') or 'song.ogg'
         if song_name not in archive.namelist():
             raise ShareError('no_audio', f'{level_zip.name} has no {song_name}: pack needs the built level '
@@ -468,7 +617,7 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                     # Fixed timestamps: the same level always packs to the same bytes.
                     entry = zipfile.ZipInfo(item.filename)
                     entry.compress_type = item.compress_type
-                    output.writestr(entry, archive.read(item.filename))
+                    output.writestr(entry, stubs.get(item.filename) or archive.read(item.filename))
     if cover:
         (folder / 'cover.png').write_bytes(cover)
     frames = preview_frames(level_zip, folder, seconds) if previews else []
@@ -487,6 +636,7 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         'audio': {'file': song_name, 'sample_rate': rate, 'channels': channels, 'fingerprint': print_},
         'requires': found['requires'],
         'modkit': {'game_version': MODKIT_GAME_VERSION} if found['requires'] else None,
+        'sequences': found['sequences'],
         'counts': found['counts'],
         'files': {'level': LEVEL_ZIP, 'level_sha256': sha256_file(stripped),
                   'level_bytes': stripped.stat().st_size,
@@ -505,8 +655,11 @@ def load_manifest(folder):
         raise ShareError('not_a_share', f'{folder} has no {MANIFEST}: choose a folder written by "pack".')
     manifest = json.loads(path.read_text(encoding='utf-8'))
     if manifest.get('format') != FORMAT:
+        older = isinstance(manifest.get('format'), int) and manifest['format'] < FORMAT
         raise ShareError('unsupported_format', f"This level uses sharing format {manifest.get('format')}; "
-                         f'this tool reads format {FORMAT}. Update the tool.')
+                         f'this tool reads format {FORMAT}. '
+                         + ('Ask whoever shared it to pack it again with the current tool.' if older
+                            else 'Update the tool.'))
     level = folder / manifest['files']['level']
     if Path(manifest['files']['level']).name != manifest['files']['level'] or not level.is_file():
         raise ShareError('incomplete_share', f"{folder} is missing {manifest['files']['level']}.")
@@ -521,7 +674,7 @@ def clock(seconds):
 
 
 def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None, overwrite=False,
-            check_only=False, say=lambda text: None):
+            check_only=False, say=lambda text: None, sequences=None):
     """Match the player's audio to the level and write a playable ZIP. Returns a report dict."""
     import numpy as np
     ffmpeg = ffmpeg_path(ffmpeg)
@@ -535,6 +688,19 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     wanted = float(manifest['duration_seconds'])
     song = manifest['song']
     name = ' - '.join(part for part in (song.get('artist'), song.get('title')) if part) or manifest['title']
+    # The sequence definitions come from the player's own cache. Found out first: it is the cheapest refusal.
+    embedded, sequence_problem = {}, None
+    with zipfile.ZipFile(level_zip) as archive:
+        stubs = {item.filename: archive.read(item.filename) for item in archive.infolist()
+                 if item.filename.endswith(SEQUENCE_SUFFIX)}
+    try:
+        if any(stub_names_of(data) != [] for data in stubs.values()):
+            cache = load_sequence_cache(sequences)
+            embedded = {entry: embed_sequences(entry, data, cache) for entry, data in stubs.items()}
+    except ShareError as error:
+        if not check_only or error.code == 'sequence_data_in_level':
+            raise
+        sequence_problem = str(error)
 
     say('Decoding your audio')
     mono = decode(ffmpeg, audio, SR, 1)
@@ -575,7 +741,8 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     else:
         action = 'trim_start' if offset > 0 else 'pad_start'
     report['action'] = action
-    report['warnings'] = []
+    report['warnings'] = [sequence_problem] if sequence_problem else []
+    report['sequences'] = [entry for _, names in embedded.values() for entry in names]
     if check_only:
         report['ok'] = True
         return report
@@ -632,7 +799,12 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
             for item in archive.infolist():
                 entry = zipfile.ZipInfo(item.filename)
                 entry.compress_type = item.compress_type
-                body = level_text.encode('utf-8') if item.filename == 'level.pw' else archive.read(item.filename)
+                if item.filename == 'level.pw':
+                    body = level_text.encode('utf-8')
+                elif item.filename in embedded:
+                    body = embedded[item.filename][0]
+                else:
+                    body = archive.read(item.filename)
                 result_zip.writestr(entry, body)
             result_zip.writestr(zipfile.ZipInfo(song_name), data)       # stored: Vorbis does not compress
     with open(output, 'wb' if overwrite else 'xb') as file:
@@ -645,6 +817,14 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
 def _number(value):
     text = f'{value:.7f}'.rstrip('0').rstrip('.')
     return text or '0'
+
+
+def stub_names_of(data):
+    """The names in a stub's bytes, or None when the bytes are not a stub."""
+    try:
+        return stub_names(json.loads(data.decode('utf-8-sig')))
+    except ValueError:
+        return None
 
 
 def describe(report):
@@ -664,6 +844,8 @@ def describe(report):
     if report.get('song_length_changed'):
         lines.append(f"songLength corrected from {report['song_length']['was']} to {report['song_length']['now']}.")
     if report.get('output'):
+        if report.get('sequences'):
+            lines.append(f"{len(report['sequences'])} enemy sequences added from your own sequence cache.")
         lines.append(f"Wrote {report['output']} ({report['bytes'] / 1e6:.1f} MB).")
         if report.get('requires'):
             lines.append('This level needs the mod kit: ' + ', '.join(report['requires']) + '.')
@@ -689,8 +871,9 @@ font-size:13px;margin-right:6px;background:#22303d;color:#9fd3ff}} .tag.kit{{bac
 @media(max-width:600px){{article{{grid-template-columns:1fr}}}}
 </style>
 <main><h1>{title}</h1>
-<p class="lead">Levels for Pistol Whip, shared without audio. You supply your own copy of each song; the
-installer checks it is the right recording and lines it up. Index for the app: <a href="index.json">index.json</a>.</p>
+<p class="lead">Levels for Pistol Whip, shared without audio and without any of the game's data. You supply your
+own copy of each song; the installer checks it is the right recording, lines it up, and adds the enemy movements
+from your own copy of the game. Index for the app: <a href="index.json">index.json</a>.</p>
 {items}
 </main></html>
 '''
@@ -716,6 +899,7 @@ def build_index(directory, title='Gunkata levels'):
             'duration_seconds': manifest['duration_seconds'], 'tempo_bpm': manifest.get('tempo_bpm'),
             'difficulties': manifest.get('difficulties', []),
             'requires': manifest.get('requires', []), 'modkit': manifest.get('modkit'),
+            'sequences': manifest.get('sequences', []),
             'counts': manifest.get('counts', {}),
             'level': f"{path.name}/{files['level']}", 'level_sha256': files['level_sha256'],
             'level_bytes': files.get('level_bytes'),
@@ -738,7 +922,7 @@ def build_index(directory, title='Gunkata levels'):
             f'mapped by {e(entry["mapper"] or "unknown")}</div>'
             f'<p>{e(entry["description"])}</p><div>{tags}</div>'
             f'<div class="frames">{frames}</div>'
-            f'<p><a href="{e(entry["level"])}">{e(entry["level"].rsplit("/", 1)[-1])}</a> (no audio) &middot; '
+            f'<p><a href="{e(entry["level"])}">{e(entry["level"].rsplit("/", 1)[-1])}</a> (no audio, no game data) &middot; '
             f'<a href="{e(entry["manifest"])}">manifest</a></p></div></article>')
     page = INDEX_PAGE.format(title=html.escape(title), items='\n'.join(items))
     (directory / 'index.html').write_bytes(page.encode('utf-8'))     # bytes: the same line ends on every system
@@ -794,7 +978,7 @@ MANIFEST_SCHEMA = {
         'version': int, 'sample_rate': int, 'hop': int, 'window': int, 'band_edges_hz': [_NUMBER],
         'floor_db': _NUMBER, 'first_onset_seconds': _NUMBER, 'onset_frames': int, 'onset_envelope': str,
         'band_rows': int, 'band_table': str}},
-    'requires': [str], 'modkit': (dict, type(None)),
+    'requires': [str], 'modkit': (dict, type(None)), 'sequences': [str],
     'counts': {'prop_models': int, 'model_triangles': int, 'placed_triangles': int, 'ground_triangles': int,
                'enemies': dict, 'obstacles': dict},
     'files': {'level': str, 'level_sha256': str, 'level_bytes': int, 'cover': _TEXT_OR_NONE, 'previews': [str]},
@@ -1051,6 +1235,17 @@ def _check_entry(name, data, bad):
                 raise ValueError('not an object')
         except (ValueError, RecursionError) as error:
             bad('bad_level_entry', f'{name!r} in the level ZIP is not JSON ({type(error).__name__}).')
+            return
+        bodies = sequence_bodies(parsed)
+        if bodies:
+            bad('sequence_data_in_level',
+                f"{name!r} in the level ZIP holds enemy sequence definitions ({bodies} objects with actions or "
+                "timing). They are the game's data: a shared level carries sequence names only. Pack the level "
+                'again with the current tool.')
+        elif suffix == SEQUENCE_SUFFIX and stub_names(parsed) is None:
+            bad('sequence_data_in_level',
+                f'{name!r} in the level ZIP is not a list of sequence names: it must be '
+                '{"version": ..., "sequences": [{"name": ...}]} and nothing more.')
     else:
         bad('unexpected_entry', f'{name!r} in the level ZIP is neither a .pw level file nor a PNG.')
 
@@ -1117,6 +1312,7 @@ def _check_level_zip(path, manifest, bad):
             mismatched = [name for name, stated, real in (
                 ('counts', manifest['counts'], found['counts']),
                 ('difficulties', manifest['difficulties'], sorted(found['counts']['enemies'])),
+                ('sequences', manifest['sequences'], found['sequences']),
                 ('audio.file', manifest['audio']['file'], song)) if stated != real]
             if mismatched:
                 bad('metadata_mismatch', f"{', '.join(mismatched)} in the manifest "
@@ -1328,6 +1524,9 @@ def main(argv=None):
     p.add_argument('--slug')
     p.add_argument('--no-previews', action='store_true')
     p.add_argument('--overwrite', action='store_true')
+    sequences_help = ('The sequence cache "gunkata setup" wrote (default: $GUNKATA_SEQUENCES, '
+                      'else local-data/sequences.json).')
+    p.add_argument('--sequences', type=Path, help=sequences_help)
     for name, text in (('install', 'Add your own audio to a shared level.'),
                        ('check', 'Only compare your audio with a shared level; write nothing.')):
         p = commands.add_parser(name, help=text)
@@ -1336,6 +1535,7 @@ def main(argv=None):
             p.add_argument('output', type=Path)
             p.add_argument('--overwrite', action='store_true')
         p.add_argument('--audio', type=Path, required=True)
+        p.add_argument('--sequences', type=Path, help=sequences_help)
         p.add_argument('--max-offset', type=float, default=DEFAULT_MAX_OFFSET,
                        help=f'Largest start difference to correct, in seconds (default {DEFAULT_MAX_OFFSET:g}).')
         p.add_argument('--json', action='store_true', help='Print JSON lines instead of sentences.')
@@ -1365,18 +1565,20 @@ def main(argv=None):
         if args.command == 'pack':
             folder = pack(args.level, args.outdir, song_title=args.song_title, artist=args.artist,
                           mapper=args.mapper, slug=args.slug, previews=not args.no_previews,
-                          ffmpeg=args.ffmpeg, overwrite=args.overwrite)
+                          ffmpeg=args.ffmpeg, overwrite=args.overwrite, sequences=args.sequences)
             manifest = json.loads((folder / MANIFEST).read_text(encoding='utf-8'))
             print(f'Packed {folder}')
             print(f"  requires: {', '.join(manifest['requires']) or 'stock game'}")
             print(f"  previews: {len(manifest['files']['previews'])}")
+            print(f"  sequences: {len(manifest['sequences'])} named, none carried")
         elif args.command in ('install', 'check'):
             say = (lambda text: print(json.dumps({'progress': text}), flush=True)) if as_json \
                 else (lambda text: print(text + '...', flush=True))
             checking = args.command == 'check'
             report = install(args.folder, args.audio, None if checking else args.output,
                              max_offset=args.max_offset, ffmpeg=args.ffmpeg,
-                             overwrite=getattr(args, 'overwrite', False), check_only=checking, say=say)
+                             overwrite=getattr(args, 'overwrite', False), check_only=checking, say=say,
+                             sequences=args.sequences)
             print(json.dumps(report) if as_json else '\n'.join(describe(report)))
         else:
             index = build_index(args.directory, args.title)

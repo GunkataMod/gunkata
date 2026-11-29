@@ -5,14 +5,13 @@ helicopter with a searchlight passes the windows and later comes through the atr
 a luggage trolley is shoved down the carpet at the player; a van comes through the ballroom
 wall; the corridor doors are kicked open and guest-room doors are flung open by whoever
 steps out of them; a wall is blown in ahead of a heavy; the back bar collapses bottle by
-bottle; an aquarium bursts beside a heavy; the alarm goes and the sprinklers come on down
-the service corridor; a laundry cart is shoved across it; a car slides across the garage.
+bottle; an aquarium bursts beside a heavy; the alarm lamps flash down the service corridor;
+a laundry cart is shoved across it; a car slides across the garage.
 
 Each is cued from the chart on an accent or in a rest, acts within about twelve metres
 of the player, and comes to rest outside the lane and outside the columns enemies use.
 """
 from .hotel_dressing import DOOR_WIDE, NARROW, WALL, Palette, bar_shelves, car_body, laundry_cart, luggage_trolley, room_door
-from math import cos, sin
 
 from .modelkit import BODY, GLOW, INVERT, Node, euler, prop
 
@@ -20,6 +19,21 @@ SPEED = 3.0
 TROLLEY_LEAD = 2.75       # seconds before the player reaches the trolley that it is shoved: at rest 1.5 s before
 DOOR_LEAD = .35           # a room door starts to open this long before somebody appears in it
 PASS_START, PASS_TRAVEL, PASS_SECONDS = -24.0, 84.0, 9.3      # as the light cycles: alongside for two seconds
+CRASH_AHEAD = 13.0        # metres ahead of the player that the helicopter's nose stops, on the impact
+CRASH_LEAD = .95          # the crash prop's cue, before the impact
+CRASH_REST = 1.32         # seconds from that cue until the wreck is still
+HATCH_OPENS = CRASH_REST - .3      # the side hatch is flung open while the wreck settles: open and still as it stops
+
+
+def wreck_crew(crash):
+    """Where the wreck's crew stand, from the second of the impact: {name: (x, z)}.
+
+    The helicopter stops nose toward the lane with its left side to the player. One is on the floor
+    under the open hatch, one has stepped round the nose, one jumps down off the cabin roof between
+    them. The chart and the prop both take the spots from here.
+    """
+    z = crash * SPEED + CRASH_AHEAD
+    return {'hatch': (-6.3, z - 1.9), 'nose': (-3.9, z - .5), 'roof': (-5.1, z - 1.8)}
 
 
 def _placement(name, x, y, z, yaw=0):
@@ -118,13 +132,20 @@ def _heli_crash(signal, span, p):
         if abs(z) < 3.2:
             land = (-7.4 + 1.1 * (index % 3), .08, z * 1.5 + (1.5 if index % 2 else -1.0))
             _tumble(root, f'{name}Pane{index}', signal, (-WALL - .1, 2.5, z), land,
-                    (80 + 30 * index, 40 * index, 60), .62, .9,
+                    (80 + 30 * index, 40 * index, 60), .62, .78,      # flat on the floor before the first of the crew appears
                     lambda piece: piece.shape(p.fblue).box((0, 0, 0), (.05, 3.9, width - .16)))
         else:
             root.shape(p.fblue).box((-WALL - .1, 2.5, z), (.05, 3.9, width - .16))
     fall = root.child(name + 'Fall', at=(-26, 5.2, -7))
     bank = fall.child(name + 'Bank', rot=euler(18, -70, 24))
     _helicopter(bank, p, name, signal, 4.2, slowing=True)
+    # The hatch in the side that faces the player (the helicopter's left), and the lit cabin behind it.
+    # It is flung open, back along the hull, once the wreck is still: the crew come out of it.
+    bank.shape(GLOW).box((-.81, 1.25, -.1), (.03, 1.1, 1.4))
+    hatch = bank.child(name + 'Hatch', at=(-.85, .65, .65))
+    hatch.shape(p.black).box((0, .6, -.75), (.06, 1.2, 1.5))
+    hatch.shape(p.fred).box((-.04, .6, -.75), (.02, .1, 1.3))
+    hatch.tween(signal, [('W', HATCH_OPENS), ('R', (0, 0, 0), (0, 172, 0), .2), ('R', (0, 172, 0), (0, 160, 0), .2)])
     rest = (-7.05, 1.0, .5)
     fall.tween(signal, [('T', (-26, 5.2, -7), (-8.2, 1.9, 0), .8), ('T', (-8.2, 1.9, 0), (-6.9, .95, .4), .22),
                         ('T', (-6.9, .95, .4), rest, .3)])
@@ -515,29 +536,15 @@ def _tank(signal, side, p):
     return prop(name, root)
 
 
-def _sprinklers(signal, heads, lamps, unit, flashes, p):
-    """The fire alarm: red lamps flash in turn along the corridor and the sprinkler heads come on one by one.
+def _alarm(signal, lamps, unit, flashes, p):
+    """The fire alarm: red lamps flash in turn along the service corridor.
 
-    `heads` are (x, z, seconds after the cue); `lamps` are (x, z, beats after the cue). Each lamp
-    flashes every second beat, `flashes` times. The water falls beside the walls, outside the
-    columns anybody stands in.
+    `lamps` are (x, z, beats after the cue). Each lamp flashes every second beat, `flashes` times.
+    (There were sprinklers too. The water did not read as water in the headset, so it is gone.)
     """
     name = 'HotelFireAlarm'
     root = Node(name)
     tiny, full = (.01, .01, .01), (1, 1, 1)
-    pipe, rose = root.shape(p.gunmetal), root.shape(p.red)
-    for index, (x, z, wait) in enumerate(heads):
-        wall = (NARROW - .16) * (1 if x > 0 else -1)
-        pipe.tube((wall, 3.3, z), (x, 3.26, z), .03, sides=5)
-        rose.lathe((x, 3.26, z), (x, 3.18, z), ((0, .03), (1, .09)), sides=6)
-        spray = root.child(f'{name}Spray{index}', at=(x, 3.18, z), scale=.01)
-        jets, splash = spray.shape(p.fblue), spray.shape(p.white)
-        for jet in range(6):
-            a = jet * 1.0472 + index
-            jets.tube((0, 0, 0), (.42 * cos(a), -3.14, .42 * sin(a)), .012, .03, sides=4)
-        splash.lathe((0, -3.16, 0), (0, -3.13, 0), ((0, .5), (1, .34)), sides=8)
-        spray.tween(signal, [('W', max(wait, .01)), ('S', tiny, full, .15), ('S', full, (1.12, 1, 1.12), .5),
-                             ('S', (1.12, 1, 1.12), full, .5)])
     for index, (x, z, beats) in enumerate(lamps):
         way = 1 if x > 0 else -1
         root.shape(p.gunmetal).box((x + way * .05, 2.9, z), (.1, .3, .3))
@@ -556,7 +563,7 @@ def stunt_pieces(stunts, modkit=False):
     heli_pass: [(seconds alongside, side, height)]; van: (seconds, z, wall span); doors: (seconds
     open, z, seconds the ropes drop); breach, shelf, cart, car: (seconds, z); heli_crash:
     (seconds of the hit, z, glass span); bike (the second it stops), mezzanine, tank, trolley: (seconds, z, side);
-    room_doors: [(seconds somebody appears, side, z)]; sprinklers: (seconds, z, heads, lamps,
+    room_doors: [(seconds somebody appears, side, z)]; alarm: (seconds, z, lamps,
     seconds per beat, flashes). Spans are z offsets from the piece.
     """
     p = Palette(modkit)
@@ -591,7 +598,7 @@ def stunt_pieces(stunts, modkit=False):
         add(_shelf('GunkataHotelShelf', p), 'GunkataHotelShelf', at, -8.3, z, yaw=pi, wake=8.0)
     if 'heli_crash' in stunts:
         at, z, span = stunts['heli_crash']
-        add(_heli_crash('GunkataHotelHeliCrash', span, p), 'GunkataHotelHeliCrash', at - .95, 0, z, wake=8.0)
+        add(_heli_crash('GunkataHotelHeliCrash', span, p), 'GunkataHotelHeliCrash', at - CRASH_LEAD, 0, z, wake=8.0)
     if 'cart' in stunts:
         at, z = stunts['cart']
         add(_cart('GunkataHotelCart', p), 'GunkataHotelCart', at - .75, 0, z, wake=4.0)
@@ -611,9 +618,9 @@ def stunt_pieces(stunts, modkit=False):
     if 'tank' in stunts:
         at, z, side = stunts['tank']
         add(_tank('GunkataHotelTank', side, p), 'GunkataHotelTank', at - .1, 0, z, wake=8.0)
-    if 'sprinklers' in stunts:
-        at, z, heads, lamps, unit, flashes = stunts['sprinklers']
-        add(_sprinklers('GunkataHotelAlarm', heads, lamps, unit, flashes, p), 'GunkataHotelAlarm', at, 0, z, wake=6.0)
+    if 'alarm' in stunts:
+        at, z, lamps, unit, flashes = stunts['alarm']
+        add(_alarm('GunkataHotelAlarm', lamps, unit, flashes, p), 'GunkataHotelAlarm', at, 0, z, wake=6.0)
     for index, (at, side, z) in enumerate(stunts.get('room_doors', ()), 1):
         name, signal = f'HotelRoomDoor{index}', f'GunkataHotelRoomDoor{index}'
         models.append(_room_door(name, signal, side, p))
@@ -666,7 +673,7 @@ def hotel_plan(chart, drop_beat, blast_beat, duration):
     drop = at(m(0)) * SPEED
     hall, middle, hall_end = _corridor(at, drop_beat)
     bar_end = at(m(192)) * SPEED
-    crash_z = cues['heli_crash'] * SPEED + 13.0     # its nose stops beside the two who arrive on the impact
+    crash_z = cues['heli_crash'] * SPEED + CRASH_AHEAD     # its nose stops beside the two who arrive on the impact
     gallery_end = crash_z + 8.5
     blast_z = at(m(blast_beat)) * SPEED + .5
     service_end = blast_z + 3.2
@@ -691,21 +698,12 @@ def hotel_plan(chart, drop_beat, blast_beat, duration):
     trolley_z = cues['trolley'] * SPEED + .5        # where the chart's pillar comes up
     # The aquarium stands across the join of two gallery bays, clear of their benches.
     tank_z = min((bay[0] for bay in bays(bar_end, gallery_end)), key=lambda z: abs(z - cues['tank'] * SPEED - 9.5))
-    # The alarm: a lamp every other bay, and a sprinkler head that comes on every second beat nine and a
-    # half metres ahead of the player, on alternate walls. None where the cart crosses or the wall blows in.
-    alarm, alarm_end = cues['sprinklers']
+    # The alarm: a lamp every other bay of the service corridor, flashing in turn. None where the cart
+    # crosses or a steel door opens.
+    alarm, alarm_end = cues['alarm']
     flashes = 23
-    door_zs = [z for _, _, z in getattr(chart, 'service_doors', ())]      # no water or lamp where a steel door opens
+    door_zs = [z for _, _, z in getattr(chart, 'service_doors', ())]
     unit = (alarm_end - alarm) / (2 * flashes)
-    heads, index = [], 0
-    while True:
-        wait = (2 + 2 * index) * unit
-        z = (alarm + wait) * SPEED + 9.5
-        if z > blast_z - 8:
-            break
-        if z > gallery_end + 1 and abs(z - cart_z) > 2.6 and all(abs(z - door) > 1.6 for door in door_zs):
-            heads.append(((1 if index % 2 else -1) * 4.1, z - gallery_end, wait))
-        index += 1
     lamps = [((1 if index % 2 else -1) * (NARROW - .1), z - gallery_end, index % 2)
              for index, z in enumerate(_frange(gallery_end + 3.0, blast_z - 9, 9.0))
              if abs(z - cart_z) > 1.6 and all(abs(z - door) > 1.2 for door in door_zs)]
@@ -714,7 +712,7 @@ def hotel_plan(chart, drop_beat, blast_beat, duration):
         'mezzanine': (cues['mezzanine'], mezz_z, 1),
         'trolley': (cues['trolley'], trolley_z, -1),
         'tank': (cues['tank'], tank_z, 1),
-        'sprinklers': (alarm, gallery_end, heads, lamps, unit, flashes),
+        'alarm': (alarm, gallery_end, lamps, unit, flashes),
         'room_doors': list(getattr(chart, 'doors', ())),
         'heli_pass': [(when, side, 3.3) for when, side in cues['heli_pass']],
         'heli_boss': boss,

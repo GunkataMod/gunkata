@@ -246,7 +246,7 @@ def grid_craft(times, modkit=False):
     for index, (at, side) in enumerate(times.get('sentinels', ()), 1):
         name, signal = f'GridSentinel{index}', f'GunkataGridSentinel{index}'
         models.append(_sentinel(name, signal, side, p))
-        active.append((_placement(name, at * SPEED, side * 9.6), at - 9))
+        active.append((_placement(name, at * SPEED, side * 10.6), at - 9))      # its feet clear of the cycles' walls at 7 m
         events.append((at - 3.4, signal))
     if 'ribbon' in times:
         name, signal = 'GridRibbonCutter', 'GunkataGridRibbonCutter'

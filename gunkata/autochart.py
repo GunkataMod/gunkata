@@ -1033,8 +1033,10 @@ def explain(chart):
     return '\n'.join(chart.log)
 
 
-def to_source(chart, name='draft_chart'):
-    """The draft as a Python function in the phrase notation of gunkata/scenes.py."""
+def to_source(chart, name='song_chart'):
+    """The draft as a Python function in the phrase notation of gunkata/scenes.py.
+
+    `name` is the function's name: pass `'KEY_chart'` for the level it goes into."""
     plan = chart.plan
 
     def number(value):

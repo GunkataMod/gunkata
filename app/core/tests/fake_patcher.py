@@ -2,7 +2,8 @@
 """A stand-in for the mod-kit helper (modkit/gunkata_modkit.py), with the same interface.
 
 `build IN OUT --work DIR [--gun-entry]` writes IN plus a marker and OUT.json beside it;
-`verify IN OUT --work DIR` checks that. Output is JSON lines like the real helper's.
+`verify IN OUT --work DIR` checks that. `sequences IN OUT` writes the synthetic sequence cache
+FAKE_PATCHER_SEQUENCES names, if IN is the stand-in original. Output is JSON lines like the real helper's.
 FAKE_PATCHER_FAIL=build|verify makes that command fail. Each call is appended to FAKE_PATCHER_LOG.
 """
 import hashlib
@@ -37,6 +38,20 @@ if command == 'version':
         source_sha256='0' * 64)
     sys.exit(0)
 source, out = args[1], args[2]
+if command == 'sequences':
+    # The real helper reads the game file; this one checks it was given the stand-in original and
+    # hands over the synthetic cache FAKE_PATCHER_SEQUENCES names. It records whether the input was there.
+    body = open(source, 'rb').read() if os.path.isfile(source) else b''
+    with open(os.environ['FAKE_PATCHER_LOG'] + '.sequences', 'a') as log:
+        log.write(source + '\n')
+    if not body.startswith(b'ORIGINAL') or MARKER in body:
+        say(event='result', ok=False, code='not_original', message='This is not the original Pistol Whip 1.6.0.2 game file. Nothing was written.')
+        sys.exit(2)
+    say(event='progress', message='Reading the enemy sequences from your game file')
+    cache = json.load(open(os.environ['FAKE_PATCHER_SEQUENCES']))
+    json.dump(cache, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
+    say(event='result', ok=True, output=out, count=len(cache['sequences']), game_version='1.6.0.2')
+    sys.exit(0)
 if os.environ.get('FAKE_PATCHER_FAIL') == command:
     print('AssertionError: data.unity3d is not the 1.6.0.2 original', file=sys.stderr)
     say(event='result', ok=False, code='verify_failed' if command == 'verify' else 'kit_assertion',

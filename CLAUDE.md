@@ -17,7 +17,8 @@ You are here because someone said something like "make me a level for this song 
 | Path | What it is |
 |---|---|
 | `gunkata/chartkit.py` | `Chart`: phrase notation, the report, the workout summary, easier difficulties |
-| `gunkata/scenes.py` | The three example levels: charts, stage builders, the registries a new level joins |
+| `gunkata/scenes.py` | The three example levels: charts, stage builders, and `song_scene`, which assembles any level |
+| `gunkata/levels/` | Your levels: one module each, written by `python3 -m gunkata new-level` and registered by itself |
 | `gunkata/autochart.py` | A first-draft chart from the accent map |
 | `gunkata/modelkit.py` | Low-polygon models as node trees with tweens |
 | `gunkata/perches.py`, `gunkata/obstacle_shells.py`, `gunkata/lighting.py` | Platforms for raised enemies, themed shells round the game's obstacles, colour cues |
@@ -25,49 +26,82 @@ You are here because someone said something like "make me a level for this song 
 | `gunkata/export.py` | Writes the ZIP |
 | `tools/listen.py` | Bar-by-bar drum and loudness map of a recording |
 | `tools/preview_scene.py`, `tools/check_sightlines.py`, `tools/flow_metrics.py`, `tools/model_view.py` | Desktop simulator, hidden-enemy check, comparison with the built-in charts, single-model render |
-| `tools/share_level.py` | Packs a level without its audio for sharing |
+| `tools/make_cover.py` | A level's cover image: the default one, or a frame of the built level |
+| `tools/share_level.py` | Packs a level for sharing without its audio and without the game's sequence definitions; validates and installs such packs |
 | `modkit/` | Patches the player's own game file with extra enemy sets, materials and invisible obstacles |
 | `app/` | Desktop app that installs shared levels and runs the mod kit |
 
 Detailed guides, to read when a step says so:
 
-- [docs/charting.md](docs/charting.md): how to chart so it flows, the numbers to aim for, phrase notation, and the list of things that cost a playtest to learn. **Read all of it before writing a chart.**
-- [docs/worlds.md](docs/worlds.md): how to build a themed world and register a new level.
-- [docs/music_to_chart.md](docs/music_to_chart.md): what the built-in charts do with the music, measured.
-- [docs/autochart.md](docs/autochart.md): the automatic first draft.
-- [docs/format.md](docs/format.md): what the game's loader accepts. Its last section, "How the game reads a scene", is authoritative; earlier sections are older notes.
-- [docs/sharing.md](docs/sharing.md): sharing a level without its audio, and the public level index.
-- [modkit/README.md](modkit/README.md), [app/README.md](app/README.md): the mod kit and the desktop app.
+- [docs/charting.md](docs/charting.md) (current): how to chart so it flows, the numbers to aim for, phrase notation, and the list of things that cost a playtest to learn. **Read all of it before writing a chart.**
+- [docs/worlds.md](docs/worlds.md) (current): scaffolding and registering a level, building a themed world, lighting, the game's enemy and obstacle sets.
+- [docs/autochart.md](docs/autochart.md) (current): the automatic first draft.
+- [docs/sharing.md](docs/sharing.md) (current): sharing a level without its audio, and the public level index.
+- [docs/music_to_chart.md](docs/music_to_chart.md) (reference): what the built-in charts do with the music, measured. charting.md carries its conclusions; read it when you want the evidence behind a number.
+- [docs/format.md](docs/format.md) (reference): what the game's loader accepts. Read its last section, "How the game reads a scene", which is authoritative. The earlier sections are older notes.
+- [docs/quest.md](docs/quest.md) (reference): copying a ZIP to the headset by hand, with or without adb.
+- [modkit/README.md](modkit/README.md), [app/README.md](app/README.md) (current): the mod kit and the desktop app.
+- Older notes, not needed to make a level: [docs/authoring.md](docs/authoring.md) (an earlier JSON route, `python3 -m gunkata chart`), [docs/cinematic.md](docs/cinematic.md) (the first staging of the examples), [docs/research.md](docs/research.md) (the first prototype). Where they disagree with charting.md or worlds.md, those are right. `docs/level-index-workflow.yml` is a sample for the level index repository.
+- `tools/check_contacts.py` and `tools/review_choreography.py` read an older registry in `gunkata/productions.py` and know only the three example levels. They are not steps of this workflow.
 
 ## The workflow
 
 ### 0. Ask before you start
 
-Get from the person: the path of their own audio file; the theme, in a sentence or two; whether a Quest is connected by USB with developer mode on; whether they want the mod kit (step 6). If they named moments they care about ("the drop at 1:10"), write them down.
+Get from the person: the path of their own audio file; the song's title and artist; the theme, in a sentence or two; where their game file is, or whether a Quest is connected by USB with developer mode on (step 1); whether they want the mod kit (step 6). If they named moments they care about ("the drop at 1:10"), write them down.
+
+When you cannot ask, or the person does not know, use these defaults and say in the hand-off which ones you used:
+
+| Unknown | Do this |
+|---|---|
+| Song title and artist | Read the file's tags: `ffprobe -v error -show_entries format_tags=title,artist:stream_tags=title,artist -of default=nw=1 "song.mp3"`. With no tags, use the file name as the title and `Unknown artist`. They become the level's name in the game, so say they are a guess. |
+| Mod kit | Do not build the mod-kit version. Build for the unmodified game only. |
+| Headset | `adb devices -l` answers it. With no headset, do everything up to step 6 and hand over the ZIP. |
+| Game file | Look for `main.2105.com.cloudheadgames.pistolwhip.obb` where the person keeps game files and in `local-data/`. Without it and without a headset you can listen, draft, design and run the tests, but you cannot build a ZIP: say so. |
+| Theme details | Decide, and write down what you decided. |
 
 ### 1. Set up (once per computer)
+
+**To build you need the game file, not the headset.** The headset is only for copying the file off it (route B) and for playing the level (step 7).
 
 ```sh
 python3 --version                      # 3.9 or newer
 python3 -m pip install -r requirements.txt     # numpy, scipy, Pillow for the tools
 ffmpeg -version                        # needed to read and encode audio
-adb devices -l                         # the headset should be listed as "device"
-adb shell dumpsys package com.cloudheadgames.pistolwhip | grep versionName    # must be 1.6.0.2
+python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt    # UnityPy, for `setup` only
 ```
 
-If `adb` is not on the PATH it is usually in the Android SDK's `platform-tools` folder. With several Android devices attached, add `-s SERIAL` (from `adb devices`) to every `adb` command.
+There are two Pythons on purpose. Your ordinary `python3` runs the builder, the tools and the tests. `.venv` (Python 3.12 with UnityPy and a pinned numpy, the mod kit's requirements) is used for one command, `setup --game-file`, and for the mod kit. Do not install `requirements.txt` into `.venv`: the mod kit's packages are pinned so that it writes the same bytes every time.
 
-The enemy sequence definitions are the game's data and are not in the repository. Read them from the player's own copy, once:
+The enemy sequence definitions are the game's data and are not in the repository. Read them once from the player's own game file, `main.2105.com.cloudheadgames.pistolwhip.obb` (1.6 GB). Take whichever route applies.
+
+**Route A: the game file is already on this computer.** Read it where it is. Any path will do. The file is only read: it is not copied into the repository and not changed.
 
 ```sh
+.venv/bin/python -m gunkata setup --game-file "/path/to/main.2105.com.cloudheadgames.pistolwhip.obb"
+```
+
+**Route B: copy it off the headset** (only when a headset is connected: USB, developer mode on).
+
+```sh
+adb devices -l                         # the headset should be listed as "device"
+adb shell dumpsys package com.cloudheadgames.pistolwhip | grep versionName    # must be 1.6.0.2
 mkdir -p local-data
 adb pull /sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb local-data/
-python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt
 .venv/bin/python -m gunkata setup --game-file local-data/main.2105.com.cloudheadgames.pistolwhip.obb
+```
+
+If `adb` is not on the PATH it is usually in the Android SDK's `platform-tools` folder. With several Android devices attached, add `-s SERIAL` (from `adb devices`) to every `adb` command. Keep the pulled file: it is also the original the mod kit needs, and the way back from a patch.
+
+Either way, check the result with the ordinary Python:
+
+```sh
 python3 -m gunkata setup               # prints "115 enemy sequences in .../local-data/sequences.json"
 ```
 
-The pull is 1.6 GB. Keep the file: it is also the original the mod kit needs, and the way back from a patch. `setup` refuses a file that is not the 1.6.0.2 original (a game already patched by the mod kit is refused too: use the saved original). Without the cache every build stops with a message that repeats these commands. If no headset is available yet you can still listen, draft and run the tests, but you cannot build.
+- **`setup` succeeding is the version check.** It refuses any file that is not the 1.6.0.2 original, by checksum, and says so when it passes. Without a headset there is no other check and none is needed. A game already patched by the mod kit is refused too: use the saved original.
+- `setup` takes a few seconds on a fast disk (1.7 s measured on one Mac). It copies the game data inside the file (0.5 GB) to the system temporary folder, reads it and deletes the copy. It prints the size and the folder before it starts. It writes one file, `local-data/sequences.json`.
+- Without that file every build stops with a message that repeats both routes. With no game file and no headset you can still listen, draft, design and run the tests, but you cannot build a ZIP.
 
 Then `python3 -m unittest discover -s tests` must pass. The tests use their own synthetic sequences (`tests/sequence_fixture.py`) and need no game file.
 
@@ -75,24 +109,38 @@ Then `python3 -m unittest discover -s tests` must pass. The tests use their own 
 
 ```sh
 python3 -m gunkata rhythm "song.mp3" -o local-scenes/song.rhythm.json   # a first estimate: read "grid" (bpm, offset, confidence)
-python3 -m demucs "song.mp3"                                # optional, much better drums: writes stems
-python3 tools/listen.py "song.mp3" --bpm 120 --offset 0.17 --stems separated/htdemucs/song --json local-scenes/song.accents.json
+python3 -m pip install demucs                               # optional, once: separated drums
+python3 -m demucs -o local-scenes/separated "song.mp3"      # writes local-scenes/separated/htdemucs/song/{drums,bass,other,vocals}.wav
+python3 tools/listen.py "song.mp3" --bpm 120 --offset 0.17 --stems local-scenes/separated/htdemucs/song --json local-scenes/song.accents.json
 ```
 
-- Read the "kick lands" line first. A steady non-zero figure is an offset error: correct `--offset`. A figure that grows is a tempo error or a played recording that drifts: give `--drift beat:seconds,...`. Rerun until it is near zero.
-- Find the real downbeat (`--downbeat N`): the first sound is often a pickup. charting.md, Method steps 1 and 2.
-- **Read every bar line of the output.** It is the nearest thing you have to hearing the song. Write down, with times: the sections; where the kick enters and leaves; dead stops; fills; the quiet bars; every jump in level and its size; and the three or four biggest moments. Those moments get the set pieces.
+- **The first estimate.** `rhythm` prints `"grid": {"bpm": 120.09, "offset": 0.02, "confidence": "estimated"}`. `confidence` has two values, `estimated` and `low`: both are guesses, and `low` is the weaker. A studio recording is nearly always at a whole tempo, so try the nearest whole number first (120, not 120.09) and let `listen.py` confirm it. This is a rule of thumb.
+- **Demucs is optional.** It is not in `requirements.txt`. Installing it pulls PyTorch (hundreds of megabytes to a few gigabytes, by platform) and its first run downloads a model (about 80 MB); these sizes are approximate and were not measured here. It needs the network once and takes minutes for a song on a CPU. The stems are named after the audio file. Keep them in `local-scenes/`. Leave out `--stems` to go without.
+- **What you lose without stems.** The kick and the sections are still reliable. Kick and snare are not told apart: expect `B` (both) on most beats of a groove and `fill` on many bars. So you cannot apply the rules that need the snare (strikes that lean to the snare, a strike on each hit of a fill). Say in the hand-off that the map was made without stems.
+- **Read the two "kick lands" lines first.** `kick lands N ms after the grid (middle half within M ms)`, then N for each quarter of the recording. N is the median distance of the strong kicks from the nearest half beat, positive when late. M is the width of the band that holds the middle half of them. Aim for N within 10 ms of zero and M under 45 ms: the map only hears a drum within 45 ms of a grid cell, and charting.md says tens of milliseconds are enough to feel wrong. These two thresholds are rules of thumb, not measured limits.
+  - N steady in every quarter: an offset error. Add N/1000 to `--offset`.
+  - M far over 45 ms and quarters that disagree: the tempo is wrong.
+  - Quarters that climb or fall steadily: a slightly wrong tempo, or a played recording that drifts. Give `--drift beat:seconds,...`.
+  - M a little over 45 ms with steady quarters (40 ms is fine): usually no stems, or kicks on the sixteenths.
+- **Find the real downbeat** (`--downbeat N`): the first sound is often a pickup (charting.md, Method steps 1 and 2). In the table, look for the kick on beats 1 and 3, the snare on 2 and 4, and section changes (`KICK BACK`, `kick out`, `HIT`) that begin at the start of a row. If they begin part way along the rows, try `--downbeat 1`, `2` or `3` and keep the one that lines them up. The same number is the level's `downbeat`.
+- **Read every bar line of the output.** It is the nearest thing you have to hearing the song. The legend for `K S B m`, the `#` bar and every note is printed under the table (`--no-legend` hides it; `--help` shows it). Write down, with times: the sections; where the kick enters and leaves; dead stops; fills; the quiet bars; every jump in level and its size; and the three or four biggest moments. Those moments get the set pieces.
 - Keep the accent map (`--json`). Steps 3, 5 and 6 use it. It derives from the recording, so it stays in `local-scenes/`.
 
 ### 3. Draft
 
-```python
-from gunkata.autochart import draft_chart, explain, to_source
-chart = draft_chart('local-scenes/song.accents.json', seed=0, style='balanced')
-print(explain(chart)); print(to_source(chart))
+```sh
+python3 -m gunkata new-level KEY --title "Song" --artist "Artist" --world "World name" --bpm 120 --offset 0.17
 ```
 
-Try a few seeds and styles (`balanced`, `melee`, `gun`, `cardio`; [docs/autochart.md](docs/autochart.md)). The draft is scaffolding: it gets density, rests and the empty bar before each drop about right and has no ideas. It has never been played in a headset. Paste `to_source` output into `gunkata/scenes.py` as `<key>_chart(duration)` and rewrite it section by section in step 4.
+This writes `gunkata/levels/KEY.py` (a chart stub, a lighting family, a road, the registration) and `tests/test_level_KEY.py`. The level builds at once and no other file needs editing ([docs/worlds.md](docs/worlds.md#adding-a-level-scaffold-it)). `KEY` is a short lower-case name; the title in the game becomes `Song - World name v1`.
+
+```python
+from gunkata.autochart import draft_chart, explain, to_source
+chart = draft_chart('local-scenes/song.accents.json', seed=0, style='balanced')     # outdoors: add open_sky=True
+print(explain(chart)); print(to_source(chart, name='KEY_chart'))
+```
+
+Try a few seeds and styles (`balanced`, `melee`, `gun`, `cardio`; [docs/autochart.md](docs/autochart.md)). `open_sky=True` lets enemies stand two rows up; leave it out under a roof. The draft is scaffolding: it gets density, rests and the empty bar before each drop about right and has no ideas. It is not checked for left/right balance, so read the `?` lines of the workout summary. It has never been played in a headset. Paste `to_source` output over the chart stub in `gunkata/levels/KEY.py` and rewrite it section by section in step 4.
 
 ### 4. Design
 
@@ -105,11 +153,14 @@ Chart ([docs/charting.md](docs/charting.md)):
 
 World ([docs/worlds.md](docs/worlds.md)):
 
-- Register the level under a new key (`SONGS`, `ENEMY_SETS`, `PERCH_STYLES`, `DOWNBEATS` and a builder in `song_scene` in `gunkata/scenes.py`; `BRIEFINGS`, `PALETTE_CUES` and `FAMILIES` in `gunkata/productions.py`; a cover PNG): worlds.md has the checklist and a minimal world that builds.
+- The level is already registered: `LEVEL` at the foot of `gunkata/levels/KEY.py` (step 3) holds its title, enemy set, downbeat, perch and shell styles, lighting family and road. Edit it there. worlds.md lists every field.
+- Enemy set: `Normal`, `Robots` and `Fantasy` are known to load. The others are untested: [worlds.md, "Enemy sets"](docs/worlds.md#enemy-sets) has the table and the fallback.
+- Cover: none is needed. The build makes a default one from the title and the level's colours. Once the level builds, `python3 tools/make_cover.py KEY --frame "local-scenes/Name.zip" --time 54` makes one from a frame ([worlds.md, "The cover"](docs/worlds.md#the-cover)).
+- Lighting: put the colours in `FAMILY` and nowhere else; the stage reads them from it. Build with `--accents` and no baking is needed. [worlds.md, "Lighting families"](docs/worlds.md#lighting-families) says what a family obliges, what main, fog and glow paint, and how to keep enemies visible in a dark palette.
 - Build a theme kit: ground and scenery that repeat every six to eight metres within nine metres of the lane, a shell style for the game's obstacles, a perch style for raised enemies, a lighting family (`Family` of `Look`s).
-- Build models with `gunkata/modelkit.py` and look at each one: `python3 tools/model_view.py BUILDER out.png --module gunkata.yourmodule` (BUILDER is a function in that module that returns a `Node`).
+- Build models with `gunkata/modelkit.py` and look at each one: `python3 tools/model_view.py BUILDER out.png --module gunkata.levels.KEY --views 0 315 270` (BUILDER is a function in that module that returns a `Node`; view 0 is what the approaching player sees: [worlds.md](docs/worlds.md#which-way-a-model-faces-and-the-view-angles)).
 - Stage set pieces with tweens fired by chart events, within about fourteen metres of the player (the fog is close). Bring enemies in through events where the theme allows: a door, a pod, a beam.
-- A prop the player must dodge is in place four seconds early and hides one of the game's obstacles, which is what actually collides.
+- A prop the player must dodge hides one of the game's obstacles, which is what actually collides. On an obstacle that cannot rise it is in place four seconds early. Sizes, the greatest depth along the lane, rotation signs and a worked example: [worlds.md, "Building a prop round an obstacle"](docs/worlds.md#building-a-prop-round-an-obstacle).
 
 The three example levels are worked examples for all of this: a neon grid chase (`derezzed`: `grid_*.py`), a hotel (`genesis`: `hotel_*.py`) and a gothic siege (`emperor`: `imperium*.py`).
 
@@ -120,15 +171,17 @@ Build (step 6), then run every check and fix what it reports. Repeat until clean
 | Check | Command | Meaning |
 |---|---|---|
 | Chart report | printed by the build | One line per section: enemies, enemies a minute, moves. Read each against the loudness of that section (charting.md, "What the music decides"). A line starting `!` with a time (`pillars on both halves leave no way through`, `shield guard under a duck bar`, `shield guards 0.20s apart`, too many shooters at once, an obstacle straight after a strike) stops the build with `Chart problems`: fix the chart at that time. |
-| Accents | build with `--accents local-scenes/song.accents.json` | `strikes on a drum hit: 22/22; shots on a drum or note: 72/73`, then each strike that lands on no drum. Move every one of those. |
+| Accents | build with `--accents local-scenes/song.accents.json` | `strikes on a drum hit: 22/22; shots on a drum or note: 72/73`, then each strike with no drum under it and each shot with nothing under it: time, bar and beat, token. Move every one of those. |
 | Workout | printed by the build | Squats and leans a minute, strikes per hand, spells of work and rest, left/right balance. A line starting `?` is a side taking more than 60%. |
 | Floating enemies | the build fails with `Enemies floating in mid-air` | A raised enemy has no perch. Add one, or lower the enemy. |
-| Sightlines | `python3 tools/check_sightlines.py "local-scenes/Name.zip" --lean 0.4` | Each line is an enemy the player cannot see (`blocked via <prop>`) or with `no surface at feet`. Clear all of them. |
-| Simulator | `python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --times 54 55 56 57` | Frames from a camera that leans and squats like a player. The game's own obstacles are red boxes at collider size. Look at a frame a second before every set piece and in every dense passage. Defects: red showing outside a shell; a prop wider than the red inside it; an enemy you cannot find; a set piece already grey with fog; a moving prop parked in the lane before its cue. Add `--clip out.mp4 --clip-range START STOP` for a moving clip. `--difficulty` chooses the chart. |
-| Flow | `python3 tools/flow_metrics.py "local-scenes/Name.zip"` | Density, rests, height and aim swing beside the built-in charts' figures in charting.md. |
-| Tests | `python3 -m unittest discover -s tests` | Must pass. Add a test for your level's invariants next to the examples in `tests/test_chartkit.py`. |
+| Sightlines | `python3 tools/check_sightlines.py "local-scenes/Name.zip" --lean 0.4` | Each line names an enemy by the time it was written on, its token, column, height and sequence. Fix every `MUST FIX` line (`hidden`, `partly hidden`, `floating: no surface at feet`); the command exits with status 1 while one is left. An `acceptable` line is an enemy on the open side of a pillar that the lean uncovers: leave it. Look at each `RUN-IN` line: a runner that starts behind scenery (charting.md, "Choosing your lane width"). The output starts with this legend. |
+| Simulator | `python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --times 54 55 56 57` | Frames from a camera that leans and squats like a player. The game's own obstacles are red boxes at collider size. Look at a frame a second before every set piece and in every dense passage. Defects: red showing outside a shell; a prop wider than the red inside it; an enemy you cannot find; a set piece already grey with fog; a moving prop parked in the lane before its cue. Add `--clip out.mp4 --clip-range START STOP` for a moving clip. `--motion-event EVENT` renders four frames round a set piece's event and needs no `--times`. `--difficulty` chooses the chart. `--help` explains the lines printed to the terminal and when the camera squats. |
+| Flow | `python3 tools/flow_metrics.py "local-scenes/Name.zip"` | Density, rest bars, height, aim swing and hand-offs, each beside the 10th percentile, median and 90th percentile of the built-in Hard charts. The reference figures ship with the repository and the output says what each row means. A figure outside the range is unusual, not wrong. |
+| Tests | `python3 -m unittest discover -s tests` | Must pass. Add a test for your level's invariants next to the examples in `tests/test_chartkit.py`. One file: `python3 -m unittest tests.test_chartkit`; one test: add `-k NAME`. |
 
-Look at the rendered frames yourself. Do not report a check as passed because the command exited with status 0.
+Look at the rendered frames yourself. Do not report a check as passed because the command exited with status 0: only the sightline check sets its exit status by what it found.
+
+A scaffolded level has its own test, `tests/test_level_KEY.py`: put the level's invariants there.
 
 ### 6. Build both versions
 
@@ -137,15 +190,20 @@ python3 -m gunkata cinematic "local-scenes/Song - World v1.zip" --track KEY --au
 python3 -m gunkata cinematic "local-scenes/Song - World v1 (mod kit).zip" --track KEY --audio "song.mp3" --accents local-scenes/song.accents.json --modkit --title "Song - World v1 (mod kit)"
 ```
 
-- The first plays on the unmodified game. The second needs a game patched with the mod kit ([modkit/README.md](modkit/README.md)): invisible obstacles inside exact-size shells, painted materials, and the kit's enemy sets. Build the mod-kit version only if the person wants the kit, and say plainly that it modifies their installed game and how to undo it.
-- The command refuses to overwrite a file. Put a version number in the title and raise it for every build you send: the game lists levels by title.
+- The first plays on the unmodified game. The second needs a game patched with the mod kit ([modkit/README.md](modkit/README.md)): invisible obstacles inside exact-size shells, painted materials, and the kit's enemy sets. Build the mod-kit version only if the person wants the kit, and say plainly that it modifies their installed game and how to undo it. If they have not said, do not build it.
+- The command refuses to overwrite a file. While you fix and rebuild the same ZIP (step 5), add `--overwrite`. For every build you send, raise the version number in the title (`title` in the level's `LEVEL`, or `--title`) and in the file name: the game lists levels by title.
+- **An untested enemy set needs a fallback.** If the level names a set other than `Normal`, `Robots` or `Fantasy`, also build it with `--classic-targets --title "Song - World v1 (Normal enemies)"`. That flag writes the enemy set `Normal` and changes nothing else. Send both. If the first does not load and the second does, the set was the cause ([worlds.md, "Enemy sets"](docs/worlds.md#enemy-sets)).
+- Finished ZIPs stay in `local-scenes/`, which git ignores: they contain the song. Give the person the full path of each ZIP in the hand-off. Do not copy them into a tracked folder.
 - `--difficulty Normal` or `Easy` builds the thinned chart as a separate level.
 - Run step 5 on each ZIP you intend to send.
 
 ### 7. Send to the headset
 
+Only when a headset is connected (`adb devices -l` lists it as "device"). Without one, hand over the ZIP paths and these commands, and go to step 8.
+
 ```sh
 adb shell am force-stop com.cloudheadgames.pistolwhip
+adb shell mkdir -p /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip
 adb push "local-scenes/Song - World v1.zip" /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip/
 adb shell ls -l /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip/
 ```
@@ -168,4 +226,4 @@ Turn each answer into a change in the chart or the world, rebuild under the next
 
 ## Sharing a finished level
 
-A built ZIP contains the song, so it is never shared as it is. `python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --song-title "Song" --artist "Artist"` writes a folder without the audio, with a fingerprint the installer uses to fit the other player's own copy of the song; `validate` checks it. [docs/sharing.md](docs/sharing.md) describes the public level index and how to submit to it.
+A built ZIP contains the song and the game's enemy sequence definitions (copied from `local-data/`), so it is never shared as it is. `python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --song-title "Song" --artist "Artist"` writes a folder without either: a fingerprint lets the installer fit the other player's own copy of the song, and the level lists the names of the sequences it uses. `python3 tools/share_level.py validate out/<slug>` must pass before the folder goes anywhere; it rejects audio and any sequence definition. `install` (and the desktop app) put the definitions back from the installing player's own game, so `install` needs step 1's `setup` on that computer. [docs/sharing.md](docs/sharing.md) has the rule, the public level index and how to submit to it.

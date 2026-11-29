@@ -33,6 +33,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt
 .venv/bin/python modkit/gunkata_modkit.py status  main.2105.com.cloudheadgames.pistolwhip.obb
 .venv/bin/python modkit/gunkata_modkit.py build   original/main.2105….obb  out/main.2105….obb  --work work/
 .venv/bin/python modkit/gunkata_modkit.py verify  original/main.2105….obb  out/main.2105….obb  --work work/
+.venv/bin/python modkit/gunkata_modkit.py sequences original/main.2105….obb  sequences.json
 ```
 
 The game file is `/sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb` on the headset. Copy it off with `adb pull`, **keep that copy**, and copy the built file back to the same place with the game closed. The kit itself never talks to a headset and never writes to its input.
@@ -54,6 +55,7 @@ Every command prints JSON lines: `{"event": "progress", …}` while it works and
   ```
 
 - **`verify ORIGINAL OUT`** checks both files against that JSON, then reloads the patched file from disk and runs the kit's own checks: the archive has the same entries in the same order with only the game data and the sound bank changed; no object of the game is lost; every object that differs is one the kit meant to change; every added object is accounted for.
+- **`sequences ORIGINAL OUT.json`** reads the game's enemy sequence definitions out of the original 1.6.0.2 file and writes them as the cache `python3 -m gunkata setup` writes (it runs the same code, `gunkata/sequences.py`). It patches nothing. The desktop app uses it to complete a level shared without game data ([docs/sharing.md](../docs/sharing.md)); the file it writes is the player's own and is not for sharing.
 
 ## How it works
 

@@ -73,13 +73,23 @@ def png(width=64, height=64):
             + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+SEQUENCE_NAMES = ('__DefaultEnemySequence', 'BeatSpawn_Stationary')
+
+
+def sequence_dictionary(names=SEQUENCE_NAMES):
+    """A built level's sequence dictionary, with the synthetic definitions the tests use."""
+    wanted = [entry for entry in sequence_fixture.sequences() if entry['name'] in names]
+    return json.dumps({'version': '0.4', 'sequences': wanted}, ensure_ascii=False, separators=(',', ':')).encode()
+
+
 def level_zip(path, audio, *, title='Test Song - Test Stage', obstacle_set='Rocks', enemy_set='Normal',
-              material='(DoNotEdit)LiveMat_Props', song_length=None):
+              material='(DoNotEdit)LiveMat_Props', song_length=None, sequences=None):
     info = share.ogg_info(audio)
     level = {'version': '0.4', 'sceneDisplayName': title, 'songDisplayName': title,
              'songLength': song_length or share._number(info[0]), 'songLocation': 'song.ogg',
              'description': 'A test.', 'mapper': 'Tester', 'songArtist': 'Nobody', 'tempo': '120',
              'previewTime': 7, 'art': 'cover.png', 'maps': ['Map'], 'sharedLevelArt': 'Map_SharedArt.pw_art',
+             'sequenceDictionary': 'Map_sequenceDictionary.pw_seq',
              'obstacleSet': obstacle_set, 'enemySet': enemy_set, 'difficulty': 'Normal'}
     prop = {'name': 'Box', 'components': [{'type': 'Transform', 'values': '0,0,0,0,0,0,1,1,1,1'}],
             'children': [{'name': 'Mesh', 'children': [], 'components': [
@@ -90,12 +100,16 @@ def level_zip(path, audio, *, title='Test Song - Test Stage', obstacle_set='Rock
            'staticCullingRanges': [{'range': '0,1', 'members': [{'name': 'Box'}, {'name': 'Box'}]}],
            'dynamicCullingRanges': []}
     beats = {'version': '0.4', 'beatData': [
-        {'time': '1', 'targets': [{'enemyType': 'Normal'}], 'obstacles': [], 'dynamicObstacles': []},
-        {'time': '2', 'targets': [{}, {}], 'obstacles': [{}], 'dynamicObstacles': []}]}
+        {'time': '1', 'targets': [{'enemyType': 'Normal', 'enemySequence': '__DefaultEnemySequence'}],
+         'obstacles': [], 'dynamicObstacles': []},
+        {'time': '2', 'targets': [{'enemySequence': 'BeatSpawn_Stationary'}, {}], 'obstacles': [{}],
+         'dynamicObstacles': []}]}
     with zipfile.ZipFile(path, 'w') as archive:
         archive.writestr('level.pw', json.dumps(level), compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr('Map.pw_beat', json.dumps(beats), compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr('Map_SharedArt.pw_art', json.dumps(art), compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr('Map_sequenceDictionary.pw_seq', sequences or sequence_dictionary(),
+                         compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr('cover.png', png())
         archive.writestr('song.ogg', audio)
     return path
@@ -128,7 +142,7 @@ class ShareTests(unittest.TestCase):
         with zipfile.ZipFile(self.shared / 'level.gunkata.zip') as archive:
             self.assertNotIn('song.ogg', archive.namelist())
             self.assertIn('level.pw', archive.namelist())
-        self.assertEqual(manifest['format'], 1)
+        self.assertEqual(manifest['format'], 2)
         self.assertEqual(manifest['title'], 'Test Song - Test Stage')
         self.assertEqual(manifest['song'], {'title': 'Test Song', 'artist': 'Nobody'})
         self.assertEqual(manifest['mapper'], 'Tester')
@@ -166,6 +180,73 @@ class ShareTests(unittest.TestCase):
             self.assertAlmostEqual(seconds, float(json.loads(after.read('level.pw'))['songLength']), delta=0.001)
             self.assertIsInstance(json.loads(after.read('level.pw'))['previewTime'], int)
         self.assertEqual(report['sha256'], share.sha256_file(out))
+        self.assertEqual(report['sequences'], sorted(SEQUENCE_NAMES, key=str.lower))
+
+    def test_a_shared_level_names_its_sequences_and_carries_none(self):
+        self.assertEqual(self.manifest['sequences'], sorted(SEQUENCE_NAMES, key=str.lower))
+        with zipfile.ZipFile(self.shared / 'level.gunkata.zip') as archive:
+            stub = json.loads(archive.read('Map_sequenceDictionary.pw_seq'))
+            self.assertEqual(stub, {'version': '0.4', 'sequences': [{'name': name}
+                                                                    for name in self.manifest['sequences']]})
+            for name in archive.namelist():
+                body = archive.read(name)
+                for word in (b'enemyAction', b'playerActionLerp', b'SequenceStartTime', b'LocalEndingPoint'):
+                    self.assertNotIn(word, body, name)
+        with zipfile.ZipFile(self.level) as built:
+            self.assertIn(b'enemyAction', built.read('Map_sequenceDictionary.pw_seq'))
+
+    def test_install_needs_the_players_own_sequences(self):
+        audio = self.wav('needs.wav', self.samples)
+        out = self.scratch / 'needs.zip'
+        nowhere = self.scratch / 'no-such-cache.json'
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(self.shared, audio, out, sequences=nowhere)
+        self.assertEqual(caught.exception.code, 'no_sequences')
+        self.assertIn('gunkata setup --game-file', str(caught.exception))
+        # A cache from elsewhere that lacks a name the level uses.
+        partial = self.scratch / 'partial-cache.json'
+        entries = [entry for entry in sequence_fixture.sequences() if entry['name'] != 'BeatSpawn_Stationary']
+        partial.write_text(json.dumps({'version': '0.4', 'sequences': entries}))
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(self.shared, audio, out, sequences=partial)
+        self.assertEqual(caught.exception.code, 'missing_sequences')
+        self.assertIn('BeatSpawn_Stationary', str(caught.exception))
+        self.assertFalse(out.exists())
+        # "check" still compares the audio, and says what is missing.
+        report = share.install(self.shared, audio, None, check_only=True, sequences=nowhere)
+        self.assertTrue(report['ok'])
+        self.assertIn('gunkata setup', report['warnings'][0])
+        # The cache can be named explicitly.
+        report = share.install(self.shared, audio, out, sequences=sequence_fixture.PATH)
+        with zipfile.ZipFile(self.level) as before, zipfile.ZipFile(out) as after:
+            self.assertEqual(before.read('Map_sequenceDictionary.pw_seq'),
+                             after.read('Map_sequenceDictionary.pw_seq'))
+
+    def test_pack_refuses_a_sequence_that_is_not_the_games_own(self):
+        changed = json.loads(sequence_dictionary())
+        changed['sequences'][0]['playerActionLerp'] = 0.5
+        invented = json.loads(sequence_dictionary())
+        invented['sequences'][0]['name'] = 'MyOwnDance'
+        for number, dictionary in enumerate((changed, invented)):
+            level = level_zip(self.scratch / f'own-{number}.zip', self.audio, title=f'Own {number}',
+                              sequences=json.dumps(dictionary))
+            with self.assertRaises(share.ShareError) as caught:
+                share.pack(level, self.scratch / 'own', previews=False)
+            self.assertEqual(caught.exception.code, 'custom_sequence')
+            self.assertFalse((self.scratch / 'own' / f'own-{number}').exists())
+        with self.assertRaises(share.ShareError) as caught:
+            share.pack(self.level, self.scratch / 'own', previews=False, sequences=self.scratch / 'none.json')
+        self.assertEqual(caught.exception.code, 'no_sequences')
+
+    def test_a_share_in_the_format_that_carried_sequences_is_refused(self):
+        old = Path(shutil.copytree(self.shared, self.scratch / 'format-1' / self.shared.name))
+        manifest = json.loads((old / 'manifest.json').read_text())
+        manifest['format'] = 1
+        (old / 'manifest.json').write_text(json.dumps(manifest))
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(old, self.wav('format-1.wav', self.samples), self.scratch / 'format-1.zip')
+        self.assertEqual(caught.exception.code, 'unsupported_format')
+        self.assertIn('pack it again', str(caught.exception))
 
     def check_offset(self, name, seconds, **encode):
         """Install a shifted copy, then measure the audio that was written against the chart."""
@@ -397,6 +478,48 @@ class ValidateTests(unittest.TestCase):
             self.rezip(folder, {'cover2.png': body})
             self.assertEqual(self.codes(folder), ['audio_in_level'], body[:12])
 
+    def test_sequence_definitions_are_found_wherever_they_are(self):
+        built = sequence_dictionary()
+
+        def replaced(folder, name, body):
+            path = folder / 'level.gunkata.zip'
+            with zipfile.ZipFile(path) as archive:
+                entries = [(item.filename, item.compress_type, archive.read(item)) for item in archive.infolist()]
+            with zipfile.ZipFile(path, 'w') as archive:
+                for entry_name, method, old in entries:
+                    entry = zipfile.ZipInfo(entry_name)
+                    entry.compress_type = method
+                    archive.writestr(entry, body if entry_name == name else old)
+            self.seal(folder)
+
+        # The dictionary as a built level has it: what format 1 shipped.
+        folder = self.copy()
+        replaced(folder, 'Map_sequenceDictionary.pw_seq', built)
+        self.assertEqual(self.codes(folder), ['sequence_data_in_level'])
+        # One definition among names, a single action, a lone timing value.
+        one = json.loads(built)['sequences'][0]
+        for sequences in ([{'name': 'BeatSpawn_Stationary'}, one],
+                          [{'name': 'A', 'enemySequence': one['enemySequence'][:1]}],
+                          [{'name': 'A', 'playerActionLerp': 0.1}],
+                          [{'name': 'A', 'enemySequence': []}],
+                          [{'name': 'A', 'note': 'x'}], [{'name': ''}], [{'name': 'A'}, {'name': 'A'}], ['A']):
+            folder = self.copy()
+            replaced(folder, 'Map_sequenceDictionary.pw_seq', json.dumps({'version': '0.4', 'sequences': sequences}))
+            self.assertIn('sequence_data_in_level', self.codes(folder), sequences)
+        # Hidden in another level file, at any depth, or under an escaped key.
+        for name, body in (('Map_notes.pw_meta', built),
+                           ('Map_extra.pw_art', json.dumps({'props': [{'deep': [{'x': one['enemySequence'][0]}]}]})),
+                           ('Map_extra.pw_meta', '{"a":{"enemy\\u0041ction":"EnemyActionFire"}}')):
+            folder = self.copy()
+            self.rezip(folder, {name: body})
+            self.assertEqual(self.codes(folder), ['sequence_data_in_level'], name)
+        # A target naming its sequence is a name, not a definition; so is the stub.
+        self.assertEqual(self.codes(self.good), [])
+        # The manifest's list is the stub's.
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(sequences=['__DefaultEnemySequence']))
+        self.assertEqual(self.codes(folder), ['metadata_mismatch'])
+
     def test_audio_by_name_or_outside_the_entries_is_found(self):
         folder = self.copy()
         self.rezip(folder, {'song.ogg': b'not really audio'})
@@ -517,7 +640,7 @@ class ValidateTests(unittest.TestCase):
         self.edit(folder, lambda manifest: manifest.update(format=2, title='T', requires=[]))
         self.assertIn('manifest_wrong_type', self.codes(folder))
         folder = self.copy()
-        self.edit(folder, lambda manifest: manifest.update(format=2))
+        self.edit(folder, lambda manifest: manifest.update(format=1))
         self.assertEqual(self.codes(folder), ['unsupported_format'])
         folder = self.copy()
         self.edit(folder, lambda manifest: manifest['files'].update(level='../level.gunkata.zip'))

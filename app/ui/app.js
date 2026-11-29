@@ -361,6 +361,7 @@
       state.audioReport ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, 'It matches. '), View.audioSummary(state.audioReport))) : null,
       state.audioError ? errorBox(state.audioError) : null,
       h('h3', null, '2. Install'),
+      h('p', { class: 'small muted' }, View.sequencesNote(level)),
       device ? h('p', { class: 'muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying.')
         : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))),
       h('div', { class: 'row' }, button('Install on headset', () => install(), 'action', !ready || !device),
@@ -383,7 +384,7 @@
       parts.push(errorBox(state.libraryError, h('div', { class: 'row' }, button('Open Settings', () => show('settings'), 'action'))));
     } else if (state.library) {
       const levels = View.filterLevels(state.library.levels, state.filter);
-      parts.push(h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ' + state.library.levels.length + ' levels, shared without audio.'),
+      parts.push(h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ' + state.library.levels.length + ' levels, shared without audio and without game data.'),
         h('div', { class: 'row filters' }, [['all', 'All'], ['stock', 'Stock game'], ['kit', 'Needs mod kit']].map(([value, label]) =>
           h('button', { class: 'plain' + (state.filter === value ? ' current' : ''), 'aria-pressed': String(state.filter === value),
             onclick: () => { state.filter = value; renderLibrary(); } }, label))),
@@ -561,7 +562,7 @@
       notice,
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
-      h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
+      h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
   }
 
   // ---------------------------------------------------------------- start

@@ -91,7 +91,16 @@ class AccentCueTests(unittest.TestCase):
 
 class StockLightingTests(unittest.TestCase):
     def test_baked_cues_match_the_families_and_are_fit_to_export(self):
+        import json
+
+        from gunkata.lighting import BAKED
+
+        on_file = json.loads(BAKED.read_text())
         for track, family in FAMILIES.items():
+            # The three example levels are always baked. A level in gunkata/levels/ may be built from its
+            # accent map alone; once it has baked cues they are held to the same rules.
+            if track not in ('derezzed', 'genesis', 'emperor') and track not in on_file:
+                continue
             cues = baked(track, family)
             self.assertIsNotNone(cues, f'{track}: re-bake gunkata/data/lighting.json (python3 -m gunkata.lighting)')
             self.assertEqual(check(cues, cues[-1][1]), [])
@@ -99,7 +108,8 @@ class StockLightingTests(unittest.TestCase):
             # One bar of the accent, on the level's biggest hit.
             flashes = [cue for cue in cues if cue[2] == family.accent.main]
             self.assertEqual(len(flashes), 1)
-            self.assertAlmostEqual(flashes[0][0], family.peak, places=2)
+            if family.peak is not None:
+                self.assertAlmostEqual(flashes[0][0], family.peak, places=2)
             self.assertEqual(flashes[0][5], 0)
 
     def test_baked_cues_are_ignored_for_another_recording_or_a_changed_family(self):

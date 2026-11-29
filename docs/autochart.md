@@ -13,12 +13,12 @@ from gunkata.autochart import draft_chart, explain, to_source
 
 chart = draft_chart('song.accents.json', seed=0, style='balanced', difficulty='hard')
 print(explain(chart))      # one line per section: what was heard, what was chosen
-print(to_source(chart))    # the same chart as a Python function, to paste into gunkata/scenes.py
+print(to_source(chart, name='KEY_chart'))    # the same chart as a Python function, to paste into your level's module
 ```
 
 1. Run `listen.py` with `--json`. Check tempo, offset and the real downbeat first (`docs/charting.md`, steps 1 and 2): the draft trusts the bar lines it is given.
 2. Call `draft_chart`. Try a few seeds and keep the one whose `explain` reads best.
-3. Paste the output of `to_source` beside the charts in `gunkata/scenes.py` and edit it section by section. Each section carries its explanation as a comment.
+3. Paste the output of `to_source` over the chart stub in your level's module (`gunkata/levels/KEY.py`, made by `python3 -m gunkata new-level`: [worlds.md](worlds.md)) and edit it section by section. Each section carries its explanation as a comment. The beats are plain beat numbers. A draft is not checked for left/right balance: read the `?` lines of the workout summary the build prints.
 4. Build the scene as usual and read the report. Then play it.
 
 | Argument | Meaning |

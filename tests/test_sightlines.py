@@ -10,7 +10,10 @@ if find_spec("numpy") and find_spec("PIL"):
     import numpy as np
 
     from test_export import ogg_identification_fixture
-    from tools.check_sightlines import GeometryIndex, _landmark_names, _severity, _visibility
+    from tools.check_sightlines import (ACCEPTABLE, KIND_LETTERS, MUST_FIX, SEQUENCE_NAMES, GeometryIndex, MeshBatch,
+                                        _judge, _landmark_names, _severity, _visibility, check, describe, identity,
+                                        main as sightlines_main)
+    from gunkata.chartkit import KINDS, SEQUENCES, Chart
     from tools.preview_scene import Scene
     from tools.target_pose import pose, sequence_moves, target_position
     from gunkata.export import build_scene
@@ -60,6 +63,115 @@ class SightlineTests(unittest.TestCase):
         move = [(0, .5, np.zeros(3), np.array([0, 0, 2]))]
         np.testing.assert_allclose(point + facing @ pose(move, 1), [2, 1.35, 10.5])
 
+
+    def test_a_line_names_the_enemy_as_the_chart_wrote_it(self):
+        self.assertEqual(KIND_LETTERS, {name: letter for letter, name in KINDS.items()})
+        self.assertEqual(SEQUENCE_NAMES, {name: short for short, name in SEQUENCES.items()})
+        chart = Chart(150, 0.0, 60)         # at 150 BPM a pop-in is written two beats early: 0.8 s
+        chart.phrase(8, "nF-2^ t+1 s-- m+:rideBeat cN0:bsE")
+        chart.foe(20, 1, 0, "n", seq="bs", dx=1.35, dz=-2)
+        found = [identity(target, float(row["time"]), 150) for row in chart.beat_data() for target in row["targets"]]
+        self.assertEqual(sorted((who["written"], who["token"]) for who in found),
+                         [(3.2, "nF-2^"), (3.6, "t+1"), (4.0, "s--"), (4.4, "m+:rideBeat"), (4.8, "cN0:bsE"),
+                          (8.0, "n+1:bs (dx=1.35, dz=-2)")])
+        raised = next(who for who in found if who["token"] == "nF-2^")
+        self.assertEqual((raised["column"], raised["row"], raised["x"], raised["height"], raised["sequence"]),
+                         (-2, 1, -6.0, 4.0, "BeatSpawn_Stationary"))
+
+    def test_a_lean_past_an_obstacle_is_acceptable_and_everything_else_is_must_fix(self):
+        def hit(name, middle):
+            return {"object": name, "distance": 3.0, "point": [0, 1, 3], "middle": middle}
+
+        def sample(hits, lean_clear=(), leaning=0.0, lean=True):
+            eyes = {"left": {"torso": hits[0], "head": hits[1]}, "right": {"torso": hits[2], "head": hits[3]}}
+            result = {"visibility": _severity(eyes), "eyes": eyes, "support": {"object": "Floor"},
+                      "player_lean": leaning}
+            if lean:
+                result["lean"] = {side: {"visibility": "clear" if side in lean_clear else "blocked"}
+                                  for side in ("left", "right")}
+            return result
+
+        left_pillar, wall = hit("ShellHotelPillar", -.375), hit("SaloonFront", 6.0)
+        # On the open side of a pillar on the left half: the lean to the right, away from it, shows the enemy.
+        (verdict, text), = _judge(sample([left_pillar, left_pillar, None, None], ["right"]), .4)
+        self.assertEqual(verdict, ACCEPTABLE)
+        self.assertIn("clear with a right lean", text)
+        # The same enemy seen only by leaning toward the pillar is not the idiom.
+        (verdict, text), = _judge(sample([left_pillar, left_pillar, None, None], ["left"]), .4)
+        self.assertEqual(verdict, MUST_FIX)
+        self.assertIn("toward the obstacle", text)
+        # Hidden from the upright eyes is a fault even where a lean would uncover it, and the line says why...
+        (verdict, text), = _judge(sample([left_pillar] * 4, ["right"]), .4)
+        self.assertEqual(verdict, MUST_FIX)
+        self.assertTrue(text.startswith("hidden by ShellHotelPillar [4/4 rays]; a right lean uncovers it, but upright"))
+        # ...unless the player is at that pillar and already leaning that way.
+        (verdict, text), = _judge(sample([left_pillar] * 4, ["right"], leaning=.2), .4)
+        self.assertEqual(verdict, ACCEPTABLE)
+        # Scenery asks for no lean, and with no --lean nothing can be called acceptable.
+        self.assertEqual(_judge(sample([wall, wall, None, None], ["left"]), .4)[0][0], MUST_FIX)
+        (verdict, text), = _judge(sample([left_pillar, left_pillar, None, None], lean=False), 0)
+        self.assertEqual(verdict, MUST_FIX)
+        self.assertIn("--lean 0.4", text)
+        floating = sample([None] * 4)
+        floating["support"] = None
+        self.assertEqual(_judge(floating, .4), [(MUST_FIX, "floating: no surface at feet")])
+        self.assertEqual(_judge(sample([None] * 4), .4), [])
+
+    def test_report_sorts_hidden_floating_and_run_in_enemies_and_sets_the_exit_status(self):
+        def plane(corners):
+            a, b, c, d = (np.asarray(corner, dtype=float) for corner in corners)
+            return np.asarray([(a, b, c), (a, c, d)])
+
+        chart = Chart(120, 0.0, 30)
+        chart.phrase(12, "n0&n+2&n-2 . . . |C")       # the centre runner stands behind the pillar four beats on
+        chart.phrase(24, "n-1^! . m- . b0")            # nothing under the raised one; riders and bombs may fly
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "sight.zip"
+            path.write_bytes(build_scene(chart.draft([("Steady", 0, 30)]), title="Sight fixture",
+                                         audio=ogg_identification_fixture(30)))
+
+            def street(wall_x):
+                geometry = GeometryIndex(Scene(path))
+                geometry.store(MeshBatch.from_faces("Floor", plane([(-30, 0, 0), (30, 0, 0), (30, 0, 120), (-30, 0, 120)])))
+                geometry.store(MeshBatch.from_faces("SaloonFront", plane([(wall_x, 0, 0), (wall_x, 6, 0),
+                                                                          (wall_x, 6, 120), (wall_x, 0, 120)])))
+                return geometry
+
+            # A street whose right-hand fronts stand 7 m out: column +2 (x = 6) is in the street, but its
+            # runner starts further out, behind the front. The synthetic default sequence of the tests
+            # spawns 0.3375 s and 1.35 m back; the game's own spawns 1.25 s and 5 m back, at x = 11.
+            report = check(path, lean=.4, geometry=street(7))
+            by_token = {row["token"]: row for row in report["targets"]}
+            self.assertEqual({token: row["verdict"] for token, row in by_token.items()},
+                             {"n0": MUST_FIX, "n+2": "clear", "n-2": "clear", "n-1^": MUST_FIX,
+                              "m-": "clear", "b0": "clear"})
+            self.assertEqual((by_token["n-1^"]["written"], by_token["n-1^"]["time"]), (12.0, 11.5))
+            self.assertEqual(by_token["n+2"]["run_in"]["start"], [7.35, 0.0, 30.0])
+            self.assertEqual(by_token["n+2"]["run_in"]["objects"], ["SaloonFront"])
+            self.assertIsNone(by_token["n-2"]["run_in"])
+            self.assertEqual((report["must_fix"], report["acceptable"], report["run_ins"]), (2, 0, 1))
+            head, *lines = describe(report)
+            self.assertIn("2 must fix, 0 acceptable, 4 clear; 1 run-ins to check", head)
+            self.assertEqual([line.split(" seen at")[0].split(" starts at")[0] for line in lines], [
+                "MUST FIX      6.00s n0 (Normal, column 0, Middle, __DefaultEnemySequence)",
+                "RUN-IN        6.00s n+2 (Normal, column +2, Middle, __DefaultEnemySequence)",
+                "MUST FIX     12.00s n-1^ (Normal, column -1, 4 m up, Middle, BeatSpawn_Stationary; appears 11.50s)"])
+            self.assertIn("hidden by ObstacleSidestep [4/4 rays]", lines[0])
+            self.assertRegex(lines[1], r"starts at x \+7\.3 m, 0\.33\d s before it arrives, hidden by SaloonFront$")
+            self.assertIn("floating: no surface at feet", lines[2])
+            self.assertFalse(any("hidden" in line and "visible" in line for line in lines))
+            # With the fronts 12 m out the runner starts in the open.
+            self.assertEqual(check(path, lean=.4, geometry=street(12))["run_ins"], 0)
+
+            # The command exits 1 while anything must be fixed (this fixture has no floor of its own).
+            import contextlib, io, sys
+            argv, sys.argv = sys.argv, ["check_sightlines.py", str(path), "--lean", "0.4"]
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(sightlines_main(), 1)
+            finally:
+                sys.argv = argv
+            self.assertIn("A level passes when it has no MUST FIX line", out.getvalue())
 
     @unittest.skip("The oncoming-rider staging was built on estimated range bands; the measured ones are in target_pose.")
     def test_serialized_actors_follow_their_vehicle_through_the_pass(self):

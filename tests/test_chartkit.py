@@ -138,6 +138,22 @@ class SceneTests(unittest.TestCase):
         self.assertTrue(any("strike" in p or "guard" in p for p in problems))
         self.assertTrue(any("three is a wall" in p for p in problems))
 
+    def test_accent_report_lists_strikes_and_shots_that_land_on_nothing(self):
+        chart = Chart(120, 0.0, 60)
+        chart.phrase(8, "n-1 t+2^ s+ cN0:bsE", .5)          # 4.0, 4.25, 4.5 and 4.75 s
+        cells = [{"time": 4.0, "kick": 1, "snare": 0, "tune": 0}, {"time": 4.25, "kick": 0, "snare": 0, "tune": .1},
+                 {"time": 4.5, "kick": 0, "snare": 0, "tune": 1}, {"time": 4.75, "kick": 0, "snare": 0, "tune": .5}]
+        self.assertEqual(chart.against({"grid": cells}), [
+            "  strikes on a drum hit: 0/1; shots on a drum or note: 2/3",
+            "  strikes with no drum under them (time, bar and beat by Chart.bar, token):",
+            "       4.50s  bar 3 beat 2  s+",            # a note alone does not carry a strike
+            "  shots with no drum or note under them (time, bar and beat by Chart.bar, token):",
+            "       4.25s  bar 3 beat 1.5  t+2^"])
+        self.assertEqual(chart.bar(3, 1.5), 8.5)
+        cells[1]["tune"] = cells[2]["snare"] = 1
+        self.assertEqual(chart.against({"grid": cells}),
+                         ["  strikes on a drum hit: 1/1; shots on a drum or note: 3/3"])
+
     def test_level_list_fields_are_whole_numbers(self):
         import io
         import zipfile

@@ -6,6 +6,7 @@ its own pivot. Every primitive emits outward-facing triangles with one normal
 per face, which is what the game's prop shader expects.
 """
 from math import atan2, cos, pi, radians, sin, sqrt
+from numbers import Real
 
 BODY = "(DoNotEdit)LiveMat_Props"
 GLOW = "(DoNotEdit)LiveMat_Glow"
@@ -305,14 +306,26 @@ def _ear_clip(outline):
     return result
 
 
+def _scale(scale, owner):
+    """A scale as given, checked: a number, or three numbers as a tuple."""
+    if isinstance(scale, (tuple, list)):
+        if len(scale) != 3 or not all(isinstance(v, Real) for v in scale):
+            raise ValueError(f'{owner}: scale must be one number or three (x, y, z), not {scale!r}.')
+        return tuple(scale)
+    if isinstance(scale, bool) or not isinstance(scale, Real):
+        raise ValueError(f'{owner}: scale must be one number or three (x, y, z), not {scale!r}.')
+    return scale
+
+
 class Node:
     """A named transform with meshes per material and child nodes."""
 
     def __init__(self, name, at=(0, 0, 0), rot=None, scale=1.0):
+        """`scale` is one number, or `(x, y, z)` for a node that rests stretched along its own axes."""
         self.name = name
         self.at = tuple(at)
         self.rot = rot
-        self.scale = scale
+        self.scale = _scale(scale, f'Node {name!r}')
         self.shapes = {}
         self.children = []
         self.components = []
@@ -377,6 +390,12 @@ class Node:
         world_rot = _mul(parent_rot, rot)
         offset = _apply(parent_rot, tuple(v * parent_scale for v in at))
         world_at = tuple(parent_at[k] + offset[k] for k in range(3))
+        if isinstance(scale, (tuple, list)):
+            # Stretched along its own axes: the stretch goes into the matrix (its columns), which the
+            # children inherit, as Unity's transform hierarchy does. `parent_rot` may itself be such a matrix.
+            scale = _scale(scale, f'Node {self.name!r}')
+            world_rot = tuple(tuple(world_rot[i][j] * scale[j] * parent_scale for j in range(3)) for i in range(3))
+            scale = parent_scale = 1.0
         world_scale = parent_scale * scale
         for material, shape in self.shapes.items():
             for tri in shape.triangles:

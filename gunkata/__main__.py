@@ -4,6 +4,7 @@ import argparse
 from dataclasses import replace
 import json
 from pathlib import Path
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 
@@ -70,8 +71,8 @@ def _cinematic(args):
     from .cinematic_audio import write_cinematic_score
     from .export import write_scene
 
-    if args.output.exists():
-        raise ValueError(f"Output already exists: {args.output}")
+    if args.output.exists() and not args.overwrite:
+        raise ValueError(f"Output already exists: {args.output}. Add --overwrite to replace it.")
     if (args.track is None) != (args.audio is None):
         raise ValueError("Use --track and --audio together for a private song build.")
     if args.battlefield and (args.track or args.motion):
@@ -111,8 +112,13 @@ def _cinematic(args):
         encoded = folder / "song.ogg"
         convert_to_ogg(source, encoded)
         variants = None
-        write_scene(args.output, arrangement, title=args.title or title, artist=artist,
+        # The new file is complete before it takes the old one's place.
+        fresh = folder / "scene.zip"
+        write_scene(fresh, arrangement, title=args.title or title, artist=artist,
                     audio_path=encoded, stage=scenery, variants=variants)
+        if args.output.exists() and not args.overwrite:
+            raise ValueError(f"Output already exists: {args.output}. Add --overwrite to replace it.")
+        shutil.copyfile(fresh, args.output)
     print(f"Cinematic Remix ZIP created: {args.output}")
 
 
@@ -174,9 +180,43 @@ def _setup(args):
     if args.game_file is None:
         print(f"{len(load())} enemy sequences in {cache_path()}")
         return
-    print(f"Reading {args.game_file} (about a minute; needs 1.5 GB of free temporary space)...")
+    print(f"Reading {args.game_file} ({_setup_cost(args.game_file)})...")
     path, count = setup(args.game_file, force=args.force)
     print(f"{count} enemy sequences of Pistol Whip {GAME_VERSION} saved to {path}")
+    if not args.force:
+        print(f"The file is the {GAME_VERSION} original: that was the version check.")
+
+
+def _setup_cost(game_file):
+    """What reading the game file takes: the file is only read, and its game data is copied out for the read."""
+    import tempfile
+    import zipfile
+
+    from .sequences import DATA_NAME
+
+    try:
+        with zipfile.ZipFile(game_file) as archive:
+            size = archive.getinfo(DATA_NAME).file_size
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return "read only"
+    return (f"read only, a few seconds on a fast disk; copies {size / 1e9:.1f} GB of it to the temporary folder "
+            f"{tempfile.gettempdir()} and deletes that copy afterwards")
+
+
+def _new_level(args):
+    from .levels.scaffold import scaffold
+
+    title = f"{args.title} - {args.world} v1" if args.world else f"{args.title} v1"
+    module, test = scaffold(args.key, title, args.artist, bpm=args.bpm, offset=args.offset,
+                            description=args.description)
+    print(f"Level {args.key} ({title!r}) written and registered. No other file needs editing.")
+    print(f"  {module}: chart stub, lighting family, road and lamp posts, registration (LEVEL)")
+    print(f"  {test}: a test that builds it")
+    print("Build it:")
+    print(f'  python3 -m gunkata cinematic "local-scenes/{title}.zip" --track {args.key} --audio "song.mp3"')
+    print("Test it:")
+    print(f"  python3 -m unittest discover -s tests -p test_level_{args.key}.py")
+    print("It has a default cover until gunkata/covers/" + args.key + ".png exists (tools/make_cover.py).")
 
 
 def _parser():
@@ -206,7 +246,7 @@ def _parser():
     cinematic = commands.add_parser("cinematic", help="Build a scene with authored set pieces.")
     cinematic.add_argument("output", type=Path, help="Where to write the new ZIP.")
     cinematic.add_argument("--track",
-                           help="A level registered in gunkata/scenes.py (derezzed, genesis, emperor or your own), "
+                           help="A level: derezzed, genesis, emperor, or your own in gunkata/levels/ (new-level), "
                                 "charted to a recording you supply with --audio.")
     cinematic.add_argument("--audio", type=Path, help="Path to your recording of the selected song.")
     cinematic.add_argument("--title")
@@ -220,7 +260,10 @@ def _parser():
     cinematic.add_argument("--motion", action="store_true", help="Enable the experimental bike overtake cue.")
     cinematic.add_argument("--battlefield", action="store_true", help="Build Iron Siege with its original score.")
     cinematic.add_argument("--classic-targets", action="store_true",
-                           help="Use the Practice Circuit enemy set.")
+                           help='Write the enemy set "Normal" whatever the level names: the fallback when a level '
+                                "with an untested enemy set does not load (docs/worlds.md).")
+    cinematic.add_argument("--overwrite", action="store_true",
+                           help="Replace the output file if it exists: for rebuilding while you fix a level.")
     cinematic.set_defaults(run=_cinematic)
 
     rhythm = commands.add_parser("rhythm", help="Analyze a local recording for an authored chart.")
@@ -240,10 +283,20 @@ def _parser():
 
     setup = commands.add_parser("setup", help="Read the enemy sequences out of your own copy of the game (once).")
     setup.add_argument("--game-file", type=Path,
-                       help="main.2105.com.cloudheadgames.pistolwhip.obb copied from your headset. "
-                            "Omit to report what is already extracted.")
+                       help="Your own main.2105.com.cloudheadgames.pistolwhip.obb, wherever it is on disk "
+                            "(it is only read, not copied or changed). Omit to report what is already extracted.")
     setup.add_argument("--force", action="store_true", help="Try a game file that is not the supported version.")
     setup.set_defaults(run=_setup)
+
+    new = commands.add_parser("new-level", help="Scaffold a minimal level that builds, registered under a new key.")
+    new.add_argument("key", help="Short name for --track: lower-case letters, digits and underscores.")
+    new.add_argument("--title", required=True, help="The song's title.")
+    new.add_argument("--artist", required=True, help='The song\'s artist ("Unknown artist" if nobody knows).')
+    new.add_argument("--world", help='Name of the world, added to the title: "Song - World v1".')
+    new.add_argument("--bpm", type=float, default=120.0, help="Tempo from tools/listen.py (default 120).")
+    new.add_argument("--offset", type=float, default=0.0, help="Seconds of the first beat (default 0).")
+    new.add_argument("--description", help="One sentence shown in the game's menu.")
+    new.set_defaults(run=_new_level)
     return parser
 
 
@@ -251,7 +304,7 @@ def main(argv=None):
     arguments = list(sys.argv[1:] if argv is None else argv)
     # Keep the first prototype's direct ZIP invocation working.
     if arguments and arguments[0] not in ("studio", "inspect", "generate", "cinematic", "rhythm", "chart", "setup",
-                                              "-h", "--help"):
+                                              "new-level", "-h", "--help"):
         arguments.insert(0, "inspect")
     args = _parser().parse_args(arguments)
     from .sequences import ExtractionError, SequencesMissing

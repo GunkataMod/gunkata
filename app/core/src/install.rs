@@ -6,9 +6,10 @@ use crate::adb::Adb;
 use crate::device;
 use crate::audio::share;
 use crate::error::{err, io, Result};
-use crate::jobs::{done, Job};
+use crate::jobs::{done, skipped, Job};
 use crate::library::{self, LevelEntry, Source};
 use crate::modkit;
+use crate::sequences;
 use crate::Env;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -43,14 +44,14 @@ fn report(found: share::Report) -> AudioReport {
 
 /// Compare the player's audio with a level without writing anything.
 pub fn check_audio(env: &Env, level_folder: &Path, audio: &Path) -> Result<AudioReport> {
-    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel: None, on_progress: &|_| {} };
+    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel: None, on_progress: &|_| {}, sequences: None };
     share::run(level_folder, audio, None, &options).map(report)
 }
 
 /// Build the playable ZIP at `output` from a shared level folder and the player's audio.
 pub fn assemble(env: &Env, level_folder: &Path, audio: &Path, output: &Path, cancel: Option<&AtomicBool>,
-                on_progress: &dyn Fn(&str)) -> Result<AudioReport> {
-    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel, on_progress };
+                on_progress: &dyn Fn(&str), sequences: Option<&sequences::Cache>) -> Result<AudioReport> {
+    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel, on_progress, sequences };
     share::run(level_folder, audio, Some(output), &options).map(report)
 }
 
@@ -77,14 +78,17 @@ pub struct Installed {
     pub message: String,
 }
 
-pub const HEADSET_STEPS: [&str; 5] = [
+/// The step that makes a level whole again: its enemy sequences are named, never shipped.
+pub const SEQUENCES_STEP: &str = "Read the enemy movements from your own game (once)";
+pub const HEADSET_STEPS: [&str; 6] = [
     "Get the level",
     "Check the headset",
+    SEQUENCES_STEP,
     "Match your audio and build the level",
     "Stop the game and copy the level to the headset",
     "Verify the copy on the headset",
 ];
-pub const SAVE_STEPS: [&str; 3] = ["Get the level", "Match your audio and build the level", "Save the ZIP"];
+pub const SAVE_STEPS: [&str; 4] = ["Get the level", SEQUENCES_STEP, "Match your audio and build the level", "Save the ZIP"];
 
 pub fn steps(request: &Request) -> &'static [&'static str] {
     if request.serial.is_empty() { &SAVE_STEPS } else { &HEADSET_STEPS }
@@ -110,14 +114,21 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         done(found, detail)
     })?;
     let built = builds.join(format!("{}.zip", device::safe_name(&entry.slug)?));
-    let build = |job: &Job| {
-        let report = assemble(env, &folder, &request.audio, &built, Some(job.cancel_flag()), &|text| job.note(text))?;
+    let (_, level_zip) = share::load_manifest(&folder)?;
+    let names = sequences::needed(&level_zip)?;
+    let read_sequences = |adb: Option<&Adb>, job: &Job| {
+        let (cache, detail, already) = sequences::ensure(env, adb, &names, job)?;
+        if already { skipped(cache, detail) } else { done(cache, detail) }
+    };
+    let build = |cache: &sequences::Cache, job: &Job| {
+        let report = assemble(env, &folder, &request.audio, &built, Some(job.cancel_flag()), &|text| job.note(text), Some(cache))?;
         let detail = describe(&report);
         done(report, detail)
     };
 
     let Some(adb) = adb.filter(|_| !request.serial.is_empty()) else {
-        let audio = job.step(build)?;
+        let cache = job.step(|job| read_sequences(None, job))?;
+        let audio = job.step(|job| build(&cache, job))?;
         let target = request.save_to.clone().ok_or_else(|| err("no_target", "Choose where to save the ZIP.", ""))?;
         job.step(|_| {
             std::fs::copy(&built, &target).map_err(|error| io(&format!("Could not save {}", target.display()), error))?;
@@ -153,7 +164,8 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         }
         done((), format!("Pistol Whip {}{}", game.version, if existing.is_empty() { "" } else { ". The old copy was removed." }))
     })?;
-    let audio = job.step(build)?;
+    let cache = job.step(|job| read_sequences(Some(adb), job))?;
+    let audio = job.step(|job| build(&cache, job))?;
     let wanted = crate::hashing::sha256_file(&built)?;
     // Push and verify are one call in `device`, shown as two steps so the user sees which one failed.
     let remote = job.step(|_| {

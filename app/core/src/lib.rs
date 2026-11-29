@@ -10,6 +10,7 @@ pub mod library;
 pub mod modkit;
 pub mod platform;
 pub mod proc;
+pub mod sequences;
 pub mod settings;
 pub mod tools;
 

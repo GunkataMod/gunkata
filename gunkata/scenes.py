@@ -6,14 +6,13 @@ the aim across the body, a body move on the phrase boundary, shield guards
 that arrive in whipping range on a downbeat, and room to watch each set piece.
 """
 from dataclasses import replace
-from pathlib import Path
 
-from .chartkit import Chart  # noqa: F401
+from .chartkit import Chart, stock_sequences  # noqa: F401
 
 SONGS = {
-    'derezzed': ('Derezzed - Grid Pursuit v26', 'Daft Punk'),
-    'genesis': ('Genesis - Hotel After Hours v22', 'Justice'),
-    'emperor': ('For The Emperor - Scrap Basilica v24', 'Nerdburglars'),
+    'derezzed': ('Derezzed - Grid Pursuit v27', 'Daft Punk'),
+    'genesis': ('Genesis - Hotel After Hours v23', 'Justice'),
+    'emperor': ('For The Emperor - Scrap Basilica v25', 'Nerdburglars'),
 }
 # Fantasy is the knights, shield maidens and demons, and is known to load in a custom scene on Quest.
 ENEMY_SETS = {'derezzed': 'Robots', 'genesis': 'Normal', 'emperor': 'Fantasy'}
@@ -117,18 +116,22 @@ def derezzed_chart(duration):
     # duck where the kick cuts out.
     c.section('Arena riff', 66)
     c.phrase(66, 's-&s+ . m-:rideBeat m+:rideBeat n-1^ n+1^ . _')
-    c.phrase(74, 'n-2 n+2 n-2 n+2^ n-2^ . _ .', mirror=True)      # wide or raised: the duck bar's posts hide column 1
+    # Up out of the duck into a strike and a shot up on its side, both ways, one higher, and under again.
+    # Everyone is on a pad: the next duck bar's posts would hide column 1 on the floor.
+    c.phrase(74, 's- n-2^ s+ n+2^ n-1^^ . _ .')
 
-    # Beats 82-97. The kick comes back on a guard for each hand, then a look up.
+    # Beats 82-97. The kick comes back on a guard for each hand, then a look up and right.
     # Sweep out and up, two strikes, and the shots step out on the side of the
     # last strike. Nothing while the kick is out at 98.
     c.section('Kata', 82)
-    c.phrase(82, DOUBLE + ' . n0^&n0^^ n-1 n-2 n-2^ . s- s+ n+1 n+2 n+2^ . s+ s- .')
+    # A lean opens each pair of strikes: round the pillar into the first guard, and the sweep before it
+    # is on that pillar's open side.
+    c.phrase(82, DOUBLE + ' . n+1^&n+1^^ n-1 n-2 n-2^ |R s-- s+ n+1 n+2 n+2^ |L s+ s- .')
 
-    # Beats 102-109. The stutter: pairs on one spot at half-beat pace, a Tough
-    # leading each. The first ship comes in to land far down the lane.
+    # Beats 102-109. The stutter: a strike, then a pair on one spot at half-beat pace and a
+    # Tough to finish, on each side. The first ship comes in to land far down the lane.
     c.section('Stutter', 102)
-    c.phrase(102, 't+1 . n+1 n+1 t-1 . n-1 n-1 t+2 . n+2 n+2', step=.5)
+    c.phrase(102, 's+ . n+1 n+1 t+1 . s- . n-1 n-1 t-1 .', step=.5)
 
     # Beats 110-125. The viaduct. Lean round a pillar into a guard, twice; shots up
     # at the platforms either side of the landed ship; under the ship while the
@@ -139,19 +142,20 @@ def derezzed_chart(duration):
     crew(113, 0)       # on the wings of the first ship, a second and a half after it sets down
     crew(121, 1)       # and of the second
 
-    # Beats 126-137. Peak: two inward sweeps at half-beat pace, a Tough on the
-    # last kick, then a heavy standing on the one kick left in the gap.
+    # Beats 126-137. Peak, straight out from under the second ship: a strike and two shots that step
+    # out and up on its side at half-beat pace, both ways; a Tough on the last kick, then a heavy
+    # on the one kick left in the gap.
     c.section('Pursuit peak', 126)
-    c.phrase(126, 'n-2 n-1 n0 . n+2 n+1 n0 . t0', step=.5)
+    c.phrase(126, 's- n-1 n-2^ . s+ n+1 n+2^ . t0', step=.5)
     c.phrase(134, 'cN0:drop')
     pod(134, 0, dist='N', hover=4.4, slant=(0, 2.0))     # out of a pod that comes in down the road and stops overhead
 
     # Beats 138-160. The kick returns on both hands, with cycles and riders after;
-    # then the escape lane, an enemy beside each pillar, three strikes, and a
-    # wall on the platforms for the last kick.
+    # then the escape lane, a lean round each pillar into a guard wide on its open side with two
+    # shots stepping out and up from it, three strikes, and a wall on the platforms for the last kick.
     c.section('Escape lane', 138)
     c.phrase(138, 's-&s+ . m-:rideBeat m+:rideBeat n-1 n+1 t-1 .')
-    c.phrase(146, '|R&n-2 . n+1 . |L&n+1 . n-1 . . . s- . s+ s- n-1^&n0^&n+1^')
+    c.phrase(146, '|R&s-- n-1 n-2^ . |L&s++ n+1 n+2^ . . . s- . s+ s- n-1^&n0^&n+1^')
 
     # Beats 161-183. No drums: the breather. Far platforms and a heavy either
     # side, two beats apart, then footwork alone into the finale, as at the start.
@@ -159,6 +163,7 @@ def derezzed_chart(duration):
     c.phrase(162, 'nF-2^ c-1:drop nF+2^ . nF-1^ c+1:drop nF+1^ .', step=2)      # the last one on the open side of the first pillar
     pod(164, -1, hover=4.4, slant=(-.5, .4))       # each heavy falls out of a pod the gunship and the barge leave behind
     pod(172, 1, hover=4.4, slant=(.5, .4))
+    c.phrase(168, '|L')       # one lean between the heavies: the second drops on the side it opens
     c.phrase(177, '|L . |R . |L |R .')
 
     # Beats 184-206. The carrier arrives on the biggest hit of the track: both
@@ -198,6 +203,19 @@ def derezzed_chart(duration):
                   (at(197), -1, 9), (at(197.5), 1, 10)),
         'core': at(206),                                 # the final hit
     }
+    # Light cycles race past each time the kick comes back in: a pair on the drop, rivals at the peak and
+    # the finale. (seconds level with the player, lane x, rival). Each trails a wall of light thirty
+    # metres long, and a wall is solid: its lane is a metre outside column 2, where people stand, and
+    # any runner whose way in from the side would cross one comes straight down its column instead.
+    c.cycle_passes = [(at(68), -7.0, False), (at(69), 7.0, False), (at(102), 7.0, True), (at(119), -7.0, True),
+                      (at(121), 7.0, True), (at(140), -7.0, False), (at(141), 7.0, False), (at(186), 6.2, True),
+                      (at(187), -6.2, True)]
+    from .grid_setpieces import straighten
+    from .sequences import used
+
+    data = c.beat_data()
+    c.straightened = straighten(data, used(stock_sequences(), {t['enemySequence'] for row in data for t in row['targets']}),
+                                c.cycle_passes)
     # Life in the middle distance (gunkata/grid_life.py): never in the lane, nothing to answer.
     c.life = {
         'causeways': ((24.0, 1, False), (47.5, -1, True), (76.0, 1, False), (90.5, -1, True)),
@@ -217,14 +235,15 @@ def _derezzed(duration, modkit=False):
     stage = replace(stage, geometry=street_geometry(old, 'derezzed', themed=True))
     chart = derezzed_chart(duration)
     phases = [(p['name'], p['start'], p['end']) for p in old['phases']]
-    from .grid_setpieces import light_cycles
+    from .grid_setpieces import light_cycles, wall_crossings
+    from .sequences import used
 
-    # Cycles race past each time the kick comes back in: a pair on the drop, rivals at the peak and the finale.
-    at = chart.time
-    passes = [(at(68), -6.2, False), (at(69), 6.2, False), (at(102), 6.6, True), (at(119), -6.6, True),
-              (at(121), 6.6, True), (at(140), -6.2, False), (at(141), 6.2, False), (at(186), 6.2, True),
-              (at(187), -6.2, True)]
-    models, active, events = light_cycles(passes, modkit)
+    data = chart.beat_data()
+    crossed = wall_crossings(data, used(stock_sequences(), {t['enemySequence'] for row in data for t in row['targets']}),
+                             chart.cycle_passes)
+    if crossed:
+        raise ValueError('Enemies in a light wall:\n  ' + '\n  '.join(crossed))
+    models, active, events = light_cycles(chart.cycle_passes, modkit)
     from .grid_craft import grid_craft, recolour
 
     craft, flying, cues = grid_craft(chart.stunts, modkit)
@@ -455,6 +474,20 @@ def genesis_chart(duration):
     # The service corridors: the breather. The drums are down to single hits and
     # each one is something close: a guard, a Tough at arm's length, both hands.
     c.section('Service corridors', m(288))
+    # The helicopter has come through the glass on the impact and its crew get out: one under the side
+    # hatch as it is flung open, one down off the cabin roof, one round the nose. The recording is silent
+    # here (the next drum is seven seconds on, by when the wreck is behind the player), so they are on
+    # the three beats after the wreck comes to rest, while it is still ahead, nearer the lane each time.
+    from .hotel_stunts import wreck_crew
+
+    c.wreck = []      # (seconds each appears, x, z), for the tests and the simulator
+    crew = wreck_crew(c.time(m(288)))
+    for beat, spot, kind, seq in ((290, 'hatch', 'n', 'bs'), (291, 'roof', 't', 'drop'), (292, 'nose', 'n', 'bs')):
+        x, z = crew[spot]
+        appears = c.time(m(beat) - c.pop_lead)
+        col = round(x / 3)
+        c.foe(m(beat), col, 0, kind, 'M', seq, dx=x - col * 3, dz=z - (appears * 3 + 12))
+        c.wreck.append((appears, x, z))
     # The two Toughs come out of steel doors in the corridor walls as they are flung open.
     for seconds, token in ((194.18, 's0'), (198.53, -1), (202.38, 's0'), (206.74, 1), (210.59, 's-&s+')):
         beat = round(c.beat_at(seconds) * 2) / 2
@@ -489,7 +522,7 @@ def genesis_chart(duration):
         'mezzanine': c.time(38),            # the rest between the lobby's duck and its heavy
         'trolley': c.time(60),              # the first step of the footwork
         'tank': c.time(m(232)),             # the gallery heavy's downbeat: the aquarium beside it bursts
-        'sprinklers': (c.time(m(296)), c.time(m(342))),      # the alarm, from the two silent bars to the blast
+        'alarm': (c.time(m(296)), c.time(m(342))),      # the alarm lamps, from the two silent bars to the blast
         # After the lobby heavy; through the bar's footwork. Its third visit is the gallery's boss passage.
         'heli_pass': ((c.time(44), -1), (c.time(m(140)), 1)),
         # Cars on the street outside the garage: (seconds alongside, side, True if it overtakes).
@@ -619,30 +652,39 @@ def emperor_chart(duration, modkit=False):
 
     # Bars 9-16. Verse: enemies on the kick, left and right, the Tough as the answer; a duck on the last.
     c.section('Trench verse', bar(9))
-    verse = 'n-1 . t+1 . n0 . t-1 .'       # down the trench, not from its edges
     # The Castle set's bars are stone that stands in the lane from far off, and a bar's beam is at eye
     # height: nobody on the floor behind it can be seen for the last two and a half seconds. The
     # knight before each duck in this chart is therefore on a perch, out at column 2 or at Near range.
     # The verse's first knight steps out of a bunker on the left.
     bunker(bar(9), -1)
-    run(9, ('. . t+1 . n0 . t-1 .', (verse, 1, True), 'n-1 . t+1 . n+2 . t-2 .', 'n+2 . t-2 . n+1^ . . _'))
+    # Each answer takes a strike on the snare, and the middle two phrases open on a lean into a guard
+    # wide on the open side: dodge and punch in one motion, then the shots step out on that side.
+    run(9, ('. . t+1 s+ n+1 . t-1 .', '|R&s-- . n-1 n-2^ . . t+1 .', '|L&s++ . n+1 n+2^ . s- t-1 .',
+            'n+2 . t-2 . n+1^ . . _'))
 
     # Bars 17-24. Chorus: the riff phrase, answered by a sweep into two strikes and a duck; then both mirrored.
     c.section('Trench chorus', bar(17))
     riff = RIFF.replace('n-1 n+1 ', 'n-1 n+2 ')      # column 1 on the second beat would be behind the duck bar's post
-    run(17, (riff, 'n+1 n+2 n+2^ . s+ s- . .', (riff, 1, True), 'n-1 n-2 n-2^ . s- s+ . .'))
+    # Up out of each duck into a strike on the snare, shots out on its side, and two more strikes.
+    answer = '. s+ n+1 n+2^ . s- s+ n+1'
+    run(17, (riff, answer, (riff, 1, True), (answer, 1, True)))
     stop(25)
 
     # Bars 26-33. The band comes back on a heavy at arm's length that walked in
     # during the silence, then strikes into shots; a slalom and demons to close.
     c.section('Curtain wall', bar(26))
     # The slalom opens with a pillar on the left, so the two shots before it are both on the right.
-    run(26, ('cN0 . . . s- . s+ n+1', 'cN0 . . . s+ . n+1 n+2', SLALOM, 'b-1 . b+1 . . . . .'))
+    # A knight at arm's length on the open side of each pillar: the lean brings the gun onto him.
+    run(26, ('cN0 . . . s- . s+ n+1', 'cN0 . . . s+ . n+1 n+2', 'nN+1&|L . nN-1&|R . |L . - .',      # none before the bar: its beam would hide him
+             'b-1 . b+1 . . . . .'))
 
     # Bars 34-40. Fists: strikes on the snare, a slalom of guards, triples, then air and one heavy.
     c.section('Fists', bar(34))
     # Bar 34 has no snare, so its strikes ride the kick; the snare takes over from bar 35.
-    run(34, ('s- . s+ . . s- . s+', 'n-1 n+1 s+ . n+1 n-1 s- .', 's- s+ s- s+ s- . s+ s-'))
+    # Then a slalom of guards five beats apart, which is as soon as a lean may follow a guard on the other
+    # side: its strikes fall on beat 1, 2, 3 and 4 of four bars, kick, snare, kick, snare.
+    c.phrase(bar(34), 's- n-1 s+ n+1 . s- n-1 .')
+    c.phrase(bar(36), '|R&s-- n-1 . . . |L&s++ n+1 . . . |R&s-- n-1 . . . |L&s++')
     c.phrase(bar(40), 'cN0')      # near: at Middle range it would stand behind the walker's first yoke
 
     # Bars 41-48. The slag walker: its sweeps and kicked plate set the body moves
@@ -656,67 +698,76 @@ def emperor_chart(duration, modkit=False):
                       'n+1^ . . . . s+ n+1 n+2 c0 . . . . . . .')
     prop_duck(65.671)
     prop_pillar(68.863, 'R')
+    c.shield(c.beat_at(68.863), dx=-.8)       # wide on the open side of the kicked plate: the lean carries the strike
     prop_duck(71.547)
 
     # Bars 49-56. The winch yard: look up. Far perches, a stair up each side, a far row swept across, and a rest.
     c.section('Winch yard', bar(49))
-    run(49, ('nF-2^ . nF+2^ . nF0^^ . . .', 'n+2 n+2^ n+1^^ . n-2 n-2^ n-1^^ .', 'nF-2^ nF-1^ nF0^ nF+1^ nF+2^^ . - .'))     # the last one clears the bar's beam
+    # Each stair starts beside a pillar, on its open side: the lean brings the gun onto the first step.
+    run(49, ('nF-2^ . nF+2^ . nF0^^ . s+ .', '|L&n+2 n+2^ n+1^^ . |R&n-2 n-2^ n-1^^ s-', 'nF-2^ nF-1^ . nF+1^ nF+2^^ . - .'))     # the last one clears the bar's beam; none in the centre, behind the pillar to come
+    # Out of the squat: lean into a guard and shoot on that side, both ways, in the two bars that were empty.
+    c.phrase(bar(55), '|R&s-- n-1 . . . |L&s++ n+1 .')
 
     # Bars 57-64. The nave, first peak: a knight on every beat, sweeping in to
     # centre from each side, then the same along the perches.
     c.section('Nave sweeps', bar(57))
-    c.phrase(bar(57), INWARD)
-    c.phrase(bar(61), INWARD, mirror=True)
+    nave = 'n-2 n-1 nN0 s+ n+1 n+2 n+2^ .'      # sweep in to centre, strike, and the shots step out and up on its side
+    run(57, (nave, (nave, 1, True), 'n-2^ n-1^ n-1^^ . |R&s-- n-1 n-2^^ .', 'n+2^ n+1^ n+1^^ . |L&s++ n+1 n+2^^ .'))
     # Bars 65-70. Cavalry: riders either side, a wall, two strikes into raised shots, and the second stop.
     c.section('Nave cavalry', bar(65))
     # The wall's two outer knights come out of drop pods that land either side as the riders pass.
-    run(65, ('m- . m+ . n0 . . .', 's- s+ n+1^ n+2^ . . . .'))
+    run(65, ('m- . m+ . n0^ . . .', 's- s+ n+1^ n+2^ . . |L&s++ n+1'))
     pod(bar(65, 5), -2)
     pod(bar(65, 5), 2)
-    c.phrase(bar(69), 'm+ . m- .')
+    c.phrase(bar(69), 'm+:rideBeat . m-:rideBeat .')
     stop(70)
 
     # Bars 71-78. The band returns on another heavy. Demons dive down the lane: both
     # hands, then a lean, a demon, a lean, a demon and a squat.
     c.section('Demon gallery', bar(71))
     # The second Tough is on the left, the open side of the pillar that follows.
-    run(71, ('cN0 . b-1 . b+1 . s-&s+ .', 'b0 . t+1 . b0 . t-1 .', '|R b0 |L b0 . . _ .', HEAVY_BREATH))
+    run(71, ('cN0 . b-1 . b+1 . s-&s+ .', 'b0 . t+1 . b0 . t-1 .', '|R b0 |L b0 . . _ .', 's+ s- . . cN0 . . .'))
 
     # Bars 79-86. The charge: riders and demons cross each other; two strikes on
     # the snare roll that tips the band into half time.
     c.section('The charge', bar(79))
-    # The Tough stands beside the centre pillar, not behind it.
-    run(79, ('m- . b0 . m+ . b0 .', 'n-2 . n+2 . b-1 . b+1 .', 'm+ . m- . t-1 . |C .'))
+    # A lean toward each rider's side of the lane, the demon on the open side of the pillar still ahead; a strike on each
+    # snare between demons; and round a pillar into a guard, the Tough on its open side.
+    run(79, ('m-:rideBeat&|R . b+1 . m+:rideBeat&|L . b-1 .', 'n-2 n-1 . s- b-1 s+ b+1 .',
+             'm+:rideBeat . m-:rideBeat . t-1 . |R&s-- n-1'))
     c.phrase(bar(86) + 1, 's- s+')
 
     # Bars 87-96. Half time: a Tough on each downbeat and a strike on each snare,
     # then with a shot off each strike. A heavy, the crusher clamp on the fill,
     # and strikes on the rest of the fill as you come up.
     c.section('Half time', bar(87))
-    run(87, (HALF_TIME, 't+1 . s+ n+1 t-1 . s- n-1'))
+    run(87, ('t-1 . s- n-1 t+1 . s+ n+1', '|L . s+ n+1 t-1 . . .'))
     c.phrase(bar(91), 'cN0')      # near: the clamp is already down on its bar twelve metres on
     prop_duck(147.250, posts=False)       # the clamp's own jaws stand where the posts are
-    c.phrase(bar(93) + 1, 's- . s+ s- . . s+')
+    c.phrase(bar(93) + 1, 's- . s+ s- . n+1^ s+')
     c.phrase(bar(95), 'c0 . . . n-1&n+1 . . .')
     # Bars 97-102. A Warhound wades across the road ahead, planting a foot on every
     # other beat: a strike on each snare as it goes, far perches between, then the riff.
     c.section('Warhound', bar(97))
-    run(97, ('. . s- . . . s+ .', 'nF-2^ . s- . nF+2^ . s+ .', RIFF.replace(' _', ' .')))
+    run(97, ('. . s- . . . s+ .', 'nF-2^ . s- . nF+2^ . s+ .', 'n-1 s- n+1 s+ n-2^ n+2^ . .'))
 
     # Bars 103-108. The breakdown: something on the one kick of every bar. Then triples on the tom fill.
     c.section('Breakdown', bar(103))
     # Each heavy comes down in a drop pod, in the silence after the bar's one kick.
-    c.phrase(bar(103), '. . . . nF+2^ . . . . . . . nF-2^ . . . t0 . . . t0')
+    c.phrase(bar(103), '. . . . nF+2^ . |L . . . . . nF-2^ . |R . t-1 . . . t+1')      # footwork on the third beat
     pod(bar(103), -1, 'c', dx=-.6)
     pod(bar(105), 1, 'c', dx=.6)
-    c.phrase(bar(109), STRIKE_TRIPLES)
+    # The fill, on the hits the drums play: kick and snare, two snares, then a shot on each of two kicks.
+    for beat, side in ((bar(109), -.5), (bar(109, 2.25), .5), (bar(110), -.5), (bar(110, 1.75), .5)):
+        c.shield(beat, dx=side)
+    c.phrase(bar(110, 3.25), 'n+1 n-1', step=.75)
 
     # Bars 111-118. Half time again, heavier: pairs, stacked shots and riders on the downbeats, a strike on each snare.
     c.section('Last stand', bar(111))
     # The opening pair step out of a bunker on each side.
     bunker(bar(111), -1)
     bunker(bar(111), 1)
-    run(111, ('. . s0 . n0^&n0^^ . s0 .', 'tN+1 . . n+2^ tN-1 . . n-2^', 'n-1^ . s+ . n+1^ . s- .'))
+    run(111, ('. . s- . n0^&n0^^ . s+ .', 'tN+1 . s+ . |L . s+ n+2^', 'tN-1 . s- . |R . s- n-2^'))
     c.phrase(bar(117), 'cN0')
 
     # Bars 119-126. The drums stop: the breather. A Thunderhawk crosses the left
@@ -724,22 +775,23 @@ def emperor_chart(duration, modkit=False):
     # and on the downbeat that follows, the biggest hit in the recording, one
     # figure stands on its hull: your shot brings it down.
     c.section('Thunderhawk', bar(119))
-    c.phrase(bar(120), 'b-1 . . . . . . . b0 . . . . . . . b+1')
-    c.phrase(bar(126), 's- s+ s- s+')
+    # No drums: footwork between the bombs, each bomb on the side the last lean opened.
+    c.phrase(bar(120), 'b-1 . . . |L . . . b+1 . . . |R . . . b-1')
+    c.phrase(bar(126), 's-&s+')        # the one snare hit that launches the missile: both hands, then watch it fly
 
     # Bars 128-132. Through the breach as it comes apart: shots out to a side and a
     # strike on that side, both ways, then under the lintel.
     c.section('Breach', bar(128))
     # The last three before the lintel are at Near range: at Middle they would be behind its posts.
-    c.phrase(bar(128), 'n+2 n+1 s+ . n-1 n+1 s- . nN+1 nN-1 tN+1 . . . . . n-1 . t+1 .')
+    c.phrase(bar(128), 'n+2 n+1 s+ . n-1 n+1 s- . nN+1 nN-1 tN+1 . . . . . n-1 s- t+1 s+')
     prop_duck(208.910)
     # Bars 133-140. Third peak: sweeps in to a Tough from each side, one along the perches, two leans,
     # riders and a pair of Toughs, sweep to strikes.
     c.section('Sanctuary', bar(133))
     # The perch sweep ends up, not in to centre, where the two pillars would hide it; the Toughs are
     # on perches because the bar's beam would hide them on the floor.
-    c.phrase(bar(133), 'n-1 n+1 t-2 . n+1 n-1 t+2 . n+2^ n+1^ n+1^^ . |L . |R .')
-    run(137, ('m+:rideBeat . m-:rideBeat . t-1^&t+1^ . - .', (SWEEP_TO_STRIKES, 1, True)))
+    c.phrase(bar(133), 'n-1 s- t-1 . n+1 . s+ t+1 n+2^ n+1^ n+1^^ . |L . |R&s-- .')
+    run(137, ('m+:rideBeat . m-:rideBeat . t-1^&t+1^ . - .', 'n-1 s- n-2^ . . s+ s- s+'))
 
     # Bars 141-149. The gate Warhound is the opponent (its guns have been firing once a bar since bar 139:
     # gunkata/imperium_stage.py). Two knights down the trench while it plants a foot in the lane, a clear
@@ -823,6 +875,10 @@ def _emperor(duration, modkit=False):
 # --------------------------------------------------------------------------
 # Assembly
 # --------------------------------------------------------------------------
+# key: builder(duration, modkit) -> (chart, phases, stage). Levels in gunkata/levels/ join it below.
+BUILDERS = {'derezzed': _derezzed, 'genesis': _genesis, 'emperor': _emperor}
+
+
 def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     """Return (draft, stage, report) for a supported recording.
 
@@ -834,10 +890,9 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     from .lighting import accent_cues, baked, check
     from .productions import BRIEFINGS, FAMILIES, PALETTE_CUES
 
-    builders = {'derezzed': _derezzed, 'genesis': _genesis, 'emperor': _emperor}
-    if track not in builders:
-        raise ValueError(f'No chart for {track}.')
-    chart, phases, stage = builders[track](duration, modkit)
+    if track not in BUILDERS:
+        raise ValueError(f'No chart for {track}. Registered: {", ".join(BUILDERS)}.')
+    chart, phases, stage = BUILDERS[track](duration, modkit)
     text, problems = chart.report()
     if problems:
         raise ValueError('Chart problems:\n' + text)
@@ -861,8 +916,11 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
 
         from .perches import perches
 
-        style = MODKIT_PERCH_STYLES.get(track) if modkit else None
-        models, placements = perches(style or PERCH_STYLES[track], chart.perches)
+        style = (MODKIT_PERCH_STYLES.get(track) if modkit else None) or PERCH_STYLES.get(track)
+        if not style:
+            raise ValueError(f'The {track} chart has raised enemies and the level has no perch style. Set one '
+                             '(perch_style in its Level, or PERCH_STYLES): docs/worlds.md, "Perches".')
+        models, placements = perches(style, chart.perches)
         groups = list(art.get('staticCullingRanges', ()))
         for member in placements:
             cell = floor(float(member['point'].split(',')[2]) / 16)
@@ -910,10 +968,21 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
         cues = PALETTE_CUES[track]
         text += f'\n  lighting: {len(cues)} hand-written colour cues'
     preview, description = BRIEFINGS[track]
-    cover = (Path(__file__).with_name('covers') / (track + '.png')).read_bytes()
+    from .cover import cover_for
+
+    # gunkata/covers/KEY.png when there is one, else a default made from the title and the opening colours.
+    cover, made = cover_for(track, SONGS[track][0], stage, phases)
+    if made:
+        text += f'\n  cover: {made}'
     events = tuple(sorted(set(stage.events) | set(chart.events)))
     stage = replace(stage, events=events,
                     enemy_set=MODKIT_ENEMY_SETS.get(track, ENEMY_SETS[track]) if modkit else ENEMY_SETS[track],
                     preview_time=preview, description=description,
                     palette_cues=cues, cover=cover)
     return charts[difficulty].draft(phases), stage, text
+
+
+# Levels written as modules of gunkata/levels/ (python3 -m gunkata new-level) join the registries above.
+from .levels import install as _install_levels  # noqa: E402
+
+_install_levels()

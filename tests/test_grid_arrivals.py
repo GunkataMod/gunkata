@@ -117,6 +117,61 @@ class GridArrivals(unittest.TestCase):
         for seconds, *_ in self.chart.life["causeways"]:
             self.assertFalse(any(-1 < z - seconds * 3 < 4 for z in high))
 
+    def test_nobody_touches_a_light_cycles_wall(self):
+        from gunkata.chartkit import Chart, stock_sequences
+        from gunkata.grid_setpieces import cycle_walls, straighten, wall_crossings
+
+        # The check itself: a runner in column 1 comes in from eight metres out, through a wall at 6.2 m
+        # that a cycle is laying as it overtakes; one in column 2 would stand a hand's width from it.
+        # The synthetic test sequences are short, so their lead-in is too: give every run-in the game's own
+        # second and a quarter, in which a runner covers the five metres from its side of the road.
+        sequences = []
+        for sequence in stock_sequences():
+            ends = [float(a["properties"].get("SequenceStartTime", 0)) + float(a["properties"].get("Duration", 0))
+                    for a in sequence["enemySequence"]]
+            runs = any(a["enemyAction"] == "EnemyActionMove" for a in sequence["enemySequence"])
+            lerp = 1.25 / max(ends) if runs and sequence["name"].startswith("__Default") else sequence["playerActionLerp"]
+            sequences.append({**sequence, "playerActionLerp": lerp})
+        chart = Chart(120, 0.0, 60)
+        chart.phrase(20, "n+1 . n+2 n-1")
+        passes = [(6.5, 6.2, False)]          # level with the player at 6.5 s, and past the enemies as they come in
+        (first, until, lane, nose, speed), = cycle_walls(passes)
+        self.assertTrue(first < 6.5 < 11.5 < until and lane == 6.2)
+        self.assertAlmostEqual(nose + speed * (6.5 - first), 6.5 * 3, places=3)
+        data = chart.beat_data()
+        found = wall_crossings(data, sequences, passes)
+        self.assertEqual(len(found), 2)
+        self.assertIn("column 1 runs into", found[0])
+        self.assertIn("column 2", found[1])
+        # Turned to run straight down its column, the first no longer crosses; the second is still a hand's width from it.
+        self.assertEqual(straighten(data, sequences, passes), 2)
+        left = wall_crossings(data, sequences, passes)
+        self.assertEqual(len(left), 1)
+        self.assertIn("column 2", left[0])
+        self.assertEqual(wall_crossings(data, sequences, [(6.5, 7.0, False)]), [])
+        self.assertEqual(wall_crossings(data, sequences, [(40.0, 6.2, False)]), [])      # no wall there at that time
+
+        # The level: every pass is in the chart, no enemy's path meets a wall while it is there, and the
+        # runners that would have crossed one come straight down their columns.
+        from unittest import mock
+
+        with mock.patch("gunkata.scenes.stock_sequences", return_value=sequences):
+            level = derezzed_chart(DURATION)
+        self.assertEqual(len(level.cycle_passes), 9)
+        self.assertGreaterEqual(level.straightened, 3)
+        self.assertEqual(wall_crossings(level.beat_data(), sequences, level.cycle_passes), [])
+        for stage in self.stages.values():
+            self.assertEqual(len(_props(stage, "GridLightCycle")), 9)
+            for name, (x, _, _) in _placed(stage).items():
+                if name.startswith("GridSentinel"):
+                    # A tripod's feet reach 2.75 m in from its centre: clear of a wall at 7 m.
+                    self.assertGreater(abs(x) - 2.75, 7.0 + .5)
+        floor_wide = [float(row["time"]) for row in level.beat_data() for t in row["targets"]
+                      if abs(int(t["placement"].split(",")[0])) == 2 and t["placement"].endswith(",0")]
+        for first, until, lane, *_ in cycle_walls(level.cycle_passes):
+            if any(first - 1 < at < until for at in floor_wide):
+                self.assertGreaterEqual(abs(lane), 6.9)        # a metre outside whoever stands in column 2
+
     def test_guards_are_untouched(self):
         pulls = {float(t["enemyOffset"].split(",")[2]) for row in self.chart.beat_data() for t in row["targets"]
                  if t["enemyType"] == "Shield"}

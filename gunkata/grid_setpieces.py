@@ -53,3 +53,101 @@ def light_cycles(passes, modkit=False):
         active.append((member, cue - 1))
         events.append((cue, signal))
     return models, active, events
+
+
+def cycle_walls(passes):
+    """Where each pass's wall of light is: (first second, last second, lane x, z of the cycle's nose at the first, m/s).
+
+    The wall runs from just ahead of the cycle to thirty metres behind it, a little over a metre
+    high, for as long as the cycle is on stage.
+    """
+    speed = TRAVEL / SECONDS
+    return [(at + START / speed, at + START / speed + SECONDS, lane, at * SPEED + START, speed) for at, lane, _ in passes]
+
+
+WALL_AHEAD, WALL_BEHIND, WALL_TOP = 1.6, 29.6, 1.25      # the cycle's nose and the end of its trail, from its centre
+
+
+def _turned(offset, point):
+    """A local point turned by the yaw of an enemy offset (x, y, z, qx, qy, qz, qw)."""
+    qy, qw = offset[4], offset[6]
+    sin_yaw, cos_yaw = 2 * qy * qw, 1 - 2 * qy * qy
+    x, y, z = point
+    return x * cos_yaw + z * sin_yaw, y, -x * sin_yaw + z * cos_yaw
+
+
+def _moves(sequence):
+    moves = []
+    for action in sequence['enemySequence']:
+        if action['enemyAction'] == 'EnemyActionMove':
+            props = action['properties']
+            first, last = ([float(v) for v in props[key].split(',')] for key in ('LocalStartingPoint', 'LocalEndingPoint'))
+            moves.append((float(props['SequenceStartTime']), float(props['Duration']), first, last))
+    ends = [float(a['properties'].get('SequenceStartTime', 0)) + float(a['properties'].get('Duration', 0))
+            for a in sequence['enemySequence']]
+    return moves, float(sequence.get('playerActionLerp', 0)) * max(ends, default=0), max(ends, default=0)
+
+
+def _pose(moves, seconds):
+    at = (0.0, 0.0, 0.0)
+    for start, duration, first, last in moves:
+        if start > seconds:
+            break
+        part = min(1.0, (seconds - start) / duration) if duration > 0 else 1.0
+        at = tuple(a + (b - a) * part for a, b in zip(first, last))
+        if part < 1:
+            break
+    return at
+
+
+def _crossings(beat_data, sequences, passes, clearance, stands):
+    walls = cycle_walls(passes)
+    known = {sequence['name']: _moves(sequence) for sequence in sequences}
+    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+    for row in beat_data:
+        cue = float(row['time'])
+        for target in row['targets']:
+            moves, lead, length = known.get(target['enemySequence'], ((), 0.0, 0.0))
+            offset = [float(v) for v in target['enemyOffset'].split(',')]
+            col, level = (int(v) for v in target['placement'].split(','))
+            foot = (col * 3.0 + offset[0], level * 4.0 + offset[1], cue * SPEED + reach[target['distance']] + offset[2])
+            rides = target['enemyType'] in ('Mounted Enemy', 'FlyingBomb')
+            last = cue - lead + length if rides else cue + (.2 if target['enemyType'] == 'Shield' else stands)
+            home = _pose(moves, lead)
+            steps = max(1, int((last - (cue - lead)) / .05))
+            for index in range(steps + 1):
+                at = cue - lead + (last - (cue - lead)) * index / steps
+                here = _pose(moves, at - (cue - lead))
+                dx, dy, dz = _turned(offset, tuple(a - b for a, b in zip(here, home)))
+                x, y, z = foot[0] + dx, foot[1] + dy, foot[2] + dz
+                hit = [lane for first, until, lane, nose, speed in walls
+                       if first <= at <= until and abs(x - lane) < clearance and y < WALL_TOP
+                       and nose + speed * (at - first) - WALL_BEHIND <= z <= nose + speed * (at - first) + WALL_AHEAD]
+                if hit:
+                    what = 'stands in' if at >= cue else 'runs into'
+                    yield target, (f'{cue:.2f}s: {target["enemyType"]} in column {col} {what} the light wall at x {hit[0]:g} '
+                                   f'({at:.2f}s, x {x:.1f})')
+                    break
+
+
+def wall_crossings(beat_data, sequences, passes, *, clearance=.45, stands=1.5):
+    """Enemies that run through, ride through or stand in a light cycle's wall while it is there.
+
+    Each enemy is followed from the moment the game spawns it (a runner comes in from five metres
+    out to its own side) until `stands` seconds after its row, or to the end of its ride, and
+    compared with every wall at that moment. A wall should feel solid: move the cycle's lane
+    out, change its pass, or bring the enemy in another way. Returns report lines.
+    """
+    return [line for _, line in _crossings(beat_data, sequences, passes, clearance, stands)]
+
+
+def straighten(beat_data, sequences, passes, *, clearance=.45):
+    """Turn every runner whose way in from the side crosses a wall of light to run straight down its
+    own column instead (it starts five metres further up the road). Returns how many were turned."""
+    turned = 0
+    for target, _ in list(_crossings(beat_data, sequences, passes, clearance, 0.0)):
+        offset = target['enemyOffset'].split(',')
+        if abs(abs(float(offset[4])) - .7071) < .001:           # facing across the road: a side entry
+            target['enemyOffset'] = ','.join(offset[:3] + ['0', '1', '0', '0'])
+            turned += 1
+    return turned

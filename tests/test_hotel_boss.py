@@ -108,6 +108,54 @@ class HotelBossTest(unittest.TestCase):
         for _, _, z in doors:
             self.assertTrue(service + 2 < z < service_end - 2)
 
+    def test_the_wrecks_crew_get_out_once_it_is_still(self):
+        from gunkata.hotel_stunts import CRASH_AHEAD, CRASH_LEAD, CRASH_REST, HATCH_OPENS, wreck_crew
+
+        crash, crash_z, _ = self.stunts['heli_crash']
+        self.assertAlmostEqual(crash, self.chart.time(GENESIS_DROP + 288))
+        self.assertAlmostEqual(crash_z, crash * 3 + CRASH_AHEAD)
+        still = crash - CRASH_LEAD + CRASH_REST
+        crew = self.chart.wreck
+        self.assertEqual(len(crew), 3)
+        self.assertEqual(sorted((x, z) for _, x, z in crew), sorted(wreck_crew(crash).values()))
+        rows = {round(float(row['time']), 3): row for row in self.chart.beat_data()}
+        beat = self.chart.unit
+        for index, (appears, x, z) in enumerate(crew):
+            # Each appears after the wreck has stopped, on the floor at it, on the room side of the glass.
+            self.assertGreater(appears, still)
+            self.assertTrue(-WALL < x < -3.5 and abs(z - crash_z) < 2.5)
+            target, = rows[round(appears, 3)]['targets']
+            offset = [float(v) for v in target['enemyOffset'].split(',')]
+            column = int(target['placement'].split(',')[0])
+            self.assertAlmostEqual(column * 3 + offset[0], x)
+            self.assertAlmostEqual(appears * 3 + 12 + offset[2], z, places=3)
+            # Written a beat apart on the beats after the impact, and shot while the wreck is still well ahead.
+            shot = self.chart.time(GENESIS_DROP + 290 + index)
+            self.assertAlmostEqual(appears, self.chart.time(GENESIS_DROP + 290 + index - self.chart.pop_lead), places=3)
+            self.assertGreater(z - shot * 3, 5.5)
+        self.assertEqual([abs(x) for _, x, _ in crew], sorted((abs(x) for _, x, _ in crew), reverse=True))   # nearer the lane each time
+        # The hatch is open and still before the first of them is there, and nothing else is charted until the next drum.
+        scripts = _tweens(next(m for m in self.models if m['key'] == 'HotelHeliCrash')['object'], {})
+        hatch = scripts['HotelHeliCrashHatch']
+        self.assertAlmostEqual(float(hatch.split(';')[0][1:]), HATCH_OPENS, places=3)
+        self.assertLess(crash - CRASH_LEAD + _seconds(hatch), crew[0][0])
+        later = [h[0] for h in self.chart.hits if crew[-1][0] + beat + .01 < h[0] < 194.0]
+        self.assertEqual(later, [])
+
+    def test_the_alarm_is_lamps_only(self):
+        model = next(m for m in self.models if m['key'] == 'HotelFireAlarm')
+        names = []
+
+        def walk(node):
+            names.append(node['name'])
+            for child in node.get('children', ()):
+                walk(child)
+
+        walk(model['object'])
+        self.assertFalse([name for name in names if 'Spray' in name])
+        self.assertGreaterEqual(sum('Lamp' in name for name in names), 4)
+        self.assertNotIn('sprinklers', self.stunts)
+
     def test_life_stands_outside_the_room(self):
         _, dance_z, _ = self.stunts['dance']
         self.assertTrue(any(side == 1 and a < dance_z < b for side, a, b in self.plan['open']))

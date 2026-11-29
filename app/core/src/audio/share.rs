@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const FORMAT: u64 = 1;
+pub const FORMAT: u64 = crate::library::FORMAT;
 pub const MANIFEST: &str = "manifest.json";
 pub const DEFAULT_MAX_OFFSET: f64 = 5.0;
 /// Offsets smaller than this are left alone.
@@ -48,6 +48,8 @@ pub struct Options<'a> {
     pub max_offset: f64,
     pub cancel: Option<&'a AtomicBool>,
     pub on_progress: &'a dyn Fn(&str),
+    /// The player's own sequence definitions, put back where the level lists names. Needed to write a level that lists any.
+    pub sequences: Option<&'a crate::sequences::Cache>,
 }
 
 fn hint(code: &str) -> &'static str {
@@ -55,7 +57,7 @@ fn hint(code: &str) -> &'static str {
         "different_recording" => "Pick the release of the song the level names. The level and the headset were not touched.",
         "offset_too_large" => "If your copy only has a longer or shorter lead-in, raise \"Largest start difference\" on the Settings page and try again.",
         "damaged_level" | "incomplete_share" | "not_a_share" => "Reload the library and try again.",
-        "unsupported_format" | "unsupported_fingerprint" => "Update the app.",
+        "unsupported_fingerprint" => "Update the app.",
         _ => "",
     }
 }
@@ -77,7 +79,9 @@ pub fn load_manifest(folder: &Path) -> Result<(Value, PathBuf)> {
     let text = std::fs::read_to_string(&path).map_err(|error| io(&format!("Could not read {}", path.display()), error))?;
     let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| bad_manifest("it is not JSON"))?;
     if manifest["format"].as_u64() != Some(FORMAT) {
-        return Err(refuse("unsupported_format", format!("This level uses sharing format {}; this tool reads format {FORMAT}. Update the tool.", manifest["format"])));
+        let older = manifest["format"].as_u64().is_some_and(|format| format < FORMAT);
+        let advice = if older { "It was packed with an older tool: ask whoever shared it to pack it again." } else { "Update the app." };
+        return Err(refuse("unsupported_format", format!("This level uses sharing format {}; this app reads format {FORMAT}. {advice}", manifest["format"])));
     }
     let name = manifest["files"]["level"].as_str().ok_or_else(|| bad_manifest("it names no level file"))?;
     let level = folder.join(name);
@@ -239,6 +243,19 @@ pub fn run(folder: &Path, audio: &Path, output: Option<&Path>, options: &Options
     }
     if level_text.as_bytes() != original.as_slice() {
         entries[position] = Entry::new("level.pw", level_text.as_bytes(), entries[position].method);
+    }
+    // The level lists the names of the game's enemy sequences; the definitions come from the player's own game.
+    for index in 0..entries.len() {
+        if entries[index].name.ends_with(crate::sequences::SUFFIX) {
+            let stub = entries[index].content()?;
+            if crate::sequences::stub_names(&entries[index].name, &stub)?.0.is_empty() {
+                continue;
+            }
+            let cache = options.sequences.ok_or_else(|| err("no_sequences", "This level needs the enemy movements from your own copy of the game.",
+                                                            "Install it to a connected headset once; the app reads them then."))?;
+            let full = crate::sequences::embed(&entries[index].name, &stub, cache)?;
+            entries[index] = Entry::new(&entries[index].name.clone(), &full, entries[index].method);
+        }
     }
     entries.retain(|entry| entry.name != song_name);
     entries.push(Entry::new(&song_name, &encoded, 0)); // stored: Vorbis does not compress

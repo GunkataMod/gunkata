@@ -99,6 +99,33 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(run('verify', self.file, other, '--work', self.dir.name)[2]['code'], 'hash_mismatch')
         self.assertEqual(run('status', os.path.join(self.dir.name, 'missing'))[2]['code'], 'no_file')
 
+    def test_sequences_are_read_only_from_the_original_game_file(self):
+        out = os.path.join(self.dir.name, 'cache', 'sequences.json')
+        status, _, result = run('sequences', self.file, out)
+        self.assertEqual((status, result['ok'], result['code']), (2, False, 'not_original'))
+        self.assertIn('Nothing was written', result['message'])
+        self.assertFalse(os.path.exists(out))
+        self.assertEqual(run('sequences', os.path.join(self.dir.name, 'missing'), out)[2]['code'], 'no_file')
+
+    def test_the_sequences_of_the_real_game_file_are_the_cache_setup_writes(self):
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if not os.path.isfile(original):
+            self.skipTest('set GUNKATA_ORIGINAL_OBB to the original game file')
+        try:
+            import UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('reading the game file needs UnityPy (modkit/requirements.txt)')
+        out = os.path.join(self.dir.name, 'sequences.json')
+        status, _, result = run('sequences', original, out)
+        self.assertEqual((status, result['ok']), (0, True), result)
+        with open(out, encoding='utf-8') as file:
+            cache = json.load(file)
+        self.assertEqual([entry['name'] for entry in cache['sequences']], result['names'])
+        self.assertEqual(result['count'], len(result['names']))
+        self.assertIn('__DefaultEnemySequence', result['names'])
+        self.assertTrue(all(entry['enemySequence'] or entry['name'] for entry in cache['sequences']))
+        self.assertEqual(cache['source']['game_version'], '1.6.0.2')
+
     def test_the_kit_source_names_no_machine(self):
         kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
         for name in sorted(name for name in os.listdir(kit) if os.path.isfile(os.path.join(kit, name))):

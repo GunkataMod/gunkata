@@ -549,7 +549,8 @@ class Chart:
 
         `accents` is the saved map (a dict or a path). A strike should land on a drum; a
         shot on a drum or a note. Returns lines for the report: the share that do,
-        and each strike that lands on nothing.
+        then each strike that lands on no drum and each shot that lands on nothing, with
+        its time, its bar and beat as `Chart.bar` counts them, and its token.
         """
         if not isinstance(accents, dict):
             accents = json.loads(Path(accents).read_text())
@@ -564,15 +565,39 @@ class Chart:
                 return 0.0, 0.0
             return max(cell['kick'], cell['snare']), cell['tune']
 
-        strikes = [(t, *heard(t)) for t, kind, *_ in sorted(self.hits) if kind == 's']
-        shots = [(t, *heard(t)) for t, kind, *_ in sorted(self.hits) if kind != 's']
+        def where(hit):
+            beat = round(self.beat_at(hit[0]) * 4) / 4
+            return f'    {hit[0]:7.2f}s  bar {int(beat // 4) + 1} beat {beat % 4 + 1:g}  {self._hit_token(hit)}'
+
+        strikes = [(hit, *heard(hit[0])) for hit in sorted(self.hits) if hit[1] == 's']
+        shots = [(hit, *heard(hit[0])) for hit in sorted(self.hits) if hit[1] != 's']
         on_drum = sum(d >= .3 for _, d, _ in strikes)
         on_any = sum(max(d, n) >= .3 for _, d, n in shots)
         lines = [f'  strikes on a drum hit: {on_drum}/{len(strikes)}; shots on a drum or note: {on_any}/{len(shots)}']
-        loose = [f'{t:.2f}' for t, d, _ in strikes if d < .3]
+        loose = [where(hit) for hit, d, _ in strikes if d < .3]
         if loose:
-            lines.append('  strikes with no drum under them (s): ' + ' '.join(loose))
+            lines += ['  strikes with no drum under them (time, bar and beat by Chart.bar, token):', *loose]
+        loose = [where(hit) for hit, d, n in shots if max(d, n) < .3]
+        if loose:
+            lines += ['  shots with no drum or note under them (time, bar and beat by Chart.bar, token):', *loose]
         return lines
+
+    @staticmethod
+    def _hit_token(hit):
+        """The phrase token of a `hits` entry, as near as the entry allows (range is not kept)."""
+        _, kind, col, row, name = hit
+        if kind == 's':
+            side = {0: '0', -.5: '-', .5: '+', -.8: '--', .8: '++'}.get(round(col * 3, 2))
+            return 's' + side if side else f's (dx={col * 3:g})'
+        if kind == 'm':
+            token = 'm-' if col < 0 else 'm+'
+        else:
+            whole = abs(col - round(col)) < 1e-6
+            token = kind + (f'{round(col):+d}'.replace('+0', '0') if whole else f'{col:+.2f}') + '^' * max(0, row) \
+                + 'v' * max(0, -row)
+        short = next((key for key, value in SEQUENCES.items() if value == name), name)
+        usual = {'b': 'bomb', 'm': 'ride', 'u': 'once', 'g': 'bs'}.get(kind, 'bs' if row else 'def')
+        return token if short == usual else f'{token}:{short}'
 
     def _clipping(self):
         """Enemies that would run or stand inside one of the game's obstacles.

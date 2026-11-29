@@ -23,11 +23,16 @@ Each is a full level built with this code and a worked example for the assistant
 
 ## Use it with an assistant
 
-You need: a Quest with Pistol Whip **1.6.0.2** and developer mode on, a USB cable, a computer with Python 3.9 or newer, ffmpeg and adb, and an audio file of a song you own.
+You need:
+
+- a computer with Python 3.9 or newer and ffmpeg (and Python 3.12 for the one-time setup);
+- an audio file of a song you own;
+- your own copy of Pistol Whip **1.6.0.2** for Quest. To build a level the assistant needs the game's data file, `main.2105.com.cloudheadgames.pistolwhip.obb`. If you already have that file on the computer, no headset is needed to build;
+- to copy that file off the headset, and to play the level: the Quest with developer mode on, a USB cable and adb.
 
 1. Clone this repository and open it with your assistant.
 2. Say what you want: *"Make me a level for `~/Music/song.mp3`. Theme: a storm at sea, lighthouses, a kraken on the biggest drop."*
-3. The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)): it sets up, reads the enemy sequence definitions out of your own copy of the game, listens to the song, drafts and designs the chart and the world, checks them at the desk, builds the level and pushes it to the headset.
+3. The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)): it sets up, reads the enemy sequence definitions out of your own copy of the game, listens to the song, drafts and designs the chart and the world, checks them at the desk, builds the level and, when a headset is connected, pushes it there. Without a headset it hands you the ZIP.
 4. Play it under **Remixes > Local** and tell the assistant what felt great, what felt flat and where. It cannot hear the song or wear the headset. Your feedback is what makes the level good.
 
 To build an example level yourself, after the one-time setup in CLAUDE.md:
@@ -48,7 +53,7 @@ Every level can be built two ways: for the unmodified game, or with `--modkit` f
 
 ## Sharing levels
 
-A built level contains the song, so levels are shared without it. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. A public index of audio-free levels is planned as a separate repository, `gunkata-levels`; its layout and the checks a submission passes are in [docs/sharing.md](docs/sharing.md).
+A built level contains the song and the definitions of the game's enemy sequences it uses, so levels are shared without either. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. It replaces the sequence definitions with their names; the installer puts them back from the installing player's own copy of the game, and `validate` rejects a shared level that carries one. A public index of audio-free levels is planned as a separate repository, `gunkata-levels`; its layout and the checks a submission passes are in [docs/sharing.md](docs/sharing.md).
 
 ## Unofficial; no game files, no music
 

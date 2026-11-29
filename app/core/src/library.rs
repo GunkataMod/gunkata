@@ -7,7 +7,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const FORMAT: u64 = 1;
+/// 2: levels carry sequence names only. Format 1 carried the game's sequence definitions and is refused.
+pub const FORMAT: u64 = 2;
 const MAX_INDEX: u64 = 8 << 20;
 const MAX_IMAGE: u64 = 8 << 20;
 const MAX_LEVEL: u64 = 256 << 20;
@@ -32,6 +33,8 @@ pub struct LevelEntry {
     pub difficulties: Vec<String>,
     /// Mod-kit features the level uses. Empty means it plays on the unmodified game.
     pub requires: Vec<String>,
+    /// The game's enemy sequences the level names. The definitions come from the player's own game.
+    pub sequences: Vec<String>,
     pub counts: serde_json::Value,
     /// Paths relative to the index.
     pub manifest: String,
@@ -151,6 +154,7 @@ fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> Optio
         duration_seconds: manifest["duration_seconds"].as_f64().unwrap_or(0.0), tempo_bpm: manifest["tempo_bpm"].as_f64(),
         difficulties: serde_json::from_value(manifest["difficulties"].clone()).unwrap_or_default(),
         requires: serde_json::from_value(manifest["requires"].clone()).unwrap_or_default(),
+        sequences: serde_json::from_value(manifest["sequences"].clone()).unwrap_or_default(),
         counts: manifest["counts"].clone(), manifest: inside("manifest.json"),
         level: inside(files["level"].as_str().unwrap_or("level.gunkata.zip")), level_sha256: text(&files["level_sha256"]),
         level_bytes: files["level_bytes"].as_u64(), cover: files["cover"].as_str().map(inside),
@@ -185,7 +189,8 @@ pub fn load_index(source: &Source) -> Result<Index> {
     let index: Index = serde_json::from_slice(&bytes)
         .map_err(|error| err("bad_index", format!("The library index is not valid: {error}"), "Check the address points at an index.json written by share_level.py index."))?;
     if index.format != FORMAT {
-        return Err(err("bad_index", format!("The library uses sharing format {}; this app reads format {FORMAT}.", index.format), "Update the app."));
+        let hint = if index.format < FORMAT { "The library was packed with an older tool. Tell whoever hosts it to pack the levels again." } else { "Update the app." };
+        return Err(err("bad_index", format!("The library uses sharing format {}; this app reads format {FORMAT}.", index.format), hint));
     }
     for level in &index.levels {
         safe_relative(&level.level)?;

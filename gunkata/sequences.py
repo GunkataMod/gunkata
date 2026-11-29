@@ -68,11 +68,16 @@ def load():
         raise SequencesMissing(
             f"The game's enemy sequences have not been extracted yet (looked for {path}).\n"
             f"They are read from your own copy of Pistol Whip {GAME_VERSION} and are not part of Gunkata.\n"
-            f"1. Copy the game file off your headset:\n"
-            f"     adb pull {OBB_ON_HEADSET} .\n"
-            f"2. Read the sequences out of it (needs UnityPy, which the mod kit's environment has):\n"
+            f"You need the game file {OBB_NAME} (1.6 GB), not the headset.\n"
+            f"1. Make the environment that can read it (UnityPy, on Python 3.12; the mod kit uses the same one):\n"
             f"     python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt\n"
-            f"     .venv/bin/python -m gunkata setup --game-file {OBB_NAME}\n"
+            f"2a. If the file is already on this computer, read it where it is. It is not copied or changed,\n"
+            f"    and no headset is needed:\n"
+            f"     .venv/bin/python -m gunkata setup --game-file /path/to/{OBB_NAME}\n"
+            f"2b. Otherwise copy it off your headset first (USB, developer mode on):\n"
+            f"     mkdir -p local-data && adb pull {OBB_ON_HEADSET} local-data/\n"
+            f"     .venv/bin/python -m gunkata setup --game-file local-data/{OBB_NAME}\n"
+            f"setup refuses any file but the {GAME_VERSION} original, so its success is also the version check.\n"
             f"See CLAUDE.md, step 1.")
     return json.loads(path.read_text())['sequences']
 

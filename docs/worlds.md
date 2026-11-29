@@ -1,38 +1,83 @@
 # Building a themed world
 
-How to add a level under a new key and give it its own scenery, set pieces, shells, perches, lighting and enemy set. The three levels in `gunkata/scenes.py` are the worked examples. Charting is in [charting.md](charting.md); what the game's loader does with each field is in [format.md](format.md#how-the-game-reads-a-scene). Read both first.
+How to add a level under a new key and give it its own scenery, set pieces, shells, perches, lighting and enemy set. The three levels in `gunkata/scenes.py` are the worked examples. Charting is in [charting.md](charting.md). What the game's loader does with each field is in the last section of format.md, [How the game reads a scene](format.md#how-the-game-reads-a-scene): read that section; the rest of that file is older notes.
 
 Units everywhere: metres and seconds. The player travels along +z at 3 m/s, so the player's z at time `t` is `3 * t`. x is across the lane (columns are 3 m apart), y is up (rows are 4 m apart), the floor is y = 0.
 
-## Adding a level: what to write and where to register it
+## Adding a level: scaffold it
 
-`python3 -m gunkata cinematic OUT.zip --track KEY --audio SONG [--modkit] [--accents MAP.json] [--difficulty Easy|Normal|Hard]` accepts any `KEY` in `SONGS` and calls `song_scene(KEY, duration, accents, modkit, difficulty)` in `gunkata/scenes.py`. `duration` is measured from the audio.
+```sh
+python3 -m gunkata new-level KEY --title "Song" --artist "Artist" [--world "World name"] [--bpm 120] [--offset 0.17] [--description "One sentence."]
+```
 
-Write, in `gunkata/scenes.py`:
+`KEY` is the short name you will pass to `--track`: lower-case letters, digits and underscores. The command writes two files and edits nothing else:
 
-1. `KEY_chart(duration)` returning a `Chart` ([charting.md](charting.md)).
-2. `_KEY(duration, modkit=False)` returning `(chart, phases, stage)`, and add it to the `builders` dict inside `song_scene` (it is a local literal: edit that line).
-   - `chart`: the Hard chart. Its `report()` must list no problems.
-   - `phases`: `[(name, start_seconds, end_seconds), ...]` from 0 to the end. They are the colour sections of the scene. They are not the chart's `section()` marks, which only label the report.
-   - `stage`: a `Stage` (`gunkata/cinematic.py`), below.
+| File | Holds |
+| --- | --- |
+| `gunkata/levels/KEY.py` | `KEY_chart(duration)` (a two-phrase stub), `FAMILY` (the lighting family), `lamp_post()` (one model), `build(duration, modkit=False)` (a road and a row of lamp posts), and `LEVEL = Level(...)`, the registration |
+| `tests/test_level_KEY.py` | a test that builds the level at all three difficulties, stock and mod kit |
 
-Register:
+The title becomes `Song - World name v1` (or `Song v1`). The level builds at once:
 
-| Where | Entry for `KEY` | Needed |
+```sh
+python3 -m gunkata cinematic "local-scenes/Song - World name v1.zip" --track KEY --audio "song.mp3"
+python3 -m unittest discover -s tests -p test_level_KEY.py
+```
+
+Then replace the chart, the colours and the world in that one module. Every module in `gunkata/levels/` that defines `LEVEL` is registered when `gunkata.scenes` or `gunkata.productions` is imported (`install()` in `gunkata/levels/__init__.py`). To remove a level, delete its two files.
+
+Verified on the desktop only: a scaffolded level built from the command line (stock, `--modkit`, with and without `--accents`), its test passed, and the ZIP rendered in `tools/preview_scene.py`. `tests/test_levels.py` repeats the scaffold and the build in a temporary copy of the package. No scaffolded level has been played in a headset.
+
+### What `LEVEL` registers
+
+`Level` is a dataclass in `gunkata/levels/__init__.py`. Only the first four fields are required.
+
+| Field | Meaning | Default |
 | --- | --- | --- |
-| `gunkata/scenes.py` `SONGS` | `(title, artist)`: the level's name in the game | yes (the CLI refuses the key otherwise) |
-| `scenes.py` `builders` in `song_scene` | `_KEY` | yes |
-| `scenes.py` `ENEMY_SETS` | stock enemy set name | yes |
-| `scenes.py` `DOWNBEATS` | beat index of any bar line of the chart (`Chart.thinned` keeps downbeats longest) | yes |
-| `scenes.py` `PERCH_STYLES` | a style in `gunkata/perches.py` `STYLES` | as soon as the chart has one raised enemy |
-| `gunkata/productions.py` `BRIEFINGS` | `(preview_seconds, description)` | yes |
-| `productions.py` `PALETTE_CUES` | hand-written cues `(start, end, main, fog, glow, fade)`; may be `()` | yes: it is the fallback, and a test reads it for every key in `FAMILIES` |
-| `gunkata/covers/KEY.png` | cover image | yes: `song_scene` reads the file |
-| `productions.py` `FAMILIES` | a `Family` for lighting from the music | optional; see [Lighting families](#lighting-families) for what it obliges |
-| `scenes.py` `SHELL_STYLES` and `OBSTACLE_SETS` | shell style, and `'Rocks'` | optional, always together |
-| `scenes.py` `MODKIT_ENEMY_SETS`, `MODKIT_SHELL_STYLES`, `MODKIT_PERCH_STYLES` | what a `--modkit` build uses instead | optional |
+| `key`, `title`, `artist` | the `--track` name; the level's name and artist in the game | required |
+| `builder` | `build(duration, modkit=False)` returning `(chart, phases, stage)`, below | required |
+| `enemy_set` | a stock enemy set ([Enemy sets](#enemy-sets)) | `'Normal'` |
+| `downbeat` | beat index of any bar line of the chart (`Chart.thinned` keeps downbeats longest) | `0` |
+| `briefing` | `(preview_seconds, description)`; the seconds must be a whole number ([format.md](format.md#how-the-game-reads-a-scene), "The level list") | `(0, '')` |
+| `perch_style` | a style in `gunkata/perches.py`; needed as soon as the chart has one raised enemy | none |
+| `shell_style` | a style in `gunkata/obstacle_shells.py`; the obstacle set becomes `'Rocks'` ([Obstacle shells](#obstacle-shells)) | none |
+| `family` | a `Family` for lighting from the music ([Lighting families](#lighting-families)) | none |
+| `palette_cues` | hand-written cues `(start, end, main, fog, glow, fade)`: the fallback | `()` |
+| `districts` | for `terrain.street_geometry`: one `(half width of the road, bank height, skyline height)` per phase | none |
+| `modkit_enemy_set`, `modkit_shell_style`, `modkit_perch_style` | what a `--modkit` build uses instead | none |
 
-The three covers are 180 × 320 RGB PNGs. The repository does not say how they were made. `tools/preview_scene.py` writes PNG frames you can crop to that size.
+`build` returns:
+
+- `chart`: the Hard chart ([charting.md](charting.md)). Its `report()` must list no problems.
+- `phases`: `[(name, start_seconds, end_seconds), ...]` from 0 to the end. They are the colour sections of the scene. They are not the chart's `section()` marks, which only label the report. `lighting.family_phases(FAMILY, duration)` makes one per act of the family.
+- `stage`: a `Stage` (`gunkata/cinematic.py`), below.
+
+Helpers in `gunkata/levels/__init__.py` for the builder: `placement(key, x, y, z, yaw=0.0, scale=1.0)` (yaw in degrees), `static_ranges(placements)` (one static culling range per 16 m slice) and `awake(active)` (dynamic ranges from `(placement, wake_seconds)` pairs). See [Culling ranges](#culling-ranges).
+
+### Where the three example levels are registered
+
+The examples predate `gunkata/levels/` and are written straight into the registries the scaffold fills for you. You do not need these to add a level; they are here so the examples can be read.
+
+| Registry | Entry | `Level` field |
+| --- | --- | --- |
+| `gunkata/scenes.py` `SONGS` | `(title, artist)` | `title`, `artist` |
+| `scenes.py` `BUILDERS` | the builder function (`_derezzed`, `_genesis`, `_emperor`) | `builder` |
+| `scenes.py` `ENEMY_SETS`, `DOWNBEATS`, `PERCH_STYLES` | | `enemy_set`, `downbeat`, `perch_style` |
+| `scenes.py` `SHELL_STYLES` and `OBSTACLE_SETS` | shell style, and `'Rocks'`; always together | `shell_style` |
+| `scenes.py` `MODKIT_ENEMY_SETS`, `MODKIT_SHELL_STYLES`, `MODKIT_PERCH_STYLES` | | `modkit_*` |
+| `gunkata/productions.py` `BRIEFINGS`, `PALETTE_CUES`, `FAMILIES` | | `briefing`, `palette_cues`, `family` |
+| `gunkata/terrain.py` `DISTRICTS` | | `districts` |
+
+`gunkata/productions.py` also holds an older `SONGS` and `song_scene` from before the charts were rewritten. `tools/check_contacts.py` and `tools/review_choreography.py` import that older pair: they know only the three examples as they were then and cannot see a new level. `tools/compare_charts.py` compares two built ZIPs and `tools/target_pose.py` is a module the other tools import. None of the four is a step of the workflow in `CLAUDE.md`.
+
+### The cover
+
+The game shows `cover.png` from the ZIP: a 180 × 320 RGB PNG.
+
+- **No file needed for the first build.** When `gunkata/covers/KEY.png` does not exist, the build makes a default cover: the title under the Gunkata mark (`branding/logo/mark.svg`), in the main, fog and glow colours of the level's first phase. The build report says so on a line starting `cover:`. Without Pillow or without the branding file it falls back to the plain poster `_cover()` in `gunkata/export.py`.
+- **From a frame of the level:** `python3 tools/make_cover.py KEY --frame "local-scenes/Name.zip" --time 54` renders the built level at that second with the desktop simulator, crops an upright 9:16 window from the 16:9 frame and writes `gunkata/covers/KEY.png`. `--pan 0..1` slides the window across the frame (0.5 is the centre), `--markers` keeps the red obstacle boxes and amber enemy figures, `-o FILE` writes elsewhere, `--overwrite` replaces a file. The next build uses the file.
+- **The default cover as a file:** `python3 tools/make_cover.py KEY`.
+- The frame is the simulator's picture, not the game's. The repository does not say how the three example covers were made.
 
 ### Stage
 
@@ -64,7 +109,7 @@ In order, after calling your builder:
 5. **Shells.** If `SHELL_STYLES[KEY]` exists (or `MODKIT_SHELL_STYLES[KEY]` in a mod-kit build): `shells(style, chart.beat_data(), .75 if modkit else .86)`, and the obstacle set becomes `'Hidden'` (mod kit) or `OBSTACLE_SETS[KEY]`.
 6. Drops culling ranges with no members.
 7. **Lighting.** With `--accents` and a `FAMILIES` entry: `accent_cues`. Otherwise the baked cues if they match, otherwise `PALETTE_CUES[KEY]`. Fails on `lighting.check` problems.
-8. Sets description and preview time from `BRIEFINGS`, the cover, the enemy set (`MODKIT_ENEMY_SETS.get(KEY, ENEMY_SETS[KEY])` with `--modkit`), and merges `stage.events` with `chart.events`.
+8. Sets description and preview time from `BRIEFINGS`, the cover ([The cover](#the-cover)), the enemy set (`MODKIT_ENEMY_SETS.get(KEY, ENEMY_SETS[KEY])` with `--modkit`), and merges `stage.events` with `chart.events`.
 
 It returns `(draft, stage, report_text)`; the CLI prints the report and writes the ZIP.
 
@@ -114,9 +159,9 @@ def _demo(duration, modkit=False):
     return chart, phases, replace(stage, geometry=street_geometry(plan, 'demo', themed=True))
 ```
 
-`placement`, `lamp_post` and `gate` are the examples in the sections below. Inside the package use relative imports (`from .chartkit import Chart`), as the other modules do. `street_geometry(plan, 'demo', ...)` needs a `DISTRICTS['demo']` entry in `gunkata/terrain.py`.
+`placement`, `lamp_post` and `gate` are the examples in the sections below (`gunkata.levels.placement` is the same function with a yaw and a scale). Inside the package use relative imports (`from ..chartkit import Chart` in a module of `gunkata/levels/`). `street_geometry(plan, 'demo', ...)` needs districts for `demo`: `districts=` in the `Level`, one tuple per phase. With too few it stops with `DISTRICTS['demo'] has 1 entries and the level has 2 phases`.
 
-Verified on the desktop only: this builder, registered as `demo` with the entries marked "yes" above plus `PERCH_STYLES`, `SHELL_STYLES` and `OBSTACLE_SETS`, went through `song_scene` (stock and `modkit=True`, all three difficulties) and `gunkata.export.build_scene` with a synthetic Ogg header (`ogg_identification_fixture` in `tests/test_export.py`), and the ZIP rendered in `tools/preview_scene.py` and passed `tools/check_sightlines.py`. It has not been played in a headset.
+The scaffold writes this same shape with one phase and no set piece. Verified on the desktop only: this builder, registered as `demo` with a perch style and a shell style, went through `song_scene` (stock and `modkit=True`, all three difficulties) and `gunkata.export.build_scene` with a synthetic Ogg header (`ogg_identification_fixture` in `tests/test_export.py`), and the ZIP rendered in `tools/preview_scene.py` and passed `tools/check_sightlines.py`. It has not been played in a headset.
 
 ## The scenery kit
 
@@ -127,7 +172,7 @@ Verified on the desktop only: this builder, registered as `demo` with the entrie
 `street_geometry(plan, track, *, themed=False)` in `gunkata/terrain.py` builds both:
 
 - `plan` needs `duration` and `phases` (dicts with `start`).
-- `DISTRICTS[track]` holds one `(half width of the road, bank height, height of the distant district)` per phase, in order. Add an entry for a new key.
+- `DISTRICTS[track]` holds one `(half width of the road, bank height, height of the distant district)` per phase, in order. For your level give them as `districts=` in its `Level`. A missing entry, or fewer entries than phases, stops the build with a message that says so.
 - `themed=True` writes only the road's cross-section (flat to the half width, a bank, ground out to 47.5 m) and a level floor collider six metres either side of centre at `ROAD_Y` (0.0). The road runs 36 m past the end of the song. `derezzed` and `genesis` have special cases in this branch; a new key gets the plain profile.
 - `themed=False` also adds a skyline (`_backdrop`) and roofed passages, and needs a `PASSAGES[track]` entry too.
 
@@ -151,7 +196,7 @@ A placement goes in `staticProps` or `dynamicProps` directly, or as a `members` 
 `{'range': 'lo,hi', 'members': [placement, ...]}`. `lo` and `hi` are indices of 16 m slices (`floor(z / 16)`; the lowest is −1). The members exist while the player is between them, extended by the draw distance ([format.md](format.md#how-the-game-reads-a-scene)).
 
 - **Static** (`staticCullingRanges`): props with no tween. The examples use `max(-1, cell - 4)` to `cell + 2` for perches and shells, where `cell` is the prop's own slice, and `cell - 9` for a 15 m Warhound that must be seen from far off.
-- **Dynamic** (`dynamicCullingRanges`): props with a tween. A part that is culled when its event fires never moves, so the range must start before the first cue. `_awake(active)` in `gunkata/scenes.py` does it from `(placement, wake_seconds)` pairs: from two slices before the player's slice at `wake_seconds` to four slices past the prop.
+- **Dynamic** (`dynamicCullingRanges`): props with a tween. A part that is culled when its event fires never moves, so the range must start before the first cue. `awake(active)` in `gunkata/levels/__init__.py` (`_awake` in `gunkata/scenes.py`) does it from `(placement, wake_seconds)` pairs: from two slices before the player's slice at `wake_seconds` to four slices past the prop.
 - **A range with no members removes the level from the game's list.** `song_scene` drops empty ranges at the end; do not rely on that in code that calls `build_scene` directly.
 
 ### Materials
@@ -191,7 +236,7 @@ def lamp_post():
 entry = prop('DemoLampPost', lamp_post())        # the propsDictionary entry
 ```
 
-`Node(name, at=(0, 0, 0), rot=None, scale=1.0)`:
+`Node(name, at=(0, 0, 0), rot=None, scale=1.0)`. `rot` is a matrix from `euler(...)`. `scale` is one number, or three `(x, y, z)` for a node that rests stretched along its own axes, the same three numbers an `S` tween takes; anything else raises `ValueError`. `tools/model_view.py` and the simulator draw a three-number scale as the exporter writes it. The example levels use unequal scales in `S` tweens (`gunkata/grid_arrivals.py`) and those levels have been played. No example rests a node at an unequal scale, so that case has desktop checks only.
 
 | Method | Does |
 | --- | --- |
@@ -222,6 +267,38 @@ Also in the module: `quaternion(matrix)`, `yaw_to(dx, dz)` (degrees of yaw that 
 Examples to read: `gunkata/imperium.py` (`marine`, `thunderhawk`, `titan`: large articulated models and shared emblems), `gunkata/hotel_setpieces.py` (small animated props), `gunkata/perches.py` (the simplest complete models).
 
 Render one model: `python3 tools/model_view.py BUILDER OUT.png [--module gunkata.imperium] [--views 180 135 90 0] [--pitch -12] [--size 520] [--modkit]`. `BUILDER` is a function in the module that returns a `Node` and takes no required arguments (`--modkit` calls it with `modkit=True`). It prints the triangle count. Example: `python3 tools/model_view.py titan out.png --views 30 150 --pitch 8`. Functions that return `prop(...)` cannot be rendered this way, so write the `Node` builder separately.
+
+### Which way a model faces, and the view angles
+
+The player travels along +z, so the player looks at a prop's **−z** side. +x is the player's right.
+
+- A thing with a front (a figure, a vehicle) is modelled facing +z: `yaw_to` and the placement yaw turn +z toward where it should point.
+- Whatever the approaching player must read goes on the −z faces. The shells put the lit lip of a bar at z = −0.51 for that reason.
+- For a building beside the lane, model the front on +x and place it on the left (x < 0) as it is; on the right, place it with a yaw of 180.
+
+`--views` are yaw angles in degrees, one picture each:
+
+| `--views` | The camera looks at |
+| --- | --- |
+| `0` | the −z side: what the approaching player sees, +x on the right |
+| `180` | the +z side: the front of a model that faces +z |
+| `90` | the −x side |
+| `270` | the +x side: the front of a building modelled for the left of the lane |
+| `45`, `135`, `225`, `315` | the corners between them |
+
+`--pitch` is negative from above (the default −12 looks slightly down) and positive from below. The default `--views 180 135 90 0` suits a figure that faces +z; for a prop beside the lane use `--views 0 315 270`.
+
+### Rotation signs
+
+`euler(x, y, z)`, `rot=` and the three numbers of an `R` tween are degrees about the node's own axes in Unity's order (z, then x, then y). From `euler` in `gunkata/modelkit.py`:
+
+| Positive angle about | Turns | So a post standing along +y |
+| --- | --- | --- |
+| x | +y toward +z | tips forward, away from the approaching player |
+| y | +z toward +x | turns its front to the player's right |
+| z | +x toward +y | tips to the player's **left** (−x) |
+
+`tests/test_levels.py` pins these three. What is and is not verified: the exporter writes `rot` as a quaternion and an `R` tween as Euler numbers, and the game applies the tween's numbers itself. The simulator and `tools/model_view.py` use the same matrices as `modelkit`, so they agree with each other by construction and cannot confirm the game's sign. The example levels' `R` tweens were written with this convention (a drop-pod door, `('R', (12, 0, 0), (-96, 0, 0), .2)` in `gunkata/imperium_events.py`; the limousine's yaw in `gunkata/hotel_setpieces.py`) and those levels have been played in a headset, but no playtest was run to check a sign and the repository records no report either way. If a part must not fall into the lane, ask the player which way it went on the first headset run.
 
 ## Set pieces with tweens and events
 
@@ -296,9 +373,56 @@ All of this is from [charting.md](charting.md#things-that-cost-a-playtest-to-lea
 - Sizes: the pillar collider is 0.75 m wide and the Rocks boulder 0.84 m, so the stock shell is `WIDE = 0.86` and the mod-kit shell exactly 0.75. Bar undersides are `UNDERSIDE = {'LimboShort': 1.375, 'LimboTall': 1.525}`. Pillar centres are in `CENTRES`. Nothing drawn round an obstacle may be wider than it has to be, and never lower than a bar's underside.
 - `basilica_piers(kind='LimboShort')`: the two end posts alone, for a mod-kit bar that rises unseen inside a prop that is only a beam.
 
-**Why Rocks and Hidden.** A prop the player dodges needs an obstacle that stays buried until the last half second. Only the Rocks set's pillars and bars do that ([format.md](format.md#how-the-game-reads-a-scene)), and Rocks obstacles are boulders, so a level that wants rising obstacles sets `OBSTACLE_SETS[KEY] = 'Rocks'` and a shell style to hide every ordinary boulder. The mod kit's `Hidden` set is Rocks with its renderers off: it collides and rises but draws nothing, so the shell is exactly the collider. Scrap Basilica's stock build has no shell style and keeps the Castle set's stone, which cannot rise: its props are down early.
+**Why Rocks and Hidden.** A prop the player dodges needs an obstacle that stays buried until the last half second. Only the Rocks set's pillars and bars do that ([format.md](format.md#how-the-game-reads-a-scene)), and Rocks obstacles are boulders, so a level that wants rising obstacles sets a shell style (`shell_style` in its `Level`, which selects `Rocks`; `SHELL_STYLES` and `OBSTACLE_SETS` for the examples) to hide every ordinary boulder. The mod kit's `Hidden` set is Rocks with its renderers off: it collides and rises but draws nothing, so the shell is exactly the collider. Scrap Basilica's stock build has no shell style and keeps the Castle set's stone, which cannot rise: its props are down early.
 
-**Adding a style.** Add the name to `STYLES`, and branch on it in `_pillar(style, WIDE)` and `_bar(style, kind)` (or return your own model from them as `_basilica_pillar` and `_basilica_bar` do). Keep the pillar `wide` across, the bar's posts and underside where the existing styles have them, and a lit edge on the lip the player ducks under. Then set `SHELL_STYLES[KEY]`.
+**Adding a style.** Add the name to `STYLES`, and branch on it in `_pillar(style, WIDE)` and `_bar(style, kind)` (or return your own model from them as `_basilica_pillar` and `_basilica_bar` do). Keep the pillar `wide` across, the bar's posts and underside where the existing styles have them, and a lit edge on the lip the player ducks under. Then set `shell_style` in the level's `Level`.
+
+### Building a prop round an obstacle
+
+The prop is scenery. The game's own pillar or bar inside it is what collides. Build the prop to hide that obstacle and no more.
+
+**Where the obstacle is.** Its centre is at z = cue seconds × 3 + 0.5 (`shells` and `Scene.obstacles` in `tools/preview_scene.py`), x from `CENTRES` for a pillar and 0 for a bar. Place the prop there.
+
+**What collides** (`collider_boxes` in `tools/preview_scene.py`; [format.md](format.md#how-the-game-reads-a-scene) states the pillar's width, its x positions and the two undersides, and the mod-kit shells in `gunkata/obstacle_shells.py` use the same extents):
+
+| | Collider | Rocks boulder to hide (stock build) |
+| --- | --- | --- |
+| Pillar (`Sidestep`) | 0.75 m wide, 0.75 m deep, 4.0 m tall | 0.84 m across: the shell is 0.86 m square and 4.14 m tall |
+| Bar, beam (`LimboShort` / `LimboTall`) | 4.0 m wide (x = −2 to 2), 0.75 m deep, underside 1.375 m / 1.525 m, top 0.75 m above the underside (2.125 m / 2.275 m) | the shell is 4.5 m wide, 1.0 m deep, from 3 cm under the underside up to 2.46 m |
+| Bar, two posts | each 0.75 m wide, from x = 1.25 to 2.0 on its side, floor to 2.0 m | the shell's posts are 1.14 m wide, centred at x = ±1.68 (1.11 to 2.25) |
+
+`LimboShort` is the deep duck (`_`, underside 1.375 m) and `LimboTall` the shallow one (`-`, 1.525 m). A mod-kit build (`Hidden`) draws no boulder, so the prop is exactly the collider: 0.75 m pillars, a 0.75 m deep beam.
+
+**How deep the prop may be along the lane.** The player covers 3 m a second, so a prop whose front face is `d` metres in front of the obstacle's centre reaches the player's head (`d` − 0.5) / 3 seconds before the cue. The simulator's body (`Scene.player` in `tools/preview_scene.py`) starts down 0.55 s before a bar's cue, is fully down 0.1 s before it, and starts up again 0.1 s after. Rule of thumb from that model, not from the game or a playtest:
+
+- Everything lower than 2 m (standing head height) stays within **0.8 m** in front of the obstacle's centre and within the collider behind it: about 1.6 m deep at most, and the examples keep it at shell depth (1.0 m stock, 0.75 m mod kit; `_ribbon` in `gunkata/grid_craft.py`).
+- Put any extra depth above 2 m, or to the sides beyond x = ±2.25.
+- A tank 3.8 m deep had the simulator's camera inside it half a second before the bar: (1.9 − 0.5) / 3 = 0.47 s.
+- The same sum for a pillar: the lean is complete 0.1 s before the cue, so keep the prop within 0.8 m in front of the pillar's centre at head height, and no wider than the shell.
+
+**When it arrives.** On Rocks (or `Hidden`) the obstacle is buried 4.5 m down, starts to rise 2 s before the cue and stays underground until the last 0.4 s (pillar) or 0.2 s (bar): bring the prop down first and write the obstacle as rising (`~`, `Chart.rising`). On a set that cannot rise the obstacle stands in the lane from far off, so the prop is in place four seconds or more before the player arrives.
+
+A worked example: a water tank that drops across the lane, with a bar that rises inside it.
+
+```python
+from gunkata.modelkit import BODY, GLOW, Node
+from gunkata.obstacle_shells import UNDERSIDE
+
+def tank(signal='DemoTankFalls', kind='LimboShort'):
+    low = UNDERSIDE[kind] - .03                     # 3 cm under the bar's underside, as the shells are
+    root = Node('DemoTank')
+    for x in (-1.68, 1.68):                         # two stacks of crates over the bar's posts, in place from the start
+        root.shape(BODY).box((x, low / 2, 0), (1.14, low, 1.0))
+    rest, down = (0, 30, 0), (0, 0, 0)
+    body = root.child('DemoTankBody', at=rest)      # rests 30 m up, out of sight
+    body.shape(BODY).box((0, (low + 2.46) / 2, 0), (4.5, 2.46 - low, 1.0))        # the part to duck: shell size
+    body.shape(BODY).tube((-2.6, 3.4, 0), (2.6, 3.4, 0), 1.0)                      # the tank itself, above 2 m
+    body.shape(GLOW).box((0, low + .04, -.51), (2.2, .06, .03))                    # the lip to get under, on the -z face
+    body.tween(signal, [('T', rest, down, .5)])
+    return root
+```
+
+In the chart: `c.phrase(beat, '~')` for the rising bar and `c.event(beat, 'DemoTankFalls', lead=2.5)`: the fall takes half a second, so the tank is down two seconds before the cue, as the bar starts to rise inside it. Place the model at `(0, 0, c.time(beat) * 3 + 0.5)` in a dynamic culling range that wakes before the event. This example was rendered with `tools/model_view.py` only (`--views 0 315 270`); it is in no level.
 
 ## Perches
 
@@ -308,7 +432,7 @@ All of this is from [charting.md](charting.md#things-that-cost-a-playtest-to-lea
 - `perches(style, positions)` returns `(models, placements)` for `(x, y, z)` positions (`chart.perches`). One model per `(reach, height)`; positions that round to the same 0.1 m are placed once.
 - A perch is a bare deck with a thin pole behind the figure: a rail or a box hides the enemy from below. Within 2.4 m of the lane's centre the pole is carried out to x = ±3.5 on an arm (`reach`), so nothing stands on the rail.
 
-**Adding a style.** Add the name to `STYLES` and a branch in `_perch(style, height, reach=0.0)`. The deck top is at y = 0 of the model (the enemy's feet); everything else hangs below it. Then set `PERCH_STYLES[KEY]`.
+**Adding a style.** Add the name to `STYLES` and a branch in `_perch(style, height, reach=0.0)`. The deck top is at y = 0 of the model (the enemy's feet); everything else hangs below it. Then set `perch_style` in the level's `Level`.
 
 ## Lighting families
 
@@ -321,7 +445,7 @@ family = Family(acts=((0.0, Look('2A3550', '1C2438', 'A8D8FF')), (8.0, Look('503
                 accent=Look('5A1622', '4A1A2A', 'FF6A4A'), peak=8.0)
 ```
 
-- `Look(main, fog, glow)`: three `RRGGBB` strings.
+- `Look(main, fog, glow)`: three `RRGGBB` strings. [What the three colours paint](#what-the-three-colours-paint) is below.
 - `Family(acts, accent, enemy='000000', hot_enemy=None, hot=None, hot_mix=.5, peak=None, hits=(), pulses=True)`. `acts` are `(start_seconds, Look)` in order, the first at 0. `accent` is a colour the level uses nowhere else. `peak` is the second of the biggest hit; `hits` are other moments that snap bright; `hot` is a look the bright cues lean toward.
 - `accent_cues(accents, family, duration, *, max_cues=MAX_CUES)`: `accents` is the map or its path.
 - `check(cues, duration)` returns problem lines: more than `MAX_CUES` (44), a cue under `MIN_CUE` (0.5 s), cues out of order, a fade longer than its cue, an enemy colour too close to main or fog.
@@ -329,24 +453,108 @@ family = Family(acts=((0.0, Look('2A3550', '1C2438', 'A8D8FF')), (8.0, Look('503
 
 Accent maps derive from the recordings and are not in the repository, so cues are baked: `python3 -m gunkata.lighting KEY=map.json [KEY2=map2.json ...]` writes `gunkata/data/lighting.json` (`bake`), and a build without `--accents` uses the baked cues when their family fingerprint and duration (within 0.25 s) match (`baked`).
 
-**What a `FAMILIES` entry obliges.** `test_baked_cues_match_the_families_and_are_fit_to_export` in `tests/test_lighting.py` runs over every key in `FAMILIES`. For each it requires:
+### One source for the colours
 
-1. baked cues whose fingerprint matches the family as it is now: re-bake after every change to the `Family`;
-2. `check` passes on them;
-3. more baked cues than `PALETTE_CUES[KEY]` holds, so `PALETTE_CUES[KEY]` must exist;
-4. `family.peak` set, and exactly one cue in `accent.main`, starting at `peak` with fade 0.
+A level's colours live in two places: `Stage.colors` and `Stage.lighting` per phase (what plays outside any cue), and the family's `acts` by time (what the cues are derived from). Do not keep them equal by hand:
 
-So: add the `Family` with `peak`, add `PALETTE_CUES[KEY]`, make the accent map, bake, commit `gunkata/data/lighting.json` (it holds colours and times, no audio). A level with no `FAMILIES` entry skips all of this and plays its hand-written `PALETTE_CUES`, even with `--accents`.
+```python
+from gunkata.lighting import family_phases, stage_colours
+
+phases = family_phases(FAMILY, duration)            # [('Act 1', 0.0, 8.0), ('Act 2', 8.0, duration)]: one phase per act
+colors, lighting = stage_colours(FAMILY, phases)    # {'Act 1': main, ...}, {'Act 1': (fog, glow), ...}
+stage = Stage(colors=colors, art=art, events=(), lighting=lighting, enemy_color=FAMILY.enemy)
+```
+
+`stage_colours` also takes phases of your own: each gets the look of the act in force when it starts. The scaffold uses both. The three example levels keep their colours as written (their output is pinned by tests) and do not use these helpers.
+
+### What a family obliges
+
+Which cues a build plays, and what the report's `lighting:` line says:
+
+| Build | Cues | Report line |
+| --- | --- | --- |
+| `--accents MAP.json` and the level has a family | `accent_cues` from the map | `colour cues from the accent map` |
+| no `--accents`, baked cues that match the family and the length of the recording | the baked cues | `colour cues from gunkata/data/lighting.json` |
+| otherwise | `palette_cues` (`PALETTE_CUES[KEY]`), which may be empty | `hand-written colour cues` |
+
+- **Your own level (`gunkata/levels/KEY.py`).** Build with `--accents` and nothing else is needed. Baking is optional: it matters only if someone will build the level without the accent map. To bake: `python3 -m gunkata.lighting KEY=local-scenes/song.accents.json`, and commit `gunkata/data/lighting.json` (colours and times, no audio).
+- **Once a level has baked cues**, `test_baked_cues_match_the_families_and_are_fit_to_export` in `tests/test_lighting.py` holds them to four rules, and it always does for the three examples: (1) the baked fingerprint matches the family as it is now, so re-bake after every change to the `Family`; (2) `check` passes; (3) there are more baked cues than `palette_cues` holds; (4) exactly one cue is in `accent.main`, with fade 0, and it starts at `family.peak` when `peak` is set.
+- A level with no family plays its hand-written `palette_cues`, even with `--accents`.
+
+### What the three colours paint
+
+What the repository knows, and what it does not:
+
+| Colour | Written as | What it colours |
+| --- | --- | --- |
+| `main` | `mainColor` | Known: the tint of the stock prop material (`BODY`) and of the level geometry, as the simulator draws them. The mod kit's paints exist because the palette reaches every stock material. |
+| `fog` | `fogColor` | Known: the colour distant things fade to. Close: about 15 m ([Fog and distance](#fog-and-distance)). **Not known: whether the sky is the fog colour.** |
+| `glow` | `glowColor` | Known: the colour of the glow material (`GLOW`). **Not known: what colour `INVERT` (`LiveMat_GlowInvert`) shows.** The simulator paints it in the glow colour and `tools/model_view.py` paints it orange-red; neither was read from the game. |
+| enemy | `enemyColor` | The enemies. Black (`000000`) unless the stage or the family says otherwise. |
+
+The first section's four colours are also written as the level's menu colours (`customMainMenuColor`).
+
+**The sky cannot be judged at the desk.** With `--encounters` the simulator fills the background with the fog colour × 0.48 and fades distant surfaces toward the same value (`render` in `tools/preview_scene.py`). That is a drawing choice. A dusk or dawn sky needs a headset run: ask the player what colour the sky was.
+
+**Night and dusk palettes.** Enemies are black by default, and a dark scene hides them.
+
+- `lighting.check` refuses a cue whose enemy colour is within 0.13 (RGB distance, 0 to 1.73) of its main or its fog colour, and `accent_cues` swaps in black or white where the family's own enemy colour fails. So a palette that is too dark still builds, with enemies that flip to white in some cues. Read the cue list (`python3 -m gunkata.lighting` prints it when baking) or the frames.
+- While the kick is out the look dims: main to 68 % of its brightness, fog to 62 %, glow to half. A base look that just clears black does not clear it dimmed. For black enemies keep main and fog at least 0.21 from black (for a grey, `202020` or lighter), or give the family a light `enemy` colour instead. Scrap Basilica sets `enemy='76505A'` and a dark `hot_enemy` for its bright cues.
+- Carry night with hue, not with a main colour near black. The Grid's darkest act is main `131B32`, fog `2C3750`: 0.24 and 0.42 from black, 0.17 and 0.27 dimmed.
+- Look at a simulator frame of each look, the dim one included: the pillars of a drumless slalom must still show ([charting.md](charting.md#things-that-cost-a-playtest-to-learn)).
+- The 0.21 figure is arithmetic on `variant` in `gunkata/lighting.py`. Whether a given dark palette reads well in the headset is for the player to say.
 
 ## Enemy sets
 
-`ENEMY_SETS[KEY]` is written to `level.pw` as `enemySet`. Enemy models come only from the game's sets.
+`enemy_set` in the `Level` (`ENEMY_SETS[KEY]`) is written to `level.pw` as `enemySet`. Enemy models come only from the game's sets. The game has eight; the names are `STOCK_SETS` in `modkit/kit/pw_marine.py`, in the game's own order.
 
-- Used here: `Robots` (Grid), `Normal` (hotel), `Fantasy` (Basilica: knights, shield maidens and demons; `gunkata/scenes.py` notes it is known to load in a custom scene on Quest).
-- The game's eight sets, as `STOCK_SETS` in `modkit/kit/pw_marine.py` lists them: `Normal`, `Robots`, `Outlaws`, `Targets`, `TheWayHome`, `Majesty`, `Skeletons`, `Fantasy`. What each looks like, and whether the five not used here load in a custom scene, is not documented in this repository.
-- Mod kit: `Marines` (a copy of `Normal`) and `Programs` (a copy of `Robots`). Set `MODKIT_ENEMY_SETS[KEY]` and build with `--modkit`. Such a level only plays on a game patched with the kit; `tools/share_level.py` lists `enemySet:Marines` or `enemySet:Programs` in its `requires`, with `obstacleSet:Hidden`, `materials:Paint` and `materials:Flat` when the level uses them ([sharing.md](sharing.md)).
+| `enemySet` | Looks like | Loads in a custom level |
+| --- | --- | --- |
+| `Normal` | the game's default set (the Hotel's enemies; its prefabs are named `Enemy_Henchmen_*` in `modkit/kit/pw_marine.py`) | **yes**, played in a headset (Hotel After Hours) |
+| `Robots` | robots | **yes**, played in a headset (Grid Pursuit) |
+| `Fantasy` | knights, shield maidens and demons | **yes**, played in a headset (Scrap Basilica) |
+| `Majesty` | not recorded in this repository | **unconfirmed** |
+| `Outlaws` | not recorded in this repository | **untested** |
+| `Targets` | not recorded in this repository | **untested** |
+| `TheWayHome` | not recorded in this repository | **untested** |
+| `Skeletons` | not recorded in this repository | **untested** |
+
+"Untested" means nobody has reported a headset run of a custom level that names the set. It may well load. A cold-start test level named `Outlaws` and was built and checked at the desk only.
+
+**The fallback: `--classic-targets`.** `python3 -m gunkata cinematic ... --classic-targets` writes `"enemySet": "Normal"` whatever the level names, and changes nothing else. When you send a level with an untested set, build a second ZIP with this flag and a different `--title`, and send both. If the first does not appear in the list or does not start, the second tells you whether the set was the cause. Then tell the player which set failed, and record the result in the table above.
+
+The mod kit adds two sets. A level that names one only plays on a game patched with the kit ([modkit/README.md](../modkit/README.md)).
+
+| `enemySet` | What it is | Needs |
+| --- | --- | --- |
+| `Marines` | the kit's Marine troopers: a copy of `Normal` with models built from `gunkata/imperium.py` (Scrap Basilica with `--modkit`) | the patched game |
+| `Programs` | the kit's Program figures: a copy of `Robots` with new models (Grid Pursuit with `--modkit`) | the patched game |
+
+Set `modkit_enemy_set` in the `Level` (`MODKIT_ENEMY_SETS[KEY]`) and build with `--modkit`. `tools/share_level.py` lists `enemySet:Marines` or `enemySet:Programs` in the level's `requires`, with `obstacleSet:Hidden`, `materials:Paint` and `materials:Flat` when the level uses them ([sharing.md](sharing.md)). An earlier build of the kit's enemy sets was played in a headset; the latest additions were not (modkit/README.md).
 
 Enemy types the chart can write (`KINDS` in `gunkata/chartkit.py`) map to slots of a set: 0 Normal, 1 Tough, 2 Heavy, 3 FlyingBomb, 4 Minigun Turret, 5 Shield, 6 Boss, 7 Normal Turret, 8 Mounted, 9 Trap.
+
+## Obstacle sets
+
+`Stage.obstacle_set` is written to `level.pw` as `obstacleSet`. The game has 15 (`modkit/kit/pw_modkit.py`). This repository names seven of them; the other eight names are not recorded here. What can rise is read from the game data ([format.md](format.md#how-the-game-reads-a-scene)).
+
+| `obstacleSet` | Looks like | Can rise at the last moment | Loads in a custom level |
+| --- | --- | --- | --- |
+| `Normal` | not recorded here | no | **yes** (the default; the practice level was played) |
+| `Rocks` | boulders; colliders identical to `Normal`'s | **pillars, both bars and walls** | **yes**, played (Grid Pursuit, Hotel After Hours), each boulder inside a shell |
+| `Castle` | stone | no | **yes**, played (Scrap Basilica, stock build) |
+| `EarthCracker`, `Train` | not recorded here | the two duck bars only | **untested** |
+| `Vaporwave`, `ShredPipes` | not recorded here | no | **untested** |
+| the other eight | names not recorded here | no | **untested** |
+| `Hidden` (mod kit) | nothing: `Rocks` with its renderers off. It collides and rises | as `Rocks` | needs the patched game |
+
+So a prop the player dodges needs `Rocks` (set `shell_style`, which selects it) or the mod kit's `Hidden` (`--modkit`): [Obstacle shells](#obstacle-shells). A rising bar on `EarthCracker` or `Train` is in the game data and has not been tried in a level here.
+
+## Material sets
+
+`Stage.material_set` is written to `level.pw` as `materialPropertiesSet`. Two values are used in this repository: `Default` (every level but one) and `Castle` (Scrap Basilica, with the `Castle` obstacle set; played in a headset). The game's full list of material sets, and what a set changes on screen, are not recorded here: treat any other name as untested.
+
+Materials are a different thing: a model's surface names one of the game's materials ([Materials](#materials)), and the mod kit adds twelve (`PAINT_*`, `FLAT_*`). The kit adds no material set.
 
 ### Adding a mod-kit enemy set
 
@@ -363,7 +571,7 @@ The kit patches the player's own original game file and is pinned to 1.6.0.2: `b
 5. Build with and without `--gun-entry`, run `verify`, and record in `modkit/known_builds.json`: `kit_features`, a new entry under `files` for each build, and both hashes under `reference_builds`. Every kit change moves these hashes.
 6. Names elsewhere: `MODKIT_ENEMY_SETS` in `tools/share_level.py`, the `requires` table in `docs/sharing.md`, the labels in `app/ui/view.js`, `FEATURES` in `app/core/tests/fake_patcher.py`, the table in `modkit/README.md`.
 7. `python3 -m unittest discover -s modkit -p 'test_*.py'`. With `GUNKATA_ORIGINAL_OBB` set to the original game file it also builds and compares the default build's hash.
-8. `MODKIT_ENEMY_SETS[KEY] = 'YourSet'` in `gunkata/scenes.py`.
+8. `modkit_enemy_set='YourSet'` in the level's `Level` (`MODKIT_ENEMY_SETS[KEY]` in `gunkata/scenes.py` for the examples).
 
 Not verified here: whether steps 1 and 2 are complete for a third set. `pw_marine.py` and `pw_fx.py` assert the structures they parse, so a missed table stops the build; a wrong object ID may not. Per [modkit/README.md](../modkit/README.md), an earlier build of the kit (enemy sets and effects) was played in a headset and the latest additions were not.
 
@@ -377,9 +585,11 @@ Desktop checks prove a scene is well formed. Only a headset run shows whether it
 | `python3 tools/preview_scene.py SCENE.zip OUT.png --encounters --times 54 55 56 57` | a contact sheet, one frame per time, from the player's position. With `--encounters`: the game's own obstacles as red boxes at collider size, enemies as amber figures from the moment they appear, fog at about 17 m. Without it the game's pillars and bars are not drawn |
 | add `--clip OUT.mp4 --clip-range START STOP [--fps 10]` | a moving clip (needs `ffmpeg`); the two options go together |
 | add `--motion-event EVENT_ID` | four frames around that event: 1 s before, and 0.5, 1.5 and 3 s after |
-| `python3 tools/check_sightlines.py SCENE.zip --lean 0.4` | one summary line per scene, then one line per enemy that is not clear: `blocked via <prop>` or `no surface at feet`. `visible with left or right lean` means the lean uncovers it |
+| `python3 tools/check_sightlines.py SCENE.zip --lean 0.4` | a legend, one line per enemy that is not clear, then a summary. `MUST FIX`: hidden, partly hidden with no lean that clears it, or no surface at its feet. `acceptable`: beside an obstacle and clear with the lean it asks for. `RUN-IN`: a runner whose start point is inside scenery (advice; stage it as an entrance or move it). Exit status 1 only for must-fix lines. [charting.md](charting.md) has the criterion |
 
-Both scene tools take `--difficulty Easy|Normal|Hard`. `preview_scene.py` refuses to overwrite without `--overwrite`.
+Both scene tools take `--difficulty Easy|Normal|Hard`. `preview_scene.py` refuses to overwrite without `--overwrite`. So does the build: add `--overwrite` to `python3 -m gunkata cinematic` while you rebuild the same ZIP in the fix loop, and raise the version in the title for every build you send.
+
+Not part of this loop: `tools/check_contacts.py` and `tools/review_choreography.py` read the older registry in `gunkata/productions.py` and know only the three example levels ([above](#where-the-three-example-levels-are-registered)).
 
 What to look for in the frames ([charting.md](charting.md#method), step 9): pick times a second before each event. Red showing outside a shell, a prop wider than the red inside it, an enemy you cannot find, a set piece already grey with fog, or a moving prop parked in the lane before its cue is a defect. Frames a second after each event show what is left lying in the lane.
 

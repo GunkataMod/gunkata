@@ -30,11 +30,13 @@ analysis = Analysis(
     pathex=[KIT],
     datas=[(os.path.join(MODKIT, 'known_builds.json'), '.'), (digest_file, '.'),
            # pw_meshpatch.py is loaded from its path, and the kit looks for both beside its modules.
-           (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.')]
+           (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'),
+           # The "sequences" command loads the level package's sequence reader from its path.
+           (os.path.join(ROOT, 'gunkata', 'sequences.py'), '.')]
           + collect_data_files('UnityPy') + collect_data_files('archspec'),
     hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pw_fx', 'pw_gun', 'pinned_models',
                    'pinned_models.imperium', 'pinned_models.modelkit',
-                   'numpy', 'zlib', 'copy', 'zipfile', 'struct', 'hashlib', 'time', 'argparse']
+                   'numpy', 'zlib', 'copy', 'zipfile', 'struct', 'hashlib', 'time', 'argparse', 'tempfile', 'importlib.util']
                   + [name for name in collect_submodules('UnityPy') if '.export.' not in name],
     excludes=EXCLUDED,
     noarchive=False,

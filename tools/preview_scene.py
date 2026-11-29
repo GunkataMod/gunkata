@@ -1,4 +1,9 @@
-"""Render the serialized geometry in a Gunkata Remix ZIP on a desktop."""
+"""Gunkata simulator: render a built level ZIP from where the player's head is.
+
+    python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --times 54 55 56 57
+    python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --motion-event EVENT
+
+It draws the level's own meshes and tweens, not the game's art or shaders."""
 import argparse
 from collections import defaultdict
 from dataclasses import dataclass
@@ -504,6 +509,37 @@ def hex_rgb(value):
 
 
 FOG_DISTANCE = 17.0
+HEADER = 'Gunkata simulator'
+# Printed by --help: what the lines on stdout mean, and how the camera moves.
+LEGEND = """\
+stdout: one line per frame, a dict with
+  time, eye                the frame's time in seconds and the camera position (x, y, z) in metres.
+                           With --encounters x and y include the lean and the squat.
+  approximate_camera_envelope_contacts
+                           names of meshes with a triangle whose bounding box reaches a box round the
+                           head (0.34 m wide, 0.40 m high, 0.48 m deep). A name here means the camera
+                           is touching or inside that prop, enemy marker ('Normal', 'Shield', ...) or
+                           obstacle ('Sidestep', 'LimboShort', 'LimboTall'). It is a coarse test: look
+                           at the frame before calling it a defect.
+  frame_geometry_percent   share of the frame's pixels covered by any mesh. Near 100 with the camera
+                           inside something; near 0 when nothing is in view.
+  animated_part_world_positions
+                           where each part a tween has moved is at that time, as 'Prop/Part': [x, y, z].
+                           Empty until an event has fired.
+
+the camera (with --encounters) moves 3 m a second and dodges like a player:
+  bar     it starts to squat 0.55 s before the bar's time, is fully down from 0.10 s before to
+          0.10 s after, and is upright again 0.50 s after. Down means 0.25 m under the bar's
+          underside. The bar itself is centred 0.5 m beyond the point the player is at on its time.
+          So a frame more than 0.55 s before a bar shows an upright camera: if it is inside the
+          prop round the bar then, the prop reaches too far toward the player.
+  pillar  it leans to 0.2 m clear of the pillar's inner face on the same timing.
+Without --encounters the camera runs straight and upright, and enemies and the game's obstacles
+are not drawn.
+
+the picture (with --encounters): red boxes are the game's pillars and bars at collider size, amber
+figures are enemies (every kind is the same figure), and the fog is fitted to playtest reports
+(about 17 m), not read from the game. Desktop frames do not show how it looks in the headset."""
 
 
 def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
@@ -603,7 +639,7 @@ def contact_sheet(scene, views, output, fov, speed, eye_y, motion_event, overwri
     small = font(MONO_FONTS, 13); h1 = font(BODY_FONTS, 40)
     heading = (225, 234, 246); muted = (157, 174, 193); accent = (135, 206, 192)
     draw.text((outer, 22), scene.level['sceneDisplayName'], fill=heading, font=h1)
-    draw.text((outer, 78), 'DESKTOP GEOMETRY QA  /  SERIALIZED ZIP MESHES', fill=accent, font=small)
+    draw.text((outer, 78), HEADER, fill=accent, font=small)
     mode_label = ('Illustrative shading and fog. Amber figures mark estimated target positions.'
                   if scene.encounters else 'Flat colors with mesh edges. Black shows empty space.')
     draw.text((outer, 101), f'Camera forward +Z at {speed:.2f} units/s, Y {eye_y:.2f}, horizontal FOV {fov:g}°. '
@@ -652,18 +688,19 @@ def moving_clip(scene, output, start, stop, fov, speed, eye_y, fps, overwrite):
             draw = ImageDraw.Draw(page)
             draw.text((12, 7), f'{scene.level["sceneDisplayName"]}  /  {at:06.2f}s',
                       fill=(225, 234, 246), font=small)
-            draw.text((12, 28), 'DESKTOP GEOMETRY QA  /  EXPORTED MESHES AND TWEEN TRANSFORMS',
-                      fill=(135, 206, 192), font=small)
+            draw.text((12, 28), HEADER, fill=(135, 206, 192), font=small)
             ffmpeg.stdin.write(page.tobytes())
         ffmpeg.stdin.close()
         if ffmpeg.wait() != 0:
             raise RuntimeError('FFmpeg could not write the geometry clip.')
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=LEGEND,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('package', type=Path)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--times', type=float, nargs='+', required=True)
+    parser.add_argument('--times', type=float, nargs='+', default=[],
+                        help='Frame times in seconds. Not needed with --motion-event, --stereo or --depth-times.')
     parser.add_argument('--stereo', type=float)
     parser.add_argument('--encounters', action='store_true', help='Show estimated enemy markers and illustrative shading.')
     parser.add_argument('--difficulty', choices=('Easy', 'Normal', 'Hard'), help='Choose the chart to preview.')
@@ -672,7 +709,9 @@ def main():
     parser.add_argument('--speed', type=float, default=3.0)
     parser.add_argument('--depth-times', type=float, nargs='*', default=[])
     parser.add_argument('--report', type=Path)
-    parser.add_argument('--motion-event')
+    parser.add_argument('--motion-event', metavar='EVENT',
+                        help='Add four frames round the first firing of this level event: 1 s before, '
+                             'and 0.5, 1.5 and 3 s after.')
     parser.add_argument('--clip', type=Path)
     parser.add_argument('--clip-range', type=float, nargs=2, metavar=('START', 'STOP'))
     parser.add_argument('--fps', type=int, default=10, help='Video frame rate, 1 to 60')
@@ -703,10 +742,13 @@ def main():
         if args.motion_event not in scene.events:
             parser.error(f'No event named {args.motion_event!r} in this scene.')
         at = scene.events[args.motion_event][0]
-        views += [(at + delta, 0, f'MOTION EVENT  /  {delta:+.2f}s', False)
+        # An event in the first second or the last three still gets its frames, moved inside the level.
+        views += [(min(max(at + delta, 0), scene.duration), 0, f'MOTION EVENT  /  {delta:+.2f}s', False)
                   for delta in (-1, 0.5, 1.5, 3)]
+    if not views:
+        parser.error('Give --times, or --motion-event EVENT, --stereo or --depth-times.')
     if any(not 0 <= at <= scene.duration for at, *_ in views):
-        raise ValueError('View time falls outside the scene.')
+        parser.error('View time falls outside the scene.')
     if args.clip and not 0 <= args.clip_range[0] < args.clip_range[1] <= scene.duration:
         parser.error('Choose a clip start and end within the scene.')
     stats = contact_sheet(scene, views, args.output, args.fov, args.speed, args.eye_y,

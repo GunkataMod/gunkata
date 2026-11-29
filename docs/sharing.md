@@ -1,10 +1,12 @@
 # Sharing levels without audio
 
-A built level ZIP contains the song. Songs are not ours to hand out, so a level is shared without it: the player supplies their own copy, and the installer checks it is the recording the level was charted to and lines it up. Nothing of the game's is distributed either.
+A built level ZIP contains two things that are not ours to hand out: the song, and the definitions of the game's enemy sequences that the level uses (what each enemy does and when; they are read from the player's own game by `gunkata setup`). A level is shared without either. The player supplies their own copy of the song, and the installer checks it is the recording the level was charted to and lines it up. The level names the sequences it uses, and the installer puts the definitions back from the player's own copy of the game.
 
-`tools/share_level.py` does all of it. `pack`, `install` and `check` need numpy and ffmpeg; `index` and `validate` need only Python. It uses nothing else from this repository, so it can be copied and run alone (one check in `validate` then has to be skipped, as described below).
+**The rule: a shared level carries no sequence definition.** Its sequence dictionary lists names and nothing else. `pack` writes it that way, `validate` rejects anything else, and both installers refuse a download that is anything else. "No game data in sequences" below gives the exact definition.
 
-The desktop app in `app/` does not run this file. It has its own port of `install` and `check` in Rust, with the same fingerprint definition (version 1). The manifests and `index.json` this tool writes are what the app reads, so a change to either format has to be made in both places.
+`tools/share_level.py` does all of it. `pack`, `install` and `check` need numpy and ffmpeg; `index` and `validate` need only Python. `pack` and `install` also need the sequence cache that `python3 -m gunkata setup --game-file …` writes (CLAUDE.md, step 1): `--sequences PATH`, else the `GUNKATA_SEQUENCES` environment variable, else `local-data/sequences.json` beside the tool's folder. The tool uses nothing else from this repository, so it can be copied and run alone (one check in `validate` then has to be skipped, as described below).
+
+The desktop app in `app/` does not run this file. It has its own port of `install` and `check` in Rust, with the same fingerprint definition (version 1), and reads the sequences from the player's game file itself (app/README.md, "Enemy sequences"). The manifests and `index.json` this tool writes are what the app reads, so a change to either format has to be made in both places.
 
 ```sh
 python3 tools/share_level.py pack "local-scenes/Name.zip" site/ --song-title "Song" --artist "Artist"
@@ -20,10 +22,12 @@ python3 tools/share_level.py install site/name --audio ~/Music/song.mp3 "Name.zi
 
 | File | Contents |
 |---|---|
-| `level.gunkata.zip` | The level with its audio file removed. Every other entry is byte-identical. Entry timestamps are fixed, so the same level always packs to the same bytes. |
+| `level.gunkata.zip` | The level with its audio file removed and its sequence dictionary (`*_sequenceDictionary.pw_seq`) replaced by a stub that lists names only. Every other entry is byte-identical. Entry timestamps are fixed, so the same level always packs to the same bytes. |
 | `manifest.json` | Described below. |
 | `cover.png` | The level's cover. |
 | `preview-1.png` … `preview-3.png` | Frames rendered by `tools/preview_scene.py` at a quarter, half and three quarters of the song. Skipped, with a note, when that script or Pillow is missing or rejects the level. `--no-previews` skips them. |
+
+`pack` refuses a level whose dictionary defines a sequence that is not in the local cache under the same name with the same contents (`custom_sequence`). Such a level uses a sequence of its own or was built against another game version, and the player's cache could not give it back. Levels built by `python3 -m gunkata cinematic` only use stock sequences and always pack.
 
 The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a folder that `pack` wrote earlier and refuses any other folder.
 
@@ -31,19 +35,20 @@ The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a 
 
 ```json
 {
- "format": 1,
+ "format": 2,
  "slug": "genesis-hotel-after-hours",
  "title": "Genesis - Hotel After Hours",
  "description": "…",
  "song": {"title": "Genesis", "artist": "Justice"},
  "mapper": "Gunkata",
- "tool": {"name": "gunkata-share", "version": "1.0.0"},
+ "tool": {"name": "gunkata-share", "version": "2.0.0"},
  "duration_seconds": 235.0093,
  "tempo_bpm": 117.0,
  "difficulties": ["Normal"],
  "audio": {"file": "song.ogg", "sample_rate": 48000, "channels": 2, "fingerprint": {…}},
  "requires": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint"],
  "modkit": {"game_version": "1.6.0.2"},
+ "sequences": ["__DefaultEnemySequence", "__DefaultShieldRun", "__RobotLand", "BeatSpawn_Stationary"],
  "counts": {"prop_models": 101, "model_triangles": 20688, "placed_triangles": 118538,
             "ground_triangles": 392, "enemies": {"Normal": 219}, "obstacles": {"Normal": 29}},
  "files": {"level": "level.gunkata.zip", "level_sha256": "…", "level_bytes": 218605,
@@ -62,7 +67,26 @@ The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a 
   | `materials:Paint`, `materials:Flat` | a `.pw_art` file names `(DoNotEdit)LiveMat_Paint_*` or `(DoNotEdit)LiveMat_Flat_*` |
 
   `modkit.game_version` is the game version the mod kit is pinned to, and is `null` when `requires` is empty.
+- `sequences` lists the names of the game's enemy sequences the level uses, as its stub does. They are names; the definitions are not in the folder.
+- `format` is 2. Format 1 was the same without `sequences`, and its level ZIP carried the sequence definitions. Nothing reads format 1 any more: pack the level again.
 - `counts.placed_triangles` counts every placement of every prop (what the scene asks the headset to hold); `model_triangles` counts each prop once. `enemies` counts targets per difficulty.
+
+### No game data in sequences
+
+A built level's dictionary is `{"version": "0.4", "sequences": [{"name": …, "playerActionLerp": …, "enemySequence": [{"enemyAction": …, "properties": {…}}, …]}, …]}`. The shared level's is a **stub**:
+
+```json
+{"version":"0.4","sequences":[{"name":"__DefaultEnemySequence"},{"name":"BeatSpawn_Stationary"}]}
+```
+
+What counts as a sequence definition, for `validate` and for both installers:
+
+- In any `.pw` or `.pw_*` file of the level ZIP, at any depth: an object with an `enemyAction` key (one action and its timing), an object with a `playerActionLerp` key, or an object whose `enemySequence` value is anything but text. A target in a beat file names its sequence as text under `enemySequence`; that is a name and is allowed.
+- A `.pw_seq` file that is not exactly the stub shape: an object with no keys but `version` and `sequences`, where every item of `sequences` is an object with the one key `name`, a non-empty text, no name twice.
+
+The keys are compared after JSON parsing, so an escaped spelling does not hide one.
+
+Everything else in a pack is the mapper's own work, checked for the six example levels: `level.pw` (titles, the names of the game's enemy, obstacle and material sets, colours), the beat file (the chart: times, lanes, sequence and enemy-type names), the event file (the level's own event names), the geometry and art files (models built by `gunkata/modelkit.py`, with the names of the game's materials), a constant `do_not_ship.pw_meta` the builder writes, the cover, the previews (drawn by `tools/preview_scene.py`) and the manifest. Names of the game's sets, materials and sequences appear throughout; no definition, model, texture, animation or sound of the game does.
 
 ### The fingerprint
 
@@ -82,17 +106,17 @@ The audio is decoded by ffmpeg to mono at 12 kHz and divided by its own RMS, so 
 
 `install FOLDER --audio SONG OUT.zip` (and `check`, which stops before writing):
 
-1. Checks `level.gunkata.zip` against `files.level_sha256`.
+1. Checks `level.gunkata.zip` against `files.level_sha256`, and reads the names in its sequence stub. `install` loads the sequence cache and stops here, before any audio work, when the cache is missing (`no_sequences`, with the `setup` commands) or lacks a name the level uses (`missing_sequences`). `check` goes on and reports the same thing as a warning.
 2. Decodes the player's file. A length more than 45 s from the manifest's is refused at once.
 3. Cross-correlates the player's onset envelope with the manifest's over ±60 s. The peak is the **offset**: positive when the same sound comes later in the player's file. A parabola through the peak and its neighbours refines it below one frame. The **rhythm score** is the correlation of the two envelopes at that offset over the part they share.
 4. Shifts the player's band table by the offset and correlates it with the manifest's, per band with each band's mean removed. This is the **tone score**.
 5. Refuses unless rhythm ≥ 0.35 and tone ≥ 0.60. A high tone score with a low rhythm score means the right song at a different speed or in a different edit, and the message says so.
 6. Refuses an offset beyond `--max-offset` (5 s by default) with the measured figure, so a much longer lead-in is a decision the player makes.
 7. Decodes the player's file at the charted sample rate, cuts the offset from its start or pads it with silence, and cuts or pads the end to the charted length. Offsets under 2 ms are left alone. A difference of more than 2 s at the end is reported as a warning.
-8. Encodes Ogg Vorbis (libvorbis when the ffmpeg build has it, FFmpeg's own encoder otherwise), adds it under the name `level.pw` gives in `songLocation`, and writes the ZIP. Every other entry is copied unchanged.
+8. Encodes Ogg Vorbis (libvorbis when the ffmpeg build has it, FFmpeg's own encoder otherwise), adds it under the name `level.pw` gives in `songLocation`, replaces the sequence stub with the definitions of the names it lists, taken from the cache and written the way the level builder writes them, and writes the ZIP. Every other entry is copied unchanged. With the cache the level was built from, the dictionary has the bytes it had in the built level.
 9. Rewrites `songLength` in `level.pw` only when the encoded audio differs from it by more than half a millisecond. Because the audio is fitted to the charted length, this normally does not happen. Nothing else in `level.pw` is touched, so `previewTime` stays the integer the game requires.
 
-The chart is never edited. `--json` prints progress and the report as JSON lines; a refusal exits with status 2 and a `code` (`different_recording`, `offset_too_large`, `damaged_level`, `unreadable_audio`, …).
+The chart is never edited. `--json` prints progress and the report as JSON lines; a refusal exits with status 2 and a `code` (`different_recording`, `offset_too_large`, `damaged_level`, `unreadable_audio`, `no_sequences`, `missing_sequences`, `sequence_data_in_level`, …).
 
 ### How well it works
 
@@ -123,7 +147,7 @@ It reports every problem it finds, not only the first, as `code: message`. The e
 |---|---|
 | `not_a_folder`, `no_manifest`, `bad_manifest_json` | The folder or its `manifest.json` is missing or unreadable. |
 | `manifest_missing_key`, `manifest_wrong_type` | A key every manifest has is absent or has the wrong type. The message gives its dotted path. When any of these is reported, the checks that compare the manifest with the files are left out; the file checks still run. |
-| `unsupported_format` | `format` is not 1. |
+| `unsupported_format` | `format` is not 2. Format 1 folders carried sequence definitions: pack them again. |
 | `bad_slug`, `slug_mismatch` | `slug` is not lowercase letters, digits and single hyphens (at most 80), or is not the folder's name. |
 | `manifest_value` | A value is out of range: an empty or over-long title, a description over the limit, an implausible sample rate or tempo, a hash that is not 64 hexadecimal digits. |
 | `bad_duration` | `duration_seconds` is outside 10 s to 20 min, or more than 1 s from the length of the fingerprint. |
@@ -138,6 +162,7 @@ It reports every problem it finds, not only the first, as `code: message`. The e
 | `bad_zip` | The level ZIP, or an entry in it, cannot be read. |
 | `audio_in_level` | An entry has an audio file name (`.ogg`, `.mp3`, `.wav`, `.flac`, `.m4a`, `.aac`, `.opus`, `.wma`, `.aiff` and others) or its first bytes are an audio container's: Ogg, RIFF, AIFF, FLAC, ID3, an MPEG audio frame, MPEG-4 `ftyp`, ASF, Matroska and a few rarer ones. The name does not matter for the second test. |
 | `song_in_level` | The entry `level.pw` names in `songLocation` is in the ZIP. |
+| `sequence_data_in_level` | A level file holds a sequence definition, or the `.pw_seq` file is not a stub ("No game data in sequences" above has the definition). The message counts the objects found. |
 | `executable_in_level` | An entry has a program's file name or starts as one (Windows, ELF, Mach-O, a `#!` script, a nested ZIP). |
 | `unexpected_entry`, `bad_level_entry` | An entry is neither a `.pw`/`.pw_*` level file nor a `.png`; or it is one and is not JSON, or not a complete PNG. |
 | `unsafe_entry`, `duplicate_entry` | An entry name is absolute, contains `..`, a backslash, a colon or a control character, or is a link; or two entries share a name. |
@@ -145,7 +170,7 @@ It reports every problem it finds, not only the first, as `code: message`. The e
 | `not_a_level`, `bad_level` | There is no `level.pw`, or the level files cannot be read. |
 | `requires_mismatch` | `requires` is not what the level files give (the table under manifest.json). |
 | `modkit_mismatch` | `modkit.game_version` must be set when `requires` is not empty, and `modkit` must be `null` when it is empty. |
-| `metadata_mismatch` | `counts`, `difficulties` or `audio.file` differ from the level files. |
+| `metadata_mismatch` | `counts`, `difficulties`, `sequences` or `audio.file` differ from the level files. |
 | `inspect_failed` | `python3 -m gunkata inspect` refused the level, warned about it, or found no scene name or no targets. |
 | `inspect_unavailable` | The `gunkata` package is not beside the tool or installed. Reported as skipped; a failure with `--strict`. |
 | `duplicate_slug` | The same folder name was given twice. |
@@ -171,7 +196,7 @@ What `validate` cannot see: audio or other data encoded as text inside a level's
 
 `index DIR` writes `DIR/index.json` and a plain `DIR/index.html` listing every packed level directly inside DIR. All paths are relative, so the folder can be served from anywhere.
 
-`index.json` is `{"format": 1, "title": …, "levels": [...]}`. Each level repeats the manifest's title, song, mapper, duration, requirements and counts, and adds the relative paths `manifest`, `level`, `cover` and `previews` plus `level_sha256`. The app reads this file from a folder or a URL, refuses paths that leave the library, and checks every downloaded level against its hash.
+`index.json` is `{"format": 2, "title": …, "levels": [...]}`. Each level repeats the manifest's title, song, mapper, duration, requirements, sequence names and counts, and adds the relative paths `manifest`, `level`, `cover` and `previews` plus `level_sha256`. The app reads this file from a folder or a URL, refuses paths that leave the library, and checks every downloaded level against its hash.
 
 Both files are a function of the manifests alone: levels are sorted by folder name and nothing records a date, so rebuilding an unchanged library changes no byte.
 
@@ -229,11 +254,11 @@ The workflow shows that a folder is well formed. Before merging, a person checks
 - The pull request adds or replaces one level folder and touches nothing else. A pull request can edit the workflow that checks it, so a green result on one that changes `.github/` proves nothing.
 - The title, description, mapper name, cover and previews are fit to publish, and the cover and previews are the contributor's to share.
 - The song title and artist are right. Nothing can check that the fingerprint belongs to the song named.
-- No audio and no game data came in. `validate` rules out audio files under any name; it cannot rule out data hidden as text inside a `.pw_art` or as pixels. A level ZIP much larger than its `counts` suggest deserves a look inside. Models and textures taken from the game are not the mapper's to share, and no check finds them.
+- No audio and no game data came in. `validate` rules out audio files under any name and sequence definitions in any level file; it cannot rule out data hidden as text inside a `.pw_art` or as pixels. A level ZIP much larger than its `counts` suggest deserves a look inside. Models and textures taken from the game are not the mapper's to share, and no check finds them.
 - `requires` is what the mapper intends: a level listed as needing the mod kit is one only patched games can play.
 
 Set the repository so that workflows from first-time contributors wait for approval, and protect the default branch so that only maintainers merge.
 
 ## Tests
 
-`python3 -m unittest tests.test_share` builds synthetic songs with numpy and covers: the pack → install round trip, late and early starts corrected to within 3 ms, a resampled quiet copy, an MP3 copy, refusal of a different song (and that nothing is written), the length gate, the large-offset gate, the `songLength` repair, a damaged download, `requires` detection, the index, and the command line's JSON. For `validate`: a packed folder passes, and audio under another name, audio outside the ZIP's entries, a wrong hash, a slug that is not the folder name, wrong `requires`, a missing preview, oversize files, a ZIP that unpacks too large, entry names that leave the folder, programs, stray files and broken fingerprint tables are each reported under their code. They are skipped without numpy or ffmpeg. They prove the files are well formed; no shared level has been installed from this format and played in a headset yet.
+`python3 -m unittest tests.test_share` builds synthetic songs with numpy and covers: the pack → install round trip, late and early starts corrected to within 3 ms, a resampled quiet copy, an MP3 copy, refusal of a different song (and that nothing is written), the length gate, the large-offset gate, the `songLength` repair, a damaged download, `requires` detection, the index, the command line's JSON, and the sequences: a packed level names them and carries none, `install` gives back the built level's dictionary byte for byte and refuses without a cache or with one that lacks a name, `pack` refuses a changed or invented sequence, and a format 1 folder is refused. For `validate`: a packed folder passes, and audio under another name, audio outside the ZIP's entries, a wrong hash, a slug that is not the folder name, wrong `requires`, a missing preview, oversize files, a ZIP that unpacks too large, entry names that leave the folder, programs, stray files, broken fingerprint tables, and sequence definitions (the built dictionary, one definition among names, a single action, a lone timing value, in another level file, at depth, under an escaped key) are each reported under their code. They are skipped without numpy or ffmpeg. They prove the files are well formed. One real level (the hotel example) has been packed, installed with the real song and compared with the built ZIP at the desk: every entry but the re-encoded audio is byte-identical, the sequence dictionary included. No level installed from this format has been played in a headset yet.

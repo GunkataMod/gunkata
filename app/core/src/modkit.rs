@@ -1,8 +1,8 @@
 //! The mod kit: telling a stock game file from a patched one, patching and restoring.
 //!
 //! The patcher is the mod kit in `modkit/` of the repository, frozen into a helper program
-//! that ships inside the app (`app/helper/`). This module only drives it through its three
-//! commands (`version`, `build`, `verify`; JSON lines on stdout): it pulls the player's own
+//! that ships inside the app (`app/helper/`). This module only drives it through its
+//! commands (`version`, `build`, `verify`, and `sequences` for `crate::sequences`; JSON lines on stdout): it pulls the player's own
 //! game file, keeps it as a backup that no code path deletes or overwrites, runs the helper
 //! on this computer, and pushes and verifies the result.
 use crate::adb::{quote, Adb, QUICK};
@@ -199,7 +199,7 @@ pub struct KitInfo {
 
 /// Run one helper command. Its progress lines become notes under the running step; its one
 /// result line is returned, or turned into an error when it says `"ok": false`.
-fn run_helper(env: &Env, args: &[&std::ffi::OsStr], timeout: Duration, cancel: Option<&std::sync::atomic::AtomicBool>,
+pub(crate) fn run_helper(env: &Env, args: &[&std::ffi::OsStr], timeout: Duration, cancel: Option<&std::sync::atomic::AtomicBool>,
               note: &dyn Fn(&str)) -> Result<serde_json::Value> {
     let program = helper(env)?;
     let mut command = platform::command(&program);

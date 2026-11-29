@@ -4,6 +4,7 @@
     audio_oracle.py OUTDIR   ->  OUTDIR/library/test-song-test-stage/   a level packed by the Python tool
                                  OUTDIR/players/*                       the charted song in several formats and shifts
                                  OUTDIR/python.zip                      the Python tool's install of players/late.wav
+                                 OUTDIR/sequences.json, built.pw_seq    the sequence cache used, and the built level's dictionary
                                  OUTDIR/oracle.json                     the Python tool's check of every player file,
                                                                         and its fingerprint of players/late.wav
 
@@ -17,6 +18,7 @@ import subprocess
 import sys
 
 repo = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(repo), str(repo / 'tests')]     # the gunkata package, and the tests' synthetic sequences
 spec = importlib.util.spec_from_file_location('test_share', repo / 'tests' / 'test_share.py')
 helpers = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helpers)
@@ -30,6 +32,9 @@ samples = helpers.song(11, 24)
 share.encode_ogg(ffmpeg, samples, helpers.RATE, out / 'charted.ogg')
 level = helpers.level_zip(out / 'level.zip', (out / 'charted.ogg').read_bytes())
 folder = share.pack(level, out / 'library', previews=False)
+# The player's own sequence cache (here the tests' synthetic one), and the dictionary of the level as built.
+shutil.copy(helpers.sequence_fixture.PATH, out / 'sequences.json')
+(out / 'built.pw_seq').write_bytes(helpers.sequence_dictionary())
 
 helpers.write_wav(players / 'same.wav', samples)
 helpers.write_wav(players / 'late.wav', helpers.shifted(samples, 0.25))

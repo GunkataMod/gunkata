@@ -104,6 +104,24 @@ def variant(family, base, mode):
     return base
 
 
+def family_phases(family, duration):
+    """Phases `[(name, start, end), ...]` that follow the family's acts: one colour section per act."""
+    starts = [start for start, _ in family.acts if start < duration]
+    return [(f'Act {index + 1}', start, end)
+            for index, (start, end) in enumerate(zip(starts, [*starts[1:], duration]))]
+
+
+def stage_colours(family, phases):
+    """`(colors, lighting)` for a `Stage`, read from the family: each phase takes the look of the act
+    in force when it starts. Use it so the stage's base colours and the family cannot drift apart."""
+    starts = [start for start, _ in family.acts]
+    colors, lighting = {}, {}
+    for name, start, _ in phases:
+        look = family.acts[max(0, bisect_right(starts, start + 1e-6) - 1)][1]
+        colors[name], lighting[name] = look.main, (look.fog, look.glow)
+    return colors, lighting
+
+
 def _enemy(family, look, mode):
     wanted = family.hot_enemy if mode in ('bright', 'accent') and family.hot_enemy else family.enemy
     for colour in (wanted, family.enemy, '000000', 'FFFFFF'):

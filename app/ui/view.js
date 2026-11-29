@@ -81,7 +81,7 @@
       { id: 'game', done: !!withGame, title: 'Check the game',
         detail: withGame ? 'Pistol Whip ' + version + ' is installed. '
             + (version === supportedVersion ? 'Every level works, including those that need the mod kit.'
-              : 'Levels marked "stock game" work. The mod kit needs version ' + supportedVersion + ', so levels that need it will not.')
+              : 'This app is made for version ' + supportedVersion + '. Shared levels carry no game data: the app reads the enemy movements from your own game, and it can only read version ' + supportedVersion + '. Levels cannot be completed for this version yet, and the mod kit will not patch it.')
           : usable.length ? 'Pistol Whip is not on this headset. Install your copy from the Meta store and start it once.'
           : 'The app checks that Pistol Whip is installed and which version it is.' },
     ];
@@ -93,7 +93,17 @@
     });
   }
 
-  const api = { clock, featureName, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps };
+  /** What the install does about the game's enemy sequences, which a shared level names and never carries. */
+  function sequencesNote(level) {
+    const count = ((level && level.sequences) || []).length;
+    if (!count) return 'This level carries no audio and nothing of the game\'s.';
+    return 'This level carries no audio and nothing of the game\'s. It names ' + count + ' of the game\'s enemy movement'
+      + (count === 1 ? '' : 's') + '; the app reads them from your own copy of Pistol Whip. The first time, that means copying the game\'s '
+      + 'data file (1.6 GB) from the headset to this computer, reading it, and deleting the copy. Only the movements read from it '
+      + 'are kept, on this computer, and later installs skip the step.';
+  }
+
+  const api = { clock, featureName, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;
 })(typeof window !== 'undefined' ? window : globalThis);

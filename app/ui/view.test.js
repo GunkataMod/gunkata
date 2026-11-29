@@ -61,7 +61,17 @@ test('the setup guide walks from nothing connected to a checked game', () => {
   assert.match(View.setupSteps(ready, '1.6.0.2')[3].detail, /Every level works/);
   const newer = { devices: [{ serial: 'Q', usable: true, game: { installed: true, version: '1.7.0' } }] };
   assert.deepEqual(states(newer), ['done', 'done', 'done', 'done']);
-  assert.match(View.setupSteps(newer, '1.6.0.2')[3].detail, /stock game.*needs version 1\.6\.0\.2/);
+  assert.match(View.setupSteps(newer, '1.6.0.2')[3].detail, /made for version 1\.6\.0\.2.*cannot be completed/);
   // The developer-mode step is words only: an address to read, never a link the app opens.
   assert.match(View.setupSteps(null, '1.6.0.2')[0].link, /^developers\.meta\.com/);
+});
+
+test('the install page says where the enemy movements come from', () => {
+  const note = View.sequencesNote({ sequences: ['__DefaultEnemySequence', 'BeatSpawn_Stationary'] });
+  assert.match(note, /no audio and nothing of the game's/);
+  assert.match(note, /names 2 of the game's enemy movements/);
+  assert.match(note, /your own copy of Pistol Whip/);
+  assert.match(note, /1\.6 GB.*deleting the copy/);
+  assert.doesNotMatch(View.sequencesNote({ sequences: [] }), /1\.6 GB/);
+  assert.doesNotMatch(View.sequencesNote({}), /1\.6 GB/);
 });

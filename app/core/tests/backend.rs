@@ -38,7 +38,7 @@ impl World {
         script(&adb, &format!("#!/bin/sh\nFAKE_ADB_HOME='{}' exec python3 '{}' \"$@\"\n", home.display(), tests.join("fake_adb.py").display()));
         // A stand-in for the frozen mod-kit helper, with the same interface.
         let helper = dir.path().join("gunkata-modkit");
-        script(&helper, &format!("#!/bin/sh\nexport FAKE_PATCHER_LOG='{0}/patcher.log'\nexport FAKE_PATCHER_FAIL=\"$(cat '{0}/patcher-fail' 2>/dev/null)\"\nexport FAKE_PATCHER_GAME=\"$(cat '{0}/patcher-game' 2>/dev/null || echo 1.6.0.2)\"\nexec python3 '{1}' \"$@\"\n",
+        script(&helper, &format!("#!/bin/sh\nexport FAKE_PATCHER_LOG='{0}/patcher.log'\nexport FAKE_PATCHER_FAIL=\"$(cat '{0}/patcher-fail' 2>/dev/null)\"\nexport FAKE_PATCHER_GAME=\"$(cat '{0}/patcher-game' 2>/dev/null || echo 1.6.0.2)\"\nexport FAKE_PATCHER_SEQUENCES=\"$(cat '{0}/patcher-sequences' 2>/dev/null)\"\nexec python3 '{1}' \"$@\"\n",
                                  dir.path().display(), tests.join("fake_patcher.py").display()));
         let data = dir.path().join("data");
         fs::create_dir_all(data.join("modkit")).unwrap();
@@ -484,6 +484,43 @@ fn the_real_helper_patches_the_real_game_file() {
     assert_eq!(result.unwrap().file.label, "Original game file");
 }
 
+/// The app driving the REAL helper's `sequences` command on the REAL game file, against the fake adb:
+///   GUNKATA_REAL_OBB=/path/to/original.obb GUNKATA_REAL_HELPER=/path/to/gunkata-modkit \
+///       cargo test -p gunkata-core --test backend -- --ignored the_real_helper_reads
+/// The fixture level names two of the game's sequences, so the real file completes it. Needs 1.6 GB of scratch space.
+#[test]
+#[ignore]
+fn the_real_helper_reads_the_sequences_from_the_real_game_file() {
+    let (Some(obb), Some(helper)) = (std::env::var_os("GUNKATA_REAL_OBB"), std::env::var_os("GUNKATA_REAL_HELPER")) else {
+        println!("SKIPPED: set GUNKATA_REAL_OBB and GUNKATA_REAL_HELPER");
+        return;
+    };
+    let Some(fixture) = fixture() else { return };
+    let mut world = install_world(fixture);
+    world.env.settings.modkit_helper = PathBuf::from(helper).to_string_lossy().into();
+    fs::remove_file(world.env.data.join("modkit/known.json")).unwrap();     // the bundled list knows the real original
+    fs::copy(obb, world.obb()).unwrap();
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+    let (result, progress) = run_install(&world, &request);
+    result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done"]);
+    let cache = gunkata_core::sequences::load(&world.env.data).unwrap();
+    println!("{} sequences read from the real game file", cache.len());
+    assert!(cache.len() > 100);
+    let kept: Vec<String> = fs::read_dir(world.env.data.join("sequences")).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+    assert_eq!(kept, ["sequences.json"], "the game file is not kept");
+    let built = String::from_utf8(dictionary(&world.levels().join("zip/Stock Song - Arena.zip"))).unwrap();
+    assert!(built.contains("\"name\":\"__DefaultEnemySequence\"") && built.contains("\"enemyAction\":\"EnemyActionMove\""));
+    // The same bytes share_level.py writes from the same cache.
+    fs::write(world.dir.path().join("stub.json"), dictionary(&fixture.join("library/stock-song-arena/level.gunkata.zip"))).unwrap();
+    let python = std::process::Command::new("python3").arg("-c").arg(
+        "import importlib.util,sys;s=importlib.util.spec_from_file_location('s',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);c=m.load_sequence_cache(sys.argv[2]);sys.stdout.buffer.write(m.embed_sequences('x',open(sys.argv[3],'rb').read(),c)[0])")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/share_level.py")).arg(gunkata_core::sequences::cache_path(&world.env.data))
+        .arg(world.dir.path().join("stub.json")).output().unwrap();
+    assert!(python.status.success(), "{}", String::from_utf8_lossy(&python.stderr));
+    assert_eq!(built.as_bytes(), python.stdout.as_slice());
+}
+
 // ---------------------------------------------------------------- library
 
 #[test]
@@ -621,7 +658,24 @@ fn a_library_loads_from_a_url_and_downloads_are_checked() {
 fn install_world(fixture: &Path) -> World {
     let mut world = World::new(Some("1.6.0.2"));
     world.env.settings.index_source = fixture.join("library").to_string_lossy().into();
+    // What the stand-in helper "reads from the game file": the tests' synthetic sequences.
+    fs::write(world.dir.path().join("patcher-sequences"), fixture.join("sequences.json").to_string_lossy().as_bytes()).unwrap();
     world
+}
+
+/// The sequence dictionary inside a built level ZIP.
+fn dictionary(zip: &Path) -> Vec<u8> {
+    let entries = gunkata_core::audio::levelzip::read(&fs::read(zip).unwrap()).unwrap();
+    entries.iter().find(|entry| entry.name.ends_with(".pw_seq")).unwrap().content().unwrap()
+}
+
+/// Game files the stand-in helper was asked to read sequences from.
+fn sequence_reads(world: &World) -> Vec<String> {
+    fs::read_to_string(world.dir.path().join("patcher.log.sequences")).unwrap_or_default().lines().map(str::to_string).collect()
+}
+
+fn pulls(world: &World) -> usize {
+    world.calls().lines().filter(|line| line.contains(" pull ") || line.starts_with("pull ")).count()
 }
 
 fn run_install(world: &World, request: &install::Request) -> (gunkata_core::error::Result<install::Installed>, Vec<Progress>) {
@@ -636,7 +690,7 @@ fn a_stock_level_is_matched_built_pushed_and_verified() {
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
     let (result, progress) = run_install(&world, &request);
     let installed = result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done"]);
     assert!((installed.audio.offset_seconds - 0.25).abs() < 0.004, "{}", installed.audio.offset_seconds);
     assert_eq!(installed.audio.action, "trim_start");
     let on_headset = world.levels().join("zip/Stock Song - Arena.zip");
@@ -647,10 +701,29 @@ fn a_stock_level_is_matched_built_pushed_and_verified() {
     assert!(calls.find("am force-stop").unwrap() < calls.find("push").unwrap());
     assert!(progress.iter().any(|p| p.state == "note" && p.detail.contains("Encoding")));
 
-    // A second install of the same level asks first, then replaces.
+    // The shared level lists sequence names only. The definitions were read from the player's own game file,
+    // pulled once for the reading and not kept; the level on the headset has them as a built level does.
+    let shared = dictionary(&fixture.join("library/stock-song-arena/level.gunkata.zip"));
+    assert!(!String::from_utf8_lossy(&shared).contains("enemyAction"));
+    assert_eq!(dictionary(&on_headset), fs::read(fixture.join("built.pw_seq")).unwrap());
+    assert_eq!(pulls(&world), 1);
+    assert!(progress.iter().any(|p| p.step == 3 && p.state == "note" && p.detail.contains("deleted straight after")));
+    assert!(progress.iter().any(|p| p.step == 3 && p.state == "done" && p.detail.contains("stay on this computer")));
+    let folder = world.env.data.join("sequences");
+    let kept: Vec<String> = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+    assert_eq!(kept, ["sequences.json"], "only the sequences stay; the game file is gone");
+    let reads = sequence_reads(&world);
+    assert_eq!(reads.len(), 1);
+    assert!(!Path::new(&reads[0]).exists());
+    assert!(!modkit::paths(&world.env.data).backup.exists(), "reading sequences does not make a mod-kit backup");
+
+    // A second install of the same level asks first, then replaces. The sequences are not read again.
     assert_eq!(run_install(&world, &request).0.unwrap_err().code, "already_installed");
     put_level(&world, "Stock Song - Arena", "Stock Song - Arena", "");
-    run_install(&world, &install::Request { replace_existing: true, ..request.clone() }).0.unwrap();
+    let (again, progress) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
+    again.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:skipped", "4:done", "5:done", "6:done"]);
+    assert_eq!((pulls(&world), sequence_reads(&world).len()), (1, 1));
     assert!(!world.levels().join("mix/Stock Song - Arena").exists(), "the imported copy is removed so the game imports the new one");
     assert!(on_headset.exists());
 }
@@ -664,7 +737,7 @@ fn the_wrong_song_is_refused_and_nothing_reaches_the_headset() {
     let error = result.unwrap_err();
     assert_eq!(error.code, "different_recording");
     assert!(error.message.contains("Nothing was written"));
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
     assert!(!world.calls().contains("push"));
     assert_eq!(install::check_audio(&world.env, &fixture.join("library/stock-song-arena"), &fixture.join("wrong.wav")).unwrap_err().code, "different_recording");
     let report = install::check_audio(&world.env, &fixture.join("library/stock-song-arena"), &fixture.join("right.wav")).unwrap();
@@ -684,8 +757,14 @@ fn a_mod_kit_level_needs_the_patched_game() {
     assert!(!world.calls().contains("push"));
 
     patch(&world, None).0.unwrap();
+    let before = pulls(&world);
     run_install(&world, &request).0.unwrap();
     assert!(world.levels().join("zip/Kit Song - Arena.zip").exists());
+    // The game on the headset is patched: the sequences came from the backup of the original on this computer.
+    assert_eq!(pulls(&world), before);
+    assert_eq!(sequence_reads(&world), [modkit::paths(&world.env.data).backup.to_string_lossy().to_string()]);
+    assert!(modkit::paths(&world.env.data).backup.is_file(), "the backup is never removed");
+    assert_eq!(dictionary(&world.levels().join("zip/Kit Song - Arena.zip")), fs::read(fixture.join("built.pw_seq")).unwrap());
 
     // The player may also insist.
     restore(&world).0.unwrap();
@@ -699,9 +778,61 @@ fn a_level_can_be_saved_as_a_zip_without_a_headset() {
     let world = install_world(fixture);
     let target = world.dir.path().join("saved.zip");
     let request = install::Request { slug: "kit-song-arena".into(), audio: fixture.join("right.wav"), save_to: Some(target.clone()), ..Default::default() };
+    // Without a headset the app cannot read the player's game, and it says how to get past that.
+    let (result, progress) = run_job(install::steps(&request), None, |job| install::install(&world.env, None, &request, job));
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "no_sequences");
+    assert!(error.hint.contains("Connect the headset"));
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    assert!(!target.exists());
+    // Once they have been read (here: by an install to the headset), saving needs no headset.
+    let stock = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+    run_install(&world, &stock).0.unwrap();
+    let calls = world.calls();
     let (result, progress) = run_job(install::steps(&request), None, |job| install::install(&world.env, None, &request, job));
     result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done"]);
     assert!(target.is_file());
-    assert_eq!(world.calls(), "");
+    assert_eq!(dictionary(&target), fs::read(fixture.join("built.pw_seq")).unwrap());
+    assert_eq!(world.calls(), calls, "saving a ZIP does not touch the headset");
+}
+
+#[test]
+fn sequences_are_read_only_from_the_original_game_file() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+
+    // A game file the app does not know is not pulled at all.
+    let world = install_world(fixture);
+    fs::write(world.obb(), b"SOME OTHER GAME FILE").unwrap();
+    let (result, progress) = run_install(&world, &request);
+    assert_eq!(result.unwrap_err().code, "no_original_for_sequences");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    assert_eq!(pulls(&world), 0);
+    assert!(!world.calls().contains("push"));
+
+    // A file the helper refuses is deleted like any other, and no half-written cache stays.
+    let world = install_world(fixture);
+    fs::write(world.dir.path().join("patcher-sequences"), "/nonexistent/sequences.json").unwrap();
+    let (result, _) = run_install(&world, &request);
+    assert_eq!(result.unwrap_err().code, "patcher_failed");
+    assert_eq!(fs::read_dir(world.env.data.join("sequences")).unwrap().count(), 0, "neither the game file nor a partial cache is left");
+    assert!(!world.calls().contains("push"));
+
+    // A cache that lacks a name the level uses is read again; a level naming a sequence the game does not have is refused.
+    let world = install_world(fixture);
+    fs::create_dir_all(world.env.data.join("sequences")).unwrap();
+    fs::write(world.env.data.join("sequences/sequences.json"), r#"{"version":"0.4","sequences":[{"name":"Other","playerActionLerp":0,"enemySequence":[]}]}"#).unwrap();
+    let (result, progress) = run_install(&world, &request);
+    result.unwrap();
+    assert_eq!(states(&progress)[2], "3:done");
+    let cache = gunkata_core::sequences::load(&world.env.data).unwrap();
+    assert_eq!(cache.missing(&["__DefaultEnemySequence".to_string(), "NotInTheGame".to_string()]), ["NotInTheGame"]);
+    let stub = br#"{"version":"0.4","sequences":[{"name":"NotInTheGame"}]}"#;
+    assert_eq!(gunkata_core::sequences::embed("x.pw_seq", stub, &cache).unwrap_err().code, "missing_sequences");
+    // Anything but a list of names is refused: the app never passes a definition from a download on to the headset.
+    for body in [r#"{"version":"0.4","sequences":[{"name":"A","playerActionLerp":1,"enemySequence":[]}]}"#,
+                 r#"{"sequences":[{"name":"A"},{"name":"A"}]}"#, r#"{"sequences":[{"name":"A"}],"extra":1}"#, r#"[]"#, "not json"] {
+        assert_eq!(gunkata_core::sequences::stub_names("x.pw_seq", body.as_bytes()).unwrap_err().code, "sequence_data_in_level", "{body}");
+    }
 }
