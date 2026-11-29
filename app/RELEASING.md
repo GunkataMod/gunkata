@@ -42,7 +42,11 @@ Installed copies update themselves (Tauri's updater plugin). They accept a downl
 
 What is tested: against a local update server, with a throwaway key, the real plugin offers a newer version, does not offer the same or an older one, rejects a changed file, a file signed with another key, a missing signature and an old release under a new version number; the install waits for a running job; and `release.sh` takes the file it built through the same verification with the real public key.
 
-**What is not tested: no release exists yet.** No installed copy has ever updated itself from GitHub. The download from a real release, the replacement of the app in `/Applications`, the restart, and everything on Windows and Linux are unproven until the first two real releases (the second is the first one an install can update to). Do that with a throwaway pair of versions before telling anyone updates work.
+**Proven on macOS (Apple silicon), 0.1.0 to 0.1.1.** A notarised 0.1.0 in `/Applications` found 0.1.1 at start from the real release (`update: version 0.1.1 is available` in `gunkata.log`, `"available": "0.1.1"` in `update-status.json`), showed the banner, and on "Install and restart" downloaded the file from GitHub, replaced the app and started again as 0.1.1, about six seconds after the click. The installed bundle was then file-for-file the published one: `spctl` still said Notarized Developer ID, the stapled ticket validated, `codesign --verify --deep --strict` passed, and the new copy logged `update: up to date`. The data folder (settings, the welcome flag, the song helper in `tools/`, the mod-kit files) was untouched; only `update-status.json` and the kept remote config changed.
+
+To repeat that check after a release: install the previous version's DMG from its release page, open it, read the two files above, press the button, then run `defaults read /Applications/Gunkata.app/Contents/Info.plist CFBundleShortVersionString` and the `spctl` and `codesign` lines from the notarisation section against `/Applications/Gunkata.app`. There is no way to start the install without the window: the button can be pressed by hand or through macOS accessibility scripting (the banner's buttons are ordinary `AXButton` elements of the process `gunkata-app`).
+
+**What is not tested.** An install that has to wait for a running transfer or patch on a real headset, an update across more than one version, and everything on Windows, Linux and Intel Macs.
 
 ## The remote config
 
@@ -56,7 +60,7 @@ The compiled-in library address is `https://mikecerisano.github.io/gunkata-level
 sh app/release.sh --bump 0.2.0 --notes notes.txt      # on each system you release for
 ```
 
-1. **Version.** `--bump` writes the version into `src-tauri/tauri.conf.json`, `package.json` and both `Cargo.toml` files. Without it the script only checks that the four agree. Commit the bump and tag it `v<version>` yourself.
+1. **Version.** `--bump` writes the version into `src-tauri/tauri.conf.json`, `package.json`, `package-lock.json` and both `Cargo.toml` files (and so `Cargo.lock`). Without it the script only checks that the four agree. Commit the bump and tag it `v<version>` yourself. To bump without building, add `--merge-only`: it sets the version, then stops because no manifest piece of that version exists yet, which is harmless.
 2. **Tests.** The Rust and UI suites (`--skip-tests` leaves them out).
 3. **Build for this system.** macOS: `release-macos.sh` (below), so `APPLE_SIGNING_IDENTITY`, `GUNKATA_TIMESTAMP` and `GUNKATA_HELPER_PYTHON` apply. Windows (in Git Bash) and Linux: the helper, adb, then `tauri build`. Each platform is built on that platform; nothing is cross-compiled.
 4. **The update file.** The script packs it (on macOS a `.tar.gz` of the signed `Gunkata.app`) into `target/release/dist/` and signs it with the updater key: `tauri signer sign --app-version <version>`, reading the key from `~/.gunkata/updater/` (or from `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in CI). It refuses to go on if the public key in `tauri.conf.json` is not the one beside the private key.
@@ -69,7 +73,7 @@ gh release create v0.2.0 --repo mikecerisano/gunkata --title "Gunkata 0.2.0" --n
     app/target/release/dist/latest.json app/target/release/dist/Gunkata-0.2.0-macos-aarch64.app.tar.gz app/target/release/dist/Gunkata-0.2.0-macos-aarch64.dmg
 ```
 
-The file names in `latest.json` and on the release must match, and the release must be published as the latest one (not a draft, not a pre-release) for `releases/latest/download/latest.json` to resolve to it. The repository must be public: the app sends no credentials.
+Add `--target <commit>` so the tag lands on the pushed commit that holds the version bump; push that commit first. The file names in `latest.json` and on the release must match, and the release must be published as the latest one (not a draft, not a pre-release) for `releases/latest/download/latest.json` to resolve to it. The repository must be public: the app sends no credentials.
 
 **macOS and notarisation.** Notarise before publishing (below). Stapling changes the app bundle, and the update file must hold the stapled app, so after `xcrun stapler staple .../Gunkata.app` run `sh app/release.sh --package-only`: it packs, signs and verifies again without building.
 
@@ -81,9 +85,12 @@ A release build never contains the developer override of the ownership check: th
 
 Needs: Rust 1.87+, Node 18+, Xcode command-line tools, the Android SDK platform-tools, and a Python 3.12 **built for old macOS versions** for the helper: python.org's installer or `uv python install 3.12`. Homebrew's Python only runs on the macOS version it was built on, and a helper frozen from it would not start on older systems. The numpy wheel sets the floor at macOS 14, which is what `bundle.macOS.minimumSystemVersion` says.
 
+**Which Python the helper is built with.** `helper/build.sh` takes, in this order: its argument; `GUNKATA_HELPER_PYTHON`; uv's own folder, `~/.local/share/uv/python/cpython-3.12-*/bin/python3.12`; python.org's, `/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12`; `python3.12` on the PATH, which on macOS it refuses if it is Homebrew's. It prints the one it chose ("Helper Python: ...") and makes `helper/build/venv` again if that venv came from a different Python. On the owner's Mac it is CPython 3.12.16 in uv's folder, installed with `uv python install 3.12.16`; 0.1.1 was built from it with nothing set. (0.1.0 was built with the same Python version kept in a temporary folder, which is why this is now written down.) uv itself is only needed to install that Python, not to build.
+
 ```sh
 cd app
-GUNKATA_HELPER_PYTHON=/path/to/python3.12 sh release-macos.sh
+sh release-macos.sh                                            # the Python found as above
+GUNKATA_HELPER_PYTHON=/path/to/python3.12 sh release-macos.sh  # or a named one
 ```
 
 The script builds the helper and the app, then signs inside out with the "Developer ID Application" identity in the keychain (`APPLE_SIGNING_IDENTITY` overrides it): each of the Mach-O files (68 in the 0.1.0 build) under `Contents/Resources` by name (the helper's Python, its libraries, and adb), then the app, all with the hardened runtime and a secure timestamp. No entitlements are needed (`src-tauri/entitlements.plist` is empty on purpose). It verifies with `codesign --verify --deep --strict`, runs the signed helper and adb once, and writes `target/release/bundle/Gunkata-<version>-macos-arm64.dmg`, signed.
@@ -107,7 +114,7 @@ xcrun notarytool store-credentials "gunkata-notary" \
 
 A profile is tied to the Apple account and team, not to an app, so one made for another app of the same team works. On the owner's Mac that profile is called `bitmatch-notary`, and 0.1.0 was notarised with it; `xcrun notarytool history --keychain-profile <name>` shows whether a profile works.
 
-The sequence below is the one 0.1.0 was made with, in this order, from the repository root. The app is notarised and stapled first, so that it passes Gatekeeper offline once copied out of the DMG; the DMG is then made again from the stapled app, and the update file last, so that all three hold the same stapled bundle. Both submissions came back "Accepted" with no change to the signing.
+The sequence below is the one 0.1.0 and 0.1.1 were made with, in this order, from the repository root. The app is notarised and stapled first, so that it passes Gatekeeper offline once copied out of the DMG; the DMG is then made again from the stapled app, and the update file last, so that all three hold the same stapled bundle. Both submissions came back "Accepted" with no change to the signing.
 
 ```sh
 PROFILE=bitmatch-notary                      # or the name you stored
@@ -119,7 +126,7 @@ IDENTITY="Developer ID Application: NAME (TEAMID)"     # the one release-macos.s
 # 1. Tests, then build and sign (with timestamps: do not set GUNKATA_TIMESTAMP=none).
 python3 -m unittest discover -s tests
 (cd app && cargo test -p gunkata-core -p gunkata-app && node --test ui/)
-(cd app && GUNKATA_REBUILD_HELPER=1 GUNKATA_HELPER_PYTHON=/path/to/python3.12 sh release-macos.sh)
+(cd app && GUNKATA_REBUILD_HELPER=1 sh release-macos.sh)        # GUNKATA_HELPER_PYTHON=... to name the Python
 
 # 2. Notarise the app and staple it.
 ditto -c -k --keepParent "$APP" /tmp/Gunkata.zip
@@ -144,6 +151,8 @@ codesign --verify --deep --strict "$APP"
 # 5. The update file and the manifest, from the stapled app. Copies the stapled DMG into dist/ too.
 sh app/release.sh --package-only --notes notes.txt
 ```
+
+After step 5, unpack the update file somewhere and look through it before uploading: no path under your home folder and no key should be in it. Two things that search does find and that are expected: the name of the Developer ID certificate in every signed file, and the e-mail addresses of library authors in the Python standard library's credits. Each notarisation took under two minutes for 0.1.1.
 
 What notarisation is most likely to object to, and where to look: a Mach-O file without a signature or timestamp (the script signs every one it finds with `file`; the log names any it missed), or a file signed without the hardened runtime.
 
