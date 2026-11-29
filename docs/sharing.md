@@ -1,6 +1,10 @@
-# Sharing levels without audio
+# Sharing levels
 
-A built level ZIP contains two things that are not ours to hand out: the song, and the definitions of the game's enemy sequences that the level uses (what each enemy does and when; they are read from the player's own game by `gunkata setup`). A level is shared without either. The player supplies their own copy of the song, and the installer checks it is the recording the level was charted to and lines it up. The level names the sequences it uses, and the installer puts the definitions back from the player's own copy of the game.
+A built level ZIP contains two things that are not ours to hand out: the song, and the definitions of the game's enemy sequences that the level uses (what each enemy does and when; they are read from the player's own game by `gunkata setup`). A level is shared without either. It says where the recording it was charted to can be found (a link), the player's copy of the song comes from there or from their own files, and the installer checks it is that recording and lines it up. The level names the sequences it uses, and the installer puts the definitions back from the player's own copy of the game.
+
+**Every level names its source.** The manifest's `source` is an https link to the exact recording the level was charted to, normally its YouTube page. The desktop app shows it, and fetches the song from it when the user has installed the song helper (app/README.md, "The song"). A level without the link cannot enter the public index.
+
+**Audio travels with a level only when it is cleared.** A level may host its audio beside the level ZIP if the submitter declares the right to share it ("Audio hosted with a level" below). Without that declaration a folder with audio in it is refused.
 
 **The rule: a shared level carries no sequence definition.** Its sequence dictionary lists names and nothing else. `pack` writes it that way, `validate` rejects anything else, and both installers refuse a download that is anything else. "No game data in sequences" below gives the exact definition.
 
@@ -9,12 +13,15 @@ A built level ZIP contains two things that are not ours to hand out: the song, a
 The desktop app in `app/` does not run this file. It has its own port of `install` and `check` in Rust, with the same fingerprint definition (version 1), and reads the sequences from the player's game file itself (app/README.md, "Enemy sequences"). The manifests and `index.json` this tool writes are what the app reads, so a change to either format has to be made in both places.
 
 ```sh
-python3 tools/share_level.py pack "local-scenes/Name.zip" site/ --song-title "Song" --artist "Artist"
-python3 tools/share_level.py validate site/name
+python3 tools/share_level.py pack "local-scenes/Name.zip" site/ --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon
+python3 tools/share_level.py set-source site/name --source-url "https://…"     # add or change the link later
+python3 tools/share_level.py validate --strict site/name
 python3 tools/share_level.py index site/
 python3 tools/share_level.py check site/name --audio ~/Music/song.mp3
 python3 tools/share_level.py install site/name --audio ~/Music/song.mp3 "Name.zip"
 ```
+
+`pack` stops unless it is given `--source-url` or `--no-source`. `--no-source` writes `"source": null`: such a pack is for this computer. `validate` passes it with a note, `validate --strict` fails it (`no_source`), and the index's workflow runs `--strict`. `set-source` writes the link into a folder that is already packed: it edits `manifest.json` only, so the level ZIP, its hash and the previews stay as they are and the built level is not needed.
 
 ## What `pack` writes
 
@@ -25,6 +32,7 @@ python3 tools/share_level.py install site/name --audio ~/Music/song.mp3 "Name.zi
 | `level.gunkata.zip` | The level with its audio file removed and its sequence dictionary (`*_sequenceDictionary.pw_seq`) replaced by a stub that lists names only. Every other entry is byte-identical. Entry timestamps are fixed, so the same level always packs to the same bytes. |
 | `manifest.json` | Described below. |
 | `cover.png` | The level's cover. |
+| `audio.ogg`, `audio.opus` or `audio.mp3` | Only with `--include-audio`: the audio, hosted beside the level ZIP, never inside it. |
 | `preview-1.png` … `preview-3.png` | Frames rendered by `tools/preview_scene.py` at a quarter, half and three quarters of the song. Skipped, with a note, when that script or Pillow is missing or rejects the level. `--no-previews` skips them. |
 
 `pack` refuses a level whose dictionary defines a sequence that is not in the local cache under the same name with the same contents (`custom_sequence`). Such a level uses a sequence of its own or was built against another game version, and the player's cache could not give it back. Levels built by `python3 -m gunkata cinematic` only use stock sequences and always pack.
@@ -35,27 +43,35 @@ The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a 
 
 ```json
 {
- "format": 2,
+ "format": 3,
  "slug": "genesis-hotel-after-hours",
  "title": "Genesis - Hotel After Hours",
  "description": "…",
  "song": {"title": "Genesis", "artist": "Justice"},
  "mapper": "Gunkata",
- "tool": {"name": "gunkata-share", "version": "2.0.0"},
+ "tool": {"name": "gunkata-share", "version": "3.0.0"},
+ "source": {"kind": "link", "url": "https://…", "start_offset_hint": 0.0},
+ "tags": ["hotel", "heist"],
+ "added": "2026-11-29",
  "duration_seconds": 235.0093,
  "tempo_bpm": 117.0,
  "difficulties": ["Normal"],
- "audio": {"file": "song.ogg", "sample_rate": 48000, "channels": 2, "fingerprint": {…}},
+ "workout": {"squats_per_minute": 2.8, "leans_per_minute": 6.1, "strikes_per_minute": 5.4, "intensity": 17.1},
+ "audio": {"file": "song.ogg", "sample_rate": 48000, "channels": 2, "included": false, "fingerprint": {…}},
  "requires": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint"],
  "modkit": {"game_version": "1.6.0.2"},
  "sequences": ["__DefaultEnemySequence", "__DefaultShieldRun", "__RobotLand", "BeatSpawn_Stationary"],
  "counts": {"prop_models": 101, "model_triangles": 20688, "placed_triangles": 118538,
             "ground_triangles": 392, "enemies": {"Normal": 219}, "obstacles": {"Normal": 29}},
  "files": {"level": "level.gunkata.zip", "level_sha256": "…", "level_bytes": 218605,
-           "cover": "cover.png", "previews": ["preview-1.png", "preview-2.png", "preview-3.png"]}
+           "cover": "cover.png", "previews": ["preview-1.png", "preview-2.png", "preview-3.png"],
+           "audio": null, "audio_sha256": null, "audio_bytes": null}
 }
 ```
 
+- `source` is `{"kind": "link", "url": …}` or `null`. `kind` is always `"link"`. `url` must be a well-formed https address: no other scheme, no user name, a real host name, no spaces, at most 500 characters. Nothing is fetched to check it. `start_offset_hint` is optional: the seconds into the linked recording at which the charted audio starts, when that is not zero (a video with an intro, for example); the app allows that much extra start difference for a fetched song.
+- `tags` are world or theme words (`--tag`, repeatable): lowercase letters, digits and hyphens, at most eight. `added` is the date the level entered a library (`--added`, or the maintainer's `review.py accept`), or `null`.
+- `workout` is counted from the chart at pack time, per minute: a squat is a moment with a bar to duck under, a lean is a moment with a pillar on one side, a strike is a shield guard. `intensity` is `2 × squats + leans + strikes`, one number to sort by. It is the same counting as the build's workout summary (`Chart.workout` in `gunkata/chartkit.py`), read from the built level so that any level has it. `validate` recomputes it.
 - `song.title` defaults to the part of the level title before ` - `; pass `--song-title` when that is wrong. `song.artist` and `mapper` come from `level.pw` unless given.
 - `audio.sample_rate` matters: the chart's beat data stores sample positions, so the player's audio is encoded at this rate.
 - `requires` is `[]` for a level that plays on the unmodified game. Otherwise it lists the mod-kit names the level uses, found by reading `level.pw` and scanning the art files:
@@ -68,7 +84,7 @@ The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a 
 
   `modkit.game_version` is the game version the mod kit is pinned to, and is `null` when `requires` is empty.
 - `sequences` lists the names of the game's enemy sequences the level uses, as its stub does. They are names; the definitions are not in the folder.
-- `format` is 2. Format 1 was the same without `sequences`, and its level ZIP carried the sequence definitions. Nothing reads format 1 any more: pack the level again.
+- `format` is 3. Format 2 lacked `source`, `tags`, `added`, `workout` and the audio declaration. Format 1 also lacked `sequences`, and its level ZIP carried the sequence definitions. Nothing reads formats 1 and 2 any more: pack the level again (`pack --overwrite`; the level ZIP comes out with the same bytes).
 - `counts.placed_triangles` counts every placement of every prop (what the scene asks the headset to hold); `model_triangles` counts each prop once. `enemies` counts targets per difficulty.
 
 ### No game data in sequences
@@ -87,6 +103,37 @@ What counts as a sequence definition, for `validate` and for both installers:
 The keys are compared after JSON parsing, so an escaped spelling does not hide one.
 
 Everything else in a pack is the mapper's own work, checked for the six example levels: `level.pw` (titles, the names of the game's enemy, obstacle and material sets, colours), the beat file (the chart: times, lanes, sequence and enemy-type names), the event file (the level's own event names), the geometry and art files (models built by `gunkata/modelkit.py`, with the names of the game's materials), a constant `do_not_ship.pw_meta` the builder writes, the cover, the previews (drawn by `tools/preview_scene.py`) and the manifest. Names of the game's sets, materials and sequences appear throughout; no definition, model, texture, animation or sound of the game does.
+
+### Audio hosted with a level
+
+A level may carry its audio in the library only when the submitter declares the right to share it:
+
+```sh
+python3 tools/share_level.py pack "Name.zip" site/ --source-url "https://…" --include-audio --licence "own work" --licence-note "I wrote and recorded this piece myself."
+```
+
+```json
+"audio": {"file": "song.ogg", "sample_rate": 48000, "channels": 2, "included": true,
+          "licence": "own work", "licence_note": "I wrote and recorded this piece myself.", "fingerprint": {…}},
+"files": {…, "audio": "audio.ogg", "audio_sha256": "…", "audio_bytes": 2412345}
+```
+
+`audio.file` is still the name the level gives its song; the hosted file is named in `files.audio`. The rules, enforced by `pack` and by `validate`:
+
+| Rule | Value |
+|---|---|
+| Format | Ogg Vorbis (`audio.ogg`), Ogg Opus (`audio.opus`) or MP3 (`audio.mp3`). Uncompressed and lossless audio are refused. `validate` reads the container itself and needs no ffmpeg. |
+| Bit rate | At most 192 kbit/s, measured as the file's bytes over its length. |
+| Size | At most 12 MiB. |
+| Length | Within 1 s of `duration_seconds`. |
+| `audio.licence` | One of `own work`, `permission`, `CC0-1.0`, `CC-BY-3.0`, `CC-BY-4.0`, `CC-BY-SA-3.0`, `CC-BY-SA-4.0`, `CC-BY-NC-3.0`, `CC-BY-NC-4.0`, `CC-BY-NC-SA-3.0`, `CC-BY-NC-SA-4.0`. |
+| `audio.licence_note` | A sentence in the submitter's words, 20 to 600 characters. |
+
+A built level's own audio is usually a little over 192 kbit/s, so `pack` encodes it again when it is over a limit: Ogg Vorbis where the ffmpeg has libvorbis, MP3 at 160 kbit/s otherwise. `--audio-file` hosts another file instead. Without `audio.included` a folder must hold no audio at all (`undeclared_audio`), and the level ZIP never holds audio either way.
+
+The app installs such a level with no song from the player: the hosted file is downloaded with the level, checked against `files.audio_sha256`, and then goes through the same fingerprint check and alignment as any other file. `install` in the Python tool does the same when `--audio` is left out. The app's decoder reads Vorbis and MP3; **it cannot read Opus yet**, so an `audio.opus` passes `validate` and fails to install in the app.
+
+A person still has to judge the declaration: no check can tell whether "own work" is true.
 
 ### The fingerprint
 
@@ -139,7 +186,7 @@ Not covered: recordings whose speed differs by a fraction of a percent (some vin
 
 ## Checking a folder: `validate`
 
-`validate FOLDER [FOLDER...]` checks packed level folders before they are published. `validate --all DIR` checks every folder directly inside DIR, and also that DIR holds nothing else (names starting with a dot, `index.json`, `index.html`, `README.md`, `LICENSE` and `CONTRIBUTING.md` are allowed). It reads; it never writes, and it never unpacks a ZIP to disk.
+`validate FOLDER [FOLDER...]` checks packed level folders before they are published. `validate --all DIR` checks every folder directly inside DIR, and also that DIR holds nothing else (names starting with a dot, `index.json`, `index.html`, `ratings.json`, `README.md`, `LICENSE` and `CONTRIBUTING.md` are allowed). It reads; it never writes, and it never unpacks a ZIP to disk.
 
 It reports every problem it finds, not only the first, as `code: message`. The exit status is 0 when every folder passes, 1 when any fails, 2 when it was called wrongly. `--json` prints one object: `{"ok", "strict", "problems": [...], "levels": [{"folder", "slug", "ok", "problems": [{"code", "message"}], "skipped": [...]}]}`.
 
@@ -147,7 +194,13 @@ It reports every problem it finds, not only the first, as `code: message`. The e
 |---|---|
 | `not_a_folder`, `no_manifest`, `bad_manifest_json` | The folder or its `manifest.json` is missing or unreadable. |
 | `manifest_missing_key`, `manifest_wrong_type` | A key every manifest has is absent or has the wrong type. The message gives its dotted path. When any of these is reported, the checks that compare the manifest with the files are left out; the file checks still run. |
-| `unsupported_format` | `format` is not 2. Format 1 folders carried sequence definitions: pack them again. |
+| `unsupported_format` | `format` is not 3. Pack the level again. |
+| `no_source` | `source` is `null`. A note when not strict; a failure with `--strict`. |
+| `bad_source` | `source` is not `{"kind": "link", "url": …}` with a well-formed https address, or `start_offset_hint` is not a number of seconds. |
+| `bad_tags` | `tags` are not up to eight different lowercase words. |
+| `bad_audio_licence` | `audio.included` is true and `audio.licence` is not on the list, or `audio.licence_note` is missing or too short. |
+| `undeclared_audio` | The folder holds an audio file, or the manifest names one or a licence, while `audio.included` is false. |
+| `bad_audio_file`, `audio_too_large`, `audio_bitrate`, `audio_duration` | The hosted audio breaks a rule in "Audio hosted with a level". |
 | `bad_slug`, `slug_mismatch` | `slug` is not lowercase letters, digits and single hyphens (at most 80), or is not the folder's name. |
 | `manifest_value` | A value is out of range: an empty or over-long title, a description over the limit, an implausible sample rate or tempo, a hash that is not 64 hexadecimal digits. |
 | `bad_duration` | `duration_seconds` is outside 10 s to 20 min, or more than 1 s from the length of the fingerprint. |
@@ -170,7 +223,7 @@ It reports every problem it finds, not only the first, as `code: message`. The e
 | `not_a_level`, `bad_level` | There is no `level.pw`, or the level files cannot be read. |
 | `requires_mismatch` | `requires` is not what the level files give (the table under manifest.json). |
 | `modkit_mismatch` | `modkit.game_version` must be set when `requires` is not empty, and `modkit` must be `null` when it is empty. |
-| `metadata_mismatch` | `counts`, `difficulties`, `sequences` or `audio.file` differ from the level files. |
+| `metadata_mismatch` | `counts`, `difficulties`, `sequences`, `workout` or `audio.file` differ from the level files. |
 | `inspect_failed` | `python3 -m gunkata inspect` refused the level, warned about it, or found no scene name or no targets. |
 | `inspect_unavailable` | The `gunkata` package is not beside the tool or installed. Reported as skipped; a failure with `--strict`. |
 | `duplicate_slug` | The same folder name was given twice. |
@@ -186,6 +239,7 @@ Limits, as constants at the top of the validate section of the tool:
 | `MAX_COVER_BYTES`, `MAX_PREVIEW_BYTES`, `MAX_PREVIEWS` | 2 MiB, 2 MiB each, 6 | Covers and previews here are under 40 KB. |
 | `MAX_MANIFEST_BYTES` | 256 KiB | The manifests here are 12 to 34 KB; the fingerprint grows with the song's length. |
 | `MAX_FOLDER_BYTES` | 24 MiB | Everything in the folder. |
+| `MAX_AUDIO_BYTES`, `MAX_AUDIO_BITS_PER_SECOND` | 12 MiB, 192 000 | Hosted audio, when declared. |
 | `MIN_IMAGE_SIDE`, `MAX_IMAGE_SIDE` | 64, 4096 px | |
 | `MIN_DURATION_SECONDS`, `MAX_DURATION_SECONDS` | 10 s, 20 min | |
 | `MAX_NAME_CHARS`, `MAX_DESCRIPTION_CHARS` | 120, 2000 | Title, song title, artist, mapper; description. |
@@ -196,69 +250,83 @@ What `validate` cannot see: audio or other data encoded as text inside a level's
 
 `index DIR` writes `DIR/index.json` and a plain `DIR/index.html` listing every packed level directly inside DIR. All paths are relative, so the folder can be served from anywhere.
 
-`index.json` is `{"format": 2, "title": …, "levels": [...]}`. Each level repeats the manifest's title, song, mapper, duration, requirements, sequence names and counts, and adds the relative paths `manifest`, `level`, `cover` and `previews` plus `level_sha256`. The app reads this file from a folder or a URL, refuses paths that leave the library, and checks every downloaded level against its hash.
+`index.json` is `{"format": 3, "title": …, "levels": [...]}`. Each level repeats the manifest's title, song, mapper, duration, tempo, difficulties, requirements, sequence names, counts, `source`, `tags`, `added` and `workout`, and adds the relative paths `manifest`, `level`, `cover`, `previews` and `page` (the level's place on `index.html`, `index.html#<slug>`), `level_sha256`, and for hosted audio `audio_included`, `audio_licence`, `audio`, `audio_sha256` and `audio_bytes`. That is everything the app's library page searches, sorts and filters by, so it needs no request per level. The app reads this file from a folder or a URL, refuses paths that leave the library, and checks every downloaded level and audio file against its hash. From a URL it keeps a copy and asks again with `If-None-Match` and `If-Modified-Since`, so an unchanged index costs one small request; with the network gone it shows the kept copy and says so.
 
 Both files are a function of the manifests alone: levels are sorted by folder name and nothing records a date, so rebuilding an unchanged library changes no byte.
 
 ## The public index
 
-The public index is a GitHub repository served by GitHub Pages. Its address is not set yet; this document uses the placeholder
+The public index is a GitHub repository, `mikecerisano/gunkata-levels`, to be served by GitHub Pages. Everything that belongs in it is kept in this repository under `docs/index-repo/` (so that its workflows do not run here) and copied over: the workflows, the issue form, `CONTRIBUTING.md`, and the maintainer's two scripts.
 
 ```text
-https://OWNER.github.io/REPO/index.json
-```
-
-which is what goes in the app as the library URL. The page for people is `https://OWNER.github.io/REPO/`.
-
-The repository holds level folders exactly as `pack` writes them, and little else:
-
-```text
-REPO/
-  .github/workflows/levels.yml    copied from docs/level-index-workflow.yml in this repository
+gunkata-levels/
+  .github/workflows/levels.yml         validate, build index.json and ratings.json, publish levels/ to Pages
+  .github/workflows/submission.yml     validate a submitted file and comment the result
+  .github/ISSUE_TEMPLATE/level-submission.yml
+  tools/review.py  tools/ratings.py
   README.md  LICENSE  CONTRIBUTING.md
-  genesis-hotel-after-hours/
-    manifest.json  level.gunkata.zip  cover.png  preview-1.png  preview-2.png  preview-3.png
-  another-level/
-    …
+  levels/
+    genesis-hotel-after-hours/
+      manifest.json  level.gunkata.zip  cover.png  preview-1.png  preview-2.png  preview-3.png
+    another-level/
+      …
 ```
 
-`index.json` and `index.html` are not committed. The workflow builds them on every push to the default branch and publishes them with the level folders, so the published site is:
+The published site is the `levels/` folder with `index.json`, `index.html` and `ratings.json` built into it. Its address is not set yet; the app's `DEFAULT_INDEX_SOURCE` (`app/core/src/settings.rs`) stays empty until Pages is switched on, and will be `https://mikecerisano.github.io/gunkata-levels/index.json`. Pages must be set to deploy from GitHub Actions (Settings > Pages > Source).
 
-```text
-index.json  index.html
-genesis-hotel-after-hours/…
-another-level/…
-```
+### How a level gets in
 
-Pages must be set to deploy from GitHub Actions (Settings > Pages > Source). If it is ever served from a branch instead, commit the two index files and an empty `.nojekyll` file at the top, so GitHub serves the files as they are.
+Nobody but the maintainer adds a level. Submissions come to the maintainer, who plays each one on a headset first.
 
-### Submitting a level
+The submitter:
 
-1. Build the level and pack it: `python3 tools/share_level.py pack "Name.zip" out/ --song-title "Song" --artist "Artist"`. Previews need `tools/preview_scene.py` and Pillow; a level needs at least one.
-2. Check it: `python3 tools/share_level.py validate out/<slug>`.
-3. Fork the index repository, copy `out/<slug>/` to its top level, and open a pull request that adds that one folder and changes nothing else.
+1. Builds the level and plays it to the end in a headset.
+2. Opens the app's **Submit a level** page, chooses the built ZIP, pastes the link to the recording, fills in title, artist, mapper, description and tags, and ticks the audio declaration only if the audio is theirs to share.
+3. Presses **Check the level and make the submission file**. The app packs the level without its song and without game data, runs `validate --strict`, and either lists what is wrong in plain words or writes `<slug>.gunkata-submission.zip` (the packed folder, zipped).
+4. Presses **Open submission page**. The browser opens the index repository's "Level submission" issue form with the fields filled in. They drag the file into the form and submit it. The app has no GitHub token and sends nothing itself.
 
-To update a level, pack it again with the same slug and replace the folder.
+Without the app: `pack --source-url …`, `validate --strict`, zip the folder as `<slug>.gunkata-submission.zip` with the folder as its one top entry, and open the same form by hand.
 
-### What the workflow checks
+The maintainer, in a clone of the index repository (`gh` signed in):
 
-`docs/level-index-workflow.yml` is the workflow, kept here so that it does not run in this repository. It checks out this repository at a pinned commit for the tool, needs no secrets, and runs with read-only permissions except for the job that publishes.
+1. `python3 tools/review.py list` shows open submissions.
+2. `python3 tools/review.py fetch N` downloads the attachment of issue N, unpacks it by hand into `review/N-<slug>/<slug>/` (only the file names a pack has; nothing is executed), runs `validate --strict` and writes `review/N-<slug>/review.json`.
+3. In the app, with **Show the Maintainer page** on and the `review` folder chosen in Settings, the Maintainer page lists those folders. **Send to headset as a test** installs one by the same path as a library level, named `REVIEW – <title>` in the game.
+4. After playing it: `python3 tools/review.py accept N` copies the pack to `levels/<slug>/`, stamps `added`, rebuilds the index and stages the changes, then prints the `git commit`, `git push`, `gh issue close` and rating-thread `gh issue create` commands for the maintainer to run. `python3 tools/review.py reject N --reason "…"` prints the closing command (`--post` runs it).
 
-- On a pull request it runs `validate --strict` on every top-level folder the pull request touches. It uses the `pull_request` event, so a fork's files run with a read-only token. It warns when the pull request changes anything outside level folders.
-- On a push to the default branch it runs `validate --strict --all`, copies the level folders to a clean directory, runs `index` there and publishes that directory to Pages. A push that fails validation publishes nothing, and the site stays as it was.
+`CONTRIBUTING.md` in the index repository states the bar: every check passes, the link leads to the exact recording, the submitter has played it, audio only when cleared, and the maintainer's playtest. The submission workflow (`submission.yml`) repeats the validation on GitHub and comments the result on the issue.
+
+### Ratings
+
+There is no server. Each level has one GitHub **issue** in the index repository (label `level-rating`, body marker `<!-- gunkata-level: SLUG -->`). A rating is a comment with a line `Rating: N`, N from 1 to 5; a person's latest rating counts. Issues were chosen over Discussions because Discussions can only be read through GitHub's GraphQL API, which needs a token for every request, while issues and their comments can be read through the REST API without one.
+
+`tools/ratings.py` reads the threads and writes `ratings.json`: `{"format": 1, "repository": …, "levels": {"<slug>": {"average": 4.25, "count": 4, "thread": "https://github.com/…/issues/12"}}}`. The workflow runs it on every publish and every six hours and publishes the file beside `index.json`. The app reads that one static file (with the same ETag check as the index), shows the average and the count, and **Rate this level** opens the thread in the browser. The app never calls GitHub's API.
+
+Limits: without a token GitHub allows 60 API requests an hour per address; the workflow's own token allows 1000 an hour per repository. One run costs one request per hundred threads plus one per thread that has comments, so about 200 levels fit a run with the token and do not fit without it. Ratings are as fresh as the last run. A rating needs a GitHub account. Nothing stops a person from asking friends to rate; the maintainer can delete comments.
+
+### What the workflows check
+
+Both are samples that have never run on GitHub. They check out this repository at a pinned commit for the tools and need no secrets beyond the workflow's own token.
+
+- `levels.yml`, on a pull request: `validate --strict` on every `levels/<slug>` folder the pull request touches, with a read-only token.
+- `levels.yml`, on a push to the default branch, every six hours and on request: `validate --strict --all levels`, then the index and `ratings.json` are built in a clean copy and published to Pages. A push that fails validation publishes nothing.
+- `submission.yml`, on an issue labelled `submission`: finds the attachment's address in the issue text with a strict pattern, downloads it with a size limit, unpacks it by name, validates it and comments. The issue text is data: it is never run.
 
 ### What a maintainer still checks
 
-The workflow shows that a folder is well formed. Before merging, a person checks:
+The checks show that a folder is well formed. Before accepting, a person checks:
 
-- The pull request adds or replaces one level folder and touches nothing else. A pull request can edit the workflow that checks it, so a green result on one that changes `.github/` proves nothing.
-- The title, description, mapper name, cover and previews are fit to publish, and the cover and previews are the contributor's to share.
-- The song title and artist are right. Nothing can check that the fingerprint belongs to the song named.
-- No audio and no game data came in. `validate` rules out audio files under any name and sequence definitions in any level file; it cannot rule out data hidden as text inside a `.pw_art` or as pixels. A level ZIP much larger than its `counts` suggest deserves a look inside. Models and textures taken from the game are not the mapper's to share, and no check finds them.
+- The level plays: it loads, the music is in time, nothing is unfair or hidden. Only a headset shows this.
+- The link leads to the recording the level was charted to. The app's fetch and fingerprint check prove it for a link that works; nothing proves it will keep working.
+- The title, description, mapper name, cover and previews are fit to publish, and are the contributor's to share.
+- An audio declaration is believable. No check can tell whether "own work" or "permission" is true.
+- No game data came in. `validate` rules out audio files under any name and sequence definitions in any level file; it cannot rule out data hidden as text inside a `.pw_art` or as pixels. A level ZIP much larger than its `counts` suggest deserves a look inside. Models and textures taken from the game are not the mapper's to share, and no check finds them.
 - `requires` is what the mapper intends: a level listed as needing the mod kit is one only patched games can play.
 
-Set the repository so that workflows from first-time contributors wait for approval, and protect the default branch so that only maintainers merge.
+Protect the default branch so that only the maintainer pushes, and set workflows from first-time contributors to wait for approval.
 
 ## Tests
 
-`python3 -m unittest tests.test_share` builds synthetic songs with numpy and covers: the pack → install round trip, late and early starts corrected to within 3 ms, a resampled quiet copy, an MP3 copy, refusal of a different song (and that nothing is written), the length gate, the large-offset gate, the `songLength` repair, a damaged download, `requires` detection, the index, the command line's JSON, and the sequences: a packed level names them and carries none, `install` gives back the built level's dictionary byte for byte and refuses without a cache or with one that lacks a name, `pack` refuses a changed or invented sequence, and a format 1 folder is refused. For `validate`: a packed folder passes, and audio under another name, audio outside the ZIP's entries, a wrong hash, a slug that is not the folder name, wrong `requires`, a missing preview, oversize files, a ZIP that unpacks too large, entry names that leave the folder, programs, stray files, broken fingerprint tables, and sequence definitions (the built dictionary, one definition among names, a single action, a lone timing value, in another level file, at depth, under an escaped key) are each reported under their code. They are skipped without numpy or ffmpeg. They prove the files are well formed. One real level (the hotel example) has been packed, installed with the real song and compared with the built ZIP at the desk: every entry but the re-encoded audio is byte-identical, the sequence dictionary included. No level installed from this format has been played in a headset yet.
+`python3 -m unittest tests.test_share` builds synthetic songs with numpy and covers: the pack → install round trip, late and early starts corrected to within 3 ms, a resampled quiet copy, an MP3 copy, refusal of a different song (and that nothing is written), the length gate, the large-offset gate, the `songLength` repair, a damaged download, `requires` detection, the index, the command line's JSON, and the sequences: a packed level names them and carries none, `install` gives back the built level's dictionary byte for byte and refuses without a cache or with one that lacks a name, `pack` refuses a changed or invented sequence, and a format 1 folder is refused. For the source link: `pack` needs it or `--no-source`, a pack without it passes only when not strict, `set-source` adds it without touching the level ZIP, and addresses that are not plain https are refused. For hosted audio: it needs the declaration, installs without a file from the player, and each rule (format, bit rate, size, length, licence, statement, hash, undeclared) is reported under its code. The workout is counted from a chart. For `validate`: a packed folder passes, and audio under another name, audio outside the ZIP's entries, a wrong hash, a slug that is not the folder name, wrong `requires`, a missing preview, oversize files, a ZIP that unpacks too large, entry names that leave the folder, programs, stray files, broken fingerprint tables, and sequence definitions (the built dictionary, one definition among names, a single action, a lone timing value, in another level file, at depth, under an escaped key) are each reported under their code. They are skipped without numpy or ffmpeg. They prove the files are well formed. One real level (the hotel example) has been packed, installed with the real song and compared with the built ZIP at the desk: every entry but the re-encoded audio is byte-identical, the sequence dictionary included. No level installed from this format has been played in a headset yet.
+
+`python3 -m unittest tests.test_index_tools` covers the index repository's scripts against fixture GitHub responses and a stand-in `gh`: rating aggregation (pages, a person's latest rating, bots, values out of range, two threads for one level, the rate limit), and `review.py` (list, fetch, a hostile submission file, accept, reject). Neither script has been run against GitHub.

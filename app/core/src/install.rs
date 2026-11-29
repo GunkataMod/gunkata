@@ -5,9 +5,10 @@
 use crate::adb::Adb;
 use crate::device;
 use crate::audio::share;
-use crate::error::{err, io, Result};
+use crate::error::{err, io, AppError, Result};
+use crate::fetcher;
 use crate::jobs::{done, skipped, Job};
-use crate::library::{self, LevelEntry, Source};
+use crate::library::{self, LevelEntry};
 use crate::modkit;
 use crate::sequences;
 use crate::Env;
@@ -44,14 +45,14 @@ fn report(found: share::Report) -> AudioReport {
 
 /// Compare the player's audio with a level without writing anything.
 pub fn check_audio(env: &Env, level_folder: &Path, audio: &Path) -> Result<AudioReport> {
-    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel: None, on_progress: &|_| {}, sequences: None };
+    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel: None, on_progress: &|_| {}, sequences: None, title_prefix: "" };
     share::run(level_folder, audio, None, &options).map(report)
 }
 
 /// Build the playable ZIP at `output` from a shared level folder and the player's audio.
 pub fn assemble(env: &Env, level_folder: &Path, audio: &Path, output: &Path, cancel: Option<&AtomicBool>,
                 on_progress: &dyn Fn(&str), sequences: Option<&sequences::Cache>) -> Result<AudioReport> {
-    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel, on_progress, sequences };
+    let options = share::Options { max_offset: env.settings.max_offset_seconds, cancel, on_progress, sequences, title_prefix: "" };
     share::run(level_folder, audio, Some(output), &options).map(report)
 }
 
@@ -59,6 +60,7 @@ pub fn assemble(env: &Env, level_folder: &Path, audio: &Path, output: &Path, can
 #[serde(default)]
 pub struct Request {
     pub slug: String,
+    /// A file the user chose for this level. Empty: the app finds the song itself (`song_plan`).
     pub audio: PathBuf,
     /// The headset to install to. Empty: only build the ZIP and save it at `save_to`.
     pub serial: String,
@@ -67,7 +69,13 @@ pub struct Request {
     pub ignore_requirements: bool,
     /// Replace a level of the same name already on the headset.
     pub replace_existing: bool,
+    /// A submission under review: the folder `review.py fetch` wrote (it holds `<slug>/`). The level is
+    /// taken from there instead of the library and installed under a name that starts with `REVIEW_PREFIX`.
+    pub review: Option<PathBuf>,
 }
+
+/// Put before the name of a level that is being playtested and is not in the library.
+pub const REVIEW_PREFIX: &str = "REVIEW \u{2013} ";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Installed {
@@ -76,66 +84,228 @@ pub struct Installed {
     pub remote: String,
     pub saved: String,
     pub message: String,
+    /// Where the song came from: "file", "included", "remembered", "cache" or "fetched".
+    pub song_origin: String,
 }
 
 /// The step that makes a level whole again: its enemy sequences are named, never shipped.
-pub const SEQUENCES_STEP: &str = "Read the enemy movements from your own game (once)";
-pub const HEADSET_STEPS: [&str; 6] = [
+pub const SEQUENCES_STEP: &str = "Read the enemy movements from your game (once)";
+pub const SONG_STEP: &str = "Get the song";
+pub const BUILD_STEP: &str = "Match the song and build the level";
+pub const HEADSET_STEPS: [&str; 7] = [
     "Get the level",
     "Check the headset",
     SEQUENCES_STEP,
-    "Match your audio and build the level",
-    "Stop the game and copy the level to the headset",
-    "Verify the copy on the headset",
+    SONG_STEP,
+    BUILD_STEP,
+    "Copy the level to the headset",
+    "Check the copy",
 ];
-pub const SAVE_STEPS: [&str; 4] = ["Get the level", SEQUENCES_STEP, "Match your audio and build the level", "Save the ZIP"];
+pub const SAVE_STEPS: [&str; 5] = ["Get the level", SEQUENCES_STEP, SONG_STEP, BUILD_STEP, "Save the ZIP"];
 
 pub fn steps(request: &Request) -> &'static [&'static str] {
     if request.serial.is_empty() { &SAVE_STEPS } else { &HEADSET_STEPS }
 }
 
-fn get_level(env: &Env, source: &Source, slug: &str) -> Result<(LevelEntry, PathBuf)> {
-    let index = library::load_index(source)?;
-    let entry = library::find(&index, slug)?.clone();
-    let folder = library::prepare_level(source, &entry, &env.data.join("levels"))?;
+fn cache(env: &Env) -> PathBuf {
+    env.data.join("library-cache")
+}
+
+/// The library entry and local folder of the level a request names: from the library, or from a review folder.
+fn get_level(env: &Env, request: &Request) -> Result<(LevelEntry, PathBuf)> {
+    if let Some(review) = &request.review {
+        let item = crate::review::read(review)?;
+        return Ok((item.level, item.pack));
+    }
+    let source = library::parse_source(env.settings.library_source())?;
+    let (index, _) = library::load_index_cached(&source, Some(&cache(env)))?;
+    let entry = library::find(&index, &request.slug)?.clone();
+    let folder = library::prepare_level(&source, &entry, &env.data.join("levels"))?;
     Ok((entry, folder))
 }
 
-pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -> Result<Installed> {
-    let source = library::parse_source(env.settings.library_source())?;
-    if !request.audio.is_file() {
-        return Err(err("no_audio_file", "Choose your audio file for this song first.", ""));
+// ---------------------------------------------------------------- the song
+
+/// Files the user chose by hand, by level, so a level they have sent once needs no choosing again.
+fn chosen_file(data: &Path) -> PathBuf {
+    data.join("songs.json")
+}
+
+fn chosen(data: &Path) -> std::collections::BTreeMap<String, String> {
+    std::fs::read_to_string(chosen_file(data)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+fn remember(data: &Path, slug: &str, audio: &Path) {
+    let mut all = chosen(data);
+    all.insert(slug.to_string(), audio.to_string_lossy().to_string());
+    let _ = std::fs::create_dir_all(data);
+    let _ = crate::settings::write_atomic(&chosen_file(data), serde_json::to_string_pretty(&all).expect("a map of text").as_bytes());
+}
+
+fn forget_choice(data: &Path, slug: &str) {
+    let mut all = chosen(data);
+    if all.remove(slug).is_some() {
+        let _ = crate::settings::write_atomic(&chosen_file(data), serde_json::to_string_pretty(&all).expect("a map of text").as_bytes());
     }
+}
+
+/// How the song of a level will be had, decided without doing anything. The window asks this before a send,
+/// so it can show its one dialog (install the helper, or add the file yourself) only when it is needed.
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+pub struct SongPlan {
+    /// "included" (the level hosts audio its submitter cleared), "remembered" (a file chosen before),
+    /// "cache" (fetched before), "fetch" (the helper will fetch it from the link) or "ask" (nothing yet).
+    pub mode: String,
+    /// The link to the charted recording, when the level has one.
+    pub source_url: String,
+    pub start_offset_hint: Option<f64>,
+    pub helper_found: bool,
+    /// The file, for "remembered" and "cache".
+    pub file: String,
+}
+
+pub fn song_plan(env: &Env, entry: &LevelEntry) -> SongPlan {
+    let mut plan = SongPlan { source_url: entry.source_url().unwrap_or("").to_string(),
+                              start_offset_hint: entry.source.as_ref().and_then(|source| source.start_offset_hint), ..Default::default() };
+    if entry.audio_included && entry.audio.is_some() {
+        plan.mode = "included".into();
+        return plan;
+    }
+    if let Some(file) = chosen(&env.data).get(&entry.slug).filter(|file| Path::new(file).is_file()) {
+        plan.mode = "remembered".into();
+        plan.file = file.clone();
+        return plan;
+    }
+    if !plan.source_url.is_empty() {
+        if let Some(file) = fetcher::cached(&env.data, &plan.source_url) {
+            plan.mode = "cache".into();
+            plan.file = file.to_string_lossy().to_string();
+            return plan;
+        }
+        if env.settings.song_choice != "manual" {
+            plan.helper_found = fetcher::status(env).found;
+            if plan.helper_found {
+                plan.mode = "fetch".into();
+                return plan;
+            }
+        }
+    }
+    plan.mode = "ask".into();
+    plan
+}
+
+/// The song for a level: (file, where it came from). Fetching, when it comes to that, happens here.
+fn get_song(env: &Env, entry: &LevelEntry, folder: &Path, request: &Request, job: &Job) -> Result<(PathBuf, &'static str)> {
+    if !request.audio.as_os_str().is_empty() {
+        if !request.audio.is_file() {
+            return Err(err("no_audio_file", format!("{} is not there any more.", request.audio.display()), "Choose the song file again."));
+        }
+        return Ok((request.audio.clone(), "file"));
+    }
+    let plan = song_plan(env, entry);
+    match plan.mode.as_str() {
+        "included" => {
+            let name = device::safe_name(entry.audio.as_deref().unwrap_or("").rsplit('/').next().unwrap_or(""))?;
+            let file = folder.join(name);
+            if !file.is_file() || Some(crate::hashing::sha256_file(&file)?.as_str()) != entry.audio_sha256.as_deref() {
+                return Err(err("damaged_level", "The audio that comes with this level is missing or damaged.", "Reload the library and try again."));
+            }
+            Ok((file, "included"))
+        }
+        "remembered" => Ok((PathBuf::from(plan.file), "remembered")),
+        "cache" => Ok((PathBuf::from(plan.file), "cache")),
+        "fetch" => {
+            job.note("Fetching the song from the level's link");
+            let file = fetcher::fetch(env, &plan.source_url, Some(job.cancel_flag()), &|text| job.note(text))?;
+            Ok((file, "fetched"))
+        }
+        _ => Err(err("need_song", "This level needs its song.",
+                     if plan.source_url.is_empty() { "Add your own file of the song." } else { "Install the song helper, or add the file yourself." })),
+    }
+}
+
+/// A refusal of a song the app found itself, said for what it is: the link, not the player's file, was wrong.
+fn found_song_error(env: &Env, entry: &LevelEntry, origin: &str, error: AppError) -> AppError {
+    if !["different_recording", "offset_too_large", "unreadable_audio"].contains(&error.code.as_str()) {
+        return error;
+    }
+    match origin {
+        "fetched" | "cache" => {
+            if let Some(url) = entry.source_url() {
+                fetcher::forget(&env.data, url);
+            }
+            let (code, message) = if error.code == "unreadable_audio" {
+                ("no_audio_format", "The song was fetched, but it is not audio this app can read.")
+            } else {
+                ("fetched_different_recording", "The song was fetched, but it is a different recording from the one this level was charted to.")
+            };
+            err(code, message, format!("Add the song file yourself, and report the link so it can be fixed. Details: {}", error.message))
+        }
+        "remembered" => {
+            forget_choice(&env.data, &entry.slug);
+            err("need_song", "The song file you used for this level before no longer matches it.", format!("Choose the file again. Details: {}", error.message))
+        }
+        "included" => err("damaged_level", "The audio that comes with this level is not the recording it was charted to.",
+                          format!("Report the level; nothing was copied. Details: {}", error.message)),
+        _ => error,
+    }
+}
+
+pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -> Result<Installed> {
     let builds = env.data.join("builds");
     std::fs::create_dir_all(&builds).map_err(|error| io("Could not create the build folder", error))?;
-    let (entry, folder) = job.step(|_| {
-        let found = get_level(env, &source, &request.slug)?;
+    let (mut entry, folder) = job.step(|_| {
+        let found = get_level(env, request)?;
         let detail = found.0.title.clone();
         done(found, detail)
     })?;
-    let built = builds.join(format!("{}.zip", device::safe_name(&entry.slug)?));
+    let prefix = if request.review.is_some() { REVIEW_PREFIX } else { "" };
+    let unprefixed = entry.title.clone();
+    if !prefix.is_empty() {
+        entry.title = format!("{prefix}{unprefixed}");
+    }
+    let entry = entry;
+    let built = builds.join(format!("{}{}.zip", if prefix.is_empty() { "" } else { "review-" }, device::safe_name(&entry.slug)?));
     let (_, level_zip) = share::load_manifest(&folder)?;
     let names = sequences::needed(&level_zip)?;
     let read_sequences = |adb: Option<&Adb>, job: &Job| {
         let (cache, detail, already) = sequences::ensure(env, adb, &names, job)?;
         if already { skipped(cache, detail) } else { done(cache, detail) }
     };
-    let build = |cache: &sequences::Cache, job: &Job| {
-        let report = assemble(env, &folder, &request.audio, &built, Some(job.cancel_flag()), &|text| job.note(text), Some(cache))?;
+    let song = |job: &Job| {
+        let (file, origin) = get_song(env, &entry, &folder, request, job)?;
+        let detail = match origin {
+            "file" => "Your file.",
+            "included" => "It comes with the level.",
+            "remembered" => "The file you chose for this level before.",
+            "cache" => "Fetched before; kept on this computer.",
+            _ => "Fetched from the level's link.",
+        };
+        if origin == "cache" || origin == "remembered" || origin == "included" { skipped((file, origin), detail) } else { done((file, origin), detail) }
+    };
+    let build = |cache: &sequences::Cache, audio: &Path, origin: &str, job: &Job| {
+        // A song fetched from the link may start later than the charted audio by what the submitter said.
+        let hint = entry.source.as_ref().and_then(|source| source.start_offset_hint).filter(|_| origin == "fetched" || origin == "cache").unwrap_or(0.0);
+        let options = share::Options { max_offset: env.settings.max_offset_seconds + hint.abs(), cancel: Some(job.cancel_flag()),
+                                       on_progress: &|text| job.note(text), sequences: Some(cache), title_prefix: prefix };
+        let report = share::run(&folder, audio, Some(&built), &options).map(report).map_err(|error| found_song_error(env, &entry, origin, error))?;
+        if origin == "file" {
+            remember(&env.data, &entry.slug, audio);
+        }
         let detail = describe(&report);
         done(report, detail)
     };
-
     let Some(adb) = adb.filter(|_| !request.serial.is_empty()) else {
         let cache = job.step(|job| read_sequences(None, job))?;
-        let audio = job.step(|job| build(&cache, job))?;
+        let (file, origin) = job.step(|job| song(job))?;
+        let audio = job.step(|job| build(&cache, &file, origin, job))?;
         let target = request.save_to.clone().ok_or_else(|| err("no_target", "Choose where to save the ZIP.", ""))?;
         job.step(|_| {
             std::fs::copy(&built, &target).map_err(|error| io(&format!("Could not save {}", target.display()), error))?;
             done((), target.display().to_string())
         })?;
-        return Ok(Installed { title: entry.title, audio, remote: String::new(), saved: target.to_string_lossy().to_string(),
-                              message: "Saved. Copy it to CustomLevels/zip on the headset yourself.".into() });
+        return Ok(Installed { title: entry.title.clone(), audio, remote: String::new(), saved: target.to_string_lossy().to_string(),
+                              message: "Saved. Copy it to CustomLevels/zip on the headset yourself.".into(), song_origin: origin.into() });
     };
 
     let remote_name = device::remote_zip_name(&entry.title);
@@ -155,7 +325,8 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         let existing = device::list_levels(adb)?.into_iter()
             .filter(|level| (level.location == "mix" && level.name == folder_name) || (level.location == "zip" && level.name == remote_name))
             .collect::<Vec<_>>();
-        if !existing.is_empty() && !request.replace_existing {
+        // A level under review is replaced without asking: sending it again is how a fixed version is tried.
+        if !existing.is_empty() && !request.replace_existing && request.review.is_none() {
             return Err(err("already_installed", format!("\"{}\" is already on the headset.", entry.title),
                            "Choose \"Replace\" to remove the old copy and install this one."));
         }
@@ -165,7 +336,8 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         done((), format!("Pistol Whip {}{}", game.version, if existing.is_empty() { "" } else { ". The old copy was removed." }))
     })?;
     let cache = job.step(|job| read_sequences(Some(adb), job))?;
-    let audio = job.step(|job| build(&cache, job))?;
+    let (file, origin) = job.step(|job| song(job))?;
+    let audio = job.step(|job| build(&cache, &file, origin, job))?;
     let wanted = crate::hashing::sha256_file(&built)?;
     // Push and verify are one call in `device`, shown as two steps so the user sees which one failed.
     let remote = job.step(|_| {
@@ -182,8 +354,12 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         })?;
         done((), format!("sha256 {wanted} on the headset."))
     })?;
-    Ok(Installed { title: entry.title, audio, remote, saved: String::new(),
-                   message: "Installed. Start Pistol Whip on the headset (quit it first if it is open): the level is under Remixes > Local.".into() })
+    let message = if request.review.is_some() {
+        format!("Sent for review. Start Pistol Whip on the headset: it is under Remixes > Local as \"{}\".", entry.title)
+    } else {
+        "Installed. Start Pistol Whip on the headset (quit it first if it is open): the level is under Remixes > Local.".to_string()
+    };
+    Ok(Installed { title: entry.title.clone(), audio, remote, saved: String::new(), message, song_origin: origin.into() })
 }
 
 /// One sentence about what was done to the audio.

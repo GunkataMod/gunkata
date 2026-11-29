@@ -27,6 +27,7 @@ spec.loader.exec_module(share)
 FFMPEG = shutil.which('ffmpeg')
 RATE = 48000
 SECONDS = 40
+SOURCE = 'https://example.org/watch?v=charted'
 
 
 def song(seed, seconds=SECONDS):
@@ -125,7 +126,7 @@ class ShareTests(unittest.TestCase):
         share.encode_ogg(FFMPEG, cls.samples, RATE, ogg)
         cls.audio = ogg.read_bytes()
         cls.level = level_zip(cls.scratch / 'level.zip', cls.audio)
-        cls.shared = share.pack(cls.level, cls.scratch / 'shared', previews=False)
+        cls.shared = share.pack(cls.level, cls.scratch / 'shared', previews=False, source_url=SOURCE)
         cls.manifest = json.loads((cls.shared / 'manifest.json').read_text())
 
     @classmethod
@@ -142,7 +143,7 @@ class ShareTests(unittest.TestCase):
         with zipfile.ZipFile(self.shared / 'level.gunkata.zip') as archive:
             self.assertNotIn('song.ogg', archive.namelist())
             self.assertIn('level.pw', archive.namelist())
-        self.assertEqual(manifest['format'], 2)
+        self.assertEqual(manifest['format'], 3)
         self.assertEqual(manifest['title'], 'Test Song - Test Stage')
         self.assertEqual(manifest['song'], {'title': 'Test Song', 'artist': 'Nobody'})
         self.assertEqual(manifest['mapper'], 'Tester')
@@ -160,7 +161,7 @@ class ShareTests(unittest.TestCase):
         self.assertLess((self.shared / 'manifest.json').stat().st_size, 40_000)
 
     def test_packing_twice_gives_the_same_bytes(self):
-        again = share.pack(self.level, self.scratch / 'again', previews=False)
+        again = share.pack(self.level, self.scratch / 'again', previews=False, source_url=SOURCE)
         self.assertEqual(json.loads((again / 'manifest.json').read_text()), self.manifest)
 
     def test_round_trip_with_the_same_recording(self):
@@ -231,11 +232,11 @@ class ShareTests(unittest.TestCase):
             level = level_zip(self.scratch / f'own-{number}.zip', self.audio, title=f'Own {number}',
                               sequences=json.dumps(dictionary))
             with self.assertRaises(share.ShareError) as caught:
-                share.pack(level, self.scratch / 'own', previews=False)
+                share.pack(level, self.scratch / 'own', previews=False, source_url=SOURCE)
             self.assertEqual(caught.exception.code, 'custom_sequence')
             self.assertFalse((self.scratch / 'own' / f'own-{number}').exists())
         with self.assertRaises(share.ShareError) as caught:
-            share.pack(self.level, self.scratch / 'own', previews=False, sequences=self.scratch / 'none.json')
+            share.pack(self.level, self.scratch / 'own', previews=False, source_url=SOURCE, sequences=self.scratch / 'none.json')
         self.assertEqual(caught.exception.code, 'no_sequences')
 
     def test_a_share_in_the_format_that_carried_sequences_is_refused(self):
@@ -316,7 +317,7 @@ class ShareTests(unittest.TestCase):
 
     def test_song_length_is_corrected_only_when_wrong(self):
         level = level_zip(self.scratch / 'badlength.zip', self.audio, song_length='39.5')
-        shared = share.pack(level, self.scratch / 'badlength', previews=False)
+        shared = share.pack(level, self.scratch / 'badlength', previews=False, source_url=SOURCE)
         out = self.scratch / 'badlength-out.zip'
         report = share.install(shared, self.wav('same2.wav', self.samples), out)
         self.assertTrue(report['song_length_changed'])
@@ -354,9 +355,9 @@ class ShareTests(unittest.TestCase):
 
     def test_index_lists_every_packed_level(self):
         root = self.scratch / 'site'
-        share.pack(self.level, root, previews=False)
+        share.pack(self.level, root, previews=False, source_url=SOURCE)
         kit = level_zip(self.scratch / 'kit.zip', self.audio, title='Other - Kit Stage', obstacle_set='Hidden')
-        share.pack(kit, root, previews=False)
+        share.pack(kit, root, previews=False, source_url=SOURCE)
         (root / 'not-a-level').mkdir()
         index = share.build_index(root)
         self.assertEqual([entry['slug'] for entry in index['levels']], ['other-kit-stage', 'test-song-test-stage'])
@@ -416,7 +417,7 @@ class ValidateTests(unittest.TestCase):
         ogg = cls.scratch / 'charted.ogg'
         share.encode_ogg(FFMPEG, song(4), RATE, ogg)
         cls.audio = ogg.read_bytes()
-        cls.good = share.pack(level_zip(cls.scratch / 'level.zip', cls.audio), cls.scratch / 'site', previews=False)
+        cls.good = share.pack(level_zip(cls.scratch / 'level.zip', cls.audio), cls.scratch / 'site', previews=False, source_url=SOURCE)
         # The synthetic level is too bare for tools/preview_scene.py, so the preview is put in by hand.
         (cls.good / 'preview-1.png').write_bytes(png(96, 64))
         cls.edit(cls.good, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
@@ -562,7 +563,7 @@ class ValidateTests(unittest.TestCase):
         self.edit(folder, lambda manifest: manifest.update(modkit={'game_version': '1.6.0.2'}))
         self.assertEqual(self.codes(folder), ['modkit_mismatch'])
         kit = share.pack(level_zip(self.scratch / 'kit.zip', self.audio, title='Kit - Stage', obstacle_set='Hidden'),
-                         self.scratch / 'kit', previews=False)
+                         self.scratch / 'kit', previews=False, source_url=SOURCE)
         (kit / 'preview-1.png').write_bytes(png())
         self.edit(kit, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
         self.assertEqual(self.codes(kit), [])
@@ -611,7 +612,181 @@ class ValidateTests(unittest.TestCase):
         (folder / 'song.mp3').write_bytes(b'x')
         (folder / '.DS_Store').write_bytes(b'x')
         (folder / 'extra').mkdir()
-        self.assertEqual(self.codes(folder), ['unexpected_file'] * 3)
+        self.assertEqual(self.codes(folder), ['undeclared_audio', 'unexpected_file', 'unexpected_file'])
+
+    # ---- the link to the charted recording
+
+    def test_a_level_without_a_source_link_passes_only_when_not_strict(self):
+        level = level_zip(self.scratch / 'nosource.zip', self.audio, title='No Link - Stage')
+        with self.assertRaises(share.ShareError) as caught:
+            share.pack(level, self.scratch / 'nosource', previews=False)
+        self.assertEqual(caught.exception.code, 'no_source')
+        self.assertFalse((self.scratch / 'nosource').exists())
+        folder = share.pack(level, self.scratch / 'nosource', previews=False, no_source=True)
+        (folder / 'preview-1.png').write_bytes(png(96, 64))
+        self.edit(folder, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+        loose = share.validate_folder(folder)
+        self.assertTrue(loose['ok'], loose)
+        self.assertEqual([note['code'] for note in loose['skipped']], ['no_source'])
+        self.assertEqual(self.codes(folder), ['no_source'])
+        # The link is added later without the built level: the level ZIP does not change.
+        before = (folder / 'level.gunkata.zip').read_bytes()
+        self.assertEqual(share.main(['set-source', str(folder), '--source-url', 'https://example.org/v/1',
+                                     '--start-offset-hint', '1.5']), 0)
+        self.assertEqual(json.loads((folder / 'manifest.json').read_text())['source'],
+                         {'kind': 'link', 'url': 'https://example.org/v/1', 'start_offset_hint': 1.5})
+        self.assertEqual((folder / 'level.gunkata.zip').read_bytes(), before)
+        self.assertEqual(self.codes(folder), [])
+
+    def test_the_source_must_be_a_well_formed_https_link(self):
+        for url in ('http://example.org/a', 'javascript:alert(1)', 'https://', 'https://user:pw@example.org/a',
+                    'https://exa mple.org/a', 'ftp://example.org/a', 'https://localhost/a', 'example.org/a',
+                    'https://example.org/' + 'a' * 600):
+            self.assertIsNotNone(share.source_problem({'kind': 'link', 'url': url}), url)
+            with self.assertRaises(share.ShareError) as caught:
+                share.make_source(url)
+            self.assertEqual(caught.exception.code, 'bad_source')
+        for url in ('https://www.youtube.com/watch?v=abc_DEF-123', 'https://youtu.be/abc', 'https://example.org:8443/a?b=c#d'):
+            self.assertIsNone(share.source_problem({'kind': 'link', 'url': url}), url)
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest['source'].update(url='http://example.org/a'))
+        self.assertEqual(self.codes(folder), ['bad_source'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest['source'].update(kind='file'))
+        self.assertEqual(self.codes(folder), ['bad_source'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.pop('source'))
+        self.assertEqual(self.codes(folder), ['manifest_missing_key'])
+
+    def test_tags_and_the_workout_are_checked(self):
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(tags=['Neon Grid']))
+        self.assertEqual(self.codes(folder), ['bad_tags'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest['workout'].update(squats_per_minute=99))
+        self.assertEqual(self.codes(folder), ['metadata_mismatch'])
+        self.assertEqual(share.clean_tags(['Neon Grid', 'neon-grid', ' Hotel! ']), ['neon-grid', 'hotel'])
+
+    # ---- audio hosted with the level
+
+    def included(self, name, **options):
+        level = level_zip(self.scratch / f'{name}.zip', self.audio, title=f'{name} - Stage')
+        folder = share.pack(level, Path(tempfile.mkdtemp(dir=self.scratch)), previews=False, source_url=SOURCE,
+                            include_audio=True, licence='own work',
+                            licence_note='I wrote and recorded this piece myself.', **options)
+        (folder / 'preview-1.png').write_bytes(png(96, 64))
+        self.edit(folder, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+        return folder
+
+    def test_audio_is_hosted_only_with_a_declaration(self):
+        level = level_zip(self.scratch / 'undeclared.zip', self.audio, title='Undeclared - Stage')
+        for options in ({}, {'licence': 'all rights reserved', 'licence_note': 'I bought the single in a shop.'},
+                        {'licence': 'own work', 'licence_note': 'mine'}):
+            with self.assertRaises(share.ShareError) as caught:
+                share.pack(level, self.scratch / 'undeclared', previews=False, source_url=SOURCE,
+                           include_audio=True, **options)
+            self.assertEqual(caught.exception.code, 'bad_audio_licence')
+        folder = self.included('Cleared')
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        self.assertEqual((manifest['audio']['included'], manifest['audio']['licence']), (True, 'own work'))
+        self.assertIn(manifest['files']['audio'], ('audio.ogg', 'audio.mp3'))   # encoded again when over the limit
+        self.assertEqual(self.codes(folder), [])
+        with zipfile.ZipFile(folder / 'level.gunkata.zip') as archive:
+            self.assertNotIn('song.ogg', archive.namelist())     # hosted beside the level, never inside it
+        # Such a level installs with no audio from the player.
+        out = self.scratch / 'cleared-installed.zip'
+        report = share.install(folder, None, out)
+        self.assertTrue(report['ok'])
+        self.assertLess(abs(report['offset_seconds']), 0.06)     # an MP3's encoder delay is measured and removed
+        # A level without the declaration has no audio to install from, and says where the recording is.
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(self.good, None, self.scratch / 'none.zip')
+        self.assertEqual(caught.exception.code, 'no_audio_file')
+        self.assertIn(SOURCE, str(caught.exception))
+
+    def test_hosted_audio_must_keep_to_the_rules(self):
+        folder = self.included('Rules')
+
+        hosted = json.loads((folder / 'manifest.json').read_text())['files']['audio']
+
+        def reseal(target):
+            data = (target / hosted).read_bytes()
+            self.edit(target, lambda manifest: manifest['files'].update(
+                audio_bytes=len(data), audio_sha256=share.hashlib.sha256(data).hexdigest()))
+
+        def copy():
+            parent = Path(tempfile.mkdtemp(dir=self.scratch))
+            return Path(shutil.copytree(folder, parent / folder.name))
+
+        taken = copy()
+        self.edit(taken, lambda manifest: (manifest['audio'].update(included=False), manifest['audio'].pop('licence'),
+                                           manifest['audio'].pop('licence_note')))
+        self.assertEqual(self.codes(taken), ['undeclared_audio', 'undeclared_audio'])
+        vague = copy()
+        self.edit(vague, lambda manifest: manifest['audio'].update(licence='fair use'))
+        self.assertEqual(self.codes(vague), ['bad_audio_licence'])
+        silent = copy()
+        self.edit(silent, lambda manifest: manifest['audio'].update(licence_note='   '))
+        self.assertEqual(self.codes(silent), ['bad_audio_licence'])
+        tampered = copy()
+        (tampered / hosted).write_bytes((tampered / hosted).read_bytes()[:-1] + b'\0')
+        self.assertIn('hash_mismatch', self.codes(tampered))
+        wav = copy()
+        write_wav(wav / hosted, song(4)[:RATE])
+        reseal(wav)
+        self.assertEqual(self.codes(wav), ['bad_audio_file'])
+        short = copy()
+        (short / hosted).write_bytes((short / hosted).read_bytes()[:len((short / hosted).read_bytes()) // 2])
+        reseal(short)
+        self.assertIn(self.codes(short), (['audio_duration'], ['bad_audio_file']))
+        with mock.patch.object(share, 'MAX_AUDIO_BITS_PER_SECOND', 8000):
+            self.assertEqual(self.codes(copy()), ['audio_bitrate'])
+        with mock.patch.object(share, 'MAX_AUDIO_BYTES', 1000):
+            self.assertEqual(self.codes(copy()), ['audio_too_large'])
+        missing = copy()
+        (missing / hosted).unlink()
+        self.assertEqual(self.codes(missing), ['missing_file'])
+
+    def test_compressed_audio_is_recognised_without_ffmpeg(self):
+        self.assertEqual(share.probe_audio(self.audio)[0], 'Ogg Vorbis')
+        self.assertAlmostEqual(share.probe_audio(self.audio)[1], SECONDS, delta=0.05)
+        wav = self.scratch / 'probe.wav'
+        write_wav(wav, song(4)[:RATE * 12])
+        for name, codec, kind in (('probe.mp3', 'libmp3lame', 'MP3'), ('probe.opus', 'libopus', 'Ogg Opus')):
+            made = subprocess.run([FFMPEG, '-v', 'error', '-y', '-i', str(wav), '-c:a', codec, '-b:a', '96k',
+                                   str(self.scratch / name)], capture_output=True)
+            if made.returncode:
+                continue                        # this ffmpeg build has no such encoder
+            found, seconds = share.probe_audio((self.scratch / name).read_bytes())
+            self.assertEqual(found, kind)
+            self.assertAlmostEqual(seconds, 12, delta=0.1)
+            self.assertEqual(share.hosted_audio((self.scratch / name).read_bytes(), 12.0),
+                             ('audio' + Path(name).suffix, []))
+        for junk in (wav.read_bytes(), b'fLaC' + b'\0' * 64, b'', self.audio[:-10], b'\xff\xfb\x90\x00' + b'\0' * 500):
+            with self.assertRaises(ValueError):
+                share.probe_audio(junk)
+
+    def test_the_workout_is_counted_from_the_chart(self):
+        beats = [{'obstacles': [{'type': 'LimboTall', 'placement': 'Center'}], 'targets': [{'enemyType': 'Shield'}]},
+                 {'obstacles': [{'type': 'Sidestep', 'placement': 'Left'}], 'targets': [{'enemyType': 'Normal'}]},
+                 {'obstacles': [{'type': 'Sidestep', 'placement': 'Left'}, {'type': 'Sidestep', 'placement': 'Right'}]},
+                 {'dynamicObstacles': [{'type': 'LimboShort'}], 'obstacles': [{'type': 'Sidestep', 'localOffset': '-1,0,0'}]}]
+        self.assertEqual(share.workout_summary(beats, 120.0),
+                         {'squats_per_minute': 1.0, 'leans_per_minute': 1.0, 'strikes_per_minute': 0.5, 'intensity': 3.5})
+
+    def test_the_index_carries_what_the_library_page_sorts_and_filters_by(self):
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        level = level_zip(self.scratch / 'listed.zip', self.audio, title='Listed - Stage')
+        share.pack(level, root, previews=False, source_url=SOURCE, tags=['Neon Grid'], added='2026-11-01',
+                   description='From the command line.')
+        entry = share.build_index(root)['levels'][0]
+        self.assertEqual((entry['source']['url'], entry['tags'], entry['added'], entry['audio_included'], entry['page']),
+                         (SOURCE, ['neon-grid'], '2026-11-01', False, 'index.html#listed-stage'))
+        self.assertEqual(entry['description'], 'From the command line.')
+        self.assertEqual(set(entry['workout']), {'squats_per_minute', 'leans_per_minute', 'strikes_per_minute', 'intensity'})
+        page = (root / 'index.html').read_text()
+        self.assertIn('<article id="listed-stage">', page)
+        self.assertIn(f'href="{SOURCE.replace("&", "&amp;")}"', page)
 
     def test_a_broken_fingerprint_table_is_found(self):
         def change(key, value):

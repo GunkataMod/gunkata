@@ -1,0 +1,99 @@
+# UNTESTED SAMPLE - this workflow has never run on GitHub. Read it and try it on a test issue before
+# relying on it. Until it works, tools/review.py fetch does the same checks on the maintainer's computer.
+#
+# When an issue carries the "submission" label, this downloads the attached .gunkata-submission.zip,
+# checks it with share_level.py validate --strict and comments the result on the issue.
+#
+# What keeps it safe: nothing from the issue is run or pasted into a shell line. The issue's text
+# reaches the script through an environment variable; the attachment address must match one strict
+# pattern; the file is size-capped and unpacked entry by entry by tools/review.py, which refuses
+# anything that is not a packed level; the validator only reads. The job can comment on issues and
+# read the repository, nothing else.
+#
+# Replace GUNKATA_REF with a full commit hash of the Gunkata repository, which must be public.
+name: Submission
+
+on:
+  issues:
+    types: [opened, labeled, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  GUNKATA_REPOSITORY: mikecerisano/gunkata
+  GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
+
+concurrency:
+  group: submission-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the attached level
+    if: contains(github.event.issue.labels.*.name, 'submission') && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get this repository's tools (default branch)
+        uses: actions/checkout@v4
+        with:
+          path: index
+          persist-credentials: false
+      - name: Get the validator
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GUNKATA_REPOSITORY }}
+          ref: ${{ env.GUNKATA_REF }}
+          path: gunkata
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download, unpack and validate
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          sys.path.insert(0, 'index/tools')
+          import review
+
+          out = Path(os.environ['RUNNER_TEMP'])
+          lines = []
+          try:
+              url = review.attachment_url(os.environ.get('ISSUE_BODY', ''))
+              slug, files = review.read_submission(review.download(url))
+              pack = out / 'submission' / slug
+              pack.mkdir(parents=True)
+              for name, body in files.items():
+                  (pack / name).write_bytes(body)
+              result = subprocess.run([sys.executable, 'gunkata/tools/share_level.py', 'validate', '--strict',
+                                       '--json', str(pack)], capture_output=True, text=True, timeout=300)
+              report = json.loads(result.stdout)
+              level = report['levels'][0]
+              problems = level['problems'] + report['problems']
+              if report['ok']:
+                  lines.append('The attached level passes every automatic check. The maintainer will play it on a '
+                               'headset before deciding.')
+              else:
+                  lines.append('The attached level does not pass the automatic checks yet. Fix these, attach a new '
+                               'file by editing the issue, and the check runs again:')
+                  lines += ['', '```'] + [f"{p['code']}: {p['message']}".replace('`', "'") for p in problems] + ['```']
+          except review.ReviewError as error:
+              lines.append(f'The submission could not be checked: {error}'.replace('`', "'"))
+          except Exception as error:
+              lines.append(f'The check itself failed ({type(error).__name__}). The maintainer will look at it by hand.')
+          (out / 'comment.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          PY
+      - name: Comment the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"

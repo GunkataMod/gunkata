@@ -17,10 +17,15 @@ fn failed(reason: impl std::fmt::Display) -> crate::error::AppError {
 
 /// Encode interleaved samples to one Ogg Vorbis stream. Samples are clipped to -1..1.
 pub fn encode(samples: &[f32], channels: usize, rate: u32, cancel: Option<&AtomicBool>) -> Result<Vec<u8>> {
+    encode_at(samples, channels, rate, QUALITY, cancel)
+}
+
+/// As `encode`, at another quality setting (0.4 is about 128 kbit/s for stereo).
+pub fn encode_at(samples: &[f32], channels: usize, rate: u32, quality: f32, cancel: Option<&AtomicBool>) -> Result<Vec<u8>> {
     let rate = NonZeroU32::new(rate).ok_or_else(|| failed("the sample rate is zero"))?;
     let channel_count = NonZeroU8::new(channels as u8).ok_or_else(|| failed("no channels"))?;
     let mut builder = VorbisEncoderBuilder::new_with_serial(rate, channel_count, Vec::new(), STREAM_SERIAL);
-    builder.bitrate_management_strategy(VorbisBitrateManagementStrategy::QualityVbr { target_quality: QUALITY });
+    builder.bitrate_management_strategy(VorbisBitrateManagementStrategy::QualityVbr { target_quality: quality });
     let mut encoder = builder.build().map_err(failed)?;
     let mut planar: Vec<Vec<f32>> = vec![Vec::with_capacity(BLOCK_FRAMES); channels];
     for block in samples.chunks(BLOCK_FRAMES * channels) {

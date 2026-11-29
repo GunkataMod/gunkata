@@ -1,28 +1,29 @@
-# Sample workflow for the level index repository. It does nothing while it sits in docs/ here.
+# UNTESTED SAMPLE - this workflow has never run on GitHub. Read it and try it before relying on it.
 #
-# To use it:
-#   1. Copy this file to .github/workflows/levels.yml in the index repository.
-#   2. Replace the two placeholders under "env": OWNER/gunkata and GUNKATA_REF.
-#      GUNKATA_REF should be a full commit hash of the gunkata repository, so a change to the
-#      tool cannot change what this workflow accepts until someone edits this line.
-#      The gunkata repository must be public; this workflow uses no secrets.
-#   3. In the index repository: Settings > Pages > Source: "GitHub Actions".
-#   4. Change "main" below if the default branch has another name.
+# It checks the levels, builds the index and the ratings file, and publishes levels/ to GitHub Pages.
+# The same file is kept in the Gunkata repository as docs/index-repo/.github/workflows/levels.yml.
 #
-# docs/sharing.md ("The public index") describes the repository this runs in.
+# Before it can work:
+#   1. Replace GUNKATA_REF under "env" with a full commit hash of the Gunkata repository, so a change
+#      to the tool cannot change what this workflow accepts until someone edits this line.
+#      That repository must be public; this workflow uses no secrets besides the built-in token.
+#   2. Settings > Pages > Source: "GitHub Actions".
+#   3. Change "main" below if the default branch has another name.
 name: Levels
 
 on:
   pull_request:          # never pull_request_target: a pull request's files are untrusted
   push:
     branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'      # every six hours, so ratings.json follows the rating threads
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  GUNKATA_REPOSITORY: OWNER/gunkata     # PLACEHOLDER
+  GUNKATA_REPOSITORY: mikecerisano/gunkata
   GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
 
 jobs:
@@ -60,19 +61,21 @@ jobs:
 
           changed = subprocess.run(['git', 'diff', '--name-only', '-z', 'HEAD^1', 'HEAD'],
                                    check=True, capture_output=True).stdout.split(b'\0')
-          tops = sorted({os.fsdecode(name).split('/')[0] for name in changed if name})
-          folders = [top for top in tops if not top.startswith('.') and os.path.isdir(top)]
-          removed = [top for top in tops if not os.path.lexists(top)]
-          outside = [top for top in tops if top not in folders and os.path.lexists(top)]
-          print('Level folders changed:', len(folders), '- removed:', len(removed), '- other paths:', len(outside))
+          names = [os.fsdecode(name) for name in changed if name]
+          inside = [name.split('/') for name in names if name.startswith('levels/') and name.count('/') >= 2]
+          folders = sorted({os.path.join('levels', parts[1]) for parts in inside})
+          present = [folder for folder in folders if os.path.isdir(folder)]
+          outside = [name for name in names if not (name.startswith('levels/') and name.count('/') >= 2)]
+          print('Level folders changed:', len(present), '- removed:', len(folders) - len(present),
+                '- other paths:', len(outside))
           if outside:
-              # Shown on the pull request. A maintainer decides; see docs/sharing.md.
+              # Shown on the pull request. A maintainer decides.
               print('::warning::This pull request changes files outside level folders. Review them by hand.')
-          if not folders:
+          if not present:
               sys.exit(0)
           tool = os.path.join('..', 'gunkata', 'tools', 'share_level.py')
           sys.exit(subprocess.call([sys.executable, tool, 'validate', '--strict',
-                                    *('./' + folder for folder in folders)]))
+                                    *('./' + folder for folder in present)]))
           PY
 
   build:
@@ -80,6 +83,9 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read                      # the rating threads
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,17 +102,28 @@ jobs:
         with:
           python-version: '3.12'
       - name: Validate every level folder
-        run: python3 gunkata/tools/share_level.py validate --strict --all index
+        run: python3 gunkata/tools/share_level.py validate --strict --all index/levels
       - name: Copy the level folders and build the index
         # Only level folders are published. Their names passed validation as slugs.
         run: |
           mkdir -p "$RUNNER_TEMP/site"
-          for folder in index/*/; do
+          for folder in index/levels/*/; do
             if [ -f "${folder}manifest.json" ]; then
               cp -R "${folder%/}" "$RUNNER_TEMP/site/"
             fi
           done
           python3 gunkata/tools/share_level.py index "$RUNNER_TEMP/site"
+      - name: Collect the ratings
+        # Reads the rating threads (issues labelled level-rating) with the built-in token: read-only.
+        # If GitHub cannot be read the site is published without a new ratings.json: the last
+        # committed one, when there is one, is used instead.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if ! python3 index/tools/ratings.py --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/site/ratings.json" --levels "$RUNNER_TEMP/site"; then
+            echo "::warning::Ratings could not be collected; publishing without new ratings."
+            if [ -f index/levels/ratings.json ]; then cp index/levels/ratings.json "$RUNNER_TEMP/site/ratings.json"; fi
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/site

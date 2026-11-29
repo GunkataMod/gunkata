@@ -1,0 +1,31 @@
+# Gunkata levels
+
+The level index for [Gunkata](https://github.com/mikecerisano/gunkata). Each folder under `levels/` is one level for Pistol Whip: the chart, scenery and set pieces, a manifest, a cover and preview frames.
+
+**Levels come without their song.** Each one links to the exact recording it was charted to. The Gunkata desktop app gets the song from that link, or takes a file you choose, checks that it is the same recording, lines up the start and builds the level for your headset. `tools/share_level.py install` in the main repository does the same from a terminal.
+
+A level carries its audio only when its submitter declared the right to share it (their own work, permission, or a Creative Commons licence). Those levels say so, and install with no extra step.
+
+**No game files are hosted here.** A level names the game's enemy movements; the installer reads them from your own copy of the game.
+
+Levels marked as needing the mod kit use enemies, colours or obstacles that the unmodified game does not have. Stock-game versions are listed beside them.
+
+## Sending a level
+
+Levels are curated. Send yours with the app's **Submit a level** page, which opens an issue here; the maintainer plays each one on a headset before it is added. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps and what a level needs. Please do not open pull requests that add levels.
+
+## Rating a level
+
+Each level has a rating thread (an issue labelled `level-rating`). Comment `Rating: 4`, from 1 to 5. [CONTRIBUTING.md](CONTRIBUTING.md#rating-a-level) says more.
+
+## What is in this repository
+
+| Path | What it is |
+|---|---|
+| `levels/<slug>/` | One level as `share_level.py pack` writes it |
+| `levels/index.json`, `levels/index.html` | The list the app and the web page read, built by `share_level.py index levels` |
+| `levels/ratings.json` | Averages and counts, built by `tools/ratings.py` from the rating threads |
+| `tools/ratings.py`, `tools/review.py` | Collecting ratings; the maintainer's review commands |
+| `.github/` | The submission form, and sample workflows that have not run yet |
+
+This is an unofficial fan project, not affiliated with the makers of Pistol Whip or with any artist or label.

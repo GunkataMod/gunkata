@@ -50,6 +50,8 @@ pub struct Options<'a> {
     pub on_progress: &'a dyn Fn(&str),
     /// The player's own sequence definitions, put back where the level lists names. Needed to write a level that lists any.
     pub sequences: Option<&'a crate::sequences::Cache>,
+    /// Put before the level's name in the game's list, so a level under review cannot be mistaken for a library one.
+    pub title_prefix: &'a str,
 }
 
 fn hint(code: &str) -> &'static str {
@@ -148,6 +150,27 @@ fn set_song_length(text: &str, value: &str) -> Option<String> {
     None
 }
 
+/// Put `prefix` before the value of each of `keys` in level.pw, as text, so nothing else is reformatted.
+/// Returns None when a key is missing or its value is not plain text.
+fn prefix_titles(text: &str, keys: &[&str], prefix: &str) -> Option<String> {
+    let escaped = serde_json::to_string(prefix).ok()?;
+    let escaped = &escaped[1..escaped.len() - 1];
+    let mut out = text.to_string();
+    for key in keys {
+        let quoted = format!("\"{key}\"");
+        let found = out.find(&quoted)?;
+        let rest = &out[found + quoted.len()..];
+        let colon = rest.find(':').filter(|at| rest[..*at].trim().is_empty())?;
+        let after = &rest[colon + 1..];
+        let quote = after.find('"').filter(|at| after[..*at].trim().is_empty())?;
+        let at = found + quoted.len() + colon + 1 + quote + 1;
+        if !out[at..].starts_with(escaped) {
+            out.insert_str(at, escaped);
+        }
+    }
+    serde_json::from_str::<Value>(&out).ok().map(|_| out)
+}
+
 fn as_number(value: &Value) -> f64 {
     value.as_f64().or_else(|| value.as_str().and_then(|text| text.trim().parse().ok())).unwrap_or(0.0)
 }
@@ -240,6 +263,10 @@ pub fn run(folder: &Path, audio: &Path, output: Option<&Path>, options: &Options
             .ok_or_else(|| bad_manifest("level.pw has no songLength to correct"))?;
         level_text = fixed;
         report.song_length = Some((declared, number(info.seconds).parse().unwrap_or(info.seconds)));
+    }
+    if !options.title_prefix.is_empty() {
+        level_text = prefix_titles(&level_text, &["sceneDisplayName", "songDisplayName"], options.title_prefix)
+            .ok_or_else(|| bad_manifest("level.pw has no name to label"))?;
     }
     if level_text.as_bytes() != original.as_slice() {
         entries[position] = Entry::new("level.pw", level_text.as_bytes(), entries[position].method);

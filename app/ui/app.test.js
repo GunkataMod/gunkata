@@ -1,0 +1,564 @@
+// The window itself (app.js) driven through a stand-in document and a stand-in backend.
+// What is tested here is what the person sees and which backend commands a click leads to.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { makePage } = require('./testdom.js');
+
+const PAGES = ['setup', 'device', 'library', 'installed', 'modkit', 'submit', 'maintainer', 'settings', 'about'];
+const LINK = 'https://www.youtube.com/watch?v=charted';
+
+function level(slug, extra) {
+  return Object.assign({ slug, title: 'Song ' + slug + ' - Arena', description: 'A level.', song: { title: 'Song ' + slug, artist: 'Artist' },
+    mapper: 'Mapper', duration_seconds: 180, tempo_bpm: 120, difficulties: ['Normal'], requires: [], sequences: ['A'], counts: { enemies: { Normal: 10 } },
+    cover: slug + '/cover.png', previews: [], source: { kind: 'link', url: LINK }, tags: ['arena'], added: '2026-11-01',
+    workout: { squats_per_minute: 2, leans_per_minute: 3, strikes_per_minute: 1, intensity: 8 }, page: 'https://o.github.io/r/index.html#' + slug,
+    audio_included: false }, extra || {});
+}
+
+const flush = async () => { for (let i = 0; i < 12; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+// Start the app against a backend whose state the test owns. Returns handles to look and press with.
+async function boot(options) {
+  // Unless a test is about the welcome note, the app has been started on this computer before.
+  options = Object.assign({ disk: { seen: true, otherData: true } }, options || {});
+  const world = Object.assign({
+    settings: { serial: 'Q1', setup_done: true, song_choice: '', maintainer: false, review_dir: '', index_source: '', adb_path: '', max_offset_seconds: 5 },
+    helper: { found: false, path: '', version: '', managed: false, problem: 'not installed', installable: true },
+    levels: [level('one'), level('two')],
+    ratings: { one: { average: 4.25, count: 4, thread: 'https://github.com/o/r/issues/7' } },
+    picked: null,            // what the next file picker returns
+    remembered: {},          // slug -> file, as the backend remembers hand-chosen files
+    reviews: [],
+    submission: null,
+    version: '0.1.0',
+    tipUrl: '',
+    // The app's data folder as far as the welcome note goes: the backend shows the note only when there is
+    // no "seen" flag and no other data, and sets the flag at once (core/src/welcome.rs, tested in Rust).
+    disk: { seen: false, otherData: false },
+  }, options || {});
+  const firstLaunch = !world.disk.seen && !world.disk.otherData;
+  world.disk.seen = true;
+  let welcomeGiven = false;
+  const calls = [];
+  const listeners = {};
+  const document = makePage(PAGES);
+  const backend = {
+    overview: () => ({ welcome: firstLaunch && !welcomeGiven && (welcomeGiven = true), repository_url: 'https://github.com/owner/gunkata', tip_url: world.tipUrl,
+      licences_url: 'https://github.com/owner/gunkata/blob/main/app/THIRD_PARTY.md',
+      settings: world.settings, data_dir: '/data', adb: { found: true, help: [] }, public_library: true, version: world.version,
+      song_helper: world.helper, song_cache_bytes: 0, song_cache_files: 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'] }),
+    devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '1' }, help: [], supported_modkit_version: '1.6.0.2',
+      devices: [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' } }] }),
+    load_library: () => ({ format: 3, title: 'Test library', levels: world.levels, ratings: { levels: world.ratings }, how: 'fresh', has_pages: true }),
+    library_image: () => 'data:image/png;base64,',
+    save_settings: (args) => { world.settings = Object.assign({}, args.settings); },
+    song_plan: (args) => {
+      const entry = world.levels.concat(world.reviews.map((item) => item.level)).find((item) => item.slug === args.slug);
+      const plan = { source_url: (entry.source && entry.source.url) || '', helper_found: false, file: '' };
+      if (entry.audio_included) return Object.assign(plan, { mode: 'included' });
+      if (world.remembered[args.slug]) return Object.assign(plan, { mode: 'remembered', file: world.remembered[args.slug] });
+      if (plan.source_url && world.settings.song_choice !== 'manual' && world.helper.found) return Object.assign(plan, { mode: 'fetch', helper_found: true });
+      return Object.assign(plan, { mode: 'ask' });
+    },
+    song_helper: (args) => {
+      if (world.helperFails) throw { code: 'helper_checksum', message: 'The downloaded helper does not match the checksum.', hint: 'It was thrown away.' };
+      if (args.action === 'remove') world.helper = { found: false, installable: true };
+      else world.helper = { found: true, path: '/data/tools/yt-dlp', version: args.action === 'update' ? '2026.12.24' : '2026.11.01', managed: true, installable: true };
+      return world.helper;
+    },
+    start_job: (args) => (args.serial ? ['Get the level', 'Check the headset', 'Read the enemy movements from your game (once)', 'Get the song',
+      'Match the song and build the level', 'Copy the level to the headset', 'Check the copy'] : ['Get the level', 'Save the ZIP']),
+    cancel_job: () => {},
+    open_url: () => {},
+    reveal: () => {},
+    clear_song_cache: () => {},
+    review_list: () => world.reviews,
+    submit_describe: () => ({ title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100 }),
+    submit_prepare: () => world.submission,
+  };
+  const tauri = {
+    core: { invoke: async (command, args) => {
+      calls.push([command, args ? JSON.parse(JSON.stringify(args)) : {}]);
+      if (!backend[command]) throw new Error('the test backend has no ' + command);
+      return backend[command](args || {});
+    } },
+    dialog: { open: async () => { calls.push(['dialog.open', {}]); return world.picked; }, save: async () => '/out.zip', confirm: async () => true },
+    event: { listen: (name, handler) => { (listeners[name] = listeners[name] || []).push(handler); } },
+  };
+  const window = { __TAURI__: tauri, addEventListener: () => {} };
+  const context = vm.createContext({ window, document, console, setTimeout });
+  for (const file of ['welcome.js', 'view.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context, { filename: file });
+  await flush();
+  const app = {
+    world, calls, document,
+    page: (name) => document.getElementById('page-' + name),
+    overlay: () => document.getElementById('overlay'),
+    // The first button on the page or dialog whose label starts with `label`.
+    button: (label, root) => (root || document.body).querySelectorAll('button').find((node) => node.textContent.startsWith(label)),
+    press: async (label, root) => {
+      const found = app.button(label, root);
+      assert.ok(found, 'a button "' + label + '"; there are: ' + (root || document.body).querySelectorAll('button').map((node) => node.textContent).join(' | '));
+      await found.click();
+      await flush();
+    },
+    emit: async (name, payload) => { for (const handler of listeners[name] || []) handler({ payload }); await flush(); },
+    commands: (name) => calls.filter((call) => call[0] === name).map((call) => call[1]),
+    openLevel: async (slug) => {
+      const card = app.page('library').querySelectorAll('.card').find((node) => node.dataset.slug === slug);
+      assert.ok(card, 'a card for ' + slug);
+      await card.click();
+      await flush();
+    },
+    finish: (result) => app.emit('job-finished', Object.assign({ kind: 'install', ok: true, result: { message: 'Installed.', audio: {} }, error: null }, result)),
+    fail: (error) => app.emit('job-finished', { kind: 'install', ok: false, result: null, error }),
+  };
+  return app;
+}
+
+// ---------------------------------------------------------------- the song dialog
+
+test('with no helper, sending a level opens one dialog that offers both ways', async () => {
+  const app = await boot();
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  const overlay = app.overlay();
+  assert.ok(overlay.classList.contains('open'));
+  assert.equal(app.commands('start_job').length, 0, 'nothing starts until the person has chosen');
+  const helper = overlay.querySelector('#song-helper-half');
+  assert.match(helper.textContent, /Gunkata fetches each song from the link its level was built with\. That needs a small free helper \(yt-dlp\)/);
+  assert.match(helper.textContent, /fetch songs for you from now on/);
+  assert.ok(app.button('Install', helper));
+  const manual = overlay.querySelector('#song-manual-half');
+  assert.match(manual.textContent, /Get it yourself/);
+  assert.ok(manual.textContent.includes(LINK), 'the link is shown as text that can be copied');
+  assert.ok(app.button('Open link', manual) && app.button('Choose file…', manual) && manual.querySelector('#song-drop'));
+  assert.match(overlay.textContent, /Don’t ask again — I’ll always add files myself/);
+  await app.press('Open link', manual);
+  assert.deepEqual(app.commands('open_url'), [{ url: LINK }]);
+  // The same dialog every time, until one way is chosen.
+  await app.press('Cancel', overlay);
+  assert.ok(!overlay.classList.contains('open'));
+  await app.press('Send to headset');
+  assert.ok(overlay.classList.contains('open') && overlay.querySelector('#song-helper-half'));
+});
+
+test('choosing Install installs the helper once; later sends go straight through', async () => {
+  const app = await boot();
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  await app.press('Install', app.overlay());
+  assert.deepEqual(app.commands('song_helper'), [{ action: 'install' }]);
+  assert.equal(app.world.settings.song_choice, 'helper');
+  assert.ok(!app.overlay().classList.contains('open'));
+  const jobs = app.commands('start_job');
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].request.audio, '', 'no file: the backend fetches the song');
+  assert.equal(jobs[0].request.slug, 'one');
+  await app.finish();
+
+  // Another level, later: one click, no dialog, no file picker.
+  await app.press('← All levels');
+  await app.openLevel('two');
+  await app.press('Send to headset');
+  assert.ok(!app.overlay().classList.contains('open'));
+  assert.equal(app.commands('start_job').length, 2);
+  assert.equal(app.commands('dialog.open').length, 0);
+  assert.equal(app.commands('song_helper').length, 1, 'the helper is not installed twice');
+});
+
+test('a failed helper install stays in the dialog and says why', async () => {
+  const app = await boot({ helperFails: true });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  await app.press('Install', app.overlay());
+  assert.ok(app.overlay().classList.contains('open'));
+  assert.match(app.overlay().querySelector('#song-helper-half').textContent, /does not match the checksum/);
+  assert.equal(app.commands('start_job').length, 0);
+  assert.equal(app.world.settings.song_choice, '');
+});
+
+test('choosing a file with "don\'t ask again" makes later sends open the file picker directly', async () => {
+  const app = await boot({ picked: '/music/one.mp3' });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  const tick = app.overlay().querySelector('#song-never');
+  tick.checked = true;
+  await tick.dispatch('change');
+  await app.press('Choose file…', app.overlay());
+  assert.equal(app.world.settings.song_choice, 'manual');
+  assert.ok(!app.overlay().classList.contains('open'));
+  assert.equal(app.commands('start_job')[0].request.audio, '/music/one.mp3');
+  await app.finish();
+
+  await app.press('← All levels');
+  await app.openLevel('two');
+  app.world.picked = '/music/two.mp3';
+  const pickers = app.commands('dialog.open').length;
+  await app.press('Send to headset');
+  assert.ok(!app.overlay().classList.contains('open'), 'no dialog');
+  assert.equal(app.commands('dialog.open').length, pickers + 1, 'the picker opens at once');
+  assert.equal(app.commands('start_job')[1].request.audio, '/music/two.mp3');
+  assert.equal(app.commands('song_helper').length, 0);
+});
+
+test('without the tick, a chosen file is used but the question comes back next time', async () => {
+  const app = await boot({ picked: '/music/one.mp3' });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  await app.press('Choose file…', app.overlay());
+  assert.equal(app.world.settings.song_choice, '');
+  assert.equal(app.commands('start_job')[0].request.audio, '/music/one.mp3');
+  await app.finish();
+  await app.press('← All levels');
+  await app.openLevel('two');
+  await app.press('Send to headset');
+  assert.ok(app.overlay().classList.contains('open'));
+});
+
+test('a file dropped on the dialog is used like a chosen one', async () => {
+  const app = await boot();
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  await app.emit('tauri://drag-drop', { paths: ['/music/dropped.flac'] });
+  assert.ok(!app.overlay().classList.contains('open'));
+  assert.equal(app.commands('start_job')[0].request.audio, '/music/dropped.flac');
+});
+
+test('when the fetch fails, the dialog comes back as its file half with the reason on top', async () => {
+  const app = await boot({ helper: { found: true, path: '/usr/local/bin/yt-dlp', version: '2026.11.01', managed: false, installable: true } });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  assert.ok(!app.overlay().classList.contains('open'), 'a yt-dlp already on the computer is used without asking');
+  assert.equal(app.commands('start_job').length, 1);
+  await app.fail({ code: 'link_dead', message: 'The link this level was built with no longer leads to the song.', hint: 'Add the song file yourself, and report the broken link so it can be fixed.' });
+  const overlay = app.overlay();
+  assert.ok(overlay.classList.contains('open'));
+  assert.match(overlay.querySelector('#song-reason').textContent, /no longer leads to the song/);
+  assert.equal(overlay.querySelector('#song-helper-half'), null, 'only the file half');
+  const manual = overlay.querySelector('#song-manual-half');
+  assert.ok(app.button('Choose file…', manual) && manual.querySelector('#song-drop') && manual.textContent.includes(LINK));
+  await app.press('Report this level’s link as broken', overlay);
+  assert.deepEqual(app.commands('open_url'), [{ url: 'https://o.github.io/r/index.html#one' }], 'reporting only opens the level\'s page');
+  // The file half finishes the job.
+  app.world.picked = '/music/one.mp3';
+  await app.press('Choose file…', manual);
+  assert.equal(app.commands('start_job')[1].request.audio, '/music/one.mp3');
+  assert.ok(!overlay.classList.contains('open'));
+});
+
+test('each kind of fetch failure offers what helps', async () => {
+  const cases = [
+    ['fetched_different_recording', 'a different recording', ['Report this level’s link as broken'], ['Update the helper']],
+    ['helper_outdated', 'has to be updated', ['Update the helper and try again'], ['Report this level’s link as broken']],
+    ['no_network', 'could not reach', ['Try again'], ['Report this level’s link as broken', 'Update the helper']],
+  ];
+  for (const [code, words, offered, absent] of cases) {
+    const app = await boot({ helper: { found: true, managed: true, installable: true, version: '1', path: '/data/tools/yt-dlp' } });
+    await app.openLevel('one');
+    await app.press('Send to headset');
+    await app.fail({ code, message: 'The song was fetched, but it is a different recording; the helper has to be updated; this computer could not reach the site.',
+      hint: 'Details: Rhythm match 0.04 (needs 0.35), tone match 0.10 (needs 0.6).' });
+    const overlay = app.overlay();
+    assert.ok(overlay.classList.contains('open'), code);
+    assert.ok(overlay.querySelector('#song-reason').textContent.includes(words), code);
+    assert.match(overlay.querySelector('#song-reason').textContent, /Rhythm match/, 'the figures are shown when it fails');
+    for (const label of offered) assert.ok(app.button(label, overlay), code + ': ' + label);
+    for (const label of absent) assert.equal(app.button(label, overlay), undefined, code + ': no ' + label);
+    if (code === 'helper_outdated') {
+      await app.press('Update the helper and try again', overlay);
+      assert.deepEqual(app.commands('song_helper'), [{ action: 'update' }]);
+      assert.equal(app.commands('start_job').length, 2, 'and the send starts again');
+    }
+  }
+});
+
+test('a failure that is not about the song is shown where it happened, without the dialog', async () => {
+  const app = await boot({ helper: { found: true, managed: true, installable: true } });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  await app.fail({ code: 'already_installed', message: '"Song one - Arena" is already on the headset.', hint: 'Choose "Replace".' });
+  assert.ok(!app.overlay().classList.contains('open'));
+  await app.press('Replace');
+  assert.equal(app.commands('start_job')[1].request.replace_existing, true);
+});
+
+test('a level with its audio included, or a song used before, is sent with no question', async () => {
+  const app = await boot({ levels: [level('one', { audio_included: true, audio_licence: 'own work' }), level('two')], remembered: { two: '/music/two.mp3' } });
+  for (const slug of ['one', 'two']) {
+    await app.openLevel(slug);
+    await app.press('Send to headset');
+    assert.ok(!app.overlay().classList.contains('open'), slug);
+    await app.finish();
+    await app.press('← All levels');
+  }
+  assert.equal(app.commands('start_job').length, 2);
+  assert.equal(app.commands('dialog.open').length, 0);
+});
+
+test('a send shows one bar and a plain stage name; the figures stay out unless it fails', async () => {
+  const app = await boot({ helper: { found: true, managed: true, installable: true } });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  const progress = (step, state, detail) => app.emit('job-progress', { kind: 'install', step, total: 7, label: '', state, detail: detail || '' });
+  for (const step of [1, 2, 3]) { await progress(step, 'running'); await progress(step, 'done', 'detail of step ' + step); }
+  await progress(4, 'running');
+  await progress(4, 'note', 'Fetching the song: 50.0%');
+  const panel = app.page('library').querySelector('#send-panel');
+  assert.equal(panel.querySelectorAll('.bar').length, 1);
+  assert.equal(panel.querySelector('.bar').getAttribute('aria-valuenow'), '50');
+  assert.equal(panel.querySelector('#send-stage').textContent, 'Get the song (50.0%)…');
+  assert.ok(!panel.textContent.includes('detail of step'), 'no step list');
+  await progress(4, 'done');
+  await progress(5, 'running');
+  await progress(5, 'done', 'It is the charted recording (rhythm match 0.98, tone match 1.00); it already lines up with the chart.');
+  await app.finish({ result: { message: 'Installed. Start Pistol Whip on the headset.', audio: { sha256: 'abc', onset_score: 0.98 } } });
+  const done = app.page('library').querySelector('#send-panel').textContent;
+  assert.match(done, /Installed\. Start Pistol Whip/);
+  assert.ok(!/rhythm|tone match|sha256/i.test(done), done);
+});
+
+// ---------------------------------------------------------------- the library
+
+test('a library of 250 levels draws only the cards near the view, and search, filters and sorting work on all of them', async () => {
+  const levels = [];
+  for (let i = 0; i < 250; i += 1) {
+    levels.push(level('l' + String(i).padStart(3, '0'), { title: 'Level ' + String(i).padStart(3, '0'), duration_seconds: 60 + i, tempo_bpm: 100 + (i % 80),
+      added: '2026-' + String(1 + (i % 12)).padStart(2, '0') + '-10', tags: [i % 5 === 0 ? 'neon' : 'hotel'], requires: i % 10 === 0 ? ['obstacleSet:Hidden'] : [],
+      audio_included: i % 25 === 0, workout: { squats_per_minute: i / 10, leans_per_minute: 1, strikes_per_minute: 1, intensity: i / 5 } }));
+  }
+  levels[42].title = 'Zebra Crossing';
+  const app = await boot({ levels, ratings: { l007: { average: 4.9, count: 3, thread: 'https://github.com/o/r/issues/1' }, l008: { average: 3, count: 9, thread: 'https://github.com/o/r/issues/2' } } });
+  const root = app.page('library');
+  const cards = () => root.querySelectorAll('.card');
+  const slugs = () => cards().map((card) => card.dataset.slug);
+  assert.equal(app.commands('load_library').length, 1, 'one request for the whole library');
+  assert.ok(cards().length > 0 && cards().length <= 40, 'drawn: ' + cards().length);
+  assert.match(root.querySelector('#library-count').textContent, /^250 levels$/);
+  const grid = root.querySelector('#library-grid');
+  assert.ok(parseInt(grid.style.paddingBottom, 10) > 10000, 'the rows not drawn are stood in for by space');
+
+  // Scrolling moves the window; the number of cards stays small.
+  const main = app.document.querySelector('main');
+  main.scrollTop = 312 * 30;
+  await main.dispatch('scroll');
+  assert.ok(cards().length <= 40 && parseInt(grid.style.paddingTop, 10) > 5000);
+  assert.ok(!slugs().includes(View().sortLevels(levels, 'newest')[0].slug), 'the top of the list is no longer drawn');
+  main.scrollTop = 0;
+  await main.dispatch('scroll');
+
+  const set = async (id, value) => { const node = root.querySelector('#' + id); node.value = value; await node.dispatch(node.tagName === 'INPUT' ? 'input' : 'change'); await flush(); };
+  await set('library-search', 'zebra');
+  assert.deepEqual(slugs(), ['l042']);
+  assert.match(root.querySelector('#library-count').textContent, /^1 of 250 levels$/);
+  await set('library-search', 'no such level anywhere');
+  assert.ok(!root.querySelector('#library-none').classList.contains('hidden'));
+  await app.press('Clear filters', root);
+  assert.match(root.querySelector('#library-count').textContent, /^250 levels$/);
+
+  await set('filter-kit', 'kit');
+  assert.match(root.querySelector('#library-count').textContent, /^25 of 250/);
+  await set('filter-tag', 'neon');
+  await set('filter-audio', 'included');
+  assert.match(root.querySelector('#library-count').textContent, /^5 of 250/);
+  await set('filter-length', 'short');
+  assert.deepEqual(slugs().sort(), ['l000', 'l050']);
+  await app.press('Clear filters', root) .catch(() => {});
+  await set('filter-length', ''); await set('filter-kit', 'all'); await set('filter-tag', ''); await set('filter-audio', 'all');
+
+  await set('library-sort', 'title');
+  assert.deepEqual(slugs().slice(0, 2), ['l000', 'l001']);
+  await set('library-sort', 'length');
+  assert.equal(slugs()[0], 'l000');
+  await set('library-sort', 'intensity');
+  assert.equal(slugs()[0], 'l249');
+  await set('library-sort', 'tempo');
+  assert.equal(slugs()[0], 'l000');
+  await set('library-sort', 'rating');
+  assert.deepEqual(slugs().slice(0, 2), ['l007', 'l008']);
+  await set('library-sort', 'newest');
+  assert.equal(levels.find((item) => item.slug === slugs()[0]).added, '2026-12-10');
+
+  function View() { return require('./view.js'); }
+});
+
+test('the level page shows the song link, the workout, what it needs, and the rating with a way to rate', async () => {
+  const app = await boot({ levels: [level('one', { requires: ['obstacleSet:Hidden'] }), level('two', { source: null })] });
+  await app.openLevel('one');
+  const text = app.page('library').textContent;
+  for (const part of ['Song one - Arena', 'Artist – Song one', 'mapped by Mapper', LINK, '2.0 squats, 3.0 leans and 1.0 strikes a minute', 'hidden obstacles', '★ 4.3 (4 ratings)']) {
+    assert.ok(text.includes(part), part);
+  }
+  await app.press('Rate this level');
+  await app.press('Open link');
+  assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/o/r/issues/7' }, { url: LINK }]);
+  await app.press('← All levels');
+  await app.openLevel('two');
+  assert.match(app.page('library').textContent, /no link to it yet/);
+  assert.equal(app.button('Rate this level'), undefined, 'no thread, no button');
+  // With no link there is nothing to install a helper for: the dialog says so and offers the file.
+  await app.press('Send to headset');
+  assert.match(app.overlay().querySelector('#song-helper-half').textContent, /no link to its recording yet/);
+  assert.equal(app.button('Install', app.overlay()), undefined);
+});
+
+// ---------------------------------------------------------------- submitting and reviewing
+
+test('the submit page says what is wrong in plain words, or hands over the file and the filled-in form', async () => {
+  const app = await boot({ picked: '/levels/mine.zip', submission: { ok: false, slug: 'mine-stage', title: 'Mine - Stage', file: '', issue_url: '',
+    problems: [{ code: 'no_preview', message: 'The level has no preview image (files.previews is empty).' }, { code: 'audio_bitrate', message: 'audio.ogg: The audio averages 205 kbit/s; the limit is 192.' }] } });
+  await app.document.getElementById('tab-submit').click();
+  await flush();
+  const root = app.page('submit');
+  await app.press('Choose the built level', root);
+  assert.equal(root.querySelector('#submit-song_title').value, 'Mine');
+  const link = root.querySelector('#submit-source_url');
+  link.value = LINK;
+  await link.dispatch('input');
+  const tags = root.querySelector('#submit-tags');
+  tags.value = 'neon, city';
+  await tags.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  const draft = app.commands('submit_prepare')[0].draft;
+  assert.equal(draft.source_url, LINK);
+  assert.deepEqual(draft.tags, ['neon', 'city']);
+  assert.equal(draft.include_audio, false);
+  const problems = root.querySelector('#submit-problems').textContent;
+  assert.match(problems, /did not pass 2 checks/);
+  assert.match(problems, /No preview pictures could be drawn/);
+  assert.match(problems, /The audio is over 192 kbit\/s/);
+  assert.equal(app.button('Open submission page', root), undefined);
+
+  app.world.submission = { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/data/submissions/mine-stage.gunkata-submission.zip', problems: [],
+    issue_url: 'https://github.com/o/r/issues/new?template=level-submission.yml&title=Submission%3A%20Mine' };
+  await app.press('Check the level and make the submission file', root);
+  assert.match(root.querySelector('#submit-done').textContent, /mine-stage\.gunkata-submission\.zip/);
+  assert.match(root.querySelector('#submit-done').textContent, /Drag the file into the box/);
+  await app.press('Open submission page', root);
+  assert.deepEqual(app.commands('open_url'), [{ url: app.world.submission.issue_url }]);
+  await app.press('Show the file', root);
+  assert.deepEqual(app.commands('reveal'), [{ path: app.world.submission.file }]);
+});
+
+test('the Maintainer page is hidden until switched on, and sends a submission as a labelled test level', async () => {
+  const hidden = await boot();
+  assert.ok(hidden.document.getElementById('tab-maintainer').classList.contains('hidden'));
+
+  const item = { folder: '/index/review/12-sub', pack: '/index/review/12-sub/sub', issue: 12, author: 'someone', url: 'https://github.com/o/r/issues/12', fetched: '2026-11-29',
+    ok: false, problems: [{ code: 'no_source', message: 'source is null' }], level: level('sub', { title: 'Sub - Stage' }) };
+  const app = await boot({ reviews: [item], picked: '/music/sub.mp3',
+    settings: { serial: 'Q1', setup_done: true, song_choice: 'manual', maintainer: true, review_dir: '/index/review', max_offset_seconds: 5 } });
+  const tab = app.document.getElementById('tab-maintainer');
+  assert.ok(!tab.classList.contains('hidden'));
+  await tab.click();
+  await flush();
+  const root = app.page('maintainer');
+  assert.match(root.textContent, /Sub - Stage/);
+  assert.match(root.textContent, /#12 · someone/);
+  assert.match(root.textContent, /1 problems/);
+  await app.press('Open', root);
+  assert.match(root.textContent, /REVIEW – Sub - Stage/);
+  assert.match(root.textContent, /does not say where its recording can be found/);
+  assert.deepEqual(app.commands('library_image').filter((call) => call.review).map((call) => call.path), ['12-sub/sub/cover.png']);
+  await app.press('Send to headset as a test', root);
+  const request = app.commands('start_job')[0].request;
+  assert.equal(request.review, '/index/review/12-sub');
+  assert.equal(request.audio, '/music/sub.mp3');
+  assert.equal(app.commands('song_plan')[0].review, '/index/review/12-sub');
+});
+
+test('Settings installs, updates and removes the helper, clears the song cache, and takes back "don\'t ask again"', async () => {
+  const app = await boot({ settings: { serial: 'Q1', setup_done: true, song_choice: 'manual', maintainer: false, review_dir: '', max_offset_seconds: 5 } });
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  const root = app.page('settings');
+  assert.match(root.querySelector('#helper-panel').textContent, /Not installed/);
+  assert.match(root.querySelector('#helper-panel').textContent, /not part of Gunkata/);
+  assert.equal(root.querySelector('#setting-manual').checked, true);
+  await app.press('Install helper', root);
+  assert.equal(app.world.settings.song_choice, 'helper', 'installing it later switches fetching on');
+  assert.match(root.querySelector('#helper-panel').textContent, /Installed by Gunkata/);
+  await app.press('Update helper', root);
+  await app.press('Remove helper', root);
+  assert.deepEqual(app.commands('song_helper').map((call) => call.action), ['install', 'update', 'remove']);
+  assert.match(root.querySelector('#helper-panel').textContent, /Not installed/);
+  const manual = root.querySelector('#setting-manual');
+  manual.checked = true;
+  await manual.dispatch('change');
+  await app.press('Save', root);
+  assert.equal(app.world.settings.song_choice, 'manual');
+  manual.checked = false;
+  await root.querySelector('#setting-manual').dispatch('change');
+});
+
+// ---------------------------------------------------------------- the welcome note and About
+
+const Note = require('./welcome.js');
+
+test('the welcome note is shown on the first launch, with the author\'s words and its buttons', async () => {
+  const disk = { seen: false, otherData: false };
+  const app = await boot({ disk });
+  const welcome = app.document.getElementById('welcome');
+  assert.ok(welcome.classList.contains('open'));
+  assert.equal(welcome.querySelector('#welcome-title').textContent, 'Welcome to Gunkata');
+  const paragraphs = welcome.querySelectorAll('p').map((node) => node.textContent);
+  assert.equal(paragraphs.length, Note.paragraphs.length + 1, 'each paragraph of the file, then the sign-off');
+  assert.equal(paragraphs[0], Note.paragraphs[0]);
+  assert.match(paragraphs[0], /weighted vest/);
+  assert.equal(paragraphs[paragraphs.length - 1], 'Thanks for trying it. Mike');
+  assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(welcome.textContent), 'no emoji');
+  await app.press('Star on GitHub', welcome);
+  assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/owner/gunkata' }]);
+  await app.press('Get started', welcome);
+  assert.ok(!welcome.classList.contains('open'));
+  assert.equal(welcome.textContent, '');
+  assert.equal(disk.seen, true);
+});
+
+test('it is not shown on the second launch, nor after the version changes, nor to an installation that already has data', async () => {
+  const disk = { seen: false, otherData: false };
+  const first = await boot({ disk });
+  assert.ok(first.document.getElementById('welcome').classList.contains('open'));
+  const second = await boot({ disk });
+  assert.ok(!second.document.getElementById('welcome').classList.contains('open'));
+  const updated = await boot({ disk, version: '0.2.0' });
+  assert.ok(!updated.document.getElementById('welcome').classList.contains('open'));
+  assert.equal(updated.document.getElementById('welcome').textContent, '');
+  // Installed before the note existed: there is data but no flag. It counts as seen.
+  const older = await boot({ disk: { seen: false, otherData: true }, version: '0.2.0' });
+  assert.ok(!older.document.getElementById('welcome').classList.contains('open'));
+});
+
+test('with no tip page there is no tip button and no tip sentence; with one, both are there', async () => {
+  const without = await boot({ disk: { seen: false, otherData: false } });
+  const welcome = without.document.getElementById('welcome');
+  assert.equal(without.button('Leave a tip', welcome), undefined);
+  assert.ok(!/tip/i.test(welcome.textContent), welcome.textContent);
+  assert.match(welcome.textContent, /a star on GitHub helps other players find it\./);
+
+  const withTip = await boot({ disk: { seen: false, otherData: false }, tipUrl: 'https://example.org/tip' });
+  const shown = withTip.document.getElementById('welcome');
+  assert.match(shown.textContent, /there is a tip button\. No pressure either way\./);
+  await withTip.press('Leave a tip', shown);
+  assert.deepEqual(withTip.commands('open_url'), [{ url: 'https://example.org/tip' }]);
+});
+
+test('About Gunkata shows the same note and buttons at any time, with the version, licences and the notice', async () => {
+  const app = await boot({ version: '0.3.1' });
+  assert.ok(!app.document.getElementById('welcome').classList.contains('open'));
+  await app.document.getElementById('tab-about').click();
+  await flush();
+  const root = app.page('about');
+  const note = root.querySelector('#about-note');
+  assert.deepEqual(note.querySelectorAll('p').map((node) => node.textContent).slice(0, 3), Note.paragraphs.slice(0, 3));
+  assert.match(note.textContent, /Thanks for trying it\. Mike/);
+  assert.ok(app.button('Star on GitHub', note));
+  assert.equal(app.button('Get started', note), undefined, 'nothing to close here');
+  assert.equal(app.button('Leave a tip', note), undefined);
+  assert.match(root.textContent, /Version 0\.3\.1/);
+  assert.match(root.querySelector('#about-notice').textContent, /unofficial fan project.*not affiliated with.*Cloudhead Games/);
+  await app.press('Licences', root);
+  assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/owner/gunkata/blob/main/app/THIRD_PARTY.md' }]);
+});

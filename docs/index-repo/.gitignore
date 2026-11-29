@@ -1,0 +1,5 @@
+# Submissions fetched for a playtest by tools/review.py. They are not part of the index until accepted.
+review/
+__pycache__/
+*.part
+.DS_Store

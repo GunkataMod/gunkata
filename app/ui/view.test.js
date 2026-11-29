@@ -68,7 +68,7 @@ test('the setup guide walks from nothing connected to a checked game', () => {
 
 test('the install page says where the enemy movements come from', () => {
   const note = View.sequencesNote({ sequences: ['__DefaultEnemySequence', 'BeatSpawn_Stationary'] });
-  assert.match(note, /no audio and nothing of the game's/);
+  assert.match(note, /nothing of the game's/);
   assert.match(note, /names 2 of the game's enemy movements/);
   assert.match(note, /your own copy of Pistol Whip/);
   assert.match(note, /1\.6 GB.*deleting the copy/);

@@ -14,7 +14,10 @@
     <button data-page="library" class="tab">Library</button>
     <button data-page="installed" class="tab">Installed</button>
     <button data-page="modkit" class="tab">Mod kit</button>
+    <button data-page="submit" class="tab">Submit a level</button>
+    <button data-page="maintainer" class="tab hidden" id="tab-maintainer">Maintainer</button>
     <button data-page="settings" class="tab">Settings</button>
+    <button data-page="about" class="tab">About Gunkata</button>
     <div id="headset-chip" class="chip">No headset</div>
   </nav>
   <main>
@@ -23,8 +26,14 @@
     <section id="page-library" class="page"></section>
     <section id="page-installed" class="page"></section>
     <section id="page-modkit" class="page"></section>
+    <section id="page-submit" class="page"></section>
+    <section id="page-maintainer" class="page"></section>
     <section id="page-settings" class="page"></section>
+    <section id="page-about" class="page"></section>
   </main>
+  <div id="overlay" class="overlay"></div>
+  <div id="welcome" class="overlay"></div>
+  <script src="welcome.js"></script>
   <script src="view.js"></script>
   <script src="app.js"></script>
 </body>

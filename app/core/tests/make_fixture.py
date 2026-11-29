@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build a small level library and audio files for the Rust tests, with the repository's own tools.
 
-    make_fixture.py OUTDIR   ->  OUTDIR/library/{index.json, stock-song-arena/, kit-song-arena/}
+    make_fixture.py OUTDIR   ->  OUTDIR/library/{index.json, stock-song-arena/, kit-song-arena/, cleared-song-arena/}
+                                 OUTDIR/built-stock.zip (a built level with its song), OUTDIR/preview.png, OUTDIR/ratings.json
                                  OUTDIR/right.wav (the charted song, starting 250 ms late), OUTDIR/wrong.wav
                                  OUTDIR/sequences.json (a synthetic sequence cache), OUTDIR/built.pw_seq
 """
@@ -23,9 +24,21 @@ ffmpeg = shutil.which('ffmpeg')
 samples = helpers.song(11, 20)
 share.encode_ogg(ffmpeg, samples, helpers.RATE, out / 'charted.ogg')
 audio = (out / 'charted.ogg').read_bytes()
+SOURCE = 'https://example.org/watch?v=charted'
 for title, options in (('Stock Song - Arena', {}), ("Kit Song - Arena", {'obstacle_set': 'Hidden', 'enemy_set': 'Marines'})):
     level = helpers.level_zip(out / 'level.zip', audio, title=title, **options)
-    share.pack(level, out / 'library', previews=False)
+    share.pack(level, out / 'library', previews=False, source_url=SOURCE, tags=['arena'], added='2026-11-01')
+# A level whose submitter cleared the audio: it is hosted beside the level and needs no fetching.
+level = helpers.level_zip(out / 'level.zip', audio, title='Cleared Song - Arena')
+share.pack(level, out / 'library', previews=False, source_url=SOURCE, include_audio=True, licence='own work',
+           licence_note='I wrote and recorded this piece myself.', added='2026-11-20')
+# A built level, song inside, as the Submit page takes it.
+helpers.level_zip(out / 'built-stock.zip', audio, title='Stock Song - Arena')
+(out / 'preview.png').write_bytes(helpers.png(96, 64))
+(out / 'ratings.json').write_text('{"format": 1, "repository": "o/r", "levels": {"stock-song-arena": {"average": 4.25, "count": 4, '
+                                  '"thread": "https://github.com/o/r/issues/7"}, "kit-song-arena": {"average": null, "count": 0, '
+                                  '"thread": "https://github.com/o/r/issues/8"}, "cleared-song-arena": {"average": 5, "count": 1, '
+                                  '"thread": "https://evil.example/x"}}}')
 share.build_index(out / 'library')
 # What the fake helper "reads from the game file", and the dictionary a built level carries.
 shutil.copy(helpers.sequence_fixture.PATH, out / 'sequences.json')

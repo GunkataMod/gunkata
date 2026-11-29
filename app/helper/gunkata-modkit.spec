@@ -1,5 +1,5 @@
-# PyInstaller spec for the mod-kit helper: modkit/gunkata_modkit.py with its Python, numpy and UnityPy,
-# as one folder that runs with nothing installed. Build it with build.sh (macOS, Linux) or build.ps1 (Windows).
+# PyInstaller spec for the app's two helpers, in one folder that runs with nothing installed: the mod-kit helper
+# (modkit/gunkata_modkit.py with its Python, numpy and UnityPy) and the share helper (tools/share_level.py). Build it with build.sh (macOS, Linux) or build.ps1 (Windows).
 import hashlib
 import importlib.util
 import os
@@ -45,4 +45,22 @@ pyz = PYZ(analysis.pure)
 exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name='gunkata-modkit', console=True, strip=False, upx=False,
           # The app signs every file itself (app/helper/sign-macos.sh); PyInstaller's ad-hoc signature is replaced.
           codesign_identity=None, entitlements_file=None, target_arch=None)
-COLLECT(exe, analysis.binaries, analysis.datas, strip=False, upx=False, name='gunkata-modkit')
+
+# A second program in the same folder: tools/share_level.py, which packs and validates shared levels for the
+# app's "Submit a level" page. It shares the Python, numpy and Pillow above. tools/preview_scene.py (the
+# preview frames) and gunkata/scene.py (the "inspect" check) are loaded from their paths, so they travel as data
+# and what they import is named here. No ffmpeg is included: the app computes the audio fingerprint itself.
+share = Analysis(
+    [os.path.join(ROOT, 'tools', 'share_level.py')],
+    datas=[(os.path.join(ROOT, 'tools', 'preview_scene.py'), '.'), (os.path.join(ROOT, 'tools', 'target_pose.py'), '.'),
+           (os.path.join(ROOT, 'gunkata', 'scene.py'), '.')],
+    hiddenimports=['numpy', 'PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'argparse', 'collections', 'dataclasses',
+                   'itertools', 'json', 'math', 'os', 'subprocess', 'pathlib', 'zipfile', 're', 'urllib.parse'],
+    excludes=EXCLUDED,
+    noarchive=False,
+)
+share_pyz = PYZ(share.pure)
+share_exe = EXE(share_pyz, share.scripts, [], exclude_binaries=True, name='gunkata-share', console=True, strip=False,
+                upx=False, codesign_identity=None, entitlements_file=None, target_arch=None)
+COLLECT(exe, share_exe, analysis.binaries + share.binaries, analysis.datas + share.datas, strip=False, upx=False,
+        name='gunkata-modkit')

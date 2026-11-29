@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Share a Pistol Whip level without its song, and put the song back on the player's machine.
 
-    python3 tools/share_level.py pack LEVEL.zip OUTDIR [--song-title T] [--artist A]
+    python3 tools/share_level.py pack LEVEL.zip OUTDIR --source-url URL [--song-title T] [--artist A]
+    python3 tools/share_level.py set-source FOLDER --source-url URL
     python3 tools/share_level.py install FOLDER --audio SONG.mp3 OUT.zip [--sequences CACHE.json]
     python3 tools/share_level.py check FOLDER --audio SONG.mp3
     python3 tools/share_level.py index DIR
@@ -14,6 +15,11 @@ was charted to, lines it up with the chart, puts the sequence definitions back f
 own sequence cache (``python3 -m gunkata setup --game-file ...``) and writes a ZIP the game imports. ``index`` lists every packed level in a folder for static hosting.
 ``validate`` checks packed folders before they are published: schema, hashes, sizes, images,
 and that no audio, no sequence definition and nothing else unexpected is inside.
+
+Every level records where the recording it was charted to can be found (``source``, an https link).
+``pack`` takes it as ``--source-url``; ``--no-source`` leaves it out for local use, and ``set-source``
+adds it to a packed folder later without the built level. A level may carry its audio beside the level
+ZIP only when the submitter declares the right to share it (``pack --include-audio --licence ...``).
 
 The manifest carries a fingerprint of the song (two small tables of numbers, described in
 docs/sharing.md), never audio. Nothing here edits a chart.
@@ -43,9 +49,11 @@ import tempfile
 import zipfile
 import zlib
 
-FORMAT = 2                  # 2: the level carries sequence names only (format 1 carried the game's definitions)
+# 3: adds source (the link to the charted recording), tags, the workout summary, the date added and audio the
+# submitter has cleared. 2 was the same without them. 1 carried the game's sequence definitions.
+FORMAT = 3
 TOOL = 'gunkata-share'
-TOOL_VERSION = '2.0.0'
+TOOL_VERSION = '3.0.0'
 LEVEL_ZIP = 'level.gunkata.zip'
 # Shares packed before the project was renamed. They are still read, validated and installed; "pack" writes LEVEL_ZIP.
 LEGACY_LEVEL_ZIPS = ('level.whipfit.zip',)
@@ -79,6 +87,20 @@ SONG_LENGTH_TOLERANCE = 0.0005
 MODKIT_OBSTACLE_SETS = ('Hidden',)
 MODKIT_ENEMY_SETS = ('Marines', 'Programs')
 MODKIT_MATERIAL = re.compile(r'\(DoNotEdit\)LiveMat_(Paint|Flat)_[A-Za-z0-9]+')
+
+# Audio hosted beside a level, allowed only with a declaration of the right to share it (docs/sharing.md).
+HOSTED_AUDIO_NAMES = {'audio.ogg': ('Ogg Vorbis',), 'audio.opus': ('Ogg Opus',), 'audio.mp3': ('MP3',)}
+MAX_AUDIO_BYTES = 12 * 1024 * 1024
+MAX_AUDIO_BITS_PER_SECOND = 192_000     # the whole file's bytes over its length
+AUDIO_LICENCES = ('own work', 'permission', 'CC0-1.0', 'CC-BY-3.0', 'CC-BY-4.0', 'CC-BY-SA-3.0', 'CC-BY-SA-4.0',
+                  'CC-BY-NC-3.0', 'CC-BY-NC-4.0', 'CC-BY-NC-SA-3.0', 'CC-BY-NC-SA-4.0')
+MIN_LICENCE_NOTE_CHARS, MAX_LICENCE_NOTE_CHARS = 20, 600
+MAX_URL_CHARS = 500
+MAX_TAGS = 8
+TAG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
+FROZEN = bool(getattr(sys, 'frozen', False))
+RESOURCES = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 
 
 class ShareError(Exception):
@@ -159,6 +181,152 @@ def ogg_info(data):
     if not rate or last <= 0:
         raise ShareError('not_vorbis', 'The level audio is not a complete Ogg Vorbis stream.')
     return last / rate, rate, channels
+
+
+def _ogg_pages(data):
+    """(first packet, last granule, complete) of an Ogg file: every byte must belong to a page."""
+    first, last, offset = None, -1, 0
+    while offset + 27 <= len(data) and data[offset:offset + 4] == b'OggS':
+        granule = struct.unpack_from('<q', data, offset + 6)[0]
+        segments = data[offset + 26]
+        payload = offset + 27 + segments
+        end = payload + sum(data[offset + 27:payload])
+        if end > len(data):
+            break
+        if first is None:
+            first = data[payload:end]
+        if granule >= 0:
+            last = max(last, granule)
+        offset = end
+    return first, last, offset == len(data) and first is not None
+
+
+_MP3_RATES = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}
+_MP3_KBPS = {True: (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320),
+             False: (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)}
+
+
+def _mp3_seconds(data):
+    """Length of an MP3 (MPEG audio layer III) by walking its frames; None when it is not one throughout."""
+    offset = 0
+    if data[:3] == b'ID3' and len(data) > 10:
+        offset = 10 + ((data[6] & 0x7F) << 21 | (data[7] & 0x7F) << 14 | (data[8] & 0x7F) << 7 | data[9] & 0x7F)
+    end = len(data) - (128 if data[-128:-125] == b'TAG' else 0)
+    seconds, frames = 0.0, 0
+    while offset + 4 <= end:
+        head = struct.unpack_from('>I', data, offset)[0]
+        version, layer = head >> 19 & 3, head >> 17 & 3
+        bitrate, rate = head >> 12 & 15, head >> 10 & 3
+        if head >> 21 != 0x7FF or version == 1 or layer != 1 or bitrate in (0, 15) or rate == 3:
+            return None
+        hertz = _MP3_RATES[version][rate]
+        kbps = _MP3_KBPS[version == 3][bitrate]
+        samples = 1152 if version == 3 else 576
+        offset += samples // 8 * kbps * 1000 // hertz + (head >> 9 & 1)
+        seconds += samples / hertz
+        frames += 1
+    return seconds if frames >= 10 and offset == end else None
+
+
+def probe_audio(data):
+    """(format name, seconds) of a compressed audio file: Ogg Vorbis, Ogg Opus or MP3. Needs no ffmpeg.
+
+    Raises ValueError saying what is wrong when the bytes are anything else, or are not one of
+    those from the first byte to the last.
+    """
+    if data[:4] == b'OggS':
+        first, last, complete = _ogg_pages(data)
+        if not complete or last <= 0:
+            raise ValueError('it is not a complete Ogg stream')
+        if first[:7] == b'\x01vorbis' and len(first) >= 16:
+            rate = struct.unpack_from('<I', first, 12)[0]
+            if not rate:
+                raise ValueError('its Vorbis header has no sample rate')
+            return 'Ogg Vorbis', last / rate
+        if first[:8] == b'OpusHead' and len(first) >= 12:
+            return 'Ogg Opus', max(0, last - struct.unpack_from('<H', first, 10)[0]) / 48000
+        raise ValueError('it is an Ogg file with neither Vorbis nor Opus in it')
+    seconds = _mp3_seconds(data)
+    if seconds is None:
+        raise ValueError('it is not Ogg Vorbis, Ogg Opus or MP3 (uncompressed and lossless audio are not accepted)')
+    return 'MP3', seconds
+
+
+def source_problem(source):
+    """Why ``source`` is not a usable link record, or None. No network is used."""
+    from urllib.parse import urlsplit
+    if not isinstance(source, dict):
+        return 'source must be an object with "kind" and "url"'
+    if set(source) - {'kind', 'url', 'start_offset_hint'}:
+        return 'source has keys other than kind, url and start_offset_hint'
+    if source.get('kind') != 'link':
+        return 'source.kind must be "link"'
+    url = source.get('url')
+    if not isinstance(url, str) or not url or len(url) > MAX_URL_CHARS:
+        return f'source.url must be text of at most {MAX_URL_CHARS} characters'
+    if any(ord(character) <= 32 or ord(character) == 127 for character in url):
+        return 'source.url contains a space or control character'
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ''
+        parts.port
+    except ValueError:
+        return 'source.url is not a well-formed address'
+    if parts.scheme != 'https':
+        return 'source.url must start with https://'
+    if parts.username or parts.password:
+        return 'source.url must not carry a user name or password'
+    if '.' not in host.strip('.') or not re.fullmatch(r'[a-z0-9.-]+', host):
+        return 'source.url has no proper host name'
+    hint = source.get('start_offset_hint')
+    if hint is not None and (isinstance(hint, bool) or not isinstance(hint, (int, float)) or hint != hint
+                             or not -600 <= hint <= 600):
+        return 'source.start_offset_hint must be a number of seconds between -600 and 600'
+    return None
+
+
+def make_source(url, start_offset_hint=None):
+    """The manifest's ``source`` for a link, checked. Raises ShareError('bad_source')."""
+    source = {'kind': 'link', 'url': (url or '').strip()}
+    if start_offset_hint is not None:
+        source['start_offset_hint'] = float(start_offset_hint)
+    problem = source_problem(source)
+    if problem:
+        raise ShareError('bad_source', f'{problem}. Give the https link where the exact recording the level was '
+                         'charted to can be found.')
+    return source
+
+
+def workout_summary(beats, seconds):
+    """What a chart asks of the body, per minute, from a level's beat data.
+
+    A squat is a moment with a bar to duck under; a lean is a moment with a pillar on one side;
+    a strike is a shield guard (the enemy that has to be hit by hand). ``intensity`` is one number
+    for sorting: squats count double.
+    """
+    squats = leans = strikes = 0
+    for beat in beats:
+        things = [item for item in list(beat.get('obstacles') or ()) + list(beat.get('dynamicObstacles') or ())
+                  if isinstance(item, dict)]
+        squats += any(item.get('type') and item.get('type') != 'Sidestep' for item in things)
+        sides = set()
+        for item in things:
+            if item.get('type') == 'Sidestep':
+                placement = str(item.get('placement', ''))
+                try:
+                    x = float(str(item['localOffset']).split(',')[0]) if 'localOffset' in item else \
+                        (-1 if 'Left' in placement else 1 if 'Right' in placement else 0)
+                except ValueError:
+                    x = 0
+                sides.add('right' if x < 0 else 'left' if x > 0 else 'either')
+        leans += len(sides) == 1
+        strikes += sum(1 for target in beat.get('targets') or ()
+                       if isinstance(target, dict) and target.get('enemyType') == 'Shield')
+    minutes = max(seconds, 1.0) / 60
+    per_minute = [round(count / minutes, 1) for count in (squats, leans, strikes)]
+    return {'squats_per_minute': per_minute[0], 'leans_per_minute': per_minute[1],
+            'strikes_per_minute': per_minute[2],
+            'intensity': round(2 * per_minute[0] + per_minute[1] + per_minute[2], 1)}
 
 
 # ---------------------------------------------------------------- fingerprint
@@ -513,6 +681,7 @@ def inspect_level(archive):
     enemies = {}
     obstacles = {}
     sequences = []
+    first_beats = None
     for name in sorted(names):
         if name.endswith(SEQUENCE_SUFFIX):
             listed = _json(archive, name).get('sequences', ())
@@ -522,11 +691,13 @@ def inspect_level(archive):
         elif name.endswith('.pw_beat'):
             difficulty = name.split('/')[0] if '/' in name else level.get('difficulty', 'Normal')
             beats = _json(archive, name).get('beatData', ())
+            if first_beats is None:
+                first_beats = beats
             enemies[difficulty] = sum(len(beat.get('targets', ())) for beat in beats)
             obstacles[difficulty] = sum(len(beat.get('obstacles', ())) + len(beat.get('dynamicObstacles', ()))
                                         for beat in beats)
     return {
-        'level': level, 'requires': requires, 'sequences': sequences,
+        'level': level, 'requires': requires, 'sequences': sequences, 'beats': first_beats or (),
         'counts': {'prop_models': len(prop_triangles), 'model_triangles': sum(prop_triangles.values()),
                    'placed_triangles': placed, 'ground_triangles': ground,
                    'enemies': enemies, 'obstacles': obstacles},
@@ -548,7 +719,7 @@ def sha256_file(path):
 
 def preview_frames(level_zip, folder, duration, count=3):
     """Render frames with tools/preview_scene.py when it and Pillow are available. Returns file names."""
-    script = Path(__file__).resolve().parent / 'preview_scene.py'
+    script = RESOURCES / 'preview_scene.py'
     if not script.is_file():
         return []
     try:
@@ -575,10 +746,78 @@ def preview_frames(level_zip, folder, duration, count=3):
 
 # ---------------------------------------------------------------- pack
 
+def hosted_audio(data, seconds):
+    """Check audio that is to be hosted beside a level: (file name, problems).
+
+    ``problems`` is a list of (code, message). The rules are the ones ``validate`` enforces.
+    """
+    problems = []
+    try:
+        kind, length = probe_audio(data)
+    except ValueError as error:
+        return None, [('bad_audio_file', f'The audio is not accepted: {error}.')]
+    name = next(name for name, kinds in HOSTED_AUDIO_NAMES.items() if kind in kinds)
+    if len(data) > MAX_AUDIO_BYTES:
+        problems.append(('audio_too_large', f'The audio is {len(data)} bytes; the limit is {MAX_AUDIO_BYTES}.'))
+    rate = len(data) * 8 / max(length, 0.001)
+    if rate > MAX_AUDIO_BITS_PER_SECOND:
+        problems.append(('audio_bitrate', f'The audio averages {rate / 1000:.0f} kbit/s; the limit is '
+                                          f'{MAX_AUDIO_BITS_PER_SECOND // 1000}.'))
+    if abs(length - seconds) > DURATION_TOLERANCE_SECONDS:
+        problems.append(('audio_duration', f'The audio runs {length:.1f} s; the manifest says {seconds:.1f} s.'))
+    return name, problems
+
+
+def licence_problem(licence, note):
+    """Why a declaration of the right to share audio is not acceptable, or None."""
+    if licence not in AUDIO_LICENCES:
+        return f"audio.licence must be one of: {', '.join(AUDIO_LICENCES)}"
+    if not isinstance(note, str) or not MIN_LICENCE_NOTE_CHARS <= len(note.strip()) <= MAX_LICENCE_NOTE_CHARS:
+        return (f'audio.licence_note must say in a sentence why you may share this recording '
+                f'({MIN_LICENCE_NOTE_CHARS} to {MAX_LICENCE_NOTE_CHARS} characters)')
+    return None
+
+
+def clean_tags(tags):
+    """Tags as the manifest stores them: lowercase words joined by hyphens, no repeats."""
+    cleaned = []
+    for tag in tags or ():
+        tag = re.sub(r'[^a-z0-9]+', '-', str(tag).lower()).strip('-')[:24].strip('-')
+        if tag and tag not in cleaned:
+            cleaned.append(tag)
+    if len(cleaned) > MAX_TAGS:
+        raise ShareError('bad_tags', f'A level takes at most {MAX_TAGS} tags.')
+    return cleaned
+
+
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
-         ffmpeg=None, overwrite=False, sequences=None):
-    """Write OUTDIR/<slug>/ for one level. Returns the folder."""
-    ffmpeg = ffmpeg_path(ffmpeg)
+         ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
+         description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
+         licence_note=None, fingerprint_data=None):
+    """Write OUTDIR/<slug>/ for one level. Returns the folder.
+
+    ``fingerprint_data`` is a fingerprint computed elsewhere with the same definition (the desktop app's);
+    with it neither ffmpeg nor numpy is needed.
+    """
+    if source_url:
+        source = make_source(source_url, start_offset_hint)
+    elif no_source:
+        source = None
+    else:
+        raise ShareError('no_source', 'Give the link where the recording this level was charted to can be found: '
+                         '--source-url https://... (a level cannot enter the public index without it). '
+                         'For a pack that stays on this computer, pass --no-source.')
+    tags = clean_tags(tags)
+    if added is not None and not DATE.fullmatch(added):
+        raise ShareError('bad_date', '--added takes a date as YYYY-MM-DD.')
+    if include_audio:
+        problem = licence_problem(licence, licence_note)
+        if problem:
+            raise ShareError('bad_audio_licence', f'{problem}. Audio is only hosted with that declaration.')
+    elif audio_file or licence or licence_note:
+        raise ShareError('bad_audio_licence', '--licence, --licence-note and --audio-file only go with --include-audio.')
+    if fingerprint_data is None:
+        ffmpeg = ffmpeg_path(ffmpeg)
     level_zip = Path(level_zip)
     with zipfile.ZipFile(level_zip) as archive:
         found = inspect_level(archive)
@@ -594,6 +833,19 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
             raise ShareError('no_audio', f'{level_zip.name} has no {song_name}: pack needs the built level '
                              'with its audio, to fingerprint it.')
         audio = archive.read(song_name)
+        seconds, rate, channels = ogg_info(audio)
+        hosted = hosted_name = None
+        if include_audio:
+            hosted = Path(audio_file).read_bytes() if audio_file else audio
+            hosted_name, problems = hosted_audio(hosted, seconds)
+            over = [code for code, _ in problems if code in ('audio_too_large', 'audio_bitrate')]
+            if over and len(over) == len(problems) and not audio_file:
+                # The level's own audio is over a limit: encode it again, smaller, when ffmpeg is here to do it.
+                hosted = _smaller_ogg(ffmpeg, audio)
+                hosted_name, problems = hosted_audio(hosted, seconds) if hosted else (hosted_name, problems)
+            if problems:
+                raise ShareError(problems[0][0], ' '.join(message for _, message in problems)
+                                 + ' Nothing was written.')
         cover_name = level.get('art') or 'cover.png'
         cover = archive.read(cover_name) if cover_name in archive.namelist() else None
         title = str(level.get('sceneDisplayName') or level_zip.stem)
@@ -605,11 +857,13 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                 raise ShareError('exists', f'{folder} exists and is not a packed level. Remove it yourself.')
             shutil.rmtree(folder)
         folder.mkdir(parents=True)
-        seconds, rate, channels = ogg_info(audio)
-        with tempfile.TemporaryDirectory(prefix='gunkata-share-') as scratch:
-            source = Path(scratch) / 'song.ogg'
-            source.write_bytes(audio)
-            print_ = fingerprint(decode(ffmpeg, source, SR, 1))
+        if fingerprint_data is not None:
+            print_ = fingerprint_data
+        else:
+            with tempfile.TemporaryDirectory(prefix='gunkata-share-') as scratch:
+                source_file = Path(scratch) / 'song.ogg'
+                source_file.write_bytes(audio)
+                print_ = fingerprint(decode(ffmpeg, source_file, SR, 1))
         stripped = folder / LEVEL_ZIP
         with zipfile.ZipFile(stripped, 'w') as output:
             for item in archive.infolist():
@@ -620,30 +874,103 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                     output.writestr(entry, stubs.get(item.filename) or archive.read(item.filename))
     if cover:
         (folder / 'cover.png').write_bytes(cover)
+    if hosted:
+        (folder / hosted_name).write_bytes(hosted)
     frames = preview_frames(level_zip, folder, seconds) if previews else []
     guessed_song = title.split(' - ')[0].strip() if ' - ' in title else title
+    audio_record = {'file': song_name, 'sample_rate': rate, 'channels': channels, 'included': bool(hosted)}
+    if hosted:
+        audio_record.update(licence=licence, licence_note=licence_note.strip())
+    audio_record['fingerprint'] = print_
     manifest = {
         'format': FORMAT,
         'slug': folder.name,
         'title': title,
-        'description': level.get('description', ''),
+        'description': description if description is not None else level.get('description', ''),
         'song': {'title': song_title or guessed_song, 'artist': artist or level.get('songArtist', '')},
         'mapper': mapper or level.get('mapper', ''),
         'tool': {'name': TOOL, 'version': TOOL_VERSION},
+        'source': source,
+        'tags': tags,
+        'added': added,
         'duration_seconds': round(seconds, 4),
         'tempo_bpm': float(level['tempo']) if str(level.get('tempo', '')).replace('.', '', 1).isdigit() else None,
         'difficulties': sorted(found['counts']['enemies']),
-        'audio': {'file': song_name, 'sample_rate': rate, 'channels': channels, 'fingerprint': print_},
+        'workout': workout_summary(found['beats'], round(seconds, 4)),
+        'audio': audio_record,
         'requires': found['requires'],
         'modkit': {'game_version': MODKIT_GAME_VERSION} if found['requires'] else None,
         'sequences': found['sequences'],
         'counts': found['counts'],
         'files': {'level': LEVEL_ZIP, 'level_sha256': sha256_file(stripped),
                   'level_bytes': stripped.stat().st_size,
-                  'cover': 'cover.png' if cover else None, 'previews': frames},
+                  'cover': 'cover.png' if cover else None, 'previews': frames,
+                  'audio': hosted_name, 'audio_sha256': hashlib.sha256(hosted).hexdigest() if hosted else None,
+                  'audio_bytes': len(hosted) if hosted else None},
     }
-    (folder / MANIFEST).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    write_manifest(folder, manifest)
     return folder
+
+
+def _smaller_ogg(ffmpeg, audio):
+    """The level's audio encoded again, smaller, or None when that cannot be done here.
+
+    Ogg Vorbis at about 128 kbit/s where this ffmpeg has libvorbis, MP3 at 160 kbit/s otherwise. (FFmpeg's own
+    Vorbis encoder is not used: it fails at low settings.) An MP3 starts a few tens of milliseconds late;
+    the installer measures and removes that like any other offset.
+    """
+    try:
+        ffmpeg = ffmpeg_path(ffmpeg)
+    except ShareError:
+        return None
+    with tempfile.TemporaryDirectory(prefix='gunkata-share-') as scratch:
+        source = Path(scratch) / 'in.ogg'
+        source.write_bytes(audio)
+        for name, codec in (('out.ogg', ['-c:a', 'libvorbis', '-q:a', '4', '-f', 'ogg']),
+                            ('out.mp3', ['-c:a', 'libmp3lame', '-b:a', '160k', '-id3v2_version', '0',
+                                         '-write_xing', '0', '-f', 'mp3'])):
+            smaller = Path(scratch) / name
+            result = _run([ffmpeg, '-v', 'error', '-nostdin', '-y', '-i', str(source), '-map_metadata', '-1', '-vn',
+                           *codec, str(smaller)])
+            if result.returncode == 0 and smaller.is_file() and smaller.stat().st_size:
+                return smaller.read_bytes()
+        return None
+
+
+def write_manifest(folder, manifest):
+    (Path(folder) / MANIFEST).write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+
+
+def read_manifest(folder):
+    """A packed folder's manifest as written, without the checks ``load_manifest`` makes before an install."""
+    path = Path(folder) / MANIFEST
+    if not path.is_file():
+        raise ShareError('not_a_share', f'{folder} has no {MANIFEST}: choose a folder written by "pack".')
+    manifest = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(manifest, dict) or manifest.get('format') != FORMAT:
+        raise ShareError('unsupported_format', f'{folder} is not in sharing format {FORMAT}. Pack the level again.')
+    return manifest
+
+
+def set_source(folder, url, start_offset_hint=None):
+    """Record the link to the charted recording in a folder that is already packed. Nothing else changes."""
+    manifest = read_manifest(folder)
+    manifest['source'] = make_source(url, start_offset_hint)
+    write_manifest(folder, manifest)
+    return manifest
+
+
+def set_details(folder, *, added=None, tags=None):
+    """Set the date a level entered a library, or its tags, in a packed folder."""
+    manifest = read_manifest(folder)
+    if added is not None:
+        if not DATE.fullmatch(added):
+            raise ShareError('bad_date', 'The date must be YYYY-MM-DD.')
+        manifest['added'] = added
+    if tags is not None:
+        manifest['tags'] = clean_tags(tags)
+    write_manifest(folder, manifest)
+    return manifest
 
 
 # ---------------------------------------------------------------- install
@@ -679,6 +1006,17 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     import numpy as np
     ffmpeg = ffmpeg_path(ffmpeg)
     manifest, level_zip = load_manifest(folder)
+    if audio is None:
+        # No file given: use the audio the level carries, when its submitter cleared it for sharing.
+        hosted = manifest['files'].get('audio') if manifest['audio'].get('included') else None
+        if not hosted or hosted not in HOSTED_AUDIO_NAMES or not (Path(folder) / hosted).is_file():
+            raise ShareError('no_audio_file', 'This level carries no audio: pass --audio with your own copy of the '
+                             'song' + (f" (the level was charted to {manifest['source']['url']})."
+                                       if manifest.get('source') else '.'))
+        if sha256_file(Path(folder) / hosted) != manifest['files'].get('audio_sha256'):
+            raise ShareError('damaged_level', f'{hosted} does not match the hash in its manifest. '
+                             'Download the level again.')
+        audio = Path(folder) / hosted
     audio = Path(audio)
     if not audio.is_file():
         raise ShareError('no_audio_file', f'{audio} does not exist.')
@@ -871,9 +1209,9 @@ font-size:13px;margin-right:6px;background:#22303d;color:#9fd3ff}} .tag.kit{{bac
 @media(max-width:600px){{article{{grid-template-columns:1fr}}}}
 </style>
 <main><h1>{title}</h1>
-<p class="lead">Levels for Pistol Whip, shared without audio and without any of the game's data. You supply your
-own copy of each song; the installer checks it is the right recording, lines it up, and adds the enemy movements
-from your own copy of the game. Index for the app: <a href="index.json">index.json</a>.</p>
+<p class="lead">Levels for Pistol Whip, shared without any of the game's data and, unless a level says its audio is
+included, without audio. Each level links to the recording it was charted to; the installer checks your copy is that
+recording, lines it up, and adds the enemy movements from your own copy of the game. Index for the app: <a href="index.json">index.json</a>.</p>
 {items}
 </main></html>
 '''
@@ -896,6 +1234,13 @@ def build_index(directory, title='Gunkata levels'):
             'slug': path.name, 'path': path.name + '/', 'manifest': f'{path.name}/{MANIFEST}',
             'title': manifest['title'], 'description': manifest.get('description', ''),
             'song': manifest['song'], 'mapper': manifest.get('mapper', ''),
+            'source': manifest.get('source'), 'tags': manifest.get('tags', []), 'added': manifest.get('added'),
+            'workout': manifest.get('workout'), 'page': f'index.html#{path.name}',
+            'audio_included': bool(manifest['audio'].get('included')),
+            'audio_licence': manifest['audio'].get('licence') if manifest['audio'].get('included') else None,
+            'audio': f"{path.name}/{files['audio']}" if manifest['audio'].get('included') and files.get('audio')
+            else None,
+            'audio_sha256': files.get('audio_sha256'), 'audio_bytes': files.get('audio_bytes'),
             'duration_seconds': manifest['duration_seconds'], 'tempo_bpm': manifest.get('tempo_bpm'),
             'difficulties': manifest.get('difficulties', []),
             'requires': manifest.get('requires', []), 'modkit': manifest.get('modkit'),
@@ -916,13 +1261,21 @@ def build_index(directory, title='Gunkata levels'):
         cover = f'<img class="cover" src="{e(entry["cover"])}" alt="">' if entry['cover'] else '<div></div>'
         frames = ''.join(f'<img src="{e(name)}" alt="" loading="lazy">' for name in entry['previews'])
         song = ' - '.join(part for part in (entry['song'].get('artist'), entry['song'].get('title')) if part)
+        if entry['audio_included']:
+            where = f'<p>Audio included ({e(entry["audio_licence"] or "")}).</p>'
+        elif entry['source'] and source_problem(entry['source']) is None:
+            where = (f'<p>Charted to this recording: <a rel="noopener nofollow" href="{e(entry["source"]["url"])}">'
+                     f'{e(entry["source"]["url"])}</a></p>')
+        else:
+            where = '<p>No link to the charted recording yet.</p>'
+        tags += ''.join(f'<span class="tag">{e(tag)}</span>' for tag in entry['tags'])
         items.append(
-            f'<article>{cover}<div><h2>{e(entry["title"])}</h2>'
+            f'<article id="{e(entry["slug"])}">{cover}<div><h2>{e(entry["title"])}</h2>'
             f'<div class="meta">{e(song)} &middot; {clock(entry["duration_seconds"])} &middot; '
             f'mapped by {e(entry["mapper"] or "unknown")}</div>'
-            f'<p>{e(entry["description"])}</p><div>{tags}</div>'
+            f'<p>{e(entry["description"])}</p>{where}<div>{tags}</div>'
             f'<div class="frames">{frames}</div>'
-            f'<p><a href="{e(entry["level"])}">{e(entry["level"].rsplit("/", 1)[-1])}</a> (no audio, no game data) &middot; '
+            f'<p><a href="{e(entry["level"])}">{e(entry["level"].rsplit("/", 1)[-1])}</a> (no game data) &middot; '
             f'<a href="{e(entry["manifest"])}">manifest</a></p></div></article>')
     page = INDEX_PAGE.format(title=html.escape(title), items='\n'.join(items))
     (directory / 'index.html').write_bytes(page.encode('utf-8'))     # bytes: the same line ends on every system
@@ -948,7 +1301,7 @@ MAX_DESCRIPTION_CHARS = 2000
 
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 PREVIEW_NAME = re.compile(r'preview-[1-9][0-9]?\.png')
-ROOT_FILES = ('index.json', 'index.html', 'README.md', 'LICENSE', 'CONTRIBUTING.md')
+ROOT_FILES = ('index.json', 'index.html', 'ratings.json', 'README.md', 'LICENSE', 'CONTRIBUTING.md')
 AUDIO_EXTENSIONS = frozenset(
     '.ogg .oga .opus .mp3 .mp2 .mpga .wav .wave .flac .m4a .m4b .mp4 .aac .wma .asf .aif .aiff .aifc .ape .wv '
     '.mka .webm .weba .mid .midi .amr .au .snd .caf .ac3 .dts .tta .3gp .mov'.split())
@@ -973,15 +1326,19 @@ MANIFEST_SCHEMA = {
     'format': int, 'slug': str, 'title': str, 'description': str,
     'song': {'title': str, 'artist': str}, 'mapper': str,
     'tool': {'name': str, 'version': str},
+    'source': (dict, type(None)), 'tags': [str], 'added': _TEXT_OR_NONE,
+    'workout': {'squats_per_minute': _NUMBER, 'leans_per_minute': _NUMBER, 'strikes_per_minute': _NUMBER,
+                'intensity': _NUMBER},
     'duration_seconds': _NUMBER, 'tempo_bpm': (int, float, type(None)), 'difficulties': [str],
-    'audio': {'file': str, 'sample_rate': int, 'channels': int, 'fingerprint': {
+    'audio': {'file': str, 'sample_rate': int, 'channels': int, 'included': bool, 'fingerprint': {
         'version': int, 'sample_rate': int, 'hop': int, 'window': int, 'band_edges_hz': [_NUMBER],
         'floor_db': _NUMBER, 'first_onset_seconds': _NUMBER, 'onset_frames': int, 'onset_envelope': str,
         'band_rows': int, 'band_table': str}},
     'requires': [str], 'modkit': (dict, type(None)), 'sequences': [str],
     'counts': {'prop_models': int, 'model_triangles': int, 'placed_triangles': int, 'ground_triangles': int,
                'enemies': dict, 'obstacles': dict},
-    'files': {'level': str, 'level_sha256': str, 'level_bytes': int, 'cover': _TEXT_OR_NONE, 'previews': [str]},
+    'files': {'level': str, 'level_sha256': str, 'level_bytes': int, 'cover': _TEXT_OR_NONE, 'previews': [str],
+              'audio': _TEXT_OR_NONE, 'audio_sha256': _TEXT_OR_NONE, 'audio_bytes': (int, type(None))},
 }
 
 
@@ -1006,9 +1363,10 @@ def _check_schema(value, schema, where, bad):
     else:
         kinds = schema if isinstance(schema, tuple) else (schema,)
         finite = not isinstance(value, float) or value == value and abs(value) != float('inf')
-        if isinstance(value, bool) or not isinstance(value, kinds) or not finite:
+        wrong = not isinstance(value, kinds) if bool in kinds else isinstance(value, bool) or not isinstance(value, kinds)
+        if wrong or not finite:
             names = ' or '.join('null' if kind is type(None) else {int: 'a whole number', float: 'a number',
-                                str: 'text', dict: 'an object'}[kind] for kind in kinds)
+                                str: 'text', dict: 'an object', bool: 'true or false'}[kind] for kind in kinds)
             bad('manifest_wrong_type', f'{where} must be {names}.')
 
 
@@ -1021,8 +1379,37 @@ def _table_length(text, expected):
     return len(data)
 
 
-def _check_manifest(manifest, folder_name, bad):
+def _check_manifest(manifest, folder_name, bad, strict=False, skip=None):
     """Everything the manifest can be checked for on its own. The schema has already passed."""
+    source = manifest['source']
+    if source is None:
+        message = ('source is null: the level does not say where the recording it was charted to can be found. '
+                   'Add it with "set-source FOLDER --source-url https://...".')
+        (bad if strict or skip is None else skip)('no_source', message)
+    else:
+        problem = source_problem(source)
+        if problem:
+            bad('bad_source', f'{problem}.')
+    tags = manifest['tags']
+    if len(tags) > MAX_TAGS or len(set(tags)) != len(tags) \
+            or not all(TAG.fullmatch(tag) and len(tag) <= 24 for tag in tags):
+        bad('bad_tags', f'tags must be up to {MAX_TAGS} different lowercase words (letters, digits, hyphens; '
+                        'at most 24 characters each).')
+    if manifest['added'] is not None and not DATE.fullmatch(manifest['added']):
+        bad('manifest_value', 'added must be a date as YYYY-MM-DD, or null.')
+    declared = manifest['audio']
+    hosted = manifest['files']['audio']
+    if declared['included']:
+        problem = licence_problem(declared.get('licence'), declared.get('licence_note'))
+        if problem:
+            bad('bad_audio_licence', f'audio.included is true, so {problem}.')
+        if hosted not in HOSTED_AUDIO_NAMES:
+            bad('bad_file_name', f"files.audio is {hosted!r}; it must be one of {', '.join(HOSTED_AUDIO_NAMES)}.")
+        if not re.fullmatch(r'[0-9a-f]{64}', manifest['files']['audio_sha256'] or ''):
+            bad('manifest_value', 'files.audio_sha256 is not 64 lowercase hexadecimal digits.')
+    elif hosted is not None or 'licence' in declared or 'licence_note' in declared:
+        bad('undeclared_audio', 'audio.included is false, so files.audio must be null and audio must carry no '
+                                'licence: a level hosts audio only with the declaration that it may be shared.')
     slug = manifest['slug']
     if not SLUG.fullmatch(slug) or len(slug) > 80:
         bad('bad_slug', f'slug {slug!r} must be lowercase letters, digits and single hyphens, at most 80 long.')
@@ -1313,11 +1700,33 @@ def _check_level_zip(path, manifest, bad):
                 ('counts', manifest['counts'], found['counts']),
                 ('difficulties', manifest['difficulties'], sorted(found['counts']['enemies'])),
                 ('sequences', manifest['sequences'], found['sequences']),
+                ('workout', manifest['workout'], workout_summary(found['beats'], manifest['duration_seconds'])),
                 ('audio.file', manifest['audio']['file'], song)) if stated != real]
             if mismatched:
                 bad('metadata_mismatch', f"{', '.join(mismatched)} in the manifest "
                                          f"{'does' if len(mismatched) == 1 else 'do'} not match the level files.")
     return True
+
+
+def _check_hosted_audio(path, name, manifest, present, bad):
+    """The audio a level hosts: compressed, small, as long as the manifest says, and the file the manifest hashes."""
+    if not present:
+        bad('missing_file', f'{name} is listed as files.audio and is missing.')
+        return
+    size = path.stat().st_size
+    if size > MAX_AUDIO_BYTES:
+        bad('audio_too_large', f'{name} is {size} bytes; the limit is {MAX_AUDIO_BYTES}. It was not opened.')
+        return
+    data = path.read_bytes()
+    if size != manifest['files']['audio_bytes']:
+        bad('size_mismatch', f"{name} is {size} bytes; the manifest says {manifest['files']['audio_bytes']}.")
+    if hashlib.sha256(data).hexdigest() != manifest['files']['audio_sha256']:
+        bad('hash_mismatch', f'{name} does not match files.audio_sha256.')
+    found, problems = hosted_audio(data, manifest['duration_seconds'])
+    for code, message in problems:
+        bad(code, f'{name}: {message}')
+    if found and found != name:
+        bad('bad_audio_file', f'{name} holds {HOSTED_AUDIO_NAMES[found][0]} audio; it must be named {found}.')
 
 
 def gunkata_command():
@@ -1337,6 +1746,17 @@ def _check_inspect(path, strict, bad, skip):
     The inspector reads level.pw and the beat files only, so the missing song does not
     matter and nothing is copied or added.
     """
+    scene = RESOURCES / 'scene.py'
+    if FROZEN and scene.is_file():
+        # Frozen (the app's helper): there is no "python3 -m gunkata", so the same reader is loaded from its file.
+        try:
+            spec = importlib.util.spec_from_file_location('gunkata_scene_reader', scene)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _judge_inspect(module.inspect_scene(str(path.resolve())), bad)
+        except Exception as error:      # the reader refuses a level by raising
+            bad('inspect_failed', f'"gunkata inspect" refused the level: {str(error)!r}.')
+        return
     found = gunkata_command()
     if found is None:
         message = 'The gunkata package is not beside this tool or installed, so "gunkata inspect" did not run.'
@@ -1353,6 +1773,10 @@ def _check_inspect(path, strict, bad, skip):
         reason = result.stderr.decode(errors='replace').strip().splitlines()[-1:] or ['no report']
         bad('inspect_failed', f'"gunkata inspect" refused the level: {reason[0]!r}.')
         return
+    _judge_inspect(report, bad)
+
+
+def _judge_inspect(report, bad):
     for warning in report.get('warnings') or ():
         bad('inspect_failed', f'"gunkata inspect" warns: {str(warning)!r}.')
     if not report.get('scene_name'):
@@ -1400,7 +1824,7 @@ def validate_folder(folder, *, strict=False):
             if len(problems) != before:
                 manifest = None     # checks that read manifest values are left out; file checks still run
             else:
-                _check_manifest(manifest, result['slug'], bad)
+                _check_manifest(manifest, result['slug'], bad, strict, skip)
 
     listed = [name for name in (manifest['files']['previews'] if manifest else ())
               if PREVIEW_NAME.fullmatch(name)]
@@ -1409,13 +1833,19 @@ def validate_folder(folder, *, strict=False):
         level_name = manifest['files']['level']
     else:
         level_name = next((name for name in LEVEL_ZIPS if (folder / name).is_file()), LEVEL_ZIP)
-    expected = {MANIFEST, level_name, 'cover.png', *listed}
+    hosted = manifest['files']['audio'] if manifest and manifest['audio']['included'] \
+        and manifest['files']['audio'] in HOSTED_AUDIO_NAMES else None
+    expected = {MANIFEST, level_name, 'cover.png', *listed, *([hosted] if hosted else [])}
     total = 0
     present = set()
     for entry in sorted(folder.iterdir(), key=lambda item: item.name):
         plain = entry.is_file() and not entry.is_symlink()
         total += entry.stat().st_size if plain else 0
-        if not plain or entry.name not in expected and not (manifest is None and PREVIEW_NAME.fullmatch(entry.name)):
+        if plain and entry.name not in expected and (entry.suffix.lower() in AUDIO_EXTENSIONS
+                                                     or entry.name in HOSTED_AUDIO_NAMES):
+            bad('undeclared_audio', f'{entry.name!r} is audio the manifest does not declare. A level hosts audio only '
+                                    'as files.audio, with audio.included, a licence and a statement.')
+        elif not plain or entry.name not in expected and not (manifest is None and PREVIEW_NAME.fullmatch(entry.name)):
             bad('unexpected_file', f'{entry.name!r} is not a file "pack" writes or the manifest lists.')
         else:
             present.add(entry.name)
@@ -1445,6 +1875,9 @@ def validate_folder(folder, *, strict=False):
             bad('missing_file', f'{name} is listed in files.previews and is missing.')
     if manifest is None and not any(PREVIEW_NAME.fullmatch(name) for name in present):
         bad('no_preview', 'The folder has no preview image.')
+
+    if hosted:
+        _check_hosted_audio(folder / hosted, hosted, manifest, hosted in present, bad)
 
     level = folder / level_name
     if level_name not in present:
@@ -1527,6 +1960,26 @@ def main(argv=None):
     sequences_help = ('The sequence cache "gunkata setup" wrote (default: $GUNKATA_SEQUENCES, '
                       'else local-data/sequences.json).')
     p.add_argument('--sequences', type=Path, help=sequences_help)
+    p.add_argument('--source-url', help='https link to the exact recording the level was charted to. Needed for '
+                                        'the public index.')
+    p.add_argument('--start-offset-hint', type=float,
+                   help='Seconds into the linked recording at which the charted audio starts, when it is not 0.')
+    p.add_argument('--no-source', action='store_true', help='Pack without a link, for local use only.')
+    p.add_argument('--description', help='Replaces the description in level.pw.')
+    p.add_argument('--tag', action='append', default=[], help='A world or theme tag; repeat for several.')
+    p.add_argument('--added', help='The date the level entered the library, YYYY-MM-DD.')
+    p.add_argument('--include-audio', action='store_true',
+                   help='Host the audio beside the level. Only with --licence and --licence-note.')
+    p.add_argument('--audio-file', type=Path, help='The file to host instead of the level\'s own audio (Ogg or MP3).')
+    p.add_argument('--licence', help=f"Why the audio may be shared: one of {', '.join(AUDIO_LICENCES)}.")
+    p.add_argument('--licence-note', help='A sentence saying so in your own words.')
+    p.add_argument('--fingerprint', type=Path,
+                   help='A fingerprint already computed with the same definition, as JSON (the desktop app passes it).')
+    p.add_argument('--json', action='store_true', help='Print one JSON line instead of sentences.')
+    p = commands.add_parser('set-source', help='Record the link to the charted recording in a packed folder.')
+    p.add_argument('folder', type=Path)
+    p.add_argument('--source-url', required=True)
+    p.add_argument('--start-offset-hint', type=float)
     for name, text in (('install', 'Add your own audio to a shared level.'),
                        ('check', 'Only compare your audio with a shared level; write nothing.')):
         p = commands.add_parser(name, help=text)
@@ -1534,7 +1987,7 @@ def main(argv=None):
         if name == 'install':
             p.add_argument('output', type=Path)
             p.add_argument('--overwrite', action='store_true')
-        p.add_argument('--audio', type=Path, required=True)
+        p.add_argument('--audio', type=Path, help='Your copy of the song. Not needed when the level includes its audio.')
         p.add_argument('--sequences', type=Path, help=sequences_help)
         p.add_argument('--max-offset', type=float, default=DEFAULT_MAX_OFFSET,
                        help=f'Largest start difference to correct, in seconds (default {DEFAULT_MAX_OFFSET:g}).')
@@ -1557,7 +2010,12 @@ def main(argv=None):
             report = validate(args.folders, all_in=args.all, strict=args.strict)
             print(json.dumps(report) if as_json else '\n'.join(describe_validation(report)))
             return 0 if report['ok'] else 1
-        if args.command != 'index':
+        if args.command == 'set-source':
+            manifest = set_source(args.folder, args.source_url, args.start_offset_hint)
+            print(f"{args.folder}: source is now {manifest['source']['url']}")
+            return 0
+        precomputed = getattr(args, 'fingerprint', None)
+        if args.command != 'index' and not precomputed:
             try:
                 import numpy  # noqa: F401
             except ImportError:
@@ -1565,9 +2023,22 @@ def main(argv=None):
         if args.command == 'pack':
             folder = pack(args.level, args.outdir, song_title=args.song_title, artist=args.artist,
                           mapper=args.mapper, slug=args.slug, previews=not args.no_previews,
-                          ffmpeg=args.ffmpeg, overwrite=args.overwrite, sequences=args.sequences)
+                          ffmpeg=args.ffmpeg, overwrite=args.overwrite, sequences=args.sequences,
+                          source_url=args.source_url, start_offset_hint=args.start_offset_hint,
+                          no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
+                          include_audio=args.include_audio, audio_file=args.audio_file, licence=args.licence,
+                          licence_note=args.licence_note,
+                          fingerprint_data=json.loads(precomputed.read_text(encoding='utf-8')) if precomputed else None)
             manifest = json.loads((folder / MANIFEST).read_text(encoding='utf-8'))
+            if as_json:
+                print(json.dumps({'ok': True, 'folder': str(folder), 'slug': manifest['slug'],
+                                  'title': manifest['title'], 'previews': len(manifest['files']['previews']),
+                                  'source': manifest['source'], 'audio_included': manifest['audio']['included']}))
+                return 0
             print(f'Packed {folder}')
+            print(f"  source: {manifest['source']['url'] if manifest['source'] else 'none (TODO: set-source before it is published)'}")
+            if manifest['audio']['included']:
+                print(f"  audio: included as {manifest['files']['audio']} ({manifest['audio']['licence']})")
             print(f"  requires: {', '.join(manifest['requires']) or 'stock game'}")
             print(f"  previews: {len(manifest['files']['previews'])}")
             print(f"  sequences: {len(manifest['sequences'])} named, none carried")
@@ -1575,7 +2046,7 @@ def main(argv=None):
             say = (lambda text: print(json.dumps({'progress': text}), flush=True)) if as_json \
                 else (lambda text: print(text + '...', flush=True))
             checking = args.command == 'check'
-            report = install(args.folder, args.audio, None if checking else args.output,
+            report = install(args.folder, args.audio or None, None if checking else args.output,
                              max_offset=args.max_offset, ffmpeg=args.ffmpeg,
                              overwrite=getattr(args, 'overwrite', False), check_only=checking, say=say,
                              sequences=args.sequences)

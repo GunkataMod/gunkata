@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""The maintainer's side of level submissions: list them, fetch one for a playtest, accept or reject it.
+
+    python3 tools/review.py list
+    python3 tools/review.py fetch N [--file PATH]
+    python3 tools/review.py accept N [--replace]
+    python3 tools/review.py reject N --reason "..." [--post]
+
+A submission is an issue labelled ``submission`` with one attached file, ``<slug>.gunkata-submission.zip``:
+a ZIP holding one packed level folder. ``fetch`` downloads it into ``review/<N>-<slug>/`` (which git
+ignores), unpacks it there entry by entry, and runs ``share_level.py validate --strict`` on it. The
+Gunkata app's Maintainer page lists that folder and sends the level to your headset as a test level.
+After you have played it, ``accept`` copies it under ``levels/``, stamps the date, rebuilds the index and
+stages the change. It prints the commands that commit, push, close the issue and open the level's rating
+thread. It does not run them. ``reject`` prints the command that closes the issue with your reason, and
+runs it only with ``--post``.
+
+``gh`` (GitHub's command-line tool, signed in) does the talking to GitHub; set GUNKATA_GH to use another
+program. The share tool is ``tools/share_level.py`` of the Gunkata repository: ``--tool PATH``, else the
+GUNKATA_SHARE_TOOL environment variable, else a ``gunkata`` or ``whipfit`` folder beside this repository.
+"""
+import argparse
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import zipfile
+
+LABEL = 'submission'
+RATING_LABEL = 'level-rating'
+SUFFIX = '.gunkata-submission.zip'
+ATTACHMENT = re.compile(
+    r'https://github\.com/(?:user-attachments/files|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/files)/[0-9]+/'
+    r'[A-Za-z0-9._-]+\.gunkata-submission\.zip')
+SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+PACK_FILE = re.compile(r'manifest\.json|level\.gunkata\.zip|cover\.png|preview-[1-9][0-9]?\.png|audio\.(?:ogg|opus|mp3)')
+MAX_DOWNLOAD_BYTES = 32 << 20
+MAX_UNPACKED_BYTES = 32 << 20
+MAX_ENTRIES = 16
+
+
+class ReviewError(Exception):
+    """A problem the maintainer can act on."""
+
+
+def root_of(explicit=None):
+    return Path(explicit).resolve() if explicit else Path(__file__).resolve().parents[1]
+
+
+def gh(*arguments, check=True):
+    program = os.environ.get('GUNKATA_GH') or 'gh'
+    try:
+        result = subprocess.run([program, *arguments], capture_output=True, text=True)
+    except OSError as error:
+        raise ReviewError(f'Could not run {program}: {error}. Install GitHub\'s command-line tool (cli.github.com) '
+                          'and sign in with "gh auth login".') from None
+    if check and result.returncode:
+        raise ReviewError(f"{program} {' '.join(arguments[:2])} failed: "
+                          f"{(result.stderr.strip().splitlines() or ['no message'])[-1]}")
+    return result.stdout
+
+
+def load_share_tool(root, explicit=None):
+    candidates = [explicit, os.environ.get('GUNKATA_SHARE_TOOL'),
+                  root.parent / 'gunkata' / 'tools' / 'share_level.py',
+                  root.parent / 'whipfit' / 'tools' / 'share_level.py']
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            spec = importlib.util.spec_from_file_location('share_level', candidate)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    raise ReviewError('tools/share_level.py of the Gunkata repository was not found. Pass --tool with its path, '
+                      'or set GUNKATA_SHARE_TOOL.')
+
+
+def download(url):
+    """The attached file's bytes. Replaced in the tests."""
+    request = urllib.request.Request(url, headers={'User-Agent': 'gunkata-review'})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = response.read(MAX_DOWNLOAD_BYTES + 1)
+    except (urllib.error.URLError, OSError) as error:
+        raise ReviewError(f'The attachment could not be downloaded ({error}). Download it in the browser and '
+                          'pass it with --file.') from None
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        raise ReviewError(f'The attachment is larger than {MAX_DOWNLOAD_BYTES} bytes. It was not kept.')
+    return data
+
+
+def attachment_url(body):
+    found = sorted(set(ATTACHMENT.findall(body or '')))
+    if not found:
+        raise ReviewError(f'The issue has no attached {SUFFIX} file. Ask the submitter to attach it, or pass a '
+                          'file you already have with --file.')
+    if len(found) > 1:
+        raise ReviewError(f'The issue has {len(found)} attached submission files. Ask which one is meant, '
+                          'download it and pass it with --file.')
+    return found[0]
+
+
+def read_submission(data):
+    """(slug, {file name: bytes}) of a submission ZIP. Nothing is written; anything unexpected is refused."""
+    import io
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except (zipfile.BadZipFile, ValueError) as error:
+        raise ReviewError(f'The submission file is not a ZIP ({error}).') from None
+    with archive:
+        infos = [info for info in archive.infolist() if not info.is_dir()]
+        folders = [info for info in archive.infolist() if info.is_dir()]
+        if len(infos) > MAX_ENTRIES or sum(info.file_size for info in infos) > MAX_UNPACKED_BYTES:
+            raise ReviewError(f'The submission holds {len(infos)} files unpacking to '
+                              f'{sum(info.file_size for info in infos)} bytes; the limits are {MAX_ENTRIES} and '
+                              f'{MAX_UNPACKED_BYTES}. Nothing was unpacked.')
+        slugs, files, seen = set(), {}, set()
+        for info in infos + folders:
+            name = info.orig_filename
+            parts = name.rstrip('/').split('/')
+            link = (info.external_attr >> 16) & 0o170000 == 0o120000
+            plain = not (name.startswith('/') or '\\' in name or ':' in name or link or info.flag_bits & 0x01
+                         or any(part in ('', '.', '..') for part in parts)
+                         or any(ord(character) < 32 or ord(character) == 127 for character in name))
+            if info.is_dir():
+                if not plain or len(parts) != 1 or info.file_size:
+                    raise ReviewError(f'The submission holds a folder it should not: {name!r}. Nothing was unpacked.')
+                slugs.add(parts[0])
+                continue
+            if not plain or len(parts) != 2 or not PACK_FILE.fullmatch(parts[1]) or name in seen:
+                raise ReviewError(f'The submission holds something a packed level does not: {name!r}. '
+                                  'Nothing was unpacked.')
+            slugs.add(parts[0])
+            seen.add(name)
+            try:
+                body = archive.read(info)
+            except Exception as error:      # zipfile raises several kinds for a damaged entry
+                raise ReviewError(f'{name!r} in the submission cannot be read ({error}).') from None
+            if len(body) != info.file_size:
+                raise ReviewError(f'{name!r} in the submission is not the size it declares.')
+            files[parts[1]] = body
+        if len(slugs) != 1 or not SLUG.fullmatch(next(iter(slugs))) or len(next(iter(slugs))) > 80:
+            raise ReviewError('The submission must hold exactly one level folder named by its slug. '
+                              'Nothing was unpacked.')
+        if 'manifest.json' not in files or 'level.gunkata.zip' not in files:
+            raise ReviewError('The submission has no manifest.json or no level.gunkata.zip.')
+        return next(iter(slugs)), files
+
+
+def review_folder(root, number):
+    found = sorted(path for path in (root / 'review').glob(f'{int(number)}-*') if (path / 'review.json').is_file())
+    if not found:
+        raise ReviewError(f'Submission {number} has not been fetched. Run: python3 tools/review.py fetch {number}')
+    return found[0]
+
+
+def today():
+    return datetime.date.today().isoformat()
+
+
+def say_validation(share, report):
+    print('\n'.join(share.describe_validation(report)))
+
+
+def cmd_list(args):
+    issues = json.loads(gh('issue', 'list', '--label', LABEL, '--state', 'open', '--limit', '200',
+                           '--json', 'number,title,author,createdAt,url'))
+    if not issues:
+        print('No open submissions.')
+        return 0
+    fetched = {path.name.split('-')[0] for path in (args.root / 'review').glob('*-*')} \
+        if (args.root / 'review').is_dir() else set()
+    for issue in sorted(issues, key=lambda item: item['number']):
+        author = (issue.get('author') or {}).get('login', '?')
+        mark = 'fetched' if str(issue['number']) in fetched else 'new    '
+        print(f"#{issue['number']:<5} {mark}  {issue.get('createdAt', '')[:10]}  {author:<20} {issue['title']}")
+    print(f'{len(issues)} open. Next: python3 tools/review.py fetch N')
+    return 0
+
+
+def cmd_fetch(args):
+    issue = json.loads(gh('issue', 'view', str(args.number), '--json', 'number,title,author,body,url'))
+    if args.file:
+        data, attachment = Path(args.file).read_bytes(), str(args.file)
+        if len(data) > MAX_DOWNLOAD_BYTES:
+            raise ReviewError(f'{args.file} is larger than {MAX_DOWNLOAD_BYTES} bytes.')
+    else:
+        attachment = attachment_url(issue.get('body'))
+        data = download(attachment)
+    slug, files = read_submission(data)
+    share = load_share_tool(args.root, args.tool)
+    folder = args.root / 'review' / f'{args.number}-{slug}'
+    for old in (args.root / 'review').glob(f'{args.number}-*') if (args.root / 'review').is_dir() else ():
+        if not (old / 'review.json').is_file():
+            raise ReviewError(f'{old} exists and was not written by this tool. Remove it yourself.')
+        shutil.rmtree(old)
+    pack = folder / slug
+    pack.mkdir(parents=True)
+    for name, body in files.items():
+        (pack / name).write_bytes(body)
+    report = share.validate([pack], strict=True)
+    level = report['levels'][0]
+    record = {'issue': args.number, 'title': issue.get('title', ''),
+              'author': (issue.get('author') or {}).get('login', ''), 'url': issue.get('url', ''),
+              'attachment': attachment, 'sha256': hashlib.sha256(data).hexdigest(), 'slug': slug,
+              'fetched': today(), 'ok': bool(report['ok']), 'problems': level['problems'] + report['problems'],
+              'skipped': level['skipped']}
+    (folder / 'review.json').write_text(json.dumps(record, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    print(f"Submission #{args.number} by {record['author'] or '?'}: {record['title']}")
+    print(f'Unpacked to {pack}')
+    say_validation(share, report)
+    if report['ok']:
+        print('It passes every check. Now play it: open the Gunkata app, turn on "Maintainer" in Settings, choose '
+              f'{args.root / "review"} as the review folder, and send it to your headset from the Maintainer page.')
+        print(f'Then: python3 tools/review.py accept {args.number}   or   reject {args.number} --reason "..."')
+    else:
+        print(f'It fails the checks. Tell the submitter: python3 tools/review.py reject {args.number} --reason "..."')
+    return 0 if report['ok'] else 1
+
+
+def cmd_accept(args):
+    folder = review_folder(args.root, args.number)
+    record = json.loads((folder / 'review.json').read_text(encoding='utf-8'))
+    slug = record['slug']
+    pack = folder / slug
+    share = load_share_tool(args.root, args.tool)
+    report = share.validate([pack], strict=True)
+    if not report['ok']:
+        say_validation(share, report)
+        raise ReviewError('The submission does not pass validate --strict, so it is not accepted. Nothing was changed.')
+    target = args.root / 'levels' / slug
+    if target.exists():
+        if not args.replace:
+            raise ReviewError(f'levels/{slug} already exists. Pass --replace if this submission updates that level.')
+        if not (target / 'manifest.json').is_file():
+            raise ReviewError(f'levels/{slug} exists and is not a level folder. Remove it yourself.')
+        shutil.rmtree(target)
+    (args.root / 'levels').mkdir(exist_ok=True)
+    shutil.copytree(pack, target)
+    manifest = share.set_details(target, added=today())
+    index = share.build_index(args.root / 'levels')
+    subprocess.run(['git', '-C', str(args.root), 'add', '--', f'levels/{slug}', 'levels/index.json',
+                    'levels/index.html'], check=True)
+    title = manifest['title']
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import ratings
+    finally:
+        sys.path.pop(0)
+    quote = shlex.quote
+    print(f"Added levels/{slug} ({title}); the index now lists {len(index['levels'])} levels. The change is staged.")
+    print('Nothing was committed and the issue is still open. When you are ready, run:')
+    print(f"  git commit -m {quote('Add ' + title)}")
+    print('  git push')
+    print(f"  gh issue close {args.number} --comment {quote('Accepted. Thank you: ' + title + ' is in the index.')}")
+    if args.replace:
+        print('This replaces a level that is already listed, so its rating thread stays as it is.')
+    else:
+        print(f"  gh issue create --label {RATING_LABEL} --title {quote('Rate: ' + title)} "
+              f"--body {quote(ratings.thread_body(slug, title))}")
+    return 0
+
+
+def cmd_reject(args):
+    reason = args.reason.strip()
+    if not reason:
+        raise ReviewError('Give the reason, so the submitter knows what to change.')
+    comment = (f'Not accepted this time: {reason}\n\nYou are welcome to fix it and submit again. '
+               'CONTRIBUTING.md lists what a level needs.')
+    command = ['issue', 'close', str(args.number), '--reason', 'not planned', '--comment', comment]
+    if args.post:
+        gh(*command)
+        print(f'Closed #{args.number} with your reason.')
+    else:
+        program = os.environ.get('GUNKATA_GH') or 'gh'
+        print('Nothing was posted. To close the issue with this reason, run (or repeat with --post):')
+        print('  ' + ' '.join(shlex.quote(part) for part in [program, *command]))
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--root', help='The index repository (default: the folder above this tool).')
+    parser.add_argument('--tool', help='Path of tools/share_level.py in the Gunkata repository.')
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('list', help='Open submissions.')
+    p = commands.add_parser('fetch', help='Download a submission into review/ and validate it.')
+    p.add_argument('number', type=int)
+    p.add_argument('--file', type=Path, help='A submission file you already downloaded.')
+    p = commands.add_parser('accept', help='Add a fetched submission under levels/ and stage it.')
+    p.add_argument('number', type=int)
+    p.add_argument('--replace', action='store_true', help='Replace a level with the same slug.')
+    p = commands.add_parser('reject', help='Close a submission with a reason.')
+    p.add_argument('number', type=int)
+    p.add_argument('--reason', required=True)
+    p.add_argument('--post', action='store_true', help='Run the command instead of printing it.')
+    args = parser.parse_args(argv)
+    args.root = root_of(args.root)
+    try:
+        return globals()['cmd_' + args.command](args)
+    except ReviewError as error:
+        print(f'Error: {error}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

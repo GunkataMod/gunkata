@@ -1,0 +1,325 @@
+//! "Submit a level": a built level becomes one file to attach to an issue on the index repository.
+//!
+//! The level is packed without its audio and without the game's data by the share helper (the frozen
+//! `tools/share_level.py`: one implementation of the format, not two), checked by the same helper's
+//! `validate --strict`, and zipped as `<slug>.gunkata-submission.zip`. The app computes the audio
+//! fingerprint itself, since the helper carries no audio decoder. Nothing is uploaded: the person
+//! attaches the file in their browser, signed in as themselves. The app holds no GitHub token.
+use crate::audio::decode::decode_file;
+use crate::audio::fingerprint::{self, SR};
+use crate::audio::levelzip::{self, Entry};
+use crate::audio::resample::resample;
+use crate::audio::vorbis;
+use crate::error::{err, io, AppError, Result};
+use crate::library::link_problem;
+use crate::platform;
+use crate::proc::{self, Limits};
+use crate::sequences;
+use crate::settings::write_atomic;
+use crate::Env;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+/// The rules tools/share_level.py enforces on hosted audio.
+pub const MAX_AUDIO_BYTES: usize = 12 * 1024 * 1024;
+pub const MAX_AUDIO_BITS_PER_SECOND: f64 = 192_000.0;
+pub const LICENCES: [&str; 11] = ["own work", "permission", "CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-3.0", "CC-BY-SA-4.0",
+                                  "CC-BY-NC-3.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-3.0", "CC-BY-NC-SA-4.0"];
+pub const ISSUE_TEMPLATE: &str = "level-submission.yml";
+/// The two answers of the issue form's `audio_declaration` field, exactly as the form spells them.
+pub const AUDIO_NOT_INCLUDED: &str = "No audio in the file (players fetch it from the link)";
+pub const AUDIO_INCLUDED: &str = "Audio included: I have the right to share it";
+
+/// What the person filled in on the Submit page.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct Draft {
+    /// The built level, with its song inside.
+    pub level_zip: PathBuf,
+    pub source_url: String,
+    pub start_offset_hint: Option<f64>,
+    pub song_title: String,
+    pub artist: String,
+    pub mapper: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    /// The submitter declares the right to share the audio, and it travels with the level.
+    pub include_audio: bool,
+    pub licence: String,
+    pub licence_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+pub struct Problem {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Submission {
+    /// The level passed every check and the submission file was written.
+    pub ok: bool,
+    pub slug: String,
+    pub title: String,
+    /// The packed folder, kept so the person can look at what would be sent.
+    pub folder: String,
+    /// `<slug>.gunkata-submission.zip`; empty when the checks failed.
+    pub file: String,
+    pub problems: Vec<Problem>,
+    /// The new-issue page on the index repository, with the form filled in.
+    pub issue_url: String,
+    pub previews: u64,
+}
+
+/// What the level file says about itself, to fill the form before the person types.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Described {
+    pub title: String,
+    pub song_title: String,
+    pub artist: String,
+    pub mapper: String,
+    pub description: String,
+    pub seconds: f64,
+}
+
+fn not_a_level(why: &str) -> AppError {
+    err("not_a_level", format!("This is not a built Pistol Whip level: {why}."), "Choose the ZIP the level builder wrote, the one with the song in it.")
+}
+
+struct Opened {
+    level: serde_json::Value,
+    song: Vec<u8>,
+    has_sequences: bool,
+}
+
+fn open(level_zip: &Path) -> Result<Opened> {
+    let bytes = std::fs::read(level_zip).map_err(|error| io(&format!("Could not read {}", level_zip.display()), error))?;
+    let entries = levelzip::read(&bytes).map_err(|_| not_a_level("it is not a ZIP this app can read"))?;
+    let find = |name: &str| entries.iter().find(|entry| entry.name == name);
+    let text = find("level.pw").ok_or_else(|| not_a_level("it has no level.pw"))?.content()?;
+    let level: serde_json::Value = serde_json::from_str(String::from_utf8_lossy(&text).trim_start_matches('\u{feff}')).map_err(|_| not_a_level("level.pw is not JSON"))?;
+    let song_name = level["songLocation"].as_str().filter(|name| !name.is_empty()).unwrap_or("song.ogg");
+    let song = find(song_name).ok_or_else(|| err("no_audio", format!("This ZIP has no {song_name}. It looks like a level that was already packed for sharing."),
+        "Choose the built level, the one with the song in it."))?.content()?;
+    let mut has_sequences = false;
+    for entry in entries.iter().filter(|entry| entry.name.ends_with(sequences::SUFFIX)) {
+        let parsed: serde_json::Value = serde_json::from_slice(&entry.content()?).unwrap_or_default();
+        has_sequences |= parsed["sequences"].as_array().is_some_and(|list| !list.is_empty());
+    }
+    Ok(Opened { level, song, has_sequences })
+}
+
+/// Read the names a built level carries, for the form.
+pub fn describe(level_zip: &Path) -> Result<Described> {
+    let opened = open(level_zip)?;
+    let text = |key: &str| opened.level[key].as_str().unwrap_or("").to_string();
+    let title = if text("sceneDisplayName").is_empty() { level_zip.file_stem().map(|stem| stem.to_string_lossy().to_string()).unwrap_or_default() } else { text("sceneDisplayName") };
+    let song_title = title.split_once(" - ").map_or(title.clone(), |(song, _)| song.trim().to_string());
+    let seconds = vorbis::ogg_info(&opened.song).map(|info| info.seconds).unwrap_or(0.0);
+    Ok(Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds })
+}
+
+/// The share helper: the one named in Settings (tests, development), else the one inside the app.
+pub fn helper(env: &Env) -> Result<PathBuf> {
+    let custom = env.settings.share_helper.trim();
+    let found = if custom.is_empty() { platform::bundled_share_helper() } else { Some(PathBuf::from(custom)).filter(|path| path.is_file()) };
+    found.ok_or_else(|| err("no_share_helper", "The part of the app that packs and checks levels is missing.", "Download the app again."))
+}
+
+/// Run the share helper and return (exit ok, the JSON object it printed last).
+fn run_helper(env: &Env, args: &[&std::ffi::OsStr], cancel: Option<&AtomicBool>) -> Result<(bool, serde_json::Value)> {
+    let mut command = platform::command(&helper(env)?);
+    command.args(args);
+    let output = proc::run(&mut command, Limits { timeout: Some(Duration::from_secs(1800)), cancel, on_line: None })?;
+    let answer = output.stdout.lines().rev().find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok().filter(|value| value.is_object()));
+    match answer {
+        Some(value) => Ok((output.ok, value)),
+        None => Err(err("share_helper_failed", format!("The level could not be packed: {}", output.last_line()), "Try again; if it repeats, download the app again.")),
+    }
+}
+
+/// The level's own audio as it may be hosted: unchanged when it is within the limits, otherwise encoded again, smaller.
+fn hosted_audio(song: &[u8], cancel: Option<&AtomicBool>, work: &Path) -> Result<Vec<u8>> {
+    let within = |bytes: &[u8]| vorbis::ogg_info(bytes).map(|info| bytes.len() <= MAX_AUDIO_BYTES
+        && bytes.len() as f64 * 8.0 / info.seconds.max(0.001) <= MAX_AUDIO_BITS_PER_SECOND).unwrap_or(false);
+    if within(song) {
+        return Ok(song.to_vec());
+    }
+    let file = work.join("song.ogg");
+    let decoded = decode_file(&file)?;
+    let stereo = decoded.stereo();
+    for quality in [0.4f32, 0.2, 0.0] {
+        let smaller = vorbis::encode_at(&stereo, 2, decoded.rate, quality, cancel)?;
+        if within(&smaller) {
+            return Ok(smaller);
+        }
+    }
+    Err(err("audio_too_large", "The song is too long to be hosted with the level, even at the lowest quality the index accepts.",
+            "Submit the level without its audio; players fetch it from the link."))
+}
+
+fn check_draft(draft: &Draft) -> Result<()> {
+    if !draft.level_zip.is_file() {
+        return Err(err("no_level", "Choose the built level (.zip) first.", ""));
+    }
+    if let Some(problem) = link_problem(draft.source_url.trim()) {
+        return Err(err("bad_source", format!("The link to the recording is not usable: {problem}."),
+                       "Paste the https address where the exact recording you charted to can be found. Normally that is its YouTube page."));
+    }
+    if draft.include_audio {
+        if !LICENCES.contains(&draft.licence.as_str()) {
+            return Err(err("bad_audio_licence", "Say why you may share the audio.", "Choose one of the listed reasons, or leave the audio out."));
+        }
+        if draft.licence_note.trim().chars().count() < 20 {
+            return Err(err("bad_audio_licence", "Say in a sentence why you may share this recording.",
+                           "For example: \"I wrote and recorded this piece myself.\" Or leave the audio out."));
+        }
+    }
+    Ok(())
+}
+
+fn percent(text: &str) -> String {
+    text.bytes().map(|byte| match byte {
+        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+        other => format!("%{other:02X}"),
+    }).collect()
+}
+
+fn clip(text: &str, limit: usize) -> String {
+    text.chars().take(limit).collect()
+}
+
+/// The new-issue page of the index repository with the "Level submission" form filled in. The person
+/// attaches the submission file there themselves and presses the button.
+pub fn issue_url(repository: &str, title: &str, draft: &Draft) -> String {
+    let fields: [(&str, String); 10] = [
+        ("template", ISSUE_TEMPLATE.to_string()),
+        ("title", format!("Submission: {}", clip(title, 120))),
+        ("level_title", clip(title, 120)),
+        ("song_title", clip(&draft.song_title, 120)),
+        ("artist", clip(&draft.artist, 120)),
+        ("mapper", clip(&draft.mapper, 120)),
+        ("source_url", draft.source_url.trim().to_string()),
+        ("description", clip(&draft.description, 1500)),
+        ("tags", clip(&draft.tags.join(", "), 200)),
+        ("audio_declaration", if draft.include_audio { AUDIO_INCLUDED } else { AUDIO_NOT_INCLUDED }.to_string()),
+    ];
+    let mut query: Vec<String> = fields.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| format!("{name}={}", percent(value))).collect();
+    if draft.include_audio {
+        query.push(format!("licence={}", percent(&format!("{}: {}", draft.licence, clip(draft.licence_note.trim(), 400)))));
+    }
+    format!("https://github.com/{repository}/issues/new?{}", query.join("&"))
+}
+
+/// The page that lists open submissions, for a repository name that is safe to put in an address.
+pub fn repository_ok(repository: &str) -> bool {
+    let mut parts = repository.split('/');
+    let name = |part: Option<&str>| part.is_some_and(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)));
+    name(parts.next()) && name(parts.next()) && parts.next().is_none()
+}
+
+/// `folder` as a ZIP whose one top folder is the slug: the submission file.
+fn zip_folder(folder: &Path, slug: &str) -> Result<Vec<u8>> {
+    let mut names: Vec<String> = std::fs::read_dir(folder).map_err(|error| io("Could not read the packed level", error))?
+        .filter_map(|entry| entry.ok()).filter(|entry| entry.path().is_file()).map(|entry| entry.file_name().to_string_lossy().to_string()).collect();
+    names.sort();
+    let mut entries = Vec::new();
+    for name in names {
+        let content = std::fs::read(folder.join(&name)).map_err(|error| io(&format!("Could not read {name}"), error))?;
+        // Stored: the level ZIP, the images and the audio are already compressed; the manifest is small.
+        entries.push(Entry::new(&format!("{slug}/{name}"), &content, if name.ends_with(".json") { 8 } else { 0 }));
+    }
+    Ok(levelzip::write(&entries))
+}
+
+/// Pack, check and wrap a level for submission. Writes under `submissions/` in the data folder.
+pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progress: &dyn Fn(&str)) -> Result<Submission> {
+    check_draft(draft)?;
+    if !repository_ok(env.settings.repository()) {
+        return Err(err("bad_repository", "The index repository named in Settings is not \"owner/name\".", "Correct it on the Settings page."));
+    }
+    on_progress("Reading the level");
+    let opened = open(&draft.level_zip)?;
+    let root = env.data.join("submissions");
+    let work = root.join("work");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).map_err(|error| io("Could not create the submissions folder", error))?;
+    let result = (|| {
+        std::fs::write(work.join("song.ogg"), &opened.song).map_err(|error| io("Could not write a scratch file", error))?;
+        on_progress("Listening to the song");
+        let decoded = decode_file(&work.join("song.ogg"))?;
+        let print = fingerprint::fingerprint(&resample(&decoded.mono(), 1, decoded.rate, SR))?;
+        drop(decoded);
+        let print_file = work.join("fingerprint.json");
+        std::fs::write(&print_file, serde_json::to_vec(&print).expect("a fingerprint serialises")).map_err(|error| io("Could not write a scratch file", error))?;
+        let cache = sequences::cache_path(&env.data);
+        if opened.has_sequences && !cache.is_file() {
+            return Err(err("no_sequences", "The app has not read the enemy movements from your game yet, and it needs them to check that this level uses only the game's own.",
+                           "Send any level to your headset once (Library page). The app reads them then."));
+        }
+        let packs = work.join("packs");
+        let mut args: Vec<std::ffi::OsString> = vec!["pack".into(), draft.level_zip.clone().into(), packs.clone().into(), "--json".into(), "--overwrite".into(),
+            "--fingerprint".into(), print_file.into(), "--sequences".into(), cache.into(), "--source-url".into(), draft.source_url.trim().into()];
+        let mut option = |name: &str, value: &str| {
+            if !value.trim().is_empty() {
+                args.push(name.into());
+                args.push(value.trim().into());
+            }
+        };
+        option("--song-title", &draft.song_title);
+        option("--artist", &draft.artist);
+        option("--mapper", &draft.mapper);
+        option("--description", &draft.description);
+        for tag in &draft.tags {
+            option("--tag", tag);
+        }
+        if let Some(hint) = draft.start_offset_hint.filter(|hint| hint.is_finite() && *hint != 0.0) {
+            args.push("--start-offset-hint".into());
+            args.push(format!("{hint}").into());
+        }
+        if draft.include_audio {
+            on_progress("Preparing the audio");
+            let hosted = work.join("audio.ogg");
+            std::fs::write(&hosted, hosted_audio(&opened.song, cancel, &work)?).map_err(|error| io("Could not write a scratch file", error))?;
+            args.extend(["--include-audio".into(), "--audio-file".into(), hosted.into(), "--licence".into(), draft.licence.clone().into(),
+                         "--licence-note".into(), draft.licence_note.trim().into()]);
+        }
+        on_progress("Packing the level and drawing its preview pictures");
+        let borrowed: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_os_str()).collect();
+        let (ok, packed) = run_helper(env, &borrowed, cancel)?;
+        if !ok || packed["ok"] != true {
+            return Err(err(packed["code"].as_str().unwrap_or("share_helper_failed"), packed["message"].as_str().unwrap_or("The level could not be packed.").to_string(), ""));
+        }
+        let slug = crate::device::safe_name(packed["slug"].as_str().unwrap_or(""))?.to_string();
+        let folder = packs.join(&slug);
+        on_progress("Checking the level");
+        let (_, report) = run_helper(env, &["validate".as_ref(), "--strict".as_ref(), "--json".as_ref(), folder.as_os_str()], cancel)?;
+        let list = |value: &serde_json::Value| value.as_array().map(|problems| problems.iter().map(|problem| Problem {
+            code: problem["code"].as_str().unwrap_or("").to_string(), message: problem["message"].as_str().unwrap_or("").to_string() }).collect::<Vec<_>>()).unwrap_or_default();
+        let mut problems = list(&report["problems"]);
+        problems.extend(list(&report["levels"][0]["problems"]));
+        let passed = report["ok"] == true && problems.is_empty();
+        if !passed && problems.is_empty() {
+            problems.push(Problem { code: "unknown".into(), message: "The check failed without saying why.".into() });
+        }
+        let title = packed["title"].as_str().unwrap_or(&slug).to_string();
+        // The packed folder is kept under its own name, so the person can look at what would be sent.
+        let kept = root.join(&slug);
+        let _ = std::fs::remove_dir_all(&kept);
+        std::fs::rename(&folder, &kept).map_err(|error| io("Could not keep the packed level", error))?;
+        let mut submission = Submission { ok: passed, slug: slug.clone(), title: title.clone(), folder: kept.to_string_lossy().to_string(), problems,
+                                          previews: packed["previews"].as_u64().unwrap_or(0), ..Default::default() };
+        if passed {
+            on_progress("Writing the submission file");
+            let file = root.join(format!("{slug}.gunkata-submission.zip"));
+            write_atomic(&file, &zip_folder(&kept, &slug)?)?;
+            submission.file = file.to_string_lossy().to_string();
+            submission.issue_url = issue_url(env.settings.repository(), &title, draft);
+        }
+        Ok(submission)
+    })();
+    let _ = std::fs::remove_dir_all(&work);
+    result
+}

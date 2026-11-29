@@ -73,3 +73,34 @@ th { color: var(--muted); font-weight: 500; border-top: 0; }
 .steps.setup li { padding-top: 12px; padding-bottom: 12px; }
 .steps.setup li.todo { opacity: .6; }
 input[type="checkbox"] { width: auto; margin-right: 8px; }
+.hidden { display: none !important; }
+select, textarea { font: inherit; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); background: #11151a; color: var(--text); }
+textarea { width: 100%; resize: vertical; }
+select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.inline { display: flex; align-items: center; font-weight: 400; }
+.controls { display: grid; gap: 10px; margin: 6px 0 4px; }
+.grid.virtual { align-content: start; }
+.grid.virtual .card { height: 298px; }
+.card .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .body > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 20px; }
+.stars { color: var(--warn); }
+.tag.theme { background: #26303a; color: var(--text); }
+.tag.good { background: #1f3a2a; color: var(--good); }
+.link { user-select: all; -webkit-user-select: all; }
+.bar { height: 10px; border-radius: 5px; background: #11151a; border: 1px solid var(--line); overflow: hidden; margin: 4px 0 10px; }
+.bar .fill { height: 100%; background: var(--accent); transition: width .2s; }
+.bar .fill.failed { background: var(--bad); }
+.bar .fill.done { background: var(--good); }
+.overlay { display: none; position: fixed; inset: 0; background: rgba(8, 10, 13, .72); align-items: center; justify-content: center; padding: 24px; z-index: 10; }
+.overlay.open { display: flex; }
+.dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; width: min(820px, 100%); max-height: 100%; overflow-y: auto; }
+.dialog h3 { margin-top: 6px; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+.halves.one { grid-template-columns: 1fr; }
+.half { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.drop { border: 1px dashed var(--muted); border-radius: 8px; padding: 14px; text-align: center; margin: 10px 0; }
+@media (max-width: 760px) { .halves { grid-template-columns: 1fr; } }
+.note p { max-width: 62ch; }
+.note .signoff { margin-top: 14px; font-weight: 600; }
+.dialog.note { width: min(640px, 100%); }
+.dialog.note .row { margin-top: 16px; }

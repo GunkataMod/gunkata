@@ -1,0 +1,472 @@
+"""The level index repository's tools (docs/index-repo/tools): ratings from fixture API answers, and the
+maintainer's review commands against a fake ``gh``. Nothing here contacts GitHub."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / 'docs' / 'index-repo' / 'tools'
+FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'github'
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ratings = load('index_ratings', TOOLS / 'ratings.py')
+review = load('index_review', TOOLS / 'review.py')
+API = 'https://api.github.com'
+
+
+class FakeGitHub:
+    """Answers API addresses from a table and remembers what was asked."""
+
+    def __init__(self, table):
+        self.table = table
+        self.asked = []
+
+    def __call__(self, url):
+        assert url.startswith(API), url
+        path = url[len(API):]
+        self.asked.append(path)
+        if path not in self.table:
+            raise ratings.FetchError(f'{url} answered HTTP 404')
+        answer = self.table[path]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class RatingsTests(unittest.TestCase):
+    def setUp(self):
+        self.table = json.loads((FIXTURES / 'ratings_api.json').read_text())
+
+    def test_each_persons_latest_rating_counts_and_bots_do_not(self):
+        github = FakeGitHub(self.table)
+        notes = []
+        result = ratings.collect('o/r', github, known={'neon-run', 'quiet-hall', 'odd-votes'}, warn=notes.append)
+        self.assertEqual(result['format'], 1)
+        self.assertEqual(result['repository'], 'o/r')
+        # ann's later 3 replaces her 5; bob 4; dee 4; the bot and the comment without a rating are left out.
+        self.assertEqual(result['levels']['neon-run'],
+                         {'average': 3.67, 'count': 3, 'thread': 'https://github.com/o/r/issues/3'})
+        # A thread nobody has rated still has an address for "Rate this level".
+        self.assertEqual(result['levels']['quiet-hall'],
+                         {'average': None, 'count': 0, 'thread': 'https://github.com/o/r/issues/4'})
+        # 0, 6, "five", a sentence and 4.5 are not ratings.
+        self.assertEqual(result['levels']['odd-votes']['count'], 0)
+        # A level that is no longer in the library, a pull request and an issue naming no level are left out.
+        self.assertEqual(sorted(result['levels']), ['neon-run', 'odd-votes', 'quiet-hall'])
+        self.assertTrue(any('second thread for neon-run' in note and 'issue 3 is used' in note for note in notes), notes)
+        # Threads without comments, the duplicate and the dropped level cost no request.
+        self.assertEqual(sorted(path for path in github.asked if '/comments' in path),
+                         ['/repos/o/r/issues/3/comments?per_page=100&page=1',
+                          '/repos/o/r/issues/8/comments?per_page=100&page=1'])
+
+    def test_long_lists_are_read_page_by_page(self):
+        base = '/repos/o/r/issues'
+        issues = [{'number': n, 'html_url': f'https://github.com/o/r/issues/{n}', 'comments': 0,
+                   'body': f'<!-- gunkata-level: level-{n} -->'} for n in range(1, 131)]
+        issues[0]['comments'] = 150
+        comments = [{'user': {'login': f'user{n}', 'type': 'User'}, 'body': f'Rating: {1 + n % 5}',
+                     'created_at': '2026-01-01T00:00:00Z'} for n in range(150)]
+        github = FakeGitHub({
+            f'{base}?labels=level-rating&state=all&per_page=100&page=1': issues[:100],
+            f'{base}?labels=level-rating&state=all&per_page=100&page=2': issues[100:],
+            f'{base}/1/comments?per_page=100&page=1': comments[:100],
+            f'{base}/1/comments?per_page=100&page=2': comments[100:]})
+        result = ratings.collect('o/r', github)
+        self.assertEqual(len(result['levels']), 130)
+        self.assertEqual(result['levels']['level-1'], {'average': 3.0, 'count': 150,
+                                                       'thread': 'https://github.com/o/r/issues/1'})
+        self.assertEqual(len(github.asked), 4)
+
+    def test_the_file_is_the_same_bytes_every_time_and_has_no_date(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch) / 'ratings.json'
+            levels = Path(scratch) / 'levels'
+            for slug in ('neon-run', 'quiet-hall'):
+                (levels / slug).mkdir(parents=True)
+                (levels / slug / 'manifest.json').write_text('{}')
+            argv = ['--repo', 'o/r', '--out', str(out), '--levels', str(levels)]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(ratings.main(argv, get=FakeGitHub(self.table)), 0)
+                first = out.read_bytes()
+                self.assertEqual(ratings.main(argv, get=FakeGitHub(self.table)), 0)
+            self.assertEqual(out.read_bytes(), first)
+            written = json.loads(first)
+            self.assertEqual(sorted(written['levels']), ['neon-run', 'quiet-hall'])
+            self.assertEqual(sorted(written), ['format', 'levels', 'repository'])
+
+    def test_a_rate_limit_writes_nothing_and_keeps_the_old_file(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch) / 'ratings.json'
+            out.write_text('OLD')
+            table = dict(self.table)
+            table['/repos/o/r/issues/8/comments?per_page=100&page=1'] = ratings.FetchError(
+                'https://api.github.com/... answered HTTP 403 (rate limit reached or access refused)')
+            errors = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                status = ratings.main(['--repo', 'o/r', '--out', str(out)], get=FakeGitHub(table))
+            self.assertEqual(status, 1)
+            self.assertIn('Nothing was written', errors.getvalue())
+            self.assertEqual(out.read_text(), 'OLD')
+            self.assertEqual(os.listdir(scratch), ['ratings.json'])
+
+    def test_http_errors_become_fetch_errors(self):
+        import urllib.error
+        from unittest import mock
+        for code in (403, 429, 500):
+            error = urllib.error.HTTPError('https://api.github.com/x', code, 'no', {}, None)
+            with mock.patch('urllib.request.urlopen', side_effect=error):
+                with self.assertRaises(ratings.FetchError) as caught:
+                    ratings.http_get('https://api.github.com/x')
+            self.assertEqual('rate limit' in str(caught.exception), code != 500)
+
+    def test_the_token_is_sent_only_when_there_is_one(self):
+        from unittest import mock
+        seen = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        def opened(request, timeout):
+            seen.append(request.get_header('Authorization'))
+            return Answer(b'[]')
+        with mock.patch('urllib.request.urlopen', side_effect=opened):
+            ratings.http_get('https://api.github.com/x')
+            ratings.http_get('https://api.github.com/x', 'secret')
+        self.assertEqual(seen, [None, 'Bearer secret'])
+
+    def test_the_thread_body_names_the_level_and_is_found_again(self):
+        body = ratings.thread_body('neon-run', 'Neon Run')
+        self.assertEqual(ratings.MARKER.search(body).group(1), 'neon-run')
+        self.assertIn('Rating: 4', body)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(ratings.main(['thread-body', 'neon-run', 'Neon Run']), 0)
+        self.assertEqual(out.getvalue(), body)
+        self.assertIsNone(ratings.rating_of(body), 'the instructions in the thread are not themselves a rating')
+
+
+# ---------------------------------------------------------------- review
+
+FAKE_GH = '''#!/usr/bin/env python3
+import json, os, sys
+home = os.environ['FAKE_GH_HOME']
+with open(os.path.join(home, 'calls.jsonl'), 'a') as log:
+    log.write(json.dumps(sys.argv[1:]) + '\\n')
+state = json.load(open(os.path.join(home, 'state.json')))
+args = sys.argv[1:]
+if args[:2] == ['issue', 'list']:
+    print(json.dumps(state['issues']))
+elif args[:2] == ['issue', 'view']:
+    found = [issue for issue in state['issues'] if str(issue['number']) == args[2]]
+    if not found:
+        print('GraphQL: Could not resolve to an issue', file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps(found[0]))
+elif args[:2] == ['issue', 'close']:
+    print('closed')
+else:
+    print('unexpected call', file=sys.stderr)
+    sys.exit(1)
+'''
+
+try:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import test_share as share_helpers
+    HAVE_AUDIO_TOOLS = share_helpers.np is not None and bool(share_helpers.FFMPEG)
+except Exception:                                   # pragma: no cover - the share tests are being edited
+    share_helpers, HAVE_AUDIO_TOOLS = None, False
+finally:
+    sys.path.pop(0)
+
+ATTACHED = 'https://github.com/user-attachments/files/123456/test-song-test-stage.gunkata-submission.zip'
+
+
+def submission_zip(entries):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for name, body in entries:
+            archive.writestr(zipfile.ZipInfo(name), body)
+    return buffer.getvalue()
+
+
+class SubmissionFileTests(unittest.TestCase):
+    """What a submission ZIP may hold. Needs no audio tools: the contents are never read as a level here."""
+
+    GOOD = [('a-level/manifest.json', b'{}'), ('a-level/level.gunkata.zip', b'PK'), ('a-level/cover.png', b'x'),
+            ('a-level/preview-1.png', b'x'), ('a-level/audio.ogg', b'x')]
+
+    def refused(self, entries):
+        with self.assertRaises(review.ReviewError) as caught:
+            review.read_submission(submission_zip(entries))
+        return str(caught.exception)
+
+    def test_a_plain_pack_is_read(self):
+        slug, files = review.read_submission(submission_zip(self.GOOD))
+        self.assertEqual(slug, 'a-level')
+        self.assertEqual(sorted(files), ['audio.ogg', 'cover.png', 'level.gunkata.zip', 'manifest.json', 'preview-1.png'])
+
+    def test_hostile_files_are_refused(self):
+        good = self.GOOD
+        self.assertIn("'../x'", self.refused(good + [('../x', b'x')]))
+        self.assertIn('a-level/../../x', self.refused(good + [('a-level/../../x', b'x')]))
+        self.assertIn('/etc/passwd', self.refused(good + [('/etc/passwd', b'x')]))
+        self.assertIn('notes.txt', self.refused(good + [('a-level/notes.txt', b'x')]))
+        self.assertIn('run.sh', self.refused(good + [('a-level/run.sh', b'#!/bin/sh')]))
+        self.assertIn('song.mp3', self.refused(good + [('a-level/song.mp3', b'x')]))
+        self.assertIn('deeper', self.refused(good + [('a-level/deeper/manifest.json', b'{}')]))
+        self.assertIn('exactly one level folder', self.refused(good + [('other/manifest.json', b'{}')]))
+        self.assertIn('exactly one level folder', self.refused([('Bad Name/manifest.json', b'{}'),
+                                                               ('Bad Name/level.gunkata.zip', b'x')]))
+        self.assertIn('manifest.json', self.refused(good[1:]))
+        self.assertIn('limits', self.refused(good + [('a-level/preview-2.png', b'\0' * (review.MAX_UNPACKED_BYTES + 1))]))
+        self.assertIn('limits', self.refused([(f'a-level/preview-{n}.png', b'x') for n in range(1, 30)]))
+        self.assertIn('not a ZIP', self.refused_bytes(b'not a zip at all'))
+        # A symbolic link, and the same name twice.
+        link = zipfile.ZipInfo('a-level/cover.png')
+        link.external_attr = 0o120777 << 16
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('a-level/manifest.json', b'{}')
+            archive.writestr('a-level/level.gunkata.zip', b'x')
+            archive.writestr(link, b'/etc/passwd')
+        self.assertIn('cover.png', self.refused_bytes(buffer.getvalue()))
+
+    def refused_bytes(self, data):
+        with self.assertRaises(review.ReviewError) as caught:
+            review.read_submission(data)
+        return str(caught.exception)
+
+    def test_only_a_github_attachment_address_is_taken_from_the_issue(self):
+        self.assertEqual(review.attachment_url(f'Here it is: [file]({ATTACHED}) thanks'), ATTACHED)
+        older = 'https://github.com/some-one/gunkata-levels/files/99/my-level.gunkata-submission.zip'
+        self.assertEqual(review.attachment_url(older), older)
+        for body in ('', 'https://evil.example/files/1/x.gunkata-submission.zip',
+                     'https://github.com/user-attachments/files/12/level.zip',
+                     'https://github.com.evil.example/user-attachments/files/1/x.gunkata-submission.zip',
+                     'http://github.com/user-attachments/files/1/x.gunkata-submission.zip'):
+            with self.assertRaises(review.ReviewError):
+                review.attachment_url(body)
+        with self.assertRaises(review.ReviewError):
+            review.attachment_url(ATTACHED + ' and ' + ATTACHED.replace('123456', '7'))
+
+
+@unittest.skipUnless(HAVE_AUDIO_TOOLS, 'needs numpy and ffmpeg to pack a level')
+class ReviewTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = Path(tempfile.mkdtemp(prefix='gunkata-review-test-'))
+        share = share_helpers.share
+        ogg = cls.scratch / 'charted.ogg'
+        share.encode_ogg(share_helpers.FFMPEG, share_helpers.song(21), share_helpers.RATE, ogg)
+        level = share_helpers.level_zip(cls.scratch / 'level.zip', ogg.read_bytes())
+        cls.pack = share.pack(level, cls.scratch / 'packed', previews=False,
+                              source_url='https://example.org/watch?v=abc')
+        (cls.pack / 'preview-1.png').write_bytes(share_helpers.png(96, 64))
+        manifest = json.loads((cls.pack / 'manifest.json').read_text())
+        manifest['files']['previews'] = ['preview-1.png']
+        (cls.pack / 'manifest.json').write_text(json.dumps(manifest, indent=1) + '\n')
+        cls.slug = cls.pack.name
+        cls.submission = submission_zip([(f'{cls.slug}/{path.name}', path.read_bytes())
+                                         for path in sorted(cls.pack.iterdir())])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(dir=self.scratch))
+        (self.root / 'levels').mkdir()
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.home = Path(tempfile.mkdtemp(dir=self.scratch))
+        gh = self.home / 'gh'
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
+        self.issues = [
+            {'number': 12, 'title': 'Submission: Test Song - Test Stage', 'author': {'login': 'mapper1'},
+             'createdAt': '2026-11-20T10:00:00Z', 'url': 'https://github.com/o/r/issues/12',
+             'body': f'### Level title\n\nTest Song\n\n### Submission file\n\n[file]({ATTACHED})\n'},
+            {'number': 13, 'title': 'Submission: No file', 'author': {'login': 'mapper2'},
+             'createdAt': '2026-11-21T10:00:00Z', 'url': 'https://github.com/o/r/issues/13', 'body': 'I forgot it'}]
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        self.environment = {'GUNKATA_GH': str(gh), 'FAKE_GH_HOME': str(self.home),
+                            'GUNKATA_SHARE_TOOL': str(share_helpers.TOOL)}
+        self.downloads = []
+
+    def run_tool(self, *argv, data=None):
+        from unittest import mock
+
+        def fake_download(url):
+            self.downloads.append(url)
+            return self.submission if data is None else data
+        out, errors = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, self.environment), mock.patch.object(review, 'download', fake_download), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+            status = review.main(['--root', str(self.root), *argv])
+        return status, out.getvalue(), errors.getvalue()
+
+    def calls(self):
+        path = self.home / 'calls.jsonl'
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+    def staged(self):
+        return subprocess.run(['git', '-C', str(self.root), 'diff', '--cached', '--name-only'], check=True,
+                              capture_output=True, text=True).stdout.split()
+
+    def test_list_shows_open_submissions(self):
+        status, out, _ = self.run_tool('list')
+        self.assertEqual(status, 0)
+        self.assertIn('#12', out)
+        self.assertIn('mapper1', out)
+        self.assertIn('2 open', out)
+        self.assertEqual(self.calls()[0][:4], ['issue', 'list', '--label', 'submission'])
+
+    def test_fetch_downloads_unpacks_and_validates(self):
+        status, out, errors = self.run_tool('fetch', '12')
+        self.assertEqual(status, 0, out + errors)
+        self.assertEqual(self.downloads, [ATTACHED])
+        folder = self.root / 'review' / f'12-{self.slug}'
+        self.assertEqual(sorted(path.name for path in (folder / self.slug).iterdir()),
+                         sorted(path.name for path in self.pack.iterdir()))
+        record = json.loads((folder / 'review.json').read_text())
+        self.assertEqual(sorted(record), ['attachment', 'author', 'fetched', 'issue', 'ok', 'problems', 'sha256',
+                                          'skipped', 'slug', 'title', 'url'])
+        self.assertEqual((record['issue'], record['author'], record['slug'], record['ok'], record['problems']),
+                         (12, 'mapper1', self.slug, True, []))
+        self.assertRegex(record['fetched'], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertIn('passes every check', out)
+        self.assertIn('Maintainer', out)
+        # Fetching again replaces the folder; the list marks it as fetched.
+        self.assertEqual(self.run_tool('fetch', '12')[0], 0)
+        self.assertIn('fetched', self.run_tool('list')[1].splitlines()[0])
+
+    def test_fetch_takes_a_file_and_reports_a_level_that_fails(self):
+        manifest = json.loads((self.pack / 'manifest.json').read_text())
+        manifest['source'] = None
+        entries = [(f'{self.slug}/{path.name}', path.read_bytes()) for path in sorted(self.pack.iterdir())
+                   if path.name != 'manifest.json'] + [(f'{self.slug}/manifest.json', json.dumps(manifest).encode())]
+        file = self.root / 'mine.gunkata-submission.zip'
+        file.write_bytes(submission_zip(entries))
+        status, out, _ = self.run_tool('fetch', '13', '--file', str(file))
+        self.assertEqual(status, 1)
+        self.assertEqual(self.downloads, [])
+        record = json.loads((self.root / 'review' / f'13-{self.slug}' / 'review.json').read_text())
+        self.assertFalse(record['ok'])
+        self.assertEqual([problem['code'] for problem in record['problems']], ['no_source'])
+        self.assertIn('no_source', out)
+        # It cannot be accepted.
+        status, _, errors = self.run_tool('accept', '13')
+        self.assertEqual(status, 2)
+        self.assertIn('not accepted', errors)
+        self.assertEqual(list((self.root / 'levels').iterdir()), [])
+
+    def test_fetch_refuses_an_issue_without_a_file_and_a_hostile_file(self):
+        status, _, errors = self.run_tool('fetch', '13')
+        self.assertEqual(status, 2)
+        self.assertIn('no attached', errors)
+        hostile = submission_zip([(f'{self.slug}/manifest.json', b'{}'), (f'{self.slug}/level.gunkata.zip', b'x'),
+                                  ('../escaped.txt', b'x')])
+        status, _, errors = self.run_tool('fetch', '12', data=hostile)
+        self.assertEqual(status, 2)
+        self.assertIn('Nothing was unpacked', errors)
+        self.assertFalse((self.root / 'review').exists())
+        self.assertFalse((self.root.parent / 'escaped.txt').exists())
+        status, _, errors = self.run_tool('fetch', '99')
+        self.assertEqual(status, 2)
+        self.assertIn('failed', errors)
+
+    def test_accept_adds_the_level_stages_it_and_runs_no_github_command(self):
+        self.assertEqual(self.run_tool('accept', '12')[0], 2, 'a submission must be fetched first')
+        self.assertEqual(self.run_tool('fetch', '12')[0], 0)
+        before = len(self.calls())
+        status, out, errors = self.run_tool('accept', '12')
+        self.assertEqual(status, 0, errors)
+        target = self.root / 'levels' / self.slug
+        manifest = json.loads((target / 'manifest.json').read_text())
+        self.assertRegex(manifest['added'], r'^\d{4}-\d{2}-\d{2}$')
+        index = json.loads((self.root / 'levels' / 'index.json').read_text())
+        self.assertEqual([(level['slug'], level['added']) for level in index['levels']],
+                         [(self.slug, manifest['added'])])
+        self.assertTrue((self.root / 'levels' / 'index.html').is_file())
+        staged = self.staged()
+        self.assertIn('levels/index.json', staged)
+        self.assertIn(f'levels/{self.slug}/manifest.json', staged)
+        self.assertFalse(any(name.startswith('review/') for name in staged))
+        # The commands are printed for the maintainer. None of them ran: no commit, no call to gh.
+        for command in ('git commit -m', 'git push', 'gh issue close 12 --comment', 'gh issue create --label level-rating'):
+            self.assertIn(command, out)
+        self.assertIn(f'gunkata-level: {self.slug}', out)
+        self.assertEqual(len(self.calls()), before)
+        log = subprocess.run(['git', '-C', str(self.root), 'log', '--oneline'], capture_output=True, text=True)
+        self.assertEqual(log.stdout.strip(), '', 'nothing was committed')
+        # The accepted level still passes as part of the library.
+        whole = share_helpers.share.validate(all_in=self.root / 'levels', strict=True)
+        self.assertTrue(whole['ok'], whole)
+        # A second accept needs --replace.
+        status, _, errors = self.run_tool('accept', '12')
+        self.assertEqual(status, 2)
+        self.assertIn('--replace', errors)
+        status, out, _ = self.run_tool('accept', '12', '--replace')
+        self.assertEqual(status, 0)
+        self.assertNotIn('gh issue create', out)
+
+    def test_reject_prints_the_command_and_posts_only_when_asked(self):
+        status, out, _ = self.run_tool('reject', '12', '--reason', 'The link is dead.')
+        self.assertEqual(status, 0)
+        self.assertIn('Nothing was posted', out)
+        self.assertIn("issue close 12 --reason 'not planned' --comment", out)
+        self.assertIn('The link is dead.', out)
+        self.assertEqual(self.calls(), [])
+        status, out, _ = self.run_tool('reject', '12', '--reason', 'The link is dead.', '--post')
+        self.assertEqual(status, 0)
+        call = self.calls()[-1]
+        self.assertEqual(call[:5], ['issue', 'close', '12', '--reason', 'not planned'])
+        self.assertIn('The link is dead.', call[-1])
+        self.assertEqual(self.run_tool('reject', '12', '--reason', '  ')[0], 2)
+
+
+class SampleFilesTests(unittest.TestCase):
+    """The files meant for the index repository agree with what the tools and the app expect."""
+
+    def test_the_issue_form_has_the_fields_the_app_fills(self):
+        text = (ROOT / 'docs' / 'index-repo' / '.github' / 'ISSUE_TEMPLATE' / 'level-submission.yml').read_text()
+        for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
+                      'audio_declaration', 'licence', 'submission_file', 'checks'):
+            self.assertIn(f'    id: {field}\n', text)
+        self.assertIn('labels: ["submission"]', text)
+        self.assertEqual(review.LABEL, 'submission')
+        self.assertEqual((ratings.LABEL, review.RATING_LABEL), ('level-rating', 'level-rating'))
+
+    def test_the_workflows_say_they_are_untested_and_never_paste_issue_text_into_a_script(self):
+        folder = ROOT / 'docs' / 'index-repo' / '.github' / 'workflows'
+        for name in ('levels.yml', 'submission.yml'):
+            text = (folder / name).read_text()
+            self.assertTrue(text.startswith('# UNTESTED SAMPLE'), name)
+            self.assertNotIn('pull_request_target', text.replace('never pull_request_target', ''))
+        text = (folder / 'submission.yml').read_text()
+        script = text[text.index("python3 - <<'PY'"):]
+        self.assertNotIn('${{', script[:script.index('PY\n', 20)])
+        self.assertIn('ISSUE_BODY: ${{ github.event.issue.body }}', text)
+
+
+if __name__ == '__main__':
+    unittest.main()

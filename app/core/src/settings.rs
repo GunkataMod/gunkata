@@ -20,6 +20,21 @@ pub struct Settings {
     /// Largest difference in where the music starts that is corrected without asking.
     pub max_offset_seconds: f64,
     pub serial: String,
+    /// The song helper (yt-dlp) to run. Empty: the copy the app installed at the user's request, else one found on this computer.
+    pub ytdlp_path: String,
+    /// How a song the level does not carry is obtained: "" (ask), "helper" (fetch it from the level's link)
+    /// or "manual" (the user always adds the file; never ask about the helper again).
+    pub song_choice: String,
+    /// Show the Maintainer page: playtest submissions fetched by the index repository's tools/review.py.
+    pub maintainer: bool,
+    /// The `review` folder of a clone of the index repository.
+    pub review_dir: String,
+    /// Empty: the share helper inside the app. Otherwise a program with the interface of tools/share_level.py.
+    pub share_helper: String,
+    /// Empty: `INDEX_REPOSITORY`. "owner/name" of the GitHub repository submissions are sent to.
+    pub index_repository: String,
+    /// Empty: `fetcher::RELEASE_BASE`. Where the song helper is downloaded from; set only by tests.
+    pub ytdlp_release_base: String,
 }
 
 // ============================================================================================
@@ -32,6 +47,9 @@ pub struct Settings {
 // ============================================================================================
 pub const DEFAULT_INDEX_SOURCE: &str = "";
 
+/// The GitHub repository of the public level index: submissions are opened there as issues, by the user, in the browser.
+pub const INDEX_REPOSITORY: &str = "mikecerisano/gunkata-levels";
+
 /// True once a public library address has been compiled in.
 pub fn default_library_configured() -> bool {
     !DEFAULT_INDEX_SOURCE.trim().is_empty()
@@ -42,12 +60,17 @@ impl Settings {
     pub fn library_source(&self) -> &str {
         if self.index_source.trim().is_empty() { DEFAULT_INDEX_SOURCE } else { self.index_source.trim() }
     }
+
+    pub fn repository(&self) -> &str {
+        if self.index_repository.trim().is_empty() { INDEX_REPOSITORY } else { self.index_repository.trim() }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings { adb_path: String::new(), index_source: String::new(), modkit_helper: String::new(), modkit_gun_entry: false, setup_done: false,
-                   max_offset_seconds: 5.0, serial: String::new() }
+                   max_offset_seconds: 5.0, serial: String::new(), ytdlp_path: String::new(), song_choice: String::new(), maintainer: false,
+                   review_dir: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new() }
     }
 }
 

@@ -46,7 +46,7 @@ About 290 crates, all under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, Unlice
 | vorbis_rs, aotuv_lancer_vorbis_sys, ogg_next_sys | BSD-3-Clause | Ogg Vorbis encoding. These compile and link **libvorbis with the aoTuV and Lancer patches** and **libogg** (both BSD-3-Clause, Xiph.Org Foundation) into the app. This is the "small bundled encoder": no pure-Rust Vorbis encoder of proven quality exists yet. |
 | rustfft, base64, flate2 | MIT OR Apache-2.0 | fingerprint, manifest tables |
 | zlib-rs | Zlib | inflate/deflate |
-| ureq, rustls, webpki-roots | MIT OR Apache-2.0, ISC, CDLA-Permissive-2.0 (the root certificate list) | downloading the level library |
+| ureq, rustls, webpki-roots | MIT OR Apache-2.0, ISC, CDLA-Permissive-2.0 (the root certificate list) | downloading the level library and, when the user asks for it, the song helper |
 | ring | Apache-2.0 AND ISC | TLS |
 | cssparser, selectors, dtoa-short, option-ext | MPL-2.0 | used by Tauri; unmodified |
 | icu_* , zerovec, yoke and friends, unicode-ident | Unicode-3.0 | URL and text handling |
@@ -57,3 +57,9 @@ The system's own web view (WKWebView, WebView2, WebKitGTK) is used and not shipp
 ## Not shipped
 
 ffmpeg, Python for audio matching, and numpy outside the helper are no longer used by the app. `tools/share_level.py` still uses numpy and ffmpeg when a level author packs a level; that tool is not part of the app.
+
+## Not bundled: the song helper
+
+yt-dlp (https://github.com/yt-dlp/yt-dlp, the Unlicense) is not part of the app and is not in any of its packages; `release-macos.sh` fails if a file of that name is found inside the bundle. The app downloads it from that project's releases only when the user presses "Install", into the app's data folder, or uses a copy the user already has. `README.md`, "The song", describes it.
+
+The share helper `gunkata-share` in `helper/gunkata-modkit/` is this project's own `tools/share_level.py`, frozen with the Python, numpy and Pillow listed above.

@@ -11,7 +11,7 @@ use gunkata_core::device::{self, OBB_NAME, PACKAGE};
 use gunkata_core::hashing::{sha256_bytes, sha256_file};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::settings::Settings;
-use gunkata_core::{install, library, modkit, Env};
+use gunkata_core::{fetcher, install, library, modkit, review, submit, Env};
 
 const ORIGINAL: &[u8] = b"ORIGINAL GAME DATA FOR 1.6.0.2";
 const SERIAL: &str = "QUEST1";
@@ -45,7 +45,9 @@ impl World {
         // The real original's hash is bundled; the test's stand-in is declared here.
         fs::write(data.join("modkit/known.json"), serde_json::json!([{ "sha256": sha256_bytes(ORIGINAL), "kind": "original",
             "game_version": "1.6.0.2", "label": "Original game file", "features": [] }]).to_string()).unwrap();
-        let settings = Settings { adb_path: adb.to_string_lossy().into(), modkit_helper: helper.to_string_lossy().into(), ..Settings::default() };
+        // No test may ever start a real yt-dlp: the song helper is a file that does not exist unless a test makes a fake one.
+        let settings = Settings { adb_path: adb.to_string_lossy().into(), modkit_helper: helper.to_string_lossy().into(),
+                                  ytdlp_path: dir.path().join("no-yt-dlp").to_string_lossy().into(), ..Settings::default() };
         let world = World { dir, env: Env { data, settings } };
         world.set_devices(serde_json::json!([{ "serial": SERIAL, "state": "device", "model": "Quest_3", "product": "eureka", "version": version }]));
         fs::write(world.obb(), ORIGINAL).unwrap();
@@ -503,7 +505,7 @@ fn the_real_helper_reads_the_sequences_from_the_real_game_file() {
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
     let (result, progress) = run_install(&world, &request);
     result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
     let cache = gunkata_core::sequences::load(&world.env.data).unwrap();
     println!("{} sequences read from the real game file", cache.len());
     assert!(cache.len() > 100);
@@ -563,26 +565,64 @@ fn fixture() -> Option<&'static Path> {
 
 /// Serve a folder over HTTP on a free local port, for as long as the test process lives.
 fn serve(folder: PathBuf) -> String {
+    serve_logged(folder).0
+}
+
+/// What a test can see and do to its server: each request as "path status", and a switch that makes it hang up.
+#[derive(Clone, Default)]
+struct Server {
+    log: std::sync::Arc<Mutex<Vec<String>>>,
+    down: std::sync::Arc<AtomicBool>,
+}
+
+/// As `serve`, answering `If-None-Match` with 304 when the file has not changed (its ETag is its hash).
+fn serve_logged(folder: PathBuf) -> (String, Server) {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
+    let server = Server::default();
+    let seen = server.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            if seen.down.load(Ordering::SeqCst) {
+                continue;                                   // dropped without an answer, like a network that is gone
+            }
             let mut line = String::new();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             reader.read_line(&mut line).unwrap();
+            let mut held = String::new();
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap_or(0) == 0 || header.trim().is_empty() {
+                    break;
+                }
+                if let Some(value) = header.to_ascii_lowercase().strip_prefix("if-none-match:") {
+                    held = value.trim().to_string();
+                }
+            }
             let path = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').replace("%20", " ");
             let mut stream = stream;
-            match fs::read(folder.join(&path)) {
+            let status = match fs::read(folder.join(&path)) {
                 Ok(body) => {
-                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
-                    stream.write_all(&body).unwrap();
+                    let etag = format!("\"{}\"", &sha256_bytes(&body)[..16]);
+                    if held == etag {
+                        write!(stream, "HTTP/1.1 304 Not Modified\r\nETag: {etag}\r\nConnection: close\r\n\r\n").unwrap();
+                        304
+                    } else {
+                        write!(stream, "HTTP/1.1 200 OK\r\nETag: {etag}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                        stream.write_all(&body).unwrap();
+                        200
+                    }
                 }
-                Err(_) => write!(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap(),
-            }
+                Err(_) => {
+                    write!(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                    404
+                }
+            };
+            seen.log.lock().unwrap().push(format!("{path} {status}"));
         }
     });
-    address
+    (address, server)
 }
 
 #[test]
@@ -591,11 +631,11 @@ fn a_library_loads_from_a_folder_with_or_without_an_index() {
     let source = library::parse_source(&fixture.join("library").to_string_lossy()).unwrap();
     let index = library::load_index(&source).unwrap();
     let slugs: Vec<&str> = index.levels.iter().map(|level| level.slug.as_str()).collect();
-    assert_eq!(slugs, ["kit-song-arena", "stock-song-arena"]);
-    assert_eq!(index.levels[0].requires, ["obstacleSet:Hidden", "enemySet:Marines"]);
-    assert!(index.levels[1].requires.is_empty());
-    assert_eq!(index.levels[1].song.artist, "Nobody");
-    assert!(library::read_image(&source, index.levels[1].cover.as_ref().unwrap()).unwrap().starts_with(b"\x89PNG"));
+    assert_eq!(slugs, ["cleared-song-arena", "kit-song-arena", "stock-song-arena"]);
+    assert_eq!(index.levels[1].requires, ["obstacleSet:Hidden", "enemySet:Marines"]);
+    assert!(index.levels[2].requires.is_empty());
+    assert_eq!(index.levels[2].song.artist, "Nobody");
+    assert!(library::read_image(&source, index.levels[2].cover.as_ref().unwrap()).unwrap().starts_with(b"\x89PNG"));
 
     let copy = tempfile::tempdir().unwrap();
     for slug in &slugs {
@@ -639,7 +679,7 @@ fn a_library_loads_from_a_url_and_downloads_are_checked() {
     let address = serve(fixture.join("library"));
     let source = library::parse_source(&format!("{address}/index.json")).unwrap();
     let index = library::load_index(&source).unwrap();
-    assert_eq!(index.levels.len(), 2);
+    assert_eq!(index.levels.len(), 3);
     let cache = tempfile::tempdir().unwrap();
     let entry = library::find(&index, "stock-song-arena").unwrap();
     let folder = library::prepare_level(&source, entry, cache.path()).unwrap();
@@ -690,7 +730,7 @@ fn a_stock_level_is_matched_built_pushed_and_verified() {
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
     let (result, progress) = run_install(&world, &request);
     let installed = result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
     assert!((installed.audio.offset_seconds - 0.25).abs() < 0.004, "{}", installed.audio.offset_seconds);
     assert_eq!(installed.audio.action, "trim_start");
     let on_headset = world.levels().join("zip/Stock Song - Arena.zip");
@@ -722,7 +762,7 @@ fn a_stock_level_is_matched_built_pushed_and_verified() {
     put_level(&world, "Stock Song - Arena", "Stock Song - Arena", "");
     let (again, progress) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
     again.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:skipped", "4:done", "5:done", "6:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:skipped", "4:done", "5:done", "6:done", "7:done"]);
     assert_eq!((pulls(&world), sequence_reads(&world).len()), (1, 1));
     assert!(!world.levels().join("mix/Stock Song - Arena").exists(), "the imported copy is removed so the game imports the new one");
     assert!(on_headset.exists());
@@ -737,7 +777,7 @@ fn the_wrong_song_is_refused_and_nothing_reaches_the_headset() {
     let error = result.unwrap_err();
     assert_eq!(error.code, "different_recording");
     assert!(error.message.contains("Nothing was written"));
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:failed"]);
     assert!(!world.calls().contains("push"));
     assert_eq!(install::check_audio(&world.env, &fixture.join("library/stock-song-arena"), &fixture.join("wrong.wav")).unwrap_err().code, "different_recording");
     let report = install::check_audio(&world.env, &fixture.join("library/stock-song-arena"), &fixture.join("right.wav")).unwrap();
@@ -791,7 +831,7 @@ fn a_level_can_be_saved_as_a_zip_without_a_headset() {
     let calls = world.calls();
     let (result, progress) = run_job(install::steps(&request), None, |job| install::install(&world.env, None, &request, job));
     result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done", "5:done"]);
     assert!(target.is_file());
     assert_eq!(dictionary(&target), fs::read(fixture.join("built.pw_seq")).unwrap());
     assert_eq!(world.calls(), calls, "saving a ZIP does not touch the headset");
@@ -835,4 +875,550 @@ fn sequences_are_read_only_from_the_original_game_file() {
                  r#"{"sequences":[{"name":"A"},{"name":"A"}]}"#, r#"{"sequences":[{"name":"A"}],"extra":1}"#, r#"[]"#, "not json"] {
         assert_eq!(gunkata_core::sequences::stub_names("x.pw_seq", body.as_bytes()).unwrap_err().code, "sequence_data_in_level", "{body}");
     }
+}
+
+// ---------------------------------------------------------------- the library, kept and asked about
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().is_dir() {
+            copy_dir(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+#[test]
+fn the_index_is_fetched_once_and_then_only_asked_about() {
+    let Some(fixture) = fixture() else { return };
+    let site = tempfile::tempdir().unwrap();
+    copy_dir(&fixture.join("library"), site.path());
+    fs::copy(fixture.join("ratings.json"), site.path().join("ratings.json")).unwrap();
+    let (address, server) = serve_logged(site.path().to_path_buf());
+    let source = library::parse_source(&format!("{address}/index.json")).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+
+    let (index, how) = library::load_index_cached(&source, Some(cache.path())).unwrap();
+    assert_eq!((index.levels.len(), how), (3, "fresh"));
+    let (again, how) = library::load_index_cached(&source, Some(cache.path())).unwrap();
+    assert_eq!((again.levels.len(), how), (3, "unchanged"));
+    assert_eq!(*server.log.lock().unwrap(), ["index.json 200", "index.json 304"]);
+
+    // What the library page sorts, filters and shows comes with the index: no request per level.
+    let stock = library::find(&index, "stock-song-arena").unwrap();
+    assert_eq!(stock.source_url(), Some("https://example.org/watch?v=charted"));
+    assert_eq!((stock.tags.clone(), stock.added.as_deref(), stock.audio_included), (vec!["arena".to_string()], Some("2026-11-01"), false));
+    assert!(stock.workout.is_some());
+    let cleared = library::find(&index, "cleared-song-arena").unwrap();
+    assert!(cleared.audio_included && cleared.audio_licence.as_deref() == Some("own work") && cleared.audio.is_some());
+
+    // Ratings are one static file beside the index. A thread that is not a GitHub issue is not offered.
+    let ratings = library::load_ratings(&source, Some(cache.path()));
+    assert_eq!(ratings.levels["stock-song-arena"], library::Rating { average: Some(4.25), count: 4, thread: "https://github.com/o/r/issues/7".into() });
+    assert_eq!((ratings.levels["kit-song-arena"].average, ratings.levels["kit-song-arena"].count), (None, 0));
+    assert!(!ratings.levels.contains_key("cleared-song-arena"));
+    library::load_ratings(&source, Some(cache.path()));
+    assert_eq!(server.log.lock().unwrap()[2..], ["ratings.json 200", "ratings.json 304"]);
+
+    // A changed index is fetched again; with the network gone the kept copy is used and says so.
+    let text = fs::read_to_string(site.path().join("index.json")).unwrap();
+    fs::write(site.path().join("index.json"), text.replace("\"Gunkata levels\"", "\"Changed\"")).unwrap();
+    let (changed, how) = library::load_index_cached(&source, Some(cache.path())).unwrap();
+    assert_eq!((changed.title.as_str(), how), ("Changed", "fresh"));
+    server.down.store(true, Ordering::SeqCst);
+    let (kept, how) = library::load_index_cached(&source, Some(cache.path())).unwrap();
+    assert_eq!((kept.title.as_str(), how), ("Changed", "offline"));
+    assert_eq!(library::load_index_cached(&source, Some(tempfile::tempdir().unwrap().path())).unwrap_err().code, "fetch_failed");
+    server.down.store(false, Ordering::SeqCst);
+
+    // A level that hosts cleared audio brings it along, checked against the index like the level.
+    let levels = tempfile::tempdir().unwrap();
+    let folder = library::prepare_level(&source, cleared, levels.path()).unwrap();
+    let name = cleared.audio.as_deref().unwrap().rsplit('/').next().unwrap();
+    assert_eq!(Some(sha256_file(&folder.join(name)).unwrap()), cleared.audio_sha256);
+    let mut tampered = cleared.clone();
+    tampered.slug = "tampered".into();
+    tampered.audio_sha256 = Some("0".repeat(64));
+    assert_eq!(library::prepare_level(&source, &tampered, levels.path()).unwrap_err().code, "damaged_level");
+}
+
+#[test]
+fn only_plain_https_links_and_github_threads_are_ever_opened() {
+    for good in ["https://www.youtube.com/watch?v=abc_DEF-123", "https://youtu.be/abc", "https://example.org:8443/a?b=c#d"] {
+        assert_eq!(library::link_problem(good), None, "{good}");
+    }
+    for bad in ["http://example.org/a", "javascript:alert(1)", "https://", "https://user:pw@example.org/a", "https://exa mple.org/a", "file:///etc/passwd",
+                "https://localhost/a", "example.org/a", "https://EXAMPLE.org/a", ""] {
+        assert!(library::link_problem(bad).is_some(), "{bad}");
+    }
+    assert!(library::thread_ok("https://github.com/owner/repo/issues/12"));
+    for bad in ["https://github.com/owner/repo/issues/12/../x", "https://github.com.evil.example/o/r/issues/1", "https://github.com/o/r/pull/1", "https://github.com/o/r/issues/"] {
+        assert!(!library::thread_ok(bad), "{bad}");
+    }
+    let entry = library::LevelEntry { slug: "stock-song-arena".into(), ..Default::default() };
+    let web = library::Source::Url { index: "https://o.github.io/r/index.json".into(), base: "https://o.github.io/r/".into() };
+    assert_eq!(library::page_url(&web, &entry).as_deref(), Some("https://o.github.io/r/index.html#stock-song-arena"));
+    assert_eq!(library::page_url(&library::Source::Folder("/x".into()), &entry), None);
+    assert!(submit::repository_ok("mikecerisano/gunkata-levels") && !submit::repository_ok("a/b/c") && !submit::repository_ok("a b/c"));
+}
+
+// ---------------------------------------------------------------- the song helper (a fake; nothing is downloaded)
+
+/// A program that answers like yt-dlp and copies local files (tests/fake_ytdlp.py). Returns its path.
+fn fake_ytdlp(world: &World, fixture: &Path, name: &str, version: &str) -> PathBuf {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let path = world.dir.path().join(name);
+    script(&path, &format!("#!/bin/sh\nexport FAKE_YTDLP_LOG='{0}/ytdlp.log' FAKE_YTDLP_VERSION='{3}' FAKE_YTDLP_RIGHT='{1}/right.wav' FAKE_YTDLP_WRONG='{1}/wrong.wav'\nexec python3 '{2}' \"$@\"\n",
+                           world.dir.path().display(), fixture.display(), tests.join("fake_ytdlp.py").display(), version));
+    path
+}
+
+/// The addresses the fake helper was asked to fetch.
+fn fetches(world: &World) -> Vec<String> {
+    fs::read_to_string(world.dir.path().join("ytdlp.log")).unwrap_or_default().lines().filter(|line| *line != "--version")
+        .map(|line| line.rsplit(' ').next().unwrap().to_string()).collect()
+}
+
+/// A world whose library is a copy of the fixture's with every level's link set to `url`, and a fake helper in Settings.
+fn song_world(fixture: &Path, url: &str) -> World {
+    let mut world = install_world(fixture);
+    let library = world.dir.path().join("library");
+    copy_dir(&fixture.join("library"), &library);
+    let index = fs::read_to_string(library.join("index.json")).unwrap();
+    assert!(index.contains("https://example.org/watch?v=charted"));
+    fs::write(library.join("index.json"), index.replace("https://example.org/watch?v=charted", url)).unwrap();
+    world.env.settings.index_source = library.to_string_lossy().into();
+    world.env.settings.ytdlp_path = fake_ytdlp(&world, fixture, "yt-dlp-fake", "2026.11.01").to_string_lossy().into();
+    world
+}
+
+#[test]
+fn the_helper_is_installed_from_its_release_only_when_the_checksum_matches() {
+    let Some(fixture) = fixture() else { return };
+    let mut world = World::new(Some("1.6.0.2"));
+    assert_eq!(fetcher::asset_for("macos", "aarch64"), Some("yt-dlp_macos"));
+    assert_eq!(fetcher::asset_for("windows", "x86_64"), Some("yt-dlp.exe"));
+    assert_eq!(fetcher::asset_for("linux", "x86_64"), Some("yt-dlp_linux"));
+    assert_eq!(fetcher::asset_for("linux", "aarch64"), Some("yt-dlp_linux_aarch64"));
+    assert_eq!(fetcher::asset_for("freebsd", "x86_64"), None);
+    assert_eq!(fetcher::RELEASE_BASE, "https://github.com/yt-dlp/yt-dlp/releases/latest/download");
+    let sums = "aaaa  other\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  yt-dlp_macos\nnot a line\n";
+    assert_eq!(fetcher::listed_sum(sums, "yt-dlp_macos").as_deref(), Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+    assert_eq!(fetcher::listed_sum(sums, "yt-dlp.exe"), None);
+    assert_eq!(fetcher::listed_sum(sums, "other"), None, "a short hash is not a hash");
+
+    // A stand-in for the project's release page: the program and the sums file, on a local port.
+    let asset = fetcher::asset_name().expect("the test machine is one yt-dlp publishes for");
+    let release = tempfile::tempdir().unwrap();
+    let program = fs::read(fake_ytdlp(&world, fixture, "release-v1", "2026.11.01")).unwrap();
+    fs::write(release.path().join(asset), &program).unwrap();
+    let (address, server) = serve_logged(release.path().to_path_buf());
+    world.env.settings.ytdlp_release_base = address;
+    world.env.settings.ytdlp_path = String::new();
+    let own = fetcher::own_path(&world.env.data);
+    assert!(own.starts_with(&world.env.data), "the helper lives in the data folder, not in the app");
+
+    // No sums file, a sums file without this program, and a wrong sum: nothing is kept.
+    assert_eq!(fetcher::install(&world.env, &|_| {}).unwrap_err().code, "helper_download_failed");
+    fs::write(release.path().join("SHA2-256SUMS"), format!("{}  some-other-file\n", sha256_bytes(&program))).unwrap();
+    assert_eq!(fetcher::install(&world.env, &|_| {}).unwrap_err().code, "helper_download_failed");
+    fs::write(release.path().join("SHA2-256SUMS"), format!("{}  {asset}\n", "0".repeat(64))).unwrap();
+    let error = fetcher::install(&world.env, &|_| {}).unwrap_err();
+    assert_eq!(error.code, "helper_checksum");
+    assert!(!own.exists() && !own.with_extension("part").exists());
+
+    // The right sum: installed, runnable, and reported as the app's own copy.
+    fs::write(release.path().join("SHA2-256SUMS"), format!("{}  {asset}\n", sha256_bytes(&program))).unwrap();
+    let said = Mutex::new(Vec::new());
+    let status = fetcher::install(&world.env, &|text| said.lock().unwrap().push(text.to_string())).unwrap();
+    assert!(status.found && status.managed && status.version == "2026.11.01");
+    assert_eq!(fs::read(&own).unwrap(), program);
+    assert_eq!(fs::metadata(&own).unwrap().permissions().mode() & 0o777, 0o755);
+    assert!(said.lock().unwrap().iter().any(|line| line.contains("Downloading")));
+    assert_eq!(fetcher::status(&world.env), status);
+    assert!(server.log.lock().unwrap().iter().all(|line| line.starts_with("SHA2-256SUMS") || line.starts_with(asset)), "only the two release files are asked for");
+
+    // Updating fetches the current release again, checked the same way. Removing deletes only the app's copy.
+    let newer = fs::read(fake_ytdlp(&world, fixture, "release-v2", "2026.12.24")).unwrap();
+    fs::write(release.path().join(asset), &newer).unwrap();
+    assert_eq!(fetcher::update(&world.env, &|_| {}).unwrap_err().code, "helper_checksum", "the sums file still lists the old program");
+    assert_eq!(fs::read(&own).unwrap(), program, "a failed update leaves the working copy");
+    fs::write(release.path().join("SHA2-256SUMS"), format!("{}  {asset}\n", sha256_bytes(&newer))).unwrap();
+    assert_eq!(fetcher::update(&world.env, &|_| {}).unwrap().version, "2026.12.24");
+    assert!(fetcher::remove(&world.env).unwrap());
+    assert!(!own.exists() && !fetcher::remove(&world.env).unwrap());
+
+    // A yt-dlp the user installed is used as it is, and is theirs to update and to remove.
+    let theirs = fake_ytdlp(&world, fixture, "their-yt-dlp", "2025.01.01");
+    world.env.settings.ytdlp_path = theirs.to_string_lossy().into();
+    let status = fetcher::status(&world.env);
+    assert!(status.found && !status.managed && status.version == "2025.01.01");
+    assert_eq!(fetcher::update(&world.env, &|_| {}).unwrap_err().code, "helper_not_ours");
+    assert!(!fetcher::remove(&world.env).unwrap() && theirs.exists());
+}
+
+#[test]
+fn a_song_is_fetched_once_into_a_cache_the_user_can_clear() {
+    let Some(fixture) = fixture() else { return };
+    let world = song_world(fixture, "https://example.org/right");
+    let notes = Mutex::new(Vec::new());
+    let file = fetcher::fetch(&world.env, "https://example.org/right", None, &|text| notes.lock().unwrap().push(text.to_string())).unwrap();
+    assert!(file.starts_with(fetcher::cache_dir(&world.env.data)) && file.extension().unwrap() == "wav");
+    assert_eq!(fs::read(&file).unwrap(), fs::read(fixture.join("right.wav")).unwrap());
+    assert!(notes.lock().unwrap().iter().any(|note| note.contains("Fetching the song") && note.contains('%')));
+    assert_eq!(fetcher::fetch(&world.env, "https://example.org/right", None, &|_| {}).unwrap(), file);
+    assert_eq!(fetches(&world), ["https://example.org/right"], "the second time the kept copy is used");
+    let (bytes, files) = fetcher::cache_size(&world.env.data);
+    assert_eq!((bytes, files), (fs::metadata(&file).unwrap().len(), 1));
+
+    // What the helper is asked for: one item, audio only, into the cache, the address last and after "--".
+    let args = fetcher::arguments("https://example.org/right", Path::new("/cache"), "key");
+    assert_eq!(&args[args.len() - 2..], ["--", "https://example.org/right"]);
+    for wanted in ["--no-playlist", "--ignore-config", "--format", "--max-filesize"] {
+        assert!(args.iter().any(|arg| arg == wanted), "{wanted}");
+    }
+    assert!(args[args.iter().position(|arg| arg == "--format").unwrap() + 1].split('/').all(|choice| choice.starts_with("bestaudio")), "never a file with pictures");
+
+    // Each way it can fail is said for what it is, and leaves nothing behind.
+    for (kind, code) in [("dead", "link_dead"), ("outdated", "helper_outdated"), ("offline", "no_network"), ("noformat", "no_audio_format"),
+                         ("huge", "no_audio_format"), ("odd", "fetch_failed")] {
+        let error = fetcher::fetch(&world.env, &format!("https://example.org/{kind}"), None, &|_| {}).unwrap_err();
+        assert_eq!(error.code, code, "{kind}: {}", error.message);
+        assert!(!error.hint.is_empty());
+    }
+    assert!(fetcher::classify("ERROR: something nobody has seen before").message.contains("nobody has seen"));
+    assert_eq!(fetcher::fetch(&world.env, "http://example.org/right", None, &|_| {}).unwrap_err().code, "link_dead");
+    assert_eq!(fetcher::fetch(&world.env, "https://example.org/x --exec evil", None, &|_| {}).unwrap_err().code, "link_dead");
+    assert_eq!(fetcher::cache_size(&world.env.data).1, 1);
+    fetcher::clear_cache(&world.env.data).unwrap();
+    assert_eq!(fetcher::cache_size(&world.env.data), (0, 0));
+
+    // Without a helper nothing is run and the refusal says so.
+    let mut bare = song_world(fixture, "https://example.org/right");
+    bare.env.settings.ytdlp_path = bare.dir.path().join("no-yt-dlp").to_string_lossy().into();
+    assert_eq!(fetcher::fetch(&bare.env, "https://example.org/right", None, &|_| {}).unwrap_err().code, "no_helper");
+    assert!(fetches(&bare).is_empty());
+}
+
+fn plan(world: &World, slug: &str) -> install::SongPlan {
+    let source = library::parse_source(world.env.settings.library_source()).unwrap();
+    let index = library::load_index(&source).unwrap();
+    install::song_plan(&world.env, library::find(&index, slug).unwrap())
+}
+
+#[test]
+fn sending_a_level_fetches_its_song_and_installs_in_one_go() {
+    let Some(fixture) = fixture() else { return };
+    let world = song_world(fixture, "https://example.org/right");
+    // No file is chosen: the request names the level and the headset, nothing else.
+    let request = install::Request { slug: "stock-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+    let before = plan(&world, "stock-song-arena");
+    assert_eq!((before.mode.as_str(), before.source_url.as_str(), before.helper_found), ("fetch", "https://example.org/right", true));
+    let (result, progress) = run_install(&world, &request);
+    let installed = result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(installed.song_origin, "fetched");
+    assert_eq!(installed.audio.action, "trim_start");
+    assert!(progress.iter().any(|p| p.step == 4 && p.label == "Get the song" && p.state == "note" && p.detail.contains("Fetching the song")));
+    assert!(world.levels().join("zip/Stock Song - Arena.zip").exists());
+    assert_eq!(fetches(&world), ["https://example.org/right"]);
+
+    // The fetched song is kept: the next send of a level on the same link does not fetch.
+    assert_eq!(plan(&world, "stock-song-arena").mode, "cache");
+    let (again, progress) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
+    assert_eq!(again.unwrap().song_origin, "cache");
+    assert_eq!(states(&progress)[3], "4:skipped");
+    assert_eq!(fetches(&world).len(), 1);
+}
+
+#[test]
+fn without_a_helper_the_app_asks_and_a_chosen_file_is_remembered() {
+    let Some(fixture) = fixture() else { return };
+    let mut world = song_world(fixture, "https://example.org/right");
+    let helper = std::mem::replace(&mut world.env.settings.ytdlp_path, world.dir.path().join("no-yt-dlp").to_string_lossy().into());
+    let request = install::Request { slug: "stock-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+    let asked = plan(&world, "stock-song-arena");
+    assert_eq!((asked.mode.as_str(), asked.helper_found, asked.source_url.as_str()), ("ask", false, "https://example.org/right"));
+    let (result, progress) = run_install(&world, &request);
+    assert_eq!(result.unwrap_err().code, "need_song");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
+    assert!(!world.calls().contains("push"));
+
+    // "I'll always add files myself": the helper is not used even when there is one.
+    world.env.settings.ytdlp_path = helper;
+    world.env.settings.song_choice = "manual".into();
+    assert_eq!(plan(&world, "stock-song-arena").mode, "ask");
+    assert_eq!(run_install(&world, &request).0.unwrap_err().code, "need_song");
+    assert!(fetches(&world).is_empty());
+
+    // A file chosen by hand works as it always did, and is remembered for that level.
+    let by_hand = install::Request { audio: fixture.join("right.wav"), ..request.clone() };
+    assert_eq!(run_install(&world, &by_hand).0.unwrap().song_origin, "file");
+    let remembered = plan(&world, "stock-song-arena");
+    assert_eq!((remembered.mode.as_str(), remembered.file.as_str()), ("remembered", fixture.join("right.wav").to_str().unwrap()));
+    let (again, progress) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
+    assert_eq!(again.unwrap().song_origin, "remembered");
+    assert_eq!(states(&progress)[3], "4:skipped");
+    assert_eq!(plan(&world, "kit-song-arena").mode, "ask", "the choice is per level");
+}
+
+#[test]
+fn a_link_that_is_dead_or_gives_another_recording_says_so() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "stock-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+
+    let world = song_world(fixture, "https://example.org/wrong");
+    let (result, progress) = run_install(&world, &request);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "fetched_different_recording");
+    assert!(error.message.contains("different recording") && !error.message.contains("match"), "plain words first: {}", error.message);
+    assert!(error.hint.contains("Rhythm match") && error.hint.contains("yourself"), "the fingerprint figures come with the failure: {}", error.hint);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:failed"]);
+    assert!(!world.calls().contains("push"));
+    assert_eq!(fetcher::cache_size(&world.env.data).1, 0, "the wrong recording is not kept");
+    // The file fallback still works for that level.
+    run_install(&world, &install::Request { audio: fixture.join("right.wav"), ..request.clone() }).0.unwrap();
+
+    for (kind, code) in [("dead", "link_dead"), ("outdated", "helper_outdated"), ("offline", "no_network")] {
+        let world = song_world(fixture, &format!("https://example.org/{kind}"));
+        let (result, progress) = run_install(&world, &request);
+        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
+        assert!(!world.calls().contains("push"));
+    }
+}
+
+#[test]
+fn a_level_with_cleared_audio_installs_with_no_fetch_and_no_file() {
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    assert_eq!(plan(&world, "cleared-song-arena").mode, "included");
+    let request = install::Request { slug: "cleared-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+    let (result, progress) = run_install(&world, &request);
+    let installed = result.unwrap();
+    assert_eq!(installed.song_origin, "included");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:skipped", "5:done", "6:done", "7:done"]);
+    assert!(installed.audio.offset_seconds.abs() < 0.08, "an encoder's delay at most: {}", installed.audio.offset_seconds);
+    assert!(fs::metadata(world.levels().join("zip/Cleared Song - Arena.zip")).unwrap().len() > 50_000);
+    assert!(fetches(&world).is_empty());
+}
+
+// ---------------------------------------------------------------- submitting a level
+
+/// The share helper for tests: the real tools/share_level.py, with the preview drawing stood in for.
+fn share_helper(world: &World, preview: Option<&Path>) -> String {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let path = world.dir.path().join(if preview.is_some() { "gunkata-share" } else { "gunkata-share-bare" });
+    script(&path, &format!("#!/bin/sh\nexport FAKE_SHARE_PREVIEW='{}'\nexec python3 '{}' \"$@\"\n",
+                           preview.map(|path| path.display().to_string()).unwrap_or_default(), tests.join("fake_share.py").display()));
+    path.to_string_lossy().into()
+}
+
+fn zip_names(path: &Path) -> Vec<String> {
+    gunkata_core::audio::levelzip::read(&fs::read(path).unwrap()).unwrap().into_iter().map(|entry| entry.name).collect()
+}
+
+#[test]
+fn a_built_level_becomes_one_checked_submission_file() {
+    let Some(fixture) = fixture() else { return };
+    let mut world = World::new(Some("1.6.0.2"));
+    world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
+    let draft = submit::Draft { level_zip: fixture.join("built-stock.zip"), source_url: "https://www.youtube.com/watch?v=abc123".into(),
+                                song_title: "Stock Song".into(), artist: "Nobody & Co".into(), mapper: "Tester".into(), description: "Two lines.\nOf text.".into(),
+                                tags: vec!["Neon Grid".into()], ..Default::default() };
+    let described = submit::describe(&draft.level_zip).unwrap();
+    assert_eq!((described.title.as_str(), described.song_title.as_str(), described.artist.as_str()), ("Stock Song - Arena", "Stock Song", "Nobody"));
+    assert!((described.seconds - 20.0).abs() < 0.1);
+
+    // The app checks that the level uses only the game's own enemy movements, so it needs to have read them.
+    assert_eq!(submit::prepare(&world.env, &draft, None, &|_| {}).unwrap_err().code, "no_sequences");
+    fs::create_dir_all(world.env.data.join("sequences")).unwrap();
+    fs::copy(fixture.join("sequences.json"), world.env.data.join("sequences/sequences.json")).unwrap();
+
+    let stages = Mutex::new(Vec::new());
+    let made = submit::prepare(&world.env, &draft, None, &|text| stages.lock().unwrap().push(text.to_string())).unwrap();
+    assert!(made.ok, "{:?}", made.problems);
+    assert_eq!((made.slug.as_str(), made.title.as_str()), ("stock-song-arena", "Stock Song - Arena"));
+    let file = Path::new(&made.file);
+    assert_eq!(file.file_name().unwrap(), "stock-song-arena.gunkata-submission.zip");
+    let names = zip_names(file);
+    assert_eq!(names, ["stock-song-arena/cover.png", "stock-song-arena/level.gunkata.zip", "stock-song-arena/manifest.json", "stock-song-arena/preview-1.png"]);
+    let manifest: serde_json::Value = serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["source"], serde_json::json!({"kind": "link", "url": "https://www.youtube.com/watch?v=abc123"}));
+    assert_eq!((manifest["format"].as_u64(), manifest["tags"][0].as_str(), manifest["audio"]["included"].as_bool()), (Some(3), Some("neon-grid"), Some(false)));
+    assert!(!zip_names(&Path::new(&made.folder).join("level.gunkata.zip")).iter().any(|name| name.ends_with(".ogg")), "the song stays behind");
+    assert!(stages.lock().unwrap().iter().any(|stage| stage.contains("Checking")));
+    // The maintainer's script (index repository, tools/review.py) accepts the file as a submission.
+    let read = std::process::Command::new("python3").arg("-c").arg(
+        "import importlib.util,sys;s=importlib.util.spec_from_file_location('r',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);slug,files=m.read_submission(open(sys.argv[2],'rb').read());print(slug,' '.join(sorted(files)))")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/index-repo/tools/review.py")).arg(file).output().unwrap();
+    assert!(read.status.success(), "{}", String::from_utf8_lossy(&read.stderr));
+    assert_eq!(String::from_utf8_lossy(&read.stdout).trim(), "stock-song-arena cover.png level.gunkata.zip manifest.json preview-1.png");
+    // The fingerprint the app computed is one the Python tool accepts: the real song matches the packed level.
+    assert!(install::check_audio(&world.env, Path::new(&made.folder), &fixture.join("right.wav")).unwrap().ok);
+
+    // The form on the index repository is filled in; the person attaches the file and presses the button.
+    let url = &made.issue_url;
+    assert!(url.starts_with("https://github.com/mikecerisano/gunkata-levels/issues/new?template=level-submission.yml&title=Submission%3A%20Stock%20Song%20-%20Arena"), "{url}");
+    for part in ["&source_url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123", "&artist=Nobody%20%26%20Co", "&description=Two%20lines.%0AOf%20text.",
+                 "&tags=Neon%20Grid", "&audio_declaration=No%20audio%20in%20the%20file"] {
+        assert!(url.contains(part), "{part} in {url}");
+    }
+    assert_eq!(library::link_problem(url), None, "the app's own opener accepts it");
+
+    // Problems are reported, every one, and then there is no file to send.
+    world.env.settings.share_helper = share_helper(&world, None);
+    let failed = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
+    assert!(!failed.ok && failed.file.is_empty() && failed.issue_url.is_empty());
+    assert_eq!(failed.problems.iter().map(|problem| problem.code.as_str()).collect::<Vec<_>>(), ["no_preview"]);
+    assert!(!world.env.data.join("submissions/stock-song-arena.gunkata-submission.zip").exists() || fs::metadata(file).is_ok());
+
+    // What is wrong with the form is said before any work is done.
+    let bad = |change: &dyn Fn(&mut submit::Draft)| {
+        let mut draft = draft.clone();
+        change(&mut draft);
+        submit::prepare(&world.env, &draft, None, &|_| {}).unwrap_err().code
+    };
+    assert_eq!(bad(&|draft| draft.source_url = "http://example.org/a".into()), "bad_source");
+    assert_eq!(bad(&|draft| draft.source_url = String::new()), "bad_source");
+    assert_eq!(bad(&|draft| draft.include_audio = true), "bad_audio_licence");
+    assert_eq!(bad(&|draft| { draft.include_audio = true; draft.licence = "own work".into(); draft.licence_note = "mine".into(); }), "bad_audio_licence");
+    assert_eq!(bad(&|draft| draft.level_zip = fixture.join("library/stock-song-arena/level.gunkata.zip")), "no_audio");
+}
+
+#[test]
+fn audio_goes_into_a_submission_only_with_the_declaration() {
+    let Some(fixture) = fixture() else { return };
+    let mut world = World::new(Some("1.6.0.2"));
+    world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
+    fs::create_dir_all(world.env.data.join("sequences")).unwrap();
+    fs::copy(fixture.join("sequences.json"), world.env.data.join("sequences/sequences.json")).unwrap();
+    let draft = submit::Draft { level_zip: fixture.join("built-stock.zip"), source_url: "https://example.org/song".into(), include_audio: true,
+                                licence: "own work".into(), licence_note: "I wrote and recorded this piece myself.".into(), ..Default::default() };
+    let made = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
+    assert!(made.ok, "{:?}", made.problems);
+    assert!(zip_names(Path::new(&made.file)).contains(&"stock-song-arena/audio.ogg".to_string()));
+    let hosted = fs::read(Path::new(&made.folder).join("audio.ogg")).unwrap();
+    let info = gunkata_core::audio::vorbis::ogg_info(&hosted).unwrap();
+    assert!(hosted.len() as f64 * 8.0 / info.seconds <= submit::MAX_AUDIO_BITS_PER_SECOND, "encoded again to fit the index's limit");
+    assert!(made.issue_url.contains("&audio_declaration=Audio%20included") && made.issue_url.contains("&licence=own%20work%3A%20I%20wrote"));
+    // The submission is a level the app installs with no song from the player.
+    let entry = library::entry_from_manifest("stock-song-arena", &serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap()).unwrap();
+    assert_eq!(install::song_plan(&world.env, &entry).mode, "included");
+}
+
+// ---------------------------------------------------------------- the maintainer's playtest
+
+#[test]
+fn a_submission_under_review_is_sent_as_a_labelled_test_level() {
+    let Some(fixture) = fixture() else { return };
+    let mut world = install_world(fixture);
+    // What `review.py fetch 12` leaves in the index repository's clone.
+    let reviews = world.dir.path().join("review");
+    let folder = reviews.join("12-stock-song-arena");
+    copy_dir(&fixture.join("library/stock-song-arena"), &folder.join("stock-song-arena"));
+    fs::write(folder.join("review.json"), serde_json::json!({"issue": 12, "title": "Submission: Stock Song - Arena", "author": "someone", "slug": "stock-song-arena",
+        "url": "https://github.com/o/r/issues/12", "fetched": "2026-11-29", "ok": false, "problems": [{"code": "no_source", "message": "source is null"}], "skipped": []}).to_string()).unwrap();
+    fs::create_dir_all(reviews.join("not-a-submission")).unwrap();
+    world.env.settings.review_dir = reviews.to_string_lossy().into();
+    assert_eq!(review::list(&world.dir.path().join("nowhere")).unwrap_err().code, "no_review_folder");
+    let items = review::list(&reviews).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!((items[0].issue, items[0].author.as_str(), items[0].ok, items[0].problems[0].code.as_str()), (12, "someone", false, "no_source"));
+    assert_eq!(items[0].level.title, "Stock Song - Arena");
+    assert!(review::read_image(&reviews, "12-stock-song-arena/stock-song-arena/cover.png").unwrap().starts_with(b"\x89PNG"));
+    assert!(review::read_image(&reviews, "../library/stock-song-arena/cover.png").is_err());
+
+    // It goes to the headset by the same path as a library level, under a name nobody can mistake for one.
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), review: Some(folder.clone()), ..Default::default() };
+    let (result, progress) = run_install(&world, &request);
+    let installed = result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(installed.title, "REVIEW \u{2013} Stock Song - Arena");
+    assert!(installed.message.contains("REVIEW"));
+    let on_headset = world.levels().join("zip/REVIEW _ Stock Song - Arena.zip");
+    assert_eq!(sha256_file(&on_headset).unwrap(), installed.audio.sha256);
+    let entries = gunkata_core::audio::levelzip::read(&fs::read(&on_headset).unwrap()).unwrap();
+    let level: serde_json::Value = serde_json::from_slice(&entries.iter().find(|entry| entry.name == "level.pw").unwrap().content().unwrap()).unwrap();
+    assert_eq!(level["sceneDisplayName"], "REVIEW \u{2013} Stock Song - Arena");
+    assert_eq!(level["songDisplayName"], "REVIEW \u{2013} Stock Song - Arena");
+    assert_eq!(dictionary(&on_headset), fs::read(fixture.join("built.pw_seq")).unwrap());
+    assert!(!world.levels().join("zip/Stock Song - Arena.zip").exists(), "the library's level of that name is not touched");
+    // A fixed submission is sent again without a question.
+    run_install(&world, &request).0.unwrap();
+}
+
+// ---------------------------------------------------------------- the welcome note
+
+#[test]
+fn the_welcome_note_is_for_the_very_first_launch_only() {
+    use gunkata_core::{config, welcome};
+    // A computer the app has never run on: the data folder does not exist yet.
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("Gunkata");
+    assert!(welcome::first_launch(&data), "first launch");
+    assert!(welcome::flag(&data).is_file() && welcome::flag(&data).starts_with(&data), "remembered in the data folder, which no update replaces");
+    assert!(!welcome::first_launch(&data), "second launch");
+    // A new version of the app finds the same data folder: the flag names no version.
+    assert!(!fs::read_to_string(welcome::flag(&data)).unwrap().contains(env!("CARGO_PKG_VERSION")));
+    fs::write(data.join("settings.json"), "{}").unwrap();
+    assert!(!welcome::first_launch(&data), "after an update");
+
+    // Installed before the note existed, or the flag was lost: there is data, so it counts as seen, and stays so.
+    let older = dir.path().join("Older");
+    fs::create_dir_all(older.join("modkit")).unwrap();
+    assert!(!welcome::should_show(&older));
+    assert!(!welcome::first_launch(&older));
+    assert!(welcome::flag(&older).is_file());
+    fs::remove_dir_all(older.join("modkit")).unwrap();
+    assert!(!welcome::first_launch(&older));
+
+    // An empty data folder that merely exists is still a first launch.
+    let empty = dir.path().join("Empty");
+    fs::create_dir_all(&empty).unwrap();
+    assert!(welcome::should_show(&empty));
+
+    // Both addresses come from one file; with no tip page the app shows no tip button.
+    assert_eq!(library::link_problem(config::REPOSITORY_URL), None);
+    assert!(config::TIP_URL.is_empty() || library::link_problem(config::TIP_URL).is_none());
+    assert!(config::licences_url().starts_with(config::REPOSITORY_URL));
+}
+
+/// The frozen share helper on a real built level, when the machine has both:
+///   GUNKATA_REAL_SHARE_HELPER=app/helper/dist/gunkata-modkit/gunkata-share GUNKATA_REAL_LEVEL="local-scenes/Name.zip" \
+///   GUNKATA_REAL_SEQUENCES=local-data/sequences.json cargo test -p gunkata-core --test backend the_real_share_helper -- --ignored --nocapture
+#[test]
+#[ignore]
+fn the_real_share_helper_packs_and_checks_a_real_level() {
+    let (Some(helper), Some(level), Some(sequences)) = (std::env::var_os("GUNKATA_REAL_SHARE_HELPER"), std::env::var_os("GUNKATA_REAL_LEVEL"), std::env::var_os("GUNKATA_REAL_SEQUENCES")) else {
+        println!("SKIPPED: set GUNKATA_REAL_SHARE_HELPER, GUNKATA_REAL_LEVEL and GUNKATA_REAL_SEQUENCES");
+        return;
+    };
+    let absolute = |path: std::ffi::OsString| fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(&path)).unwrap_or_else(|_| PathBuf::from(path));
+    let mut world = World::new(Some("1.6.0.2"));
+    world.env.settings.share_helper = absolute(helper).to_string_lossy().into();
+    fs::create_dir_all(world.env.data.join("sequences")).unwrap();
+    fs::copy(absolute(sequences), world.env.data.join("sequences/sequences.json")).unwrap();
+    let level = absolute(level);
+    let draft = submit::Draft { level_zip: level.clone(), source_url: "https://example.org/watch?v=placeholder".into(), tags: vec!["test".into()], include_audio: true,
+                                licence: "own work".into(), licence_note: "A stand-in declaration for this local test only.".into(), ..Default::default() };
+    let started = std::time::Instant::now();
+    let made = submit::prepare(&world.env, &draft, None, &|text| println!("  {text}")).unwrap();
+    println!("{} in {:.1}s: ok={} previews={} problems={:?}", made.slug, started.elapsed().as_secs_f64(), made.ok, made.previews, made.problems);
+    assert!(made.ok && made.previews == 3);
+    println!("{:?}", zip_names(Path::new(&made.file)));
+    // The fingerprint the app computed recognises the level's own song, taken back out of the built level.
+    let entries = gunkata_core::audio::levelzip::read(&fs::read(&level).unwrap()).unwrap();
+    let song = world.dir.path().join("song.ogg");
+    fs::write(&song, entries.iter().find(|entry| entry.name.ends_with(".ogg")).unwrap().content().unwrap()).unwrap();
+    let report = install::check_audio(&world.env, Path::new(&made.folder), &song).unwrap();
+    println!("rhythm {} tone {} offset {}", report.onset_score, report.band_score, report.offset_seconds);
+    assert!(report.ok && report.offset_seconds.abs() < 0.003);
+    // And the audio hosted with it (encoded again to fit the limit) installs as the level's song.
+    let hosted = install::check_audio(&world.env, Path::new(&made.folder), &Path::new(&made.folder).join("audio.ogg")).unwrap();
+    println!("hosted audio: rhythm {} tone {} offset {}", hosted.onset_score, hosted.band_score, hosted.offset_seconds);
+    assert!(hosted.ok);
 }

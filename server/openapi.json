@@ -1,0 +1,3286 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Gunkata level index",
+  "version": "1.0.0",
+  "description": "Ratings, download counts, submissions and maintainer review for the Gunkata level index. Times are seconds since 1970 (UTC). Every error is {\"error\": {\"code\", \"message\", ...}}; act on `code`. See API.md for the flows.",
+  "license": {
+   "name": "MIT",
+   "identifier": "MIT"
+  }
+ },
+ "servers": [
+  {
+   "url": "http://localhost:8787",
+   "description": "Local development (npm run dev)"
+  },
+  {
+   "url": "https://{host}",
+   "description": "Production: the address the config document gives as api_base, without /v1",
+   "variables": {
+    "host": {
+     "default": "levels.example.org"
+    }
+   }
+  }
+ ],
+ "tags": [
+  {
+   "name": "config"
+  },
+  {
+   "name": "levels"
+  },
+  {
+   "name": "ratings"
+  },
+  {
+   "name": "submissions"
+  },
+  {
+   "name": "cleared audio"
+  },
+  {
+   "name": "maintainer"
+  }
+ ],
+ "paths": {
+  "/config.json": {
+   "get": {
+    "summary": "The public config document (same as /v1/config). The app fetches this at start.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Config"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "config"
+    ],
+    "operationId": "getConfigDocument"
+   }
+  },
+  "/v1/config": {
+   "get": {
+    "summary": "The public config document",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Config"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "config"
+    ],
+    "operationId": "getConfig"
+   }
+  },
+  "/healthz": {
+   "get": {
+    "summary": "Liveness: answers when the database does",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "config"
+    ],
+    "operationId": "health"
+   }
+  },
+  "/v1/levels": {
+   "get": {
+    "summary": "List, search and sort listed levels",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LevelList"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_query",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "levels"
+    ],
+    "operationId": "listLevels",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "description": "Words that must all appear in the title, song, artist, mapper or tags"
+     },
+     {
+      "name": "tag",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "modkit",
+      "in": "query",
+      "schema": {
+       "enum": [
+        "yes",
+        "no"
+       ]
+      },
+      "description": "yes: only levels that need the mod kit; no: only levels for the stock game"
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "schema": {
+       "enum": [
+        "added",
+        "title",
+        "rating",
+        "downloads",
+        "duration",
+        "tempo",
+        "intensity"
+       ],
+       "default": "added"
+      }
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "schema": {
+       "enum": [
+        "asc",
+        "desc"
+       ]
+      },
+      "description": "Default depends on sort: newest, best rated, most downloaded and hardest first; title, duration and tempo ascending"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100,
+       "default": 50
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0
+      }
+     }
+    ]
+   }
+  },
+  "/v1/stats": {
+   "get": {
+    "summary": "Rating and download counters of every listed level, to lay over the static index",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Stats"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "levels"
+    ],
+    "operationId": "getStats"
+   }
+  },
+  "/v1/levels/{slug}": {
+   "get": {
+    "summary": "One level",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "level"
+         ],
+         "properties": {
+          "level": {
+           "$ref": "#/components/schemas/Level"
+          }
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level: unknown or unlisted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "levels"
+    ],
+    "operationId": "getLevel",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     }
+    ]
+   }
+  },
+  "/v1/levels/{slug}/download": {
+   "get": {
+    "summary": "Download the audio-free level pack. Counted once per installation (or address) per day. Answers 200 with the ZIP, or 302 to the static site in the hybrid layout: follow redirects, then check the bytes against level_sha256.",
+    "responses": {
+     "200": {
+      "description": "The file",
+      "content": {
+       "application/zip": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "302": {
+      "description": "Redirect to the pack on the static site"
+     },
+     "400": {
+      "description": "bad_installation_id",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level: unknown or unlisted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "levels"
+    ],
+    "operationId": "downloadLevel",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     },
+     {
+      "$ref": "#/components/parameters/InstallOptional"
+     }
+    ]
+   }
+  },
+  "/v1/levels/{slug}/files/{name}": {
+   "get": {
+    "summary": "manifest.json, cover.png or a listed preview-N.png. 200 with the file, or 302 to the static site.",
+    "responses": {
+     "200": {
+      "description": "The file",
+      "content": {
+       "application/json": {},
+       "image/png": {}
+      }
+     },
+     "302": {
+      "description": "Redirect to the file on the static site"
+     },
+     "404": {
+      "description": "no_such_level or no_such_file",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "levels"
+    ],
+    "operationId": "getLevelFile",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/levels/{slug}/reviews": {
+   "get": {
+    "summary": "Approved reviews of a level, newest first",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "reviews": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Review"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level: unknown or unlisted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "ratings"
+    ],
+    "operationId": "listReviews",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     }
+    ]
+   }
+  },
+  "/v1/levels/{slug}/rating": {
+   "get": {
+    "summary": "This installation's own rating and review",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnRating"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_installation_id",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level: unknown or unlisted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "ratings"
+    ],
+    "operationId": "getOwnRating",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Install"
+     }
+    ]
+   },
+   "put": {
+    "summary": "Rate a level 1 to 5, optionally with a review of at most 500 characters. One rating per installation; sending again replaces it. A review is held until the maintainer approves it.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RatingResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_installation_id or bad_json",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level: unknown or unlisted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "411": {
+      "description": "length_required",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "too_large",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "unsupported_media_type",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "bad_rating or bad_review",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "ratings_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "ratings"
+    ],
+    "operationId": "putRating",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Install"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RatingInput"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Remove this installation's rating and review",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "removed": {
+           "type": "boolean"
+          },
+          "level": {
+           "type": "object",
+           "properties": {
+            "rating": {
+             "$ref": "#/components/schemas/Rating"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_installation_id",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level: unknown or unlisted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "ratings"
+    ],
+    "operationId": "deleteRating",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Install"
+     }
+    ]
+   }
+  },
+  "/v1/submissions": {
+   "post": {
+    "summary": "Submit a level: one ZIP holding manifest.json, level.gunkata.zip, cover.png and the listed preview-N.png files, flat. Checked with the rules of `share_level.py validate --strict`; stored unlisted as pending.",
+    "responses": {
+     "201": {
+      "description": "Stored. status_token is shown once: keep it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SubmissionCreated"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_installation_id",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "duplicate_submission: these exact files are already pending",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "411": {
+      "description": "length_required",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "too_large (error.max_bytes)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "unsupported_media_type",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_submission: error.problems lists every problem as {code, message}; nothing was stored",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "uploads_disabled or queue_full",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "submissions"
+    ],
+    "operationId": "createSubmission",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Install"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/zip": {
+       "schema": {
+        "type": "string",
+        "format": "binary",
+        "maxLength": 4000000
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/submissions/{id}": {
+   "get": {
+    "summary": "Status of a submission",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/SubmissionStatus"
+          }
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission: wrong id or wrong token",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "submissions"
+    ],
+    "operationId": "getSubmission",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ],
+    "security": [
+     {
+      "statusToken": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Withdraw a pending submission; its files are deleted",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/SubmissionStatus"
+          }
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "already_decided",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "submissions"
+    ],
+    "operationId": "withdrawSubmission",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ],
+    "security": [
+     {
+      "statusToken": []
+     }
+    ]
+   }
+  },
+  "/v1/submissions/{id}/audio-upload": {
+   "post": {
+    "summary": "Cleared audio (off unless features.cleared_audio): where to send the audio a submission's manifest declares",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AudioUpload"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "audio_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "audio_not_expected",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "cleared audio"
+    ],
+    "operationId": "startAudioUpload",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ],
+    "security": [
+     {
+      "statusToken": []
+     }
+    ]
+   }
+  },
+  "/v1/submissions/{id}/audio": {
+   "put": {
+    "summary": "Cleared audio: send the audio file itself (Ogg Vorbis, Ogg Opus or MP3, at most 12 MiB, at most 192 kbit/s, matching files.audio_sha256)",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/SubmissionStatus"
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "audio_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "audio_not_expected",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "too_large",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "unsupported_media_type",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_audio with error.problems",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "cleared audio"
+    ],
+    "operationId": "putAudio",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ],
+    "security": [
+     {
+      "statusToken": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "audio/ogg": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      },
+      "audio/mpeg": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/submissions/{id}/audio/complete": {
+   "post": {
+    "summary": "Cleared audio: after a direct upload to the file store, have the server check the file",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/SubmissionStatus"
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "audio_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "audio_not_expected or audio_missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_audio",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Rate limited. Retry-After gives the seconds to wait; error.limit names the counter.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "cleared audio"
+    ],
+    "operationId": "completeAudio",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ],
+    "security": [
+     {
+      "statusToken": []
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/submissions": {
+   "get": {
+    "summary": "Submissions by status",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submissions": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/MaintainerSubmission"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerListSubmissions",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "schema": {
+       "enum": [
+        "pending",
+        "accepted",
+        "rejected",
+        "withdrawn"
+       ],
+       "default": "pending"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/submissions/{id}": {
+   "get": {
+    "summary": "One submission",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/MaintainerSubmission"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerGetSubmission",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/submissions/{id}/bundle": {
+   "get": {
+    "summary": "The submission as one ZIP of the packed level folder, for a playtest",
+    "responses": {
+     "200": {
+      "description": "The file",
+      "content": {
+       "application/zip": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "files_gone: decided submissions keep no files",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerDownloadBundle",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/submissions/{id}/files/{name}": {
+   "get": {
+    "summary": "One file of a submission (also its audio, when stored)",
+    "responses": {
+     "200": {
+      "description": "The file",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission or no_such_file",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "files_gone",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerGetSubmissionFile",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/submissions/{id}/accept": {
+   "post": {
+    "summary": "Accept: publish the level. `listed` is false in the hybrid layout until the index has it and a sync has run.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/MaintainerSubmission"
+          },
+          "listed": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "already_decided or audio_missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "publish_failed: still pending",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerAccept",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/submissions/{id}/reject": {
+   "post": {
+    "summary": "Reject with a reason the submitter will read; the files are deleted",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "submission": {
+           "$ref": "#/components/schemas/MaintainerSubmission"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_submission",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "already_decided",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "reason_required",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerReject",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{24}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "reason"
+        ],
+        "properties": {
+         "reason": {
+          "type": "string",
+          "maxLength": 500
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/maintainer/reviews": {
+   "get": {
+    "summary": "Reviews by status",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "reviews": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/MaintainerReview"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerListReviews",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "schema": {
+       "enum": [
+        "pending",
+        "approved",
+        "rejected"
+       ],
+       "default": "pending"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/reviews/{id}/approve": {
+   "post": {
+    "summary": "Show a review",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_review",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerApproveReview",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/reviews/{id}/reject": {
+   "post": {
+    "summary": "Hide a review",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_review",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerRejectReview",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/levels/{slug}/list": {
+   "post": {
+    "summary": "List a level again",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerListLevel",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/levels/{slug}/unlist": {
+   "post": {
+    "summary": "Take a level out of the index; its ratings and counts are kept",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "no_such_level",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerUnlistLevel",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+       "maxLength": 80
+      }
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/levels/sync": {
+   "post": {
+    "summary": "Hybrid layout: copy the list of levels from the static index.json",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "listed": {
+           "type": "integer"
+          },
+          "skipped": {
+           "type": "integer"
+          },
+          "unlisted": {
+           "type": "integer"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "not_static",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "index_unreachable or index_unreadable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerSync",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/settings": {
+   "get": {
+    "summary": "Run-time settings and the state of the environment kill switches",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerGetSettings",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ]
+   },
+   "put": {
+    "summary": "Change run-time settings; takes effect at once",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "bad_setting",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerPutSettings",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "uploads_enabled": {
+          "type": "boolean"
+         },
+         "reviews_enabled": {
+          "type": "boolean"
+         },
+         "ratings_enabled": {
+          "type": "boolean"
+         },
+         "motd": {
+          "type": "string",
+          "maxLength": 280
+         },
+         "min_app_version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/maintainer/export": {
+   "get": {
+    "summary": "Every table worth keeping, as JSON: the backup",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerExport",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ]
+   }
+  },
+  "/v1/maintainer/purge": {
+   "post": {
+    "summary": "Delete expired rate-limit counters and download marks now",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "rate_limited: too many wrong tokens from this address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "maintainer_disabled",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "maintainer"
+    ],
+    "operationId": "maintainerPurge",
+    "security": [
+     {
+      "maintainerToken": []
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "parameters": {
+   "Install": {
+    "name": "X-Gunkata-Install",
+    "in": "header",
+    "required": true,
+    "description": "The installation id: 22 to 64 characters of A-Z a-z 0-9 - _, random, made once on first run (for example 16 random bytes as base64url). The server stores only a keyed hash of it.",
+    "schema": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_-]{22,64}$"
+    }
+   },
+   "InstallOptional": {
+    "name": "X-Gunkata-Install",
+    "in": "header",
+    "required": false,
+    "description": "As above. Without it the download is counted once per address and day.",
+    "schema": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_-]{22,64}$"
+    }
+   }
+  },
+  "securitySchemes": {
+   "statusToken": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "The status_token returned when the submission was created"
+   },
+   "maintainerToken": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "The maintainer token; the server holds only its SHA-256"
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "type": "object",
+      "required": [
+       "code",
+       "message"
+      ],
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "problems": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "retry_after": {
+        "type": "integer"
+       },
+       "limit": {
+        "type": "string"
+       },
+       "max_bytes": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Problem": {
+    "type": "object",
+    "required": [
+     "code",
+     "message"
+    ],
+    "properties": {
+     "code": {
+      "type": "string",
+      "description": "The codes of `share_level.py validate` (docs/sharing.md), plus bad_bundle, audio_not_accepted and invalid audio codes"
+     },
+     "message": {
+      "type": "string"
+     }
+    }
+   },
+   "Config": {
+    "type": "object",
+    "required": [
+     "schema",
+     "api_base",
+     "index_version",
+     "min_app_version",
+     "motd",
+     "library",
+     "features",
+     "limits"
+    ],
+    "properties": {
+     "schema": {
+      "const": 1
+     },
+     "api_base": {
+      "type": "string",
+      "format": "uri",
+      "description": "Prefix of every API route; use this, not a built-in address"
+     },
+     "index_version": {
+      "type": "integer",
+      "description": "Goes up whenever the list of levels changes"
+     },
+     "min_app_version": {
+      "type": "string",
+      "description": "Older apps should ask to be updated"
+     },
+     "motd": {
+      "type": "string",
+      "description": "Plain text; show it escaped. Empty: nothing to show"
+     },
+     "library": {
+      "type": "object",
+      "properties": {
+       "mode": {
+        "enum": [
+         "static",
+         "store"
+        ]
+       },
+       "static_index_url": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "uri"
+       },
+       "web": {
+        "type": "string",
+        "format": "uri"
+       }
+      }
+     },
+     "features": {
+      "type": "object",
+      "properties": {
+       "ratings": {
+        "type": "boolean"
+       },
+       "reviews": {
+        "type": "boolean"
+       },
+       "submissions": {
+        "type": "boolean"
+       },
+       "cleared_audio": {
+        "type": "boolean"
+       }
+      }
+     },
+     "limits": {
+      "type": "object",
+      "properties": {
+       "submission_bytes": {
+        "type": "integer"
+       },
+       "review_chars": {
+        "type": "integer"
+       },
+       "audio_bytes": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Rating": {
+    "type": "object",
+    "required": [
+     "average",
+     "count"
+    ],
+    "properties": {
+     "average": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Mean of the stars to two decimals; null when count is 0"
+     },
+     "count": {
+      "type": "integer"
+     }
+    }
+   },
+   "Level": {
+    "type": "object",
+    "required": [
+     "slug",
+     "title",
+     "song",
+     "duration_seconds",
+     "requires",
+     "requires_modkit",
+     "level_bytes",
+     "level_sha256",
+     "rating",
+     "downloads",
+     "urls"
+    ],
+    "properties": {
+     "slug": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "song": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string"
+       },
+       "artist": {
+        "type": "string"
+       }
+      }
+     },
+     "mapper": {
+      "type": "string"
+     },
+     "duration_seconds": {
+      "type": "number"
+     },
+     "tempo_bpm": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "requires": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Mod-kit names the level uses; empty for the stock game"
+     },
+     "requires_modkit": {
+      "type": "boolean"
+     },
+     "modkit_game_version": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "difficulties": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "workout": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "squats_per_minute": {
+        "type": "number"
+       },
+       "leans_per_minute": {
+        "type": "number"
+       },
+       "strikes_per_minute": {
+        "type": "number"
+       },
+       "intensity": {
+        "type": "number"
+       }
+      }
+     },
+     "source": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "kind": {
+        "const": "link"
+       },
+       "url": {
+        "type": "string",
+        "format": "uri"
+       }
+      }
+     },
+     "audio_included": {
+      "type": "boolean"
+     },
+     "added": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date"
+     },
+     "level_bytes": {
+      "type": "integer"
+     },
+     "level_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+     },
+     "rating": {
+      "$ref": "#/components/schemas/Rating"
+     },
+     "downloads": {
+      "type": "integer"
+     },
+     "urls": {
+      "type": "object",
+      "properties": {
+       "download": {
+        "type": "string"
+       },
+       "manifest": {
+        "type": "string"
+       },
+       "cover": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "previews": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "page": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "LevelList": {
+    "type": "object",
+    "required": [
+     "total",
+     "levels"
+    ],
+    "properties": {
+     "index_version": {
+      "type": "integer"
+     },
+     "total": {
+      "type": "integer"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "sort": {
+      "type": "string"
+     },
+     "order": {
+      "type": "string"
+     },
+     "levels": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Level"
+      }
+     }
+    }
+   },
+   "Stats": {
+    "type": "object",
+    "required": [
+     "levels"
+    ],
+    "properties": {
+     "index_version": {
+      "type": "integer"
+     },
+     "levels": {
+      "type": "object",
+      "description": "Keyed by slug",
+      "additionalProperties": {
+       "type": "object",
+       "properties": {
+        "rating": {
+         "$ref": "#/components/schemas/Rating"
+        },
+        "downloads": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   "Review": {
+    "type": "object",
+    "properties": {
+     "body": {
+      "type": "string"
+     },
+     "stars": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "created_at": {
+      "type": "integer"
+     }
+    }
+   },
+   "RatingInput": {
+    "type": "object",
+    "required": [
+     "stars"
+    ],
+    "properties": {
+     "stars": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+     },
+     "review": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 500
+     }
+    }
+   },
+   "RatingResult": {
+    "type": "object",
+    "properties": {
+     "rating": {
+      "type": "object",
+      "properties": {
+       "stars": {
+        "type": "integer"
+       }
+      }
+     },
+     "review": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "status": {
+        "enum": [
+         "pending",
+         "disabled"
+        ]
+       }
+      }
+     },
+     "level": {
+      "type": "object",
+      "properties": {
+       "rating": {
+        "$ref": "#/components/schemas/Rating"
+       }
+      }
+     }
+    }
+   },
+   "OwnRating": {
+    "type": "object",
+    "properties": {
+     "rating": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "stars": {
+        "type": "integer"
+       },
+       "updated_at": {
+        "type": "integer"
+       }
+      }
+     },
+     "review": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "body": {
+        "type": "string"
+       },
+       "status": {
+        "enum": [
+         "pending",
+         "approved",
+         "rejected"
+        ]
+       }
+      }
+     },
+     "level": {
+      "type": "object",
+      "properties": {
+       "rating": {
+        "$ref": "#/components/schemas/Rating"
+       }
+      }
+     }
+    }
+   },
+   "SubmissionCreated": {
+    "type": "object",
+    "required": [
+     "id",
+     "status",
+     "status_token",
+     "status_url",
+     "slug"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "status": {
+      "const": "pending"
+     },
+     "status_token": {
+      "type": "string",
+      "description": "Shown once. Send it as `Authorization: Bearer` to follow or withdraw the submission"
+     },
+     "status_url": {
+      "type": "string"
+     },
+     "slug": {
+      "type": "string"
+     },
+     "audio": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "state": {
+        "const": "awaited"
+       },
+       "file": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "SubmissionStatus": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "slug": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "pending",
+       "accepted",
+       "rejected",
+       "withdrawn"
+      ]
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The maintainer's reason when rejected"
+     },
+     "published": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Where it was published, e.g. a pull request"
+     },
+     "audio_state": {
+      "enum": [
+       "none",
+       "awaited",
+       "stored"
+      ]
+     },
+     "created_at": {
+      "type": "integer"
+     },
+     "decided_at": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    }
+   },
+   "MaintainerSubmission": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/SubmissionStatus"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "summary": {
+        "type": "object",
+        "description": "Title, description, song, mapper, duration, tags, requires, workout, source_url, counts, level_bytes, level_sha256, audio declaration, replaces_existing"
+       },
+       "files": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "bundle_bytes": {
+        "type": "integer"
+       },
+       "bundle_sha256": {
+        "type": "string"
+       },
+       "audio_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "MaintainerReview": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "stars": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "created_at": {
+      "type": "integer"
+     }
+    }
+   },
+   "AudioUpload": {
+    "type": "object",
+    "properties": {
+     "upload": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "put"
+         },
+         "url": {
+          "type": "string"
+         },
+         "content_type": {
+          "type": "string"
+         },
+         "max_bytes": {
+          "type": "integer"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "vercel-blob"
+         },
+         "pathname": {
+          "type": "string"
+         },
+         "client_token": {
+          "type": "string"
+         },
+         "access": {
+          "type": "string"
+         }
+        }
+       }
+      ]
+     },
+     "then": {
+      "type": "string",
+      "description": "After a direct upload, POST here"
+     }
+    }
+   }
+  }
+ }
+}

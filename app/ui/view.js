@@ -19,13 +19,190 @@
     return FEATURE_NAMES[feature] || feature;
   }
 
-  // "all", "stock" (plays on the unmodified game) or "kit" (needs the mod kit).
-  function filterLevels(levels, filter) {
-    return levels.filter((level) => filter === 'all' || (filter === 'kit') === (level.requires.length > 0));
-  }
-
   function songLine(level) {
     return [level.song && level.song.artist, level.song && level.song.title].filter(Boolean).join(' – ');
+  }
+
+  // ---------------------------------------------------------------- the library list: search, filter, sort
+
+  // Everything a search looks through, lower case.
+  function searchText(level) {
+    return [level.title, level.song && level.song.title, level.song && level.song.artist, level.mapper, level.description,
+      (level.tags || []).join(' ')].filter(Boolean).join(' ').toLowerCase();
+  }
+
+  const NO_FILTERS = { kit: 'all', tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' };
+
+  // `filter` is "all", "stock" or "kit", or an object: { kit, tag, difficulty, audio ("all", "included", "link"),
+  // minSeconds, maxSeconds, query }. Every word of the query must be somewhere in the level's text.
+  function filterLevels(levels, filter) {
+    const f = Object.assign({}, NO_FILTERS, typeof filter === 'string' ? { kit: filter } : filter || {});
+    const words = String(f.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return levels.filter((level) => {
+      if (f.kit !== 'all' && (f.kit === 'kit') !== ((level.requires || []).length > 0)) return false;
+      if (f.tag && !(level.tags || []).includes(f.tag)) return false;
+      if (f.difficulty && !(level.difficulties || []).includes(f.difficulty)) return false;
+      if (f.audio === 'included' && !level.audio_included) return false;
+      if (f.audio === 'link' && level.audio_included) return false;
+      if (f.minSeconds && level.duration_seconds < f.minSeconds) return false;
+      if (f.maxSeconds && level.duration_seconds > f.maxSeconds) return false;
+      if (words.length) {
+        const text = searchText(level);
+        if (!words.every((word) => text.includes(word))) return false;
+      }
+      return true;
+    });
+  }
+
+  // The tags and difficulties the filters offer: those some level has, in alphabetical order.
+  function facets(levels) {
+    const collect = (key) => Array.from(new Set(levels.flatMap((level) => level[key] || []))).sort();
+    return { tags: collect('tags'), difficulties: collect('difficulties') };
+  }
+
+  const SORTS = [['newest', 'Newest'], ['title', 'Title'], ['artist', 'Artist'], ['length', 'Length'], ['tempo', 'Tempo'],
+    ['intensity', 'Workout intensity'], ['rating', 'Rating']];
+
+  // A new list in the chosen order. Levels that lack the value sorted by go last; ties are settled by title.
+  function sortLevels(levels, key, ratings) {
+    const rated = (level) => (ratings && ratings[level.slug]) || {};
+    const text = (value) => String(value || '').toLowerCase();
+    const by = {
+      newest: (level) => [level.added ? 0 : 1, level.added ? -Date.parse(level.added) : 0],
+      title: () => [0, 0],
+      artist: (level) => [level.song && level.song.artist ? 0 : 1, text(level.song && level.song.artist)],
+      length: (level) => [0, level.duration_seconds || 0],
+      tempo: (level) => [level.tempo_bpm ? 0 : 1, level.tempo_bpm || 0],
+      intensity: (level) => [level.workout ? 0 : 1, -((level.workout || {}).intensity || 0)],
+      rating: (level) => [rated(level).average ? 0 : 1, -(rated(level).average || 0), -(rated(level).count || 0)],
+    }[key] || (() => [0, 0]);
+    const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    return levels.map((level) => ({ level, keys: by(level).concat(text(level.title)) })).sort((a, b) => {
+      for (let i = 0; i < a.keys.length; i += 1) {
+        const order = compare(a.keys[i], b.keys[i]);
+        if (order) return order;
+      }
+      return 0;
+    }).map((item) => item.level);
+  }
+
+  // Which cards of a long list to draw: only the rows near what is on screen. `offset` is how far the top of
+  // the list has scrolled above the top of the view. Returns the first and one-past-last item, and the heights
+  // of the gaps that stand in for the rows not drawn. A list of 200 levels draws a few dozen cards.
+  function windowRows(offset, viewHeight, rowHeight, columns, count, overscan) {
+    columns = Math.max(1, columns | 0);
+    const rows = Math.ceil(count / columns);
+    const extra = overscan == null ? 2 : overscan;
+    const firstRow = Math.max(0, Math.min(rows, Math.floor(Math.max(0, offset) / rowHeight) - extra));
+    const lastRow = Math.max(firstRow, Math.min(rows, Math.ceil((Math.max(0, offset) + viewHeight) / rowHeight) + extra));
+    return { first: firstRow * columns, last: Math.min(count, lastRow * columns), padTop: firstRow * rowHeight,
+      padBottom: (rows - lastRow) * rowHeight, columns, rows };
+  }
+
+  function ratingText(rating) {
+    if (!rating || !rating.count || !rating.average) return 'Not rated yet';
+    return '★ ' + Number(rating.average).toFixed(1) + ' (' + rating.count + (rating.count === 1 ? ' rating' : ' ratings') + ')';
+  }
+
+  function workoutLine(workout) {
+    if (!workout) return '';
+    const one = (value) => Number(value || 0).toFixed(1);
+    return one(workout.squats_per_minute) + ' squats, ' + one(workout.leans_per_minute) + ' leans and '
+      + one(workout.strikes_per_minute) + ' strikes a minute';
+  }
+
+  function fileSize(bytes) {
+    if (!bytes) return 'empty';
+    return bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  // ---------------------------------------------------------------- the song
+
+  // What "Send to headset" does next, from the backend's plan for the song and the user's standing choice:
+  // "go" (the song is there or will be fetched: start), "pick" (the user always adds files: open the file
+  // picker at once) or "dialog" (ask: install the helper, or get the file yourself).
+  function songDecision(plan, settings) {
+    if (plan.mode !== 'ask') return 'go';
+    return settings && settings.song_choice === 'manual' ? 'pick' : 'dialog';
+  }
+
+  const SONG_FAILURES = {
+    need_song: {},
+    link_dead: { report: true },
+    fetched_different_recording: { report: true },
+    no_audio_format: { report: true },
+    helper_outdated: { update: true },
+    no_network: { retry: true },
+    fetch_failed: { retry: true, update: true },
+    no_helper: {},
+  };
+
+  // A failed send that the song caused: what the dialog's "get it yourself" half says at its top and which
+  // extra buttons it offers. Null for any other failure.
+  function songFailure(error) {
+    const known = error && SONG_FAILURES[error.code];
+    if (!known) return null;
+    return { reason: error.message, detail: error.hint || '', update: !!known.update, report: !!known.report, retry: !!known.retry };
+  }
+
+  // One bar for a send: how far it is, and what it is doing in plain words. Details stay out unless it fails.
+  function sendProgress(steps) {
+    const total = steps.length || 1;
+    const finished = steps.filter((step) => step.state === 'done' || step.state === 'skipped').length;
+    const running = steps.find((step) => step.state === 'running');
+    const failed = steps.find((step) => step.state === 'failed');
+    const fetching = running && /^Fetching the song: /.test(running.detail || '') ? ' (' + running.detail.replace(/^Fetching the song: /, '') + ')' : '';
+    const part = running ? 0.5 : 0;
+    return { percent: Math.round(((finished + part) / total) * 100),
+      label: failed ? failed.label : running ? running.label + fetching : finished === total ? 'Done' : 'Starting',
+      state: failed ? 'failed' : finished === total && steps.length ? 'done' : 'running' };
+  }
+
+  // ---------------------------------------------------------------- submitting
+
+  const PROBLEMS = {
+    no_source: 'The level does not say where its recording can be found. Paste the link.',
+    bad_source: 'The link to the recording is not a usable https address.',
+    no_preview: 'No preview pictures could be drawn for this level.',
+    no_cover: 'The level has no cover picture.',
+    bad_png: 'The cover or a preview picture is damaged or the wrong size.',
+    audio_in_level: 'The level file still has audio in it.',
+    song_in_level: 'The level file still has its song in it.',
+    sequence_data_in_level: 'The level file holds data from the game (enemy movements). It must not.',
+    executable_in_level: 'The level file holds a program. Only level files and pictures are accepted.',
+    unexpected_entry: 'The level file holds something that is not a level file or a picture.',
+    file_too_large: 'A file is larger than the index accepts.',
+    folder_too_large: 'The level is larger than the index accepts.',
+    zip_too_large: 'The level file is larger than the index accepts.',
+    bad_duration: 'The song is shorter than 10 seconds or longer than 20 minutes.',
+    manifest_value: 'A name or the description is too long, or a value is out of range.',
+    bad_tags: 'Tags must be short words: letters, digits and hyphens.',
+    bad_audio_licence: 'Audio can only be included with a reason from the list and a sentence in your own words.',
+    undeclared_audio: 'Audio is in the folder without the declaration that you may share it.',
+    bad_audio_file: 'The audio must be Ogg Vorbis, Ogg Opus or MP3.',
+    audio_too_large: 'The audio is larger than 12 MB.',
+    audio_bitrate: 'The audio is over 192 kbit/s.',
+    audio_duration: 'The audio is not as long as the level says its song is.',
+    inspect_failed: 'The level file has a problem the game would trip over.',
+    inspect_unavailable: 'One of the checks could not run on this computer.',
+    custom_sequence: 'The level uses an enemy movement that is not one of the game\'s own.',
+    metadata_mismatch: 'What the level says about itself does not match its files.',
+    requires_mismatch: 'What the level says it needs does not match its files.',
+  };
+
+  // A validator finding in plain words, with the validator's own sentence kept as the detail.
+  function problemText(problem) {
+    return { text: PROBLEMS[problem.code] || 'The level did not pass a check (' + problem.code + ').', detail: problem.message || '' };
+  }
+
+  // The welcome note's paragraphs as text. The tip sentence is part of its paragraph only when there is a tip page.
+  function welcomeParagraphs(note, hasTip) {
+    return ((note && note.paragraphs) || []).map((paragraph) => (typeof paragraph === 'string' ? paragraph
+      : [paragraph.text, hasTip ? paragraph.tip : ''].filter(Boolean).join(' ')));
+  }
+
+  function splitTags(text) {
+    return String(text || '').split(/[,\n]/).map((tag) => tag.trim()).filter(Boolean);
   }
 
   // The headset to use: the one chosen before if it is still usable, otherwise the first usable Quest with the game.
@@ -96,14 +273,16 @@
   /** What the install does about the game's enemy sequences, which a shared level names and never carries. */
   function sequencesNote(level) {
     const count = ((level && level.sequences) || []).length;
-    if (!count) return 'This level carries no audio and nothing of the game\'s.';
-    return 'This level carries no audio and nothing of the game\'s. It names ' + count + ' of the game\'s enemy movement'
+    if (!count) return 'This level carries nothing of the game\'s.';
+    return 'This level carries nothing of the game\'s. It names ' + count + ' of the game\'s enemy movement'
       + (count === 1 ? '' : 's') + '; the app reads them from your own copy of Pistol Whip. The first time, that means copying the game\'s '
       + 'data file (1.6 GB) from the headset to this computer, reading it, and deleting the copy. Only the movements read from it '
       + 'are kept, on this computer, and later installs skip the step.';
   }
 
-  const api = { clock, featureName, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote };
+  const api = { clock, featureName, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
+    searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
+    problemText, splitTags, welcomeParagraphs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;
 })(typeof window !== 'undefined' ? window : globalThis);

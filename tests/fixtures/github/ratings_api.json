@@ -1,0 +1,166 @@
+{
+ "/repos/o/r/issues?labels=level-rating&state=all&per_page=100&page=1": [
+  {
+   "number": 3,
+   "html_url": "https://github.com/o/r/issues/3",
+   "comments": 6,
+   "title": "Rate: neon-run",
+   "body": "<!-- gunkata-level: neon-run -->\nRatings."
+  },
+  {
+   "number": 4,
+   "html_url": "https://github.com/o/r/issues/4",
+   "comments": 0,
+   "title": "Rate: quiet-hall",
+   "body": "<!-- gunkata-level: quiet-hall -->\nRatings."
+  },
+  {
+   "number": 9,
+   "html_url": "https://github.com/o/r/issues/9",
+   "comments": 1,
+   "title": "Rate: neon-run",
+   "body": "<!-- gunkata-level: neon-run -->\nRatings."
+  },
+  {
+   "number": 5,
+   "html_url": "https://github.com/o/r/issues/5",
+   "comments": 2,
+   "title": "Rate: gone-level",
+   "body": "<!-- gunkata-level: gone-level -->\nRatings."
+  },
+  {
+   "number": 6,
+   "html_url": "https://github.com/o/r/issues/6",
+   "comments": 0,
+   "title": "Rate: None",
+   "body": "no marker here"
+  },
+  {
+   "number": 7,
+   "html_url": "https://github.com/o/r/issues/7",
+   "comments": 0,
+   "title": "Rate: pr-thing",
+   "body": "<!-- gunkata-level: pr-thing -->\nRatings.",
+   "pull_request": {
+    "url": "x"
+   }
+  },
+  {
+   "number": 8,
+   "html_url": "https://github.com/o/r/issues/8",
+   "comments": 5,
+   "title": "Rate: odd-votes",
+   "body": "<!-- gunkata-level: odd-votes -->\nRatings."
+  }
+ ],
+ "/repos/o/r/issues/3/comments?per_page=100&page=1": [
+  {
+   "user": {
+    "login": "ann",
+    "type": "User"
+   },
+   "body": "Rating: 5",
+   "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "bob",
+    "type": "User"
+   },
+   "body": "Great level!\n\nrating: 4/5\n",
+   "created_at": "2026-01-02T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "ann",
+    "type": "User"
+   },
+   "body": "Changed my mind.\nRating: 3",
+   "created_at": "2026-02-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "helper[bot]",
+    "type": "Bot"
+   },
+   "body": "Rating: 1",
+   "created_at": "2026-02-02T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "cy",
+    "type": "User"
+   },
+   "body": "Loved it",
+   "created_at": "2026-02-03T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "dee",
+    "type": "User"
+   },
+   "body": "RATING : 4 / 5",
+   "created_at": "2026-02-04T00:00:00Z"
+  }
+ ],
+ "/repos/o/r/issues/5/comments?per_page=100&page=1": [
+  {
+   "user": {
+    "login": "ann",
+    "type": "User"
+   },
+   "body": "Rating: 2",
+   "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "bob",
+    "type": "User"
+   },
+   "body": "Rating: 2",
+   "created_at": "2026-01-01T00:00:00Z"
+  }
+ ],
+ "/repos/o/r/issues/8/comments?per_page=100&page=1": [
+  {
+   "user": {
+    "login": "a",
+    "type": "User"
+   },
+   "body": "Rating: 0",
+   "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "b",
+    "type": "User"
+   },
+   "body": "Rating: 6",
+   "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "c",
+    "type": "User"
+   },
+   "body": "Rating: five",
+   "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "d",
+    "type": "User"
+   },
+   "body": "My rating: 5 stars",
+   "created_at": "2026-01-01T00:00:00Z"
+  },
+  {
+   "user": {
+    "login": "e",
+    "type": "User"
+   },
+   "body": "Rating: 4.5",
+   "created_at": "2026-01-01T00:00:00Z"
+  }
+ ]
+}

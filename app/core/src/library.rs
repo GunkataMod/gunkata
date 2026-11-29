@@ -1,5 +1,5 @@
 //! The level library: an index.json (and the folders it lists) on disk or at a URL the user configured.
-use crate::error::{err, io, Result};
+use crate::error::{err, io, AppError, Result};
 use crate::hashing::{sha256_bytes, sha256_file};
 use crate::settings::write_atomic;
 use serde::{Deserialize, Serialize};
@@ -7,8 +7,11 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// 2: levels carry sequence names only. Format 1 carried the game's sequence definitions and is refused.
-pub const FORMAT: u64 = 2;
+/// 3: levels say where the charted recording is (`source`), and carry tags, a workout summary and, when
+/// the submitter cleared it, audio. 2 lacked those; 1 carried the game's sequence definitions. Both are refused.
+pub const FORMAT: u64 = 3;
+/// The largest audio file a level may host (tools/share_level.py, MAX_AUDIO_BYTES), with room to spare.
+const MAX_AUDIO: u64 = 16 << 20;
 const MAX_INDEX: u64 = 8 << 20;
 const MAX_IMAGE: u64 = 8 << 20;
 const MAX_LEVEL: u64 = 256 << 20;
@@ -18,6 +21,45 @@ const MAX_LEVEL: u64 = 256 << 20;
 pub struct Song {
     pub title: String,
     pub artist: String,
+}
+
+/// Where the recording a level was charted to can be found.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct SourceLink {
+    pub kind: String,
+    pub url: String,
+    /// Seconds into the linked recording at which the charted audio starts, when the submitter gave it.
+    pub start_offset_hint: Option<f64>,
+}
+
+/// What the chart asks of the body, per minute.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct Workout {
+    pub squats_per_minute: f64,
+    pub leans_per_minute: f64,
+    pub strikes_per_minute: f64,
+    pub intensity: f64,
+}
+
+/// Why `url` is not a plain https link, or None. The same rules as tools/share_level.py `source_problem`.
+pub fn link_problem(url: &str) -> Option<&'static str> {
+    if url.is_empty() || url.len() > 500 || url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
+        return Some("it is empty, too long or contains a space");
+    }
+    let Some(rest) = url.strip_prefix("https://") else { return Some("it does not start with https://") };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return Some("it carries a user name");
+    }
+    let host = authority.rsplit_once(':').filter(|(_, port)| !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
+        .map_or(authority, |(host, _)| host);
+    let plain = !host.is_empty() && host.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-');
+    if !plain || !host.trim_matches('.').contains('.') {
+        return Some("it has no proper host name");
+    }
+    None
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -43,6 +85,30 @@ pub struct LevelEntry {
     pub level_bytes: Option<u64>,
     pub cover: Option<String>,
     pub previews: Vec<String>,
+    pub source: Option<SourceLink>,
+    pub tags: Vec<String>,
+    /// The date the level entered the library, YYYY-MM-DD.
+    pub added: Option<String>,
+    pub workout: Option<Workout>,
+    /// The level's place on the library's page for people, relative to the index.
+    pub page: Option<String>,
+    /// The submitter declared the right to share the audio, and the library hosts it.
+    pub audio_included: bool,
+    pub audio_licence: Option<String>,
+    pub audio: Option<String>,
+    pub audio_sha256: Option<String>,
+    pub audio_bytes: Option<u64>,
+}
+
+impl LevelEntry {
+    /// The link to the charted recording, when the level has a usable one.
+    pub fn source_url(&self) -> Option<&str> {
+        self.source.as_ref().map(|source| source.url.as_str()).filter(|url| source_kind_ok(self) && link_problem(url).is_none())
+    }
+}
+
+fn source_kind_ok(entry: &LevelEntry) -> bool {
+    entry.source.as_ref().is_some_and(|source| source.kind == "link")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -105,10 +171,57 @@ fn encode_path(path: &str) -> String {
     }).collect()
 }
 
+/// What a server said about a file the app may already hold.
+pub enum Fetched {
+    /// The copy the validators describe is still current.
+    NotModified,
+    Body { bytes: Vec<u8>, etag: String, last_modified: String },
+}
+
+/// The validators a server gave with a file, kept beside the cached copy.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct Validators {
+    pub etag: String,
+    pub last_modified: String,
+}
+
+pub(crate) fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(60))
+        .user_agent("gunkata-app").build()
+}
+
+/// GET `url`, sending `If-None-Match` and `If-Modified-Since` when the caller holds a copy.
+pub fn http_get_conditional(url: &str, limit: u64, held: Option<&Validators>) -> Result<Fetched> {
+    let mut request = agent().get(url);
+    if let Some(held) = held {
+        if !held.etag.is_empty() {
+            request = request.set("If-None-Match", &held.etag);
+        }
+        if !held.last_modified.is_empty() {
+            request = request.set("If-Modified-Since", &held.last_modified);
+        }
+    }
+    let response = request.call().map_err(|error| match error {
+        ureq::Error::Status(code, _) => err(if code == 404 { "not_found" } else { "fetch_failed" }, format!("{url} answered with HTTP {code}."), "Check the library address on the Settings page."),
+        other => err("unreachable", format!("Could not reach {url}: {other}"), "Check your internet connection and the library address."),
+    })?;
+    if response.status() == 304 {
+        return Ok(Fetched::NotModified);
+    }
+    let header = |name: &str| response.header(name).unwrap_or("").to_string();
+    let (etag, last_modified) = (header("ETag"), header("Last-Modified"));
+    let mut bytes = Vec::new();
+    response.into_reader().take(limit + 1).read_to_end(&mut bytes)
+        .map_err(|error| err("fetch_failed", format!("The download of {url} stopped: {error}"), "Try again."))?;
+    if bytes.len() as u64 > limit {
+        return Err(err("fetch_failed", format!("{url} is larger than this app accepts."), "Tell whoever hosts the library."));
+    }
+    Ok(Fetched::Body { bytes, etag, last_modified })
+}
+
 fn http_get(url: &str, limit: u64) -> Result<Vec<u8>> {
-    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(60))
-        .user_agent("gunkata-app").build();
-    let response = agent.get(url).call().map_err(|error| match error {
+    let response = agent().get(url).call().map_err(|error| match error {
         ureq::Error::Status(code, _) => err("fetch_failed", format!("{url} answered with HTTP {code}."), "Check the library address on the Settings page."),
         other => err("fetch_failed", format!("Could not reach {url}: {other}"), "Check your internet connection and the library address."),
     })?;
@@ -141,13 +254,14 @@ pub fn read_image(source: &Source, relative: &str) -> Result<Vec<u8>> {
     read(source, relative, MAX_IMAGE)
 }
 
-fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> Option<LevelEntry> {
+pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> Option<LevelEntry> {
     if manifest["format"].as_u64() != Some(FORMAT) {
         return None;
     }
     let files = &manifest["files"];
     let text = |value: &serde_json::Value| value.as_str().unwrap_or("").to_string();
     let inside = |name: &str| format!("{folder_name}/{name}");
+    let included = manifest["audio"]["included"].as_bool() == Some(true);
     Some(LevelEntry {
         slug: folder_name.to_string(), title: text(&manifest["title"]), description: text(&manifest["description"]),
         song: serde_json::from_value(manifest["song"].clone()).unwrap_or_default(), mapper: text(&manifest["mapper"]),
@@ -159,13 +273,80 @@ fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> Optio
         level: inside(files["level"].as_str().unwrap_or("level.gunkata.zip")), level_sha256: text(&files["level_sha256"]),
         level_bytes: files["level_bytes"].as_u64(), cover: files["cover"].as_str().map(inside),
         previews: files["previews"].as_array().map(|names| names.iter().filter_map(|name| name.as_str()).map(inside).collect()).unwrap_or_default(),
+        source: serde_json::from_value(manifest["source"].clone()).ok().flatten(),
+        tags: serde_json::from_value(manifest["tags"].clone()).unwrap_or_default(),
+        added: manifest["added"].as_str().map(String::from),
+        workout: serde_json::from_value(manifest["workout"].clone()).ok().flatten(),
+        page: Some(format!("index.html#{folder_name}")),
+        audio_included: included,
+        audio_licence: manifest["audio"]["licence"].as_str().filter(|_| included).map(String::from),
+        audio: files["audio"].as_str().filter(|_| included).map(inside),
+        audio_sha256: files["audio_sha256"].as_str().map(String::from),
+        audio_bytes: files["audio_bytes"].as_u64(),
     })
+}
+
+fn parse_index(bytes: &[u8]) -> Result<Index> {
+    let index: Index = serde_json::from_slice(bytes)
+        .map_err(|error| err("bad_index", format!("The library index is not valid: {error}"), "Check the address points at an index.json written by share_level.py index."))?;
+    if index.format != FORMAT {
+        let hint = if index.format < FORMAT { "The library was packed with an older tool. Tell whoever hosts it to pack the levels again." } else { "Update the app." };
+        return Err(err("bad_index", format!("The library uses sharing format {}; this app reads format {FORMAT}.", index.format), hint));
+    }
+    for level in &index.levels {
+        safe_relative(&level.level)?;
+        safe_relative(&level.manifest)?;
+        if let Some(audio) = &level.audio {
+            safe_relative(audio)?;
+        }
+    }
+    Ok(index)
+}
+
+/// Where the copy of one library file fetched from `base` is kept.
+fn cached_file(cache: &Path, base: &str, name: &str) -> PathBuf {
+    cache.join(&sha256_bytes(base.as_bytes())[..12]).join(name)
+}
+
+/// One file from a URL, kept in `cache` and asked for again with its ETag and date, so an unchanged
+/// file costs one small request. Returns the bytes and how they were had: "fresh", "unchanged", or
+/// "offline" (the server could not be reached and the kept copy is used).
+pub fn fetch_cached(url: &str, kept: &Path, limit: u64) -> Result<(Vec<u8>, &'static str)> {
+    let meta = kept.with_extension("meta.json");
+    let held: Option<Validators> = if kept.is_file() { std::fs::read_to_string(&meta).ok().and_then(|text| serde_json::from_str(&text).ok()) } else { None };
+    let held = held.filter(|held| !held.etag.is_empty() || !held.last_modified.is_empty());
+    match http_get_conditional(url, limit, held.as_ref()) {
+        Ok(Fetched::NotModified) => Ok((std::fs::read(kept).map_err(|error| io("Could not read the kept copy of the library", error))?, "unchanged")),
+        Ok(Fetched::Body { bytes, etag, last_modified }) => {
+            if let Some(folder) = kept.parent() {
+                std::fs::create_dir_all(folder).map_err(|error| io("Could not create the library cache", error))?;
+            }
+            write_atomic(kept, &bytes)?;
+            write_atomic(&meta, serde_json::to_string(&Validators { etag, last_modified }).expect("validators serialise").as_bytes())?;
+            Ok((bytes, "fresh"))
+        }
+        Err(error) if error.code == "unreachable" && kept.is_file() =>
+            Ok((std::fs::read(kept).map_err(|error| io("Could not read the kept copy of the library", error))?, "offline")),
+        Err(error) => Err(error),
+    }
 }
 
 /// Load the index. A folder without index.json is scanned for packed levels instead.
 pub fn load_index(source: &Source) -> Result<Index> {
+    load_index_cached(source, None).map(|(index, _)| index)
+}
+
+/// Load the index; from a URL, through a copy kept in `cache` (see `fetch_cached`). The text says how it was had.
+pub fn load_index_cached(source: &Source, cache: Option<&Path>) -> Result<(Index, &'static str)> {
     let bytes = match source {
-        Source::Url { index, .. } => http_get(index, MAX_INDEX)?,
+        Source::Url { index, base } => match cache {
+            Some(cache) => {
+                let (bytes, how) = fetch_cached(index, &cached_file(cache, base, "index.json"), MAX_INDEX)
+                    .map_err(|error| if error.code == "not_found" || error.code == "unreachable" { AppError { code: "fetch_failed".into(), ..error } } else { error })?;
+                return parse_index(&bytes).map(|index| (index, how));
+            }
+            None => http_get(index, MAX_INDEX)?,
+        },
         Source::Folder(folder) if folder.join("index.json").is_file() => read(source, "index.json", MAX_INDEX)?,
         Source::Folder(folder) => {
             let mut levels = Vec::new();
@@ -183,20 +364,67 @@ pub fn load_index(source: &Source) -> Result<Index> {
                 return Err(err("empty_library", format!("{} holds no packed levels.", folder.display()),
                                "Choose the folder that contains index.json, or the level folders written by share_level.py pack."));
             }
-            return Ok(Index { format: FORMAT, title: folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default(), levels });
+            return Ok((Index { format: FORMAT, title: folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default(), levels }, "fresh"));
         }
     };
-    let index: Index = serde_json::from_slice(&bytes)
-        .map_err(|error| err("bad_index", format!("The library index is not valid: {error}"), "Check the address points at an index.json written by share_level.py index."))?;
-    if index.format != FORMAT {
-        let hint = if index.format < FORMAT { "The library was packed with an older tool. Tell whoever hosts it to pack the levels again." } else { "Update the app." };
-        return Err(err("bad_index", format!("The library uses sharing format {}; this app reads format {FORMAT}.", index.format), hint));
+    parse_index(&bytes).map(|index| (index, "fresh"))
+}
+
+/// One level's rating: the mean of the 1 to 5 ratings on its thread, how many there are, and the thread.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct Rating {
+    pub average: Option<f64>,
+    pub count: u64,
+    pub thread: String,
+}
+
+/// `ratings.json`, the one static file the index repository's script writes from the rating threads.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct Ratings {
+    pub format: u64,
+    pub repository: String,
+    pub levels: std::collections::BTreeMap<String, Rating>,
+}
+
+/// A rating thread the app may open in the browser: an issue of a GitHub repository, and nothing else.
+pub fn thread_ok(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://github.com/") else { return false };
+    let parts: Vec<&str> = rest.split('/').collect();
+    let name = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
+    parts.len() == 4 && name(parts[0]) && name(parts[1]) && parts[2] == "issues" && !parts[3].is_empty() && parts[3].bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// The library's ratings. A library without the file has none, which is not an error; nor is a file
+/// that cannot be read, since ratings are an extra. Threads that are not GitHub issues are dropped.
+pub fn load_ratings(source: &Source, cache: Option<&Path>) -> Ratings {
+    let bytes = match source {
+        Source::Folder(folder) => std::fs::read(folder.join("ratings.json")).ok(),
+        Source::Url { base, .. } => {
+            let url = format!("{base}ratings.json");
+            match cache {
+                Some(cache) => fetch_cached(&url, &cached_file(cache, base, "ratings.json"), MAX_INDEX).ok().map(|(bytes, _)| bytes),
+                None => http_get(&url, MAX_INDEX).ok(),
+            }
+        }
+    };
+    let mut ratings: Ratings = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    ratings.levels.retain(|_, rating| {
+        rating.average = rating.average.filter(|average| (1.0..=5.0).contains(average) && rating.count > 0);
+        thread_ok(&rating.thread)
+    });
+    ratings
+}
+
+/// The address of a level on the library's page for people, when the library is on the web.
+pub fn page_url(source: &Source, entry: &LevelEntry) -> Option<String> {
+    let Source::Url { base, .. } = source else { return None };
+    if !base.starts_with("https://") {
+        return None;
     }
-    for level in &index.levels {
-        safe_relative(&level.level)?;
-        safe_relative(&level.manifest)?;
-    }
-    Ok(index)
+    let slug_ok = !entry.slug.is_empty() && entry.slug.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    slug_ok.then(|| format!("{base}index.html#{}", entry.slug))
 }
 
 pub fn find<'a>(index: &'a Index, slug: &str) -> Result<&'a LevelEntry> {
@@ -211,6 +439,7 @@ pub fn prepare_level(source: &Source, entry: &LevelEntry, cache: &Path) -> Resul
         let level = folder.join(safe_relative(&entry.level)?);
         return level.parent().map(Path::to_path_buf).ok_or_else(|| err("bad_index", "The level has no folder.", ""));
     }
+    let hosted = entry.audio.as_deref().filter(|_| entry.audio_included);
     let Source::Url { base, .. } = source else { unreachable!() };
     let folder = cache.join(&sha256_bytes(base.as_bytes())[..12]).join(crate::device::safe_name(&entry.slug)?);
     let level = folder.join(crate::device::safe_name(entry.level.rsplit('/').next().unwrap_or(""))?);
@@ -227,6 +456,21 @@ pub fn prepare_level(source: &Source, entry: &LevelEntry, cache: &Path) -> Resul
         }
         write_atomic(&level, &level_bytes)?;
         write_atomic(&manifest, &manifest_bytes)?;
+    }
+    // Audio the submitter cleared for sharing comes with the level, checked like the level itself.
+    if let Some(relative) = hosted {
+        let name = crate::device::safe_name(relative.rsplit('/').next().unwrap_or(""))?;
+        let file = folder.join(name);
+        let wanted = entry.audio_sha256.as_deref().unwrap_or("");
+        if !(file.is_file() && sha256_file(&file)? == wanted) {
+            let bytes = read(source, relative, MAX_AUDIO)?;
+            let got = sha256_bytes(&bytes);
+            if got != wanted {
+                return Err(err("damaged_level", format!("The downloaded audio does not match the library's hash (got {got})."),
+                               "Try again. If it keeps happening, tell whoever hosts the library."));
+            }
+            write_atomic(&file, &bytes)?;
+        }
     }
     Ok(folder)
 }

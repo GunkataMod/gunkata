@@ -1,0 +1,29 @@
+{
+  "name": "gunkata-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend for the Gunkata level index: ratings, download counts, submissions and maintainer review.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "seed": "node scripts/seed.js",
+    "migrate": "node scripts/migrate.js",
+    "export": "node scripts/export.js",
+    "import": "node scripts/import.js",
+    "sync-brand": "node scripts/sync-brand.js",
+    "test": "node --test test/",
+    "sync-migrations": "node scripts/sync-migrations.js"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@vercel/blob": "^2.9.0",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.11"
+  }
+}

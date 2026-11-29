@@ -23,13 +23,31 @@ no music. In particular:
 - The game's enemy sequence definitions are read from your own installed copy by
   `python3 -m gunkata setup` and kept in a folder git ignores.
 - Every level is built with a recording you supply. Shared levels (docs/sharing.md)
-  travel without audio; the installer puts your own copy of the song in.
+  travel without audio, unless the submitter declared the right to share it, and say
+  where the recording can be found; the installer puts your copy of the song in.
 - What the source does contain about the game is identification and measurement:
   file hashes, object and script ids, names, byte offsets, and numbers measured
   from play and from the built-in charts.
 
 You need to own Pistol Whip and the songs you use. Do not use this project to obtain
 or share either.
+
+THE SONG HELPER (yt-dlp)
+
+The desktop app can fetch a level's song from the link the level was built with. It
+does that with yt-dlp, a separate third-party program (https://github.com/yt-dlp/yt-dlp,
+released by its authors into the public domain under the Unlicense). yt-dlp is not part
+of Gunkata, is not included in the app or in this repository, and is not made or
+supported by this project. The app downloads it from the yt-dlp project's own release
+page only when you press "Install", checks it against the checksums that project
+publishes, and keeps it in the app's data folder, where you can remove it at any time;
+if you already have yt-dlp, the app uses yours. The app works without it: you can
+always add a song file yourself. You are responsible for having the right to any audio
+you fetch, and for keeping to the terms of the site it comes from.
+
+A level's audio is hosted in the level index only when the person who submitted it
+declared the right to share it. That declaration is theirs; this project cannot
+verify it.
 
 THE MOD KIT
 

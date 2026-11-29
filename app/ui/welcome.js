@@ -1,0 +1,23 @@
+// The welcome note: shown once on the very first launch, and at any time on the "About Gunkata" page.
+//
+// This is the one place to edit its wording. Each entry of `paragraphs` is one paragraph. A paragraph
+// may be written as { text, tip }: `tip` is a sentence that is only shown when the app has a tip page
+// (TIP_URL in core/src/config.rs); without one, the sentence and the tip button are left out.
+(function (root) {
+  'use strict';
+  const note = {
+    title: 'Welcome to Gunkata',
+    paragraphs: [
+      'I made this because I play this game almost every day for my health. On hard, in a weighted vest, it is a brutal workout, and after five years I wanted new levels to sweat through.',
+      'Making a great level by hand is hard, much harder than in other rhythm games, so there have never been as many as the game deserves. Gunkata lets you point your own AI assistant at a song and a theme and get a level that moves you: shoot, dodge, punch, all on the beat.',
+      'It is free and open source, and it will stay that way. Fork it, change it, contribute. It only works with a Meta Quest for now; help with other platforms is very welcome.',
+      { text: 'If it gets you moving, a star on GitHub helps other players find it.',
+        tip: 'And if you would like to chip in toward hosting and upkeep, there is a tip button. No pressure either way.' },
+    ],
+    signoff: 'Thanks for trying it. Mike',
+    buttons: { star: 'Star on GitHub', tip: 'Leave a tip', start: 'Get started' },
+    notice: 'Gunkata is an unofficial fan project. It is not affiliated with, endorsed by or supported by Cloudhead Games, the developer of Pistol Whip, or by Meta.',
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = note;
+  else root.Welcome = note;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -36,29 +36,39 @@ Detailed guides, to read when a step says so:
 - [docs/charting.md](docs/charting.md) (current): how to chart so it flows, the numbers to aim for, phrase notation, and the list of things that cost a playtest to learn. **Read all of it before writing a chart.**
 - [docs/worlds.md](docs/worlds.md) (current): scaffolding and registering a level, building a themed world, lighting, the game's enemy and obstacle sets.
 - [docs/autochart.md](docs/autochart.md) (current): the automatic first draft.
-- [docs/sharing.md](docs/sharing.md) (current): sharing a level without its audio, and the public level index.
+- [docs/sharing.md](docs/sharing.md) (current): sharing a level without its audio, the link to its recording, the public level index and how a level is submitted to it.
 - [docs/music_to_chart.md](docs/music_to_chart.md) (reference): what the built-in charts do with the music, measured. charting.md carries its conclusions; read it when you want the evidence behind a number.
 - [docs/format.md](docs/format.md) (reference): what the game's loader accepts. Read its last section, "How the game reads a scene", which is authoritative. The earlier sections are older notes.
 - [docs/quest.md](docs/quest.md) (reference): copying a ZIP to the headset by hand, with or without adb.
 - [modkit/README.md](modkit/README.md), [app/README.md](app/README.md) (current): the mod kit and the desktop app.
-- Older notes, not needed to make a level: [docs/authoring.md](docs/authoring.md) (an earlier JSON route, `python3 -m gunkata chart`), [docs/cinematic.md](docs/cinematic.md) (the first staging of the examples), [docs/research.md](docs/research.md) (the first prototype). Where they disagree with charting.md or worlds.md, those are right. `docs/level-index-workflow.yml` is a sample for the level index repository.
+- Older notes, not needed to make a level: [docs/authoring.md](docs/authoring.md) (an earlier JSON route, `python3 -m gunkata chart`), [docs/cinematic.md](docs/cinematic.md) (the first staging of the examples), [docs/research.md](docs/research.md) (the first prototype). Where they disagree with charting.md or worlds.md, those are right. `docs/index-repo/` holds the files of the level index repository (workflows, issue form, the maintainer's scripts); they are samples here and do not run in this repository.
 - `tools/check_contacts.py` and `tools/review_choreography.py` read an older registry in `gunkata/productions.py` and know only the three example levels. They are not steps of this workflow.
 
 ## The workflow
 
 ### 0. Ask before you start
 
-Get from the person: the path of their own audio file; the song's title and artist; the theme, in a sentence or two; where their game file is, or whether a Quest is connected by USB with developer mode on (step 1); whether they want the mod kit (step 6). If they named moments they care about ("the drop at 1:10"), write them down.
+Get from the person: the path of their own audio file; **the link to that exact recording** (where it can be found online, normally its YouTube page: step 0a); the song's title and artist; the theme, in a sentence or two; where their game file is, or whether a Quest is connected by USB with developer mode on (step 1); whether they want the mod kit (step 6). If they named moments they care about ("the drop at 1:10"), write them down.
 
 When you cannot ask, or the person does not know, use these defaults and say in the hand-off which ones you used:
 
 | Unknown | Do this |
 |---|---|
+| Link to the recording | Do not guess one and do not search for one. Build the level, pack it with `--no-source` if it is packed at all, and say in the hand-off that the level has no source link and cannot be submitted until the person supplies it. |
 | Song title and artist | Read the file's tags: `ffprobe -v error -show_entries format_tags=title,artist:stream_tags=title,artist -of default=nw=1 "song.mp3"`. With no tags, use the file name as the title and `Unknown artist`. They become the level's name in the game, so say they are a guess. |
 | Mod kit | Do not build the mod-kit version. Build for the unmodified game only. |
 | Headset | `adb devices -l` answers it. With no headset, do everything up to step 6 and hand over the ZIP. |
 | Game file | Look for `main.2105.com.cloudheadgames.pistolwhip.obb` where the person keeps game files and in `local-data/`. Without it and without a headset you can listen, draft, design and run the tests, but you cannot build a ZIP: say so. |
 | Theme details | Decide, and write down what you decided. |
+
+### 0a. Record the link to the recording
+
+Every shared level names its source: an https link to the exact recording it was charted to. The desktop app shows that link to other players and, when they have installed the song helper, fetches the song from it; a level without it cannot enter the public index.
+
+- **Ask for it when the level is made**, in the same breath as the audio file: "Where can this exact recording be found online? A YouTube link is the usual answer." The same release matters: a live version, a remaster with a different arrangement or a radio edit will not line up with the chart. If the linked video has an intro before the music that the audio file does not have, ask roughly how many seconds.
+- **Write it down where the level lives**: as a comment at the top of `gunkata/levels/KEY.py` (`# Source recording: https://…`), and repeat it in the hand-off. It is an address, not audio, so it may be committed.
+- **Use it when the level is packed**: `--source-url "https://…"` (and `--start-offset-hint SECONDS` for an intro). See "Sharing a finished level".
+- You still do not download the song. The person supplies the audio file; the link only says where that recording is.
 
 ### 1. Set up (once per computer)
 
@@ -226,4 +236,23 @@ Turn each answer into a change in the chart or the world, rebuild under the next
 
 ## Sharing a finished level
 
-A built ZIP contains the song and the game's enemy sequence definitions (copied from `local-data/`), so it is never shared as it is. `python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --song-title "Song" --artist "Artist"` writes a folder without either: a fingerprint lets the installer fit the other player's own copy of the song, and the level lists the names of the sequences it uses. `python3 tools/share_level.py validate out/<slug>` must pass before the folder goes anywhere; it rejects audio and any sequence definition. `install` (and the desktop app) put the definitions back from the installing player's own game, so `install` needs step 1's `setup` on that computer. [docs/sharing.md](docs/sharing.md) has the rule, the public level index and how to submit to it.
+A built ZIP contains the song and the game's enemy sequence definitions (copied from `local-data/`), so it is never shared as it is.
+
+```sh
+python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon --tag chase
+python3 tools/share_level.py validate --strict out/<slug>
+```
+
+- `pack` writes a folder without the song and without the definitions: a fingerprint lets the installer recognise the other player's copy of the recording and line it up, and the level lists the names of the sequences it uses. It also records the link (step 0a), the tags, and a workout summary counted from the chart.
+- **`pack` refuses to run without `--source-url`.** If the person has not given the link, ask for it. `--no-source` is only for a pack that stays on this computer; `python3 tools/share_level.py set-source out/<slug> --source-url "https://…"` adds the link later without rebuilding anything.
+- **Do not include the audio** unless the person tells you it is theirs to share (their own work, written permission, or a Creative Commons licence) and gives you a sentence saying so. Then: `--include-audio --licence "own work" --licence-note "…"`. A commercial release is never included.
+- `validate --strict` must pass before the folder goes anywhere. It rejects audio that is not declared, any sequence definition, and a missing or malformed link.
+- `install` (and the desktop app) put the definitions back from the installing player's own game, so `install` needs step 1's `setup` on that computer.
+
+**Submitting to the public index.** Levels are not added by pull request. The person submits, and the maintainer plays each submission on a headset before it is listed.
+
+1. The level has been played to the end in a headset by the person (step 8). Do not suggest submitting a level that has only desktop checks.
+2. Either the person opens the desktop app's **Submit a level** page and chooses the built ZIP (the app packs, checks and makes the file), or you pack and validate as above and zip the folder: `cd out && zip -r <slug>.gunkata-submission.zip <slug>`.
+3. The person opens the "Level submission" form on the index repository (the app's **Open submission page** fills it in), attaches the file and submits it under their own GitHub account. You do not open issues for them.
+
+[docs/sharing.md](docs/sharing.md) has the format, the rules for hosted audio, the public level index and the maintainer's side.

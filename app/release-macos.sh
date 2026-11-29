@@ -41,6 +41,9 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 # Notarisation checks every Mach-O file, wherever it is; so does this.
 while read -r file; do codesign --verify --strict "$file"; done < target/release/sign-list.txt
 "$APP/Contents/Resources/helper/gunkata-modkit/gunkata-modkit" version
+"$APP/Contents/Resources/helper/gunkata-modkit/gunkata-share" validate --help > /dev/null && echo "gunkata-share: ok"
+# The song helper (yt-dlp) is never part of the app: it is installed by the user, into the data folder.
+! find "$APP" -iname "*yt-dlp*" | grep -q . || { echo "yt-dlp must not be inside the app" >&2; exit 1; }
 "$APP/Contents/Resources/platform-tools/adb" version | head -2
 
 DMG="target/release/bundle/Gunkata-$VERSION-macos-$(uname -m).dmg"

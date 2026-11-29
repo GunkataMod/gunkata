@@ -15,4 +15,9 @@ rm -rf "$HERE/dist/gunkata-modkit"
 PYTHONHASHSEED=1 "$VENV/bin/python" -m PyInstaller --noconfirm --clean --log-level WARN \
     --distpath "$HERE/dist" --workpath "$HERE/build/work" "$HERE/gunkata-modkit.spec"
 "$HERE/dist/gunkata-modkit/gunkata-modkit" version
+"$HERE/dist/gunkata-modkit/gunkata-share" validate --help > /dev/null && echo "gunkata-share: ok"
+# The share helper draws preview frames with two files it loads from their paths; a missing one only shows when a level is packed.
+for name in preview_scene.py target_pose.py scene.py; do
+  [ -f "$HERE/dist/gunkata-modkit/_internal/$name" ] || { echo "gunkata-share is missing $name" >&2; exit 1; }
+done
 du -sh "$HERE/dist/gunkata-modkit"

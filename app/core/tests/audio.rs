@@ -102,7 +102,7 @@ fn packed_level(folder: &Path, charted: &[f32], song_length: &str) {
     let level = levelzip::write(&entries);
     fs::write(folder.join("level.gunkata.zip"), &level).unwrap();
     let manifest = serde_json::json!({
-        "format": 2, "slug": "test", "title": "Test Song - Test Stage", "song": {"title": "Test Song", "artist": "Nobody"},
+        "format": 3, "slug": "test", "title": "Test Song - Test Stage", "song": {"title": "Test Song", "artist": "Nobody"},
         "duration_seconds": charted.len() as f64 / 2.0 / RATE as f64,
         "audio": {"file": "song.ogg", "sample_rate": RATE, "channels": 2, "fingerprint": print},
         "requires": ["obstacleSet:Hidden"],
@@ -265,8 +265,8 @@ fn a_fingerprint_made_differently_is_refused() {
     manifest["audio"]["fingerprint"]["version"] = 2.into();
     fs::write(&path, manifest.to_string()).unwrap();
     assert_eq!(bench.check(&bench.wav("same.wav", &bench.charted)).unwrap_err().code, "unsupported_fingerprint");
-    // Format 1 carried the game's sequence definitions inside the level: it is refused, with advice to pack again.
-    for (format, advice) in [(1, "pack it again"), (3, "Update the app")] {
+    // Formats 1 and 2 are refused with advice to pack again (1 carried game data; 2 had no source link); a newer one says to update.
+    for (format, advice) in [(1, "pack it again"), (2, "pack it again"), (4, "Update the app")] {
         manifest["format"] = format.into();
         fs::write(&path, manifest.to_string()).unwrap();
         let error = bench.check(&bench.dir.path().join("same.wav")).unwrap_err();

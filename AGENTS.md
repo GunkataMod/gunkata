@@ -8,5 +8,6 @@ The rules that do not bend, repeated here because they matter most:
 
 - Nothing of the game's and no music goes into the repository. `local-scenes/` and `local-data/` are git-ignored; keep audio, the game file and anything derived from them there.
 - The player supplies the song and owns the game. Do not download either for them.
+- Ask the person for the link to the exact recording when a level is made, and record it. A level is not packed for sharing or submitted without it.
 - Say which checks you ran. A level that was only built and checked at a desk has not been tested in a headset.
 - Run `python3 -m unittest discover -s tests` before calling work finished.

@@ -169,3 +169,25 @@ pub fn adb_install_help() -> Vec<String> {
     steps.push("Press \"Look again\", or use \"Choose adb...\" and pick the file yourself.".into());
     steps
 }
+
+/// The share helper that ships inside the app: tools/share_level.py, frozen beside the mod-kit helper.
+pub fn bundled_share_helper() -> Option<PathBuf> {
+    resource(&format!("helper/gunkata-modkit/{}", exe("gunkata-share")))
+}
+
+/// Hand an https address to the system's browser, or a folder to its file manager. `GUNKATA_OPENER`
+/// names a program to run instead (tests). Nothing else is ever opened this way.
+pub fn open_external(target: &str) -> std::io::Result<()> {
+    let mut command = if let Some(custom) = env::var_os("GUNKATA_OPENER") {
+        Command::new(custom)
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else if cfg!(windows) {
+        let mut command = command(Path::new("rundll32"));
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    } else {
+        Command::new("xdg-open")
+    };
+    command.arg(target).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map(|_| ())
+}

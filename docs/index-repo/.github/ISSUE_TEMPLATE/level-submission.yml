@@ -1,0 +1,94 @@
+# The Gunkata app's "Submit a level" page opens this form with the fields filled in. It does so through
+# the field ids below (level_title, song_title, ...), so do not rename them without changing the app
+# (app/core/src/submit.rs in the Gunkata repository).
+name: Level submission
+description: Send a level to the maintainer. It is played on a headset before it is added to the index.
+title: "Submission: "
+labels: ["submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Make the submission file with the Gunkata app (Submit a level) or by hand as CONTRIBUTING.md describes, then attach it at the bottom of this form.
+        The maintainer plays every level on a headset before adding it, so an answer can take a while.
+  - type: input
+    id: level_title
+    attributes:
+      label: Level title
+      description: As it shows in the game.
+    validations:
+      required: true
+  - type: input
+    id: song_title
+    attributes:
+      label: Song
+    validations:
+      required: true
+  - type: input
+    id: artist
+    attributes:
+      label: Artist
+    validations:
+      required: true
+  - type: input
+    id: mapper
+    attributes:
+      label: Mapper
+      description: The name to credit.
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: Link to the recording
+      description: An https link to the exact recording the level was charted to. Players' copies are checked against it.
+      placeholder: https://
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: One or two sentences about the level.
+    validations:
+      required: true
+  - type: input
+    id: tags
+    attributes:
+      label: Tags
+      description: World or theme, separated by commas. For example "neon, city".
+  - type: dropdown
+    id: audio_declaration
+    attributes:
+      label: Audio
+      options:
+        - No audio in the file (players fetch it from the link)
+        - "Audio included: I have the right to share it"
+    validations:
+      required: true
+  - type: input
+    id: licence
+    attributes:
+      label: Licence of included audio
+      description: Only when audio is included. One of own work, permission, CC0-1.0, CC-BY-4.0 and the others listed in CONTRIBUTING.md.
+  - type: textarea
+    id: submission_file
+    attributes:
+      label: Submission file
+      description: Drag the .gunkata-submission.zip here. Attach one file.
+      placeholder: Drag the .gunkata-submission.zip here
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: The file was made by the Gunkata app or by share_level.py pack.
+          required: true
+        - label: It passes validate with no problems.
+          required: true
+        - label: I have played this level in a headset to the end.
+          required: true
+        - label: The link is the exact recording the level was charted to.
+          required: true

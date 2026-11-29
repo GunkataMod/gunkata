@@ -31,7 +31,7 @@ ffmpeg = shutil.which('ffmpeg')
 samples = helpers.song(11, 24)
 share.encode_ogg(ffmpeg, samples, helpers.RATE, out / 'charted.ogg')
 level = helpers.level_zip(out / 'level.zip', (out / 'charted.ogg').read_bytes())
-folder = share.pack(level, out / 'library', previews=False)
+folder = share.pack(level, out / 'library', previews=False, source_url='https://example.org/watch?v=charted')
 # The player's own sequence cache (here the tests' synthetic one), and the dictionary of the level as built.
 shutil.copy(helpers.sequence_fixture.PATH, out / 'sequences.json')
 (out / 'built.pw_seq').write_bytes(helpers.sequence_dictionary())

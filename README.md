@@ -49,11 +49,23 @@ Every level can be built two ways: for the unmodified game, or with `--modkit` f
 
 ## The desktop app
 
-`app/` is a Tauri app (Rust and plain HTML) for players: it finds the headset, shows a level library, fits your own copy of a song into a level shared without audio, pushes it, and can patch and restore the game with the mod kit. It bundles adb and the mod kit so a player installs nothing else. Building it: [app/README.md](app/README.md).
+`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, pick a level, press Send. It finds the headset, shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. It can also patch and restore the game with the mod kit, and it packs a level you built for submission. It bundles adb and the mod kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
 
 ## Sharing levels
 
-A built level contains the song and the definitions of the game's enemy sequences it uses, so levels are shared without either. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. It replaces the sequence definitions with their names; the installer puts them back from the installing player's own copy of the game, and `validate` rejects a shared level that carries one. A public index of audio-free levels is planned as a separate repository, `gunkata-levels`; its layout and the checks a submission passes are in [docs/sharing.md](docs/sharing.md).
+A built level contains the song and the definitions of the game's enemy sequences it uses, so levels are shared without either. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. It replaces the sequence definitions with their names; the installer puts them back from the installing player's own copy of the game, and `validate` rejects a shared level that carries one. Every shared level also records a link to the exact recording it was charted to. A level carries its audio only when its submitter declares the right to share it.
+
+## How levels get into the index
+
+The public index is a separate repository, `gunkata-levels`. It is curated: nothing is listed until the maintainer has played it.
+
+1. You build a level and play it to the end in your headset.
+2. In the desktop app, **Submit a level** packs it without the song and without game data, asks for the link to the recording, checks it, and makes one file.
+3. **Open submission page** opens a filled-in form on the index repository. You attach the file and submit it under your own GitHub account.
+4. The maintainer fetches the submission, plays it on a headset as a test level, and accepts or rejects it with a reason.
+5. Accepted levels appear in everyone's library. Each has a thread where players rate it from 1 to 5.
+
+The format, the checks, the rules for audio and the maintainer's tools are in [docs/sharing.md](docs/sharing.md); the index repository's own files are kept in [docs/index-repo/](docs/index-repo/).
 
 ## Unofficial; no game files, no music
 
@@ -79,7 +91,7 @@ Early, and honest about it:
 - Never commit game files, data taken from the game, audio, or built levels. `local-scenes/` and `local-data/` are ignored for that reason.
 - Say what you tested and how: at a desk, or in a headset, and on which game version.
 - A lesson learned in a headset belongs in "Things that cost a playtest to learn" in [docs/charting.md](docs/charting.md), so the next assistant does not repeat it.
-- Levels go to the level index, not here: [docs/sharing.md](docs/sharing.md).
+- Levels go to the level index, not here, and by submission, not pull request: see [How levels get into the index](#how-levels-get-into-the-index).
 
 ## Licence
 
