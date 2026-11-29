@@ -59,6 +59,12 @@ impl Remote {
         self.features.get(name).copied().unwrap_or(false)
     }
 
+    /// Levels may bring enemy packs of their own, which the app adds to the game file. On unless the
+    /// document says `"packs": false`: the switch exists so that it can be turned off for everyone at once.
+    pub fn packs_enabled(&self) -> bool {
+        self.features.get("packs").copied().unwrap_or(true)
+    }
+
     /// This version of the app is older than the document allows.
     pub fn too_old(&self, version: &str) -> bool {
         !self.min_app_version.is_empty() && crate::update::is_newer(version, &self.min_app_version)

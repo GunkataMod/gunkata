@@ -29,12 +29,15 @@ analysis = Analysis(
     [os.path.join(MODKIT, 'gunkata_modkit.py')],
     pathex=[KIT],
     datas=[(os.path.join(MODKIT, 'known_builds.json'), '.'), (digest_file, '.'),
+           # The kit's own asset packs (Marines, Programs): plain data the build reads. Without them every build is
+           # refused with `missing_builtin_packs`.
+           (os.path.join(MODKIT, 'packs'), 'packs'),
            # pw_meshpatch.py is loaded from its path, and the kit looks for both beside its modules.
            (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'),
            # The "sequences" command loads the level package's sequence reader from its path.
            (os.path.join(ROOT, 'gunkata', 'sequences.py'), '.')]
           + collect_data_files('UnityPy') + collect_data_files('archspec'),
-    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pw_fx', 'pw_gun', 'pinned_models',
+    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pw_fx', 'pw_gun', 'packs', 'pack_bases', 'pw_packs', 'pinned_models',
                    'pinned_models.imperium', 'pinned_models.modelkit',
                    'numpy', 'zlib', 'copy', 'zipfile', 'struct', 'hashlib', 'time', 'argparse', 'tempfile', 'importlib.util']
                   + [name for name in collect_submodules('UnityPy') if '.export.' not in name],
@@ -51,14 +54,15 @@ exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name='gunkata-modkit
 # preview frames) and gunkata/scene.py (the "inspect" check) are loaded from their paths, so they travel as data
 # and what they import is named here. No ffmpeg is included: the app computes the audio fingerprint itself.
 # tools/enemy_models.py draws the kit's own enemy models into those frames: it travels the same way, and the kit
-# modules it builds them with (geometry only, no UnityPy) are named for this program too.
+# modules it builds them with (geometry only, no UnityPy) are named for this program too. It checks a level's own
+# asset packs with the kit's pack reader (packs.py and its allow-list pack_bases.py: numpy and the standard library).
 share = Analysis(
     [os.path.join(ROOT, 'tools', 'share_level.py')],
     pathex=[KIT],
     datas=[(os.path.join(ROOT, 'tools', 'preview_scene.py'), '.'), (os.path.join(ROOT, 'tools', 'target_pose.py'), '.'),
            (os.path.join(ROOT, 'tools', 'enemy_models.py'), '.'), (os.path.join(ROOT, 'gunkata', 'scene.py'), '.')],
-    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pinned_models', 'pinned_models.imperium',
-                   'pinned_models.modelkit', 'functools', 'struct', 'hashlib', 'copy', 'time', 'shutil',
+    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'packs', 'pack_bases', 'pinned_models', 'pinned_models.imperium',
+                   'pinned_models.modelkit', 'stat', 'functools', 'struct', 'hashlib', 'copy', 'time', 'shutil',
                    'importlib.util',
                    'numpy', 'PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'argparse', 'collections', 'dataclasses',
                    'itertools', 'json', 'math', 'os', 'subprocess', 'pathlib', 'zipfile', 're', 'urllib.parse'],

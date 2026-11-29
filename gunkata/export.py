@@ -475,6 +475,12 @@ def build_scene(draft, *, title, audio, artist='', stage=None, difficulty='Norma
             'Volume': [], 'Decor': [], 'DecorGroups': [],
         },
     })
+    if stage and stage.packs:
+        # What the level needs added to the game: the packs by id, version and hash (docs/packs.md). The game
+        # does not read this entry (level.pw names no such file); the share tool and the desktop app do.
+        from .packkit import META_NAME, meta
+
+        files[META_NAME] = meta(stage.packs)
     art = stage.art if stage else {'staticProps': [], 'staticCullingRanges': [], 'propsDictionary': []}
     files[art_name] = {'version': VERSION, 'colors': colors, **art}
     result = io.BytesIO()

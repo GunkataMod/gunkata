@@ -10,6 +10,7 @@ use crate::fetcher;
 use crate::jobs::{done, skipped, Job};
 use crate::library::{self, LevelEntry};
 use crate::modkit;
+use crate::packs;
 use crate::sequences;
 use crate::Env;
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,12 @@ pub struct Request {
     /// A submission under review: the folder `review.py fetch` wrote (it holds `<slug>/`). The level is
     /// taken from there instead of the library and installed under a name that starts with `REVIEW_PREFIX`.
     pub review: Option<PathBuf>,
+    /// The person agreed to the one question a level with enemies of its own asks (`packs::REBUILD_QUESTION`):
+    /// the game file may be built again and copied to the headset as part of this send.
+    pub allow_rebuild: bool,
+    /// For "Patch my game" (the "patch" job), not for a send: the person chose "Rebuild without it" after the
+    /// app said a pack that levels on the headset need cannot be had (`packs::for_patch`).
+    pub without_missing_packs: bool,
 }
 
 /// Put before the name of a level that is being playtested and is not in the library.
@@ -106,9 +113,21 @@ pub const HEADSET_STEPS: [&str; 8] = [
     VERIFY_STEP,
 ];
 pub const SAVE_STEPS: [&str; 6] = ["Getting the level", SEQUENCES_STEP, SONG_STEP, MATCH_STEP, BUILD_STEP, "Saving the ZIP"];
+/// A send the person allowed to rebuild the game file for the level's enemies: one more step, after the headset is checked.
+pub const HEADSET_PACK_STEPS: [&str; 9] = [
+    "Getting the level",
+    "Checking the headset",
+    packs::STEP,
+    SEQUENCES_STEP,
+    SONG_STEP,
+    MATCH_STEP,
+    BUILD_STEP,
+    SEND_STEP,
+    VERIFY_STEP,
+];
 
 pub fn steps(request: &Request) -> &'static [&'static str] {
-    if request.serial.is_empty() { &SAVE_STEPS } else { &HEADSET_STEPS }
+    if request.serial.is_empty() { &SAVE_STEPS } else if request.allow_rebuild { &HEADSET_PACK_STEPS } else { &HEADSET_STEPS }
 }
 
 fn cache(env: &Env) -> PathBuf {
@@ -342,15 +361,37 @@ fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &L
         let folder_of = |zip: &str| zip.trim_end_matches(".zip").to_string();
         [&remote_name, &former].iter().any(|zip| (location == "zip" && name.eq_ignore_ascii_case(zip)) || (location == "mix" && name.eq_ignore_ascii_case(&folder_of(zip))))
     };
-    job.step(|_| {
+    // The enemy packs the level brings (the kit's own are part of every Gunkata game file).
+    let mine = packs::needed(&entry.packs);
+    let own_key = packs::level_key(&remote_name);
+    let plan = job.step(|_| {
         let game = device::require_game(adb)?;
         // A Quest, the store's copy of the game in the supported version, and a game file the app knows.
-        crate::ownership::require(env, adb, crate::ownership::Purpose::Install)?;
-        if !entry.requires.is_empty() && !request.ignore_requirements {
-            let file = modkit::game_file(adb, &env.data)?;
-            let missing = modkit::missing_features(&entry.requires, &file);
-            if !missing.is_empty() {
+        // (A copy of the game file that was cut off leaves none on the headset. A level that brings enemies puts it back
+        // as part of its send, so for that case the game file is not asked for here, as it is not when patching.)
+        let no_file = !mine.is_empty() && modkit::paths(&env.data).backup.is_file() && !adb.exists(device::OBB_PATH)?;
+        crate::ownership::require(env, adb, if no_file { crate::ownership::Purpose::Patch } else { crate::ownership::Purpose::Install })?;
+        if !mine.is_empty() && !env.remote.packs_enabled() {
+            return Err(packs::switched_off());
+        }
+        let mut plan = None;
+        if !request.ignore_requirements && (!entry.requires.is_empty() || !mine.is_empty()) {
+            let file = modkit::game_file_hinted(env, adb)?;
+            // A copy of the game file that was cut off leaves none on the headset; with packs to add, this send puts it back.
+            let cut_off = file.kind == "missing" && !mine.is_empty() && modkit::paths(&env.data).backup.is_file();
+            let missing = modkit::missing_features(&packs::beyond(&entry.requires, &mine), &file);
+            if (!missing.is_empty() || (!mine.is_empty() && file.kind != "patched")) && !cut_off {
                 return Err(modkit::not_ready(&file, &missing));
+            }
+            if !mine.is_empty() {
+                let records = packs::reconcile(adb, &env.data)?;
+                packs::clash(&mine, &entry.title, &records, &own_key)?;
+                if cut_off || !mine.iter().all(|pack| file.has_pack(&pack.sha256)) {
+                    if !request.allow_rebuild {
+                        return Err(packs::needs_rebuild(&mine));
+                    }
+                    plan = Some((records, file));
+                }
             }
         }
         let existing = device::list_levels(adb)?.into_iter().filter(|level| same(&level.name, &level.location)).collect::<Vec<_>>();
@@ -362,8 +403,25 @@ fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &L
         for level in &existing {
             device::remove_level(adb, &level.name, &level.location)?;
         }
-        done((), format!("Pistol Whip {}{}", game.version, if existing.is_empty() { "" } else { ". The old copy was removed." }))
+        done(plan, format!("Pistol Whip {}{}", game.version, if existing.is_empty() { "" } else { ". The old copy was removed." }))
     })?;
+    if request.allow_rebuild {
+        job.step(|job| {
+            let Some((records, file)) = &plan else { return skipped((), "Your game already has them.") };
+            // Fetched into the pack store, every file checked against its hash, then read whole by the helper.
+            let source = match &request.review {
+                Some(review) => library::Source::Folder(review.clone()),
+                None => library::parse_source(env.library_source())?,
+            };
+            for pack in &mine {
+                job.note(&format!("Getting {}", pack.label()));
+                packs::fetch(env, &source, pack)?;
+            }
+            let extra = packs::wanted(env, records, &mine, &own_key, &file.packs, true)?;
+            modkit::rebuild(env, adb, job, &extra, "Send to headset")?;
+            done((), format!("Added: {}.", mine.iter().map(packs::PackRef::label).collect::<Vec<_>>().join(", ")))
+        })?;
+    }
     let cache = job.step(|job| read_sequences(Some(adb), job))?;
     let (file, origin) = job.step(|job| song(job))?;
     let matched = job.step(|job| compare(&cache, &file, origin, job))?;
@@ -386,6 +444,8 @@ fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &L
         })?;
         done((), format!("sha256 {wanted} on the headset."))
     })?;
+    // What this level needs of the game file is remembered for this headset, so later builds keep it.
+    packs::remember(adb, &env.data, &remote_name, packs::LevelRecord { slug: entry.slug.clone(), title: entry.title.clone(), packs: mine.clone(), needs_pack: false })?;
     let message = if request.review.is_some() {
         format!("Sent for review. Start Pistol Whip on the headset: it is under Remixes > Local as \"{}\".", entry.title)
     } else {

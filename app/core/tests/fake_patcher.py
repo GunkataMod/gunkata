@@ -6,6 +6,13 @@
 FAKE_PATCHER_SEQUENCES names, if IN is the stand-in original or a build of this fake kit whose hash the caller names
 (the real helper also has a list of known builds; this one has none). Output is JSON lines like the real helper's.
 FAKE_PATCHER_FAIL=build|verify makes that command fail. FAKE_PATCHER_KIT=old makes it an older kit with fewer features. Each call is appended to FAKE_PATCHER_LOG.
+
+Asset packs, as the real helper has them: `build` and `verify` take `--packs builtin PATH...` (the bytes and the hash of
+a build depend on the set of packs, not on their order), `packs validate PATH...`, `packs list FILE [--sha256 H]` and
+`packs key --packs ...`. A pack here is a folder with a pack.json: {"id", "version", "name", "author", "provides":
+{"enemy_sets": [...]}, "files": {name: {"bytes", "sha256"}}}. The stand-in checks the listed files against their hashes
+and refuses a pack whose pack.json has "invalid": true (`bad_pack`), as the real reader refuses a malformed one. The
+kit's own packs are the two the real known_builds.json lists. A build with packs is logged as "build --packs ID ...".
 """
 import hashlib
 import json
@@ -29,6 +36,64 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def refuse(code, message, status=2, **extra):
+    say(event='result', ok=False, code=code, message=message, **extra)
+    sys.exit(status)
+
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'modkit', 'known_builds.json')) as file:
+    BUILTIN = [dict(id=entry['id'], version=entry['version'], sha256=entry['sha256'], name=entry['folder'].capitalize(), author='Gunkata',
+                    provides={'enemy_sets': [entry['folder'].capitalize()], 'prop_materials': []}, builtin=True)
+               for entry in json.load(file)['builtin_packs']]
+
+
+def read_pack(path):
+    """One pack folder, checked the way the stand-in checks: its files against their hashes, and the "invalid" mark."""
+    try:
+        raw = open(os.path.join(path, 'pack.json'), 'rb').read()
+        described = json.loads(raw)
+    except (OSError, ValueError):
+        refuse('bad_pack', f'{path} is not a pack this kit can use: no_pack: it has no pack.json.', pack=path, pack_error='no_pack')
+    if described.get('invalid'):
+        refuse('bad_pack', f'{path} is not a pack this kit can use: enemy_sets[0].meshes.body: a triangle is degenerate or wound against its normal.',
+               pack=path, pack_error='bad_mesh')
+    for name, entry in described.get('files', {}).items():
+        try:
+            body = open(os.path.join(path, *name.split('/')), 'rb').read()
+        except OSError:
+            refuse('bad_pack', f'{path} is not a pack this kit can use: files.{name}: the file is not in the pack.', pack=path, pack_error='missing_file')
+        if len(body) != entry.get('bytes') or sha(body) != entry.get('sha256'):
+            refuse('bad_pack', f'{path} is not a pack this kit can use: files.{name}: the file does not have the size and sha256 that pack.json records.',
+                   pack=path, pack_error='wrong_hash')
+    return dict(id=described['id'], version=described['version'], sha256=sha(raw), name=described.get('name', ''), author=described.get('author', ''),
+                license=described.get('license', ''), provides=described.get('provides', {'enemy_sets': [], 'prop_materials': []}), builtin=False,
+                bytes=len(raw), triangles=12, path=path)
+
+
+def take_packs(args):
+    """Remove `--packs TOKEN...` from args. -> the packs in the order they are applied (the kit's own, then by id), or None when not given."""
+    if '--packs' not in args:
+        return None
+    at = args.index('--packs')
+    end = at + 1
+    while end < len(args) and not args[end].startswith('--'):
+        end += 1
+    tokens = args[at + 1:end]
+    del args[at:end]
+    packs = []
+    for token in tokens:
+        packs += BUILTIN if token == 'builtin' else [read_pack(token)]
+    for index, pack in enumerate(packs):
+        for other in packs[index + 1:]:
+            if pack['id'] == other['id'] or set(pack['provides'].get('enemy_sets', [])) & set(other['provides'].get('enemy_sets', [])):
+                refuse('pack_conflict', f"These packs cannot go into one build: {pack['id']} and {other['id']}. Nothing was written.", pack_error='pack_conflict')
+    return sorted(packs, key=lambda pack: (not pack['builtin'], pack['id']))
+
+
+def record_of(pack):
+    return {key: pack[key] for key in ('id', 'version', 'sha256', 'name', 'provides')}
+
+
 args = [arg for arg in sys.argv[1:] if arg != '--gun-entry']
 gun_entry = '--gun-entry' in sys.argv
 if '--work' in args:
@@ -42,8 +107,31 @@ while '--known-sha256' in args:
     known.append(args[at + 1])
     del args[at:at + 2]
 command = args[0]
+if command == 'packs':
+    with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
+        log.write('packs ' + args[1] + '\n')
+    if args[1] == 'validate':
+        say(event='result', ok=True, packs=[read_pack(path) for path in args[2:]], pack_format=1, kit_version=KIT_VERSION)
+    elif args[1] == 'list':
+        wanted = args[args.index('--sha256') + 1] if '--sha256' in args else None
+        try:
+            record = json.load(open(args[2] if args[2].endswith('.json') else args[2] + '.json'))
+            assert record.get('tool') == 'gunkata-modkit' and isinstance(record.get('output_sha256'), str)
+        except (OSError, ValueError, AssertionError):
+            refuse('no_description', f'{args[2]} is not the JSON this kit writes beside a build.')
+        answer = dict(output_sha256=record['output_sha256'], game_version=record.get('game_version'), base={'kit_version': record.get('kit_version')},
+                      packs=record.get('packs', []), features=record.get('features', []), build_key=record.get('build_key'))
+        if wanted:
+            answer['matches'] = wanted.lower() == record['output_sha256']
+        say(event='result', ok=True, **answer)
+    else:
+        chosen = take_packs(args)
+        say(event='result', ok=True, build_key=sha(' '.join(pack['sha256'] for pack in (BUILTIN if chosen is None else chosen)).encode()))
+    sys.exit(0)
+packs = take_packs(args)
+extra = [pack for pack in (packs or []) if not pack['builtin']]
 with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
-    log.write(command + (' --gun-entry' if gun_entry else '') + '\n')
+    log.write(command + (' --gun-entry' if gun_entry else '') + (' --packs ' + ' '.join(pack['id'] for pack in extra) if extra else '') + '\n')
 if command == 'version':
     say(event='result', ok=True, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version=os.environ.get('FAKE_PATCHER_GAME', '1.6.0.2'),
         source_sha256='0' * 64)
@@ -69,19 +157,30 @@ if os.environ.get('FAKE_PATCHER_FAIL') == command:
         message='The kit stopped at a check: data.unity3d is not the 1.6.0.2 original')
     sys.exit(1)
 original = open(source, 'rb').read()
-patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'') + (b'OLD KIT\n' if OLD else b'')
+patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'') + (b'OLD KIT\n' if OLD else b'') \
+    + b''.join(b'PACK ' + pack['sha256'].encode() + b'\n' for pack in extra)
+applied = ([] if OLD else BUILTIN if packs is None else packs)
+FEATURES = FEATURES + [f'enemySet:{name}' for pack in extra for name in pack['provides'].get('enemy_sets', [])]
+build_key = sha(('key ' + ' '.join(pack['sha256'] for pack in applied) + (' gun' if gun_entry else '')).encode())
 if command == 'build':
+    say(event='progress', message='Checking that this is the original game file')
     say(event='progress', message='extracting data.unity3d')
     open(out, 'wb').write(patched)
     record = dict(format=1, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version='1.6.0.2', input_sha256=sha(original),
-                  output_sha256=sha(patched), options={'gun_entry': gun_entry}, features=FEATURES)
+                  output_sha256=sha(patched), options={'gun_entry': gun_entry}, features=FEATURES,
+                  packs=[record_of(pack) for pack in applied], build_key=build_key)
     json.dump(record, open(out + '.json', 'w'))
     say(event='result', ok=True, **record)
 elif command == 'verify':
     record = json.load(open(out + '.json'))
-    if open(out, 'rb').read() not in (original + MARKER, original + MARKER + b'GUN ENTRY\n', original + MARKER + b'OLD KIT\n') or record['output_sha256'] != sha(open(out, 'rb').read()):
+    if [pack['sha256'] for pack in record.get('packs', [])] != [pack['sha256'] for pack in applied]:
+        refuse('packs_mismatch', 'This file was built with other asset packs than the ones given.')
+    body = open(out, 'rb').read()
+    tail = b''.join(b'PACK ' + pack['sha256'].encode() + b'\n' for pack in extra)
+    if body not in (original + MARKER + tail, original + MARKER + b'GUN ENTRY\n' + tail, original + MARKER + b'OLD KIT\n' + tail) or record['output_sha256'] != sha(body):
         say(event='progress', message='VERIFY FAILED')
         say(event='result', ok=False, code='verify_failed', message='The kit stopped at a check.')
         sys.exit(1)
     say(event='progress', message='VERIFY OK  (0s)')
-    say(event='result', ok=True, verified=True, input_sha256=sha(original), output_sha256=record['output_sha256'], features=FEATURES)
+    say(event='result', ok=True, verified=True, input_sha256=sha(original), output_sha256=record['output_sha256'], features=FEATURES,
+        packs=[record_of(pack) for pack in applied])

@@ -26,6 +26,8 @@ use serde::{Deserialize, Serialize};
 
 /// The one sentence a blocked user is shown. The reason for this headset goes under it, smaller.
 pub const MESSAGE: &str = "Gunkata works only with a copy of the game bought from the Meta Quest Store (version 1.6.0.2).";
+/// The sentence when the copy of the game passed and only its data file on the headset is not a known one.
+pub const GAME_FILE_MESSAGE: &str = "The game file on this headset is not one Gunkata knows, so nothing is sent to it until it is put right.";
 pub const NOT_CONFIGURED: &str = "ownership check not configured";
 pub const OVERRIDE_VARIABLE: &str = "GUNKATA_SKIP_OWNERSHIP_CHECK";
 
@@ -322,15 +324,20 @@ pub fn check_with(env: &Env, adb: &Adb, purpose: Purpose, reference: &Reference)
     if purpose == Purpose::Patch {
         checks.add("game_file", "skipped", "The mod kit checks the game file itself.");
     } else {
-        let file = modkit::game_file(adb, &env.data)?;
+        // A build another computer made is known from the record it left beside the file (`game_file_hinted`).
+        let file = modkit::game_file_hinted(env, adb)?;
         match file.kind.as_str() {
             "stock" | "patched" => checks.add("game_file", "pass", file.label),
             // With the original saved here, the file is missing because a copy to the headset was cut off.
             "missing" if modkit::paths(&env.data).backup.is_file() => checks.add("game_file", "fail", "The game's data file is not on the headset: a copy to the headset did not finish. \
                                                   Press \"Patch my game\" on the Setup page to copy it again, or \"Restore original game\" in Settings."),
             "missing" => checks.add("game_file", "fail", "The game's data file is not on the headset. Start Pistol Whip once so it finishes installing."),
-            _ => checks.add("game_file", "fail", "The game's data file on this headset is neither the original nor a file Gunkata's mod kit built. \
-                                                  Use \"Restore original game\" in Settings, or reinstall Pistol Whip from the Meta Quest Store."),
+            // With the original saved here, one press puts a known file back: never a dead end.
+            _ if modkit::paths(&env.data).backup.is_file() => checks.add("game_file", "fail", "The game's data file on this headset is not one this app has a record of: another tool, or another computer, changed it. \
+                                                  Press \"Patch my game\" on the Setup page: Gunkata rebuilds it from the backup of your original on this computer and copies it to the headset (about 1.5 GB, one to two minutes). \
+                                                  \"Restore original game\" in Settings puts the original back instead."),
+            _ => checks.add("game_file", "fail", "The game's data file on this headset is neither the original nor a file Gunkata's mod kit built, and this computer has no backup of the original. \
+                                                  Reinstall Pistol Whip from the Meta Quest Store (the game's cloud save keeps your scores), start it once, then set Gunkata up again."),
         }
     }
     Ok(finish(env, reference, checks))
@@ -375,7 +382,8 @@ fn finish(env: &Env, reference: &Reference, checks: Checks) -> Report {
         report.overridden = true;
     }
     if !report.ok {
-        report.message = MESSAGE.into();
+        // The copy of the game passed every check and only its data file is in question: that is not about where the game came from.
+        report.message = if failed.is_some_and(|check| check.id == "game_file") { GAME_FILE_MESSAGE.into() } else { MESSAGE.into() };
         crate::log::line(&env.data, &format!("ownership check failed: {}", report.reason));
     }
     report.checks = checks;

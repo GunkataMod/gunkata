@@ -12,6 +12,7 @@ pub mod library;
 pub mod log;
 pub mod modkit;
 pub mod ownership;
+pub mod packs;
 pub mod platform;
 pub mod proc;
 pub mod remote;

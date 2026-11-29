@@ -16,8 +16,51 @@
   };
 
   function featureName(feature) {
-    return FEATURE_NAMES[feature] || feature;
+    if (FEATURE_NAMES[feature]) return FEATURE_NAMES[feature];
+    // Enemies and colours that come from a pack are called by their own name.
+    const set = /^enemySet:(.+)$/.exec(feature);
+    if (set) return set[1] + ' enemies';
+    const material = /^material:.*_([A-Za-z0-9]+)$/.exec(feature);
+    return material ? 'the colour ' + material[1] : feature;
   }
+
+  // The enemy packs a level brings itself (the kit's own, Marines and Programs, are part of every Gunkata game).
+  function ownPacks(level) {
+    return ((level && level.packs) || []).filter((pack) => !pack.builtin);
+  }
+
+  // What a level needs of Gunkata itself: its features without the ones its own packs provide. The app adds those
+  // packs to the game when the level is sent, so they are never a reason to set up or update.
+  function levelNeeds(level) {
+    const provided = [];
+    for (const pack of ownPacks(level)) {
+      for (const name of pack.enemy_sets || []) provided.push('enemySet:' + name);
+      for (const name of pack.prop_materials || []) provided.push('material:' + name);
+    }
+    return ((level && level.requires) || []).filter((feature) => !provided.includes(feature));
+  }
+
+  // "Sentinels by Someone": a pack as a person reads it. `stats` adds what a maintainer looks at.
+  function packLine(pack, stats) {
+    const sets = (pack.enemy_sets || []).join(', ');
+    const parts = [(pack.name || pack.id) + (pack.author ? ' by ' + pack.author : '')];
+    if (stats) {
+      if (sets) parts.push('enemy set ' + sets);
+      if (pack.triangles) parts.push(Number(pack.triangles).toLocaleString('en-US') + ' triangles');
+      if (pack.bytes) parts.push(sizeText(pack.bytes));
+      parts.push(pack.id + ' ' + (pack.version || ''));
+    }
+    return parts.join(' · ');
+  }
+
+  function sizeText(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+    return Math.max(1, Math.ceil(bytes / 1024)) + ' KB';
+  }
+
+  // The one question a level with enemies of its own asks before its first send (core/src/packs.rs, REBUILD_QUESTION).
+  const REBUILD_TIME = 'Gunkata rebuilds your game file and copies it to the headset (about 1.5 GB). This usually takes one to two minutes.';
+  const REBUILD_QUESTION = 'This level adds new enemies to your game. ' + REBUILD_TIME;
 
   function songLine(level) {
     return [level.song && level.song.artist, level.song && level.song.title].filter(Boolean).join(' – ');
@@ -162,6 +205,7 @@
       helper_install: 'Installing the song helper',
       helper_update: 'Updating the song helper',
       submit: 'Checking your level and making the submission file',
+      packs_sync: 'Rebuilding your game file',
     })[kind] || 'Working';
   }
 
@@ -404,7 +448,7 @@
       + 'the copy. Only the movements read from it are kept, on this computer, and later installs skip the step.';
   }
 
-  const api = { clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
+  const api = { ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs };

@@ -266,7 +266,8 @@ fn a_fingerprint_made_differently_is_refused() {
     fs::write(&path, manifest.to_string()).unwrap();
     assert_eq!(bench.check(&bench.wav("same.wav", &bench.charted)).unwrap_err().code, "unsupported_fingerprint");
     // Formats 1 and 2 are refused with advice to pack again (1 carried game data; 2 had no source link); a newer one says to update.
-    for (format, advice) in [(1, "pack it again"), (2, "pack it again"), (4, "Update the app")] {
+    // (Format 4, a level with enemy packs of its own, is read: the packs are beside the level ZIP, which is as before.)
+    for (format, advice) in [(1, "pack it again"), (2, "pack it again"), (5, "Update the app")] {
         manifest["format"] = format.into();
         fs::write(&path, manifest.to_string()).unwrap();
         let error = bench.check(&bench.dir.path().join("same.wav")).unwrap_err();

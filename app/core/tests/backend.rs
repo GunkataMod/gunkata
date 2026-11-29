@@ -11,7 +11,7 @@ use gunkata_core::device::{self, OBB_NAME, PACKAGE};
 use gunkata_core::hashing::{sha256_bytes, sha256_file};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::settings::Settings;
-use gunkata_core::{fetcher, install, library, modkit, review, submit, Env};
+use gunkata_core::{fetcher, install, library, modkit, packs, review, submit, Env};
 
 const ORIGINAL: &[u8] = b"ORIGINAL GAME DATA FOR 1.6.0.2";
 const SERIAL: &str = "QUEST1";
@@ -115,7 +115,7 @@ fn states(progress: &[Progress]) -> Vec<String> {
 }
 
 fn patch(world: &World, cancel_after: Option<usize>) -> (gunkata_core::error::Result<modkit::Outcome>, Vec<Progress>) {
-    run_job(&modkit::PATCH_STEPS, cancel_after, |job| modkit::patch(&world.env, &world.adb(), job))
+    run_job(&modkit::PATCH_STEPS, cancel_after, |job| modkit::patch(&world.env, &world.adb(), job, false))
 }
 
 fn restore(world: &World) -> (gunkata_core::error::Result<modkit::Outcome>, Vec<Progress>) {
@@ -332,7 +332,8 @@ fn patching_backs_up_builds_pushes_and_verifies() {
     assert_eq!(outcome.file.sha256, sha256_bytes(&on_headset));
     assert!(outcome.file.features.contains(&"obstacleSet:Hidden".to_string()));
     assert_eq!(world.patcher_calls(), ["build", "verify"]);
-    assert!(progress.iter().any(|p| p.state == "note" && p.detail.contains("extracting")), "the patcher's output is shown");
+    assert!(progress.iter().any(|p| p.state == "note" && p.detail == "Checking that this is the original game file"), "the patcher's stages are shown");
+    assert!(!progress.iter().any(|p| p.detail.contains("extracting") || p.detail.contains("VERIFY OK")), "its working lines are not");
     let calls = world.calls();
     assert!(calls.find("am force-stop").unwrap() < calls.find("push").unwrap());
     // The status page now recognises the file, from what the helper reported about its build.
@@ -1980,7 +1981,9 @@ fn the_game_file_must_be_the_original_or_a_mod_kit_build() {
     // Anything else is refused, and so is a missing file.
     fs::write(world.obb(), b"A GAME FILE FROM SOMEWHERE ELSE").unwrap();
     let report = owned(&world);
-    assert!(!report.ok && report.state("game_file") == "fail" && report.reason.contains("neither the original"), "{report:?}");
+    assert!(!report.ok && report.state("game_file") == "fail", "{report:?}");
+    // With the original saved on this computer it is never a dead end: one press rebuilds a known file, and the message is not about the store.
+    assert!(report.message == ownership::GAME_FILE_MESSAGE && report.reason.contains("Press \"Patch my game\" on the Setup page") && report.reason.contains("one to two minutes"), "{report:?}");
     // The mod kit page can still repair it: a patch or restore decides about the file itself, from the checked backup.
     assert_eq!(ownership::check(&world.env, &world.adb(), Purpose::Patch).unwrap().state("game_file"), "skipped");
     restore(&world).0.unwrap();
@@ -2155,7 +2158,12 @@ fn the_config_comes_from_the_first_address_that_answers_then_the_kept_copy_then_
     assert!(remote::parse(br#"{"schema":2,"index_url":"https://x.example.org/index.json"}"#).is_none() && remote::parse(b"[]").is_none());
     // The document in the repository is the built-in values, so publishing it changes nothing until it is edited.
     let shipped = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../remote-config.json")).unwrap();
-    assert_eq!(remote::parse(&shipped).unwrap(), built_in);
+    // (It names the one switch that is on unless it says otherwise, so that turning it off is a one-word edit.)
+    let mut shipped = remote::parse(&shipped).unwrap();
+    assert!(shipped.packs_enabled() && built_in.packs_enabled() && shipped.features.remove("packs") == Some(true));
+    assert_eq!(shipped, built_in);
+    let off = remote::parse(br#"{"schema":1,"features":{"packs":false}}"#).unwrap();
+    assert!(!off.packs_enabled());
 }
 
 // ---------------------------------------------------------------- updates: when to look, and never during a job
@@ -2215,4 +2223,699 @@ fn an_update_waits_for_a_running_job_and_no_job_starts_during_an_install() {
     assert!(!gate.begin_update_when_idle(std::time::Duration::from_millis(1), &give_up, &|| {}));
     gate.end_job();
     assert!(gate.begin_update());
+}
+
+// ---------------------------------------------------------------- enemy packs
+
+const QUESTION: &str = "This level adds new enemies to your game. Gunkata rebuilds your game file and copies it to the headset (about 1.5 GB). This usually takes one to two minutes.";
+
+/// A pack folder as the stand-in helper reads one (tests/fake_patcher.py). Returns its entry for a manifest's `packs`.
+fn make_pack(folder: &Path, id: &str, set: &str, version: &str, invalid: bool) -> serde_json::Value {
+    fs::create_dir_all(folder.join("meshes")).unwrap();
+    let mesh = format!("the mesh of {id} {version}").into_bytes();
+    fs::write(folder.join("meshes/body.mesh"), &mesh).unwrap();
+    let mut described = serde_json::json!({"format": 1, "id": id, "name": set, "version": version, "author": "Tester", "license": "MIT",
+        "provides": {"enemy_sets": [set], "prop_materials": []}, "files": {"meshes/body.mesh": {"bytes": mesh.len(), "sha256": sha256_bytes(&mesh)}}});
+    if invalid {
+        described["invalid"] = true.into();
+    }
+    let text = serde_json::to_vec_pretty(&described).unwrap();
+    fs::write(folder.join("pack.json"), &text).unwrap();
+    serde_json::json!({"id": id, "version": version, "sha256": sha256_bytes(&text), "name": set, "author": "Tester", "license": "MIT", "builtin": false,
+        "enemy_sets": [set], "prop_materials": [], "path": format!("packs/{id}"), "bytes": text.len() + mesh.len(), "triangles": 12, "preview": format!("pack-{id}.png")})
+}
+
+/// A format 4 level in `library`: the fixture's kit level under another name, with a pack of its own beside it.
+/// Returns the pack's sha256.
+fn pack_level(library: &Path, fixture: &Path, slug: &str, title: &str, id: &str, set: &str, version: &str, invalid: bool) -> String {
+    let folder = library.join(slug);
+    copy_dir(&fixture.join("library/kit-song-arena"), &folder);
+    let entry = make_pack(&folder.join("packs").join(id), id, set, version, invalid);
+    fs::copy(fixture.join("preview.png"), folder.join(format!("pack-{id}.png"))).unwrap();
+    let mut manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("manifest.json")).unwrap()).unwrap();
+    let marines = &modkit::builtin_packs()[0];
+    manifest["format"] = 4.into();
+    manifest["slug"] = slug.into();
+    manifest["title"] = title.into();
+    manifest["requires"].as_array_mut().unwrap().push(format!("enemySet:{set}").into());
+    manifest["packs"] = serde_json::json!([{"id": marines.id, "version": marines.version, "sha256": marines.sha256, "name": "Marines", "author": "Gunkata", "builtin": true,
+        "enemy_sets": ["Marines"], "prop_materials": [], "path": null, "preview": null}, entry]);
+    fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
+    entry["sha256"].as_str().unwrap().to_string()
+}
+
+/// A patched game and a library with one level that brings the enemy set "Sentinels".
+fn pack_world(fixture: &Path) -> (World, String) {
+    let mut world = install_world(fixture);
+    let library = world.dir.path().join("packlib");
+    let sha = pack_level(&library, fixture, "sentinel-song-arena", "Sentinel Song - Arena", "test.sentinels", "Sentinels", "1.0.0", false);
+    copy_dir(&fixture.join("library/kit-song-arena"), &library.join("kit-song-arena"));
+    world.env.settings.index_source = library.to_string_lossy().into();
+    patch(&world, None).0.unwrap();
+    (world, sha)
+}
+
+fn pack_request(fixture: &Path, slug: &str, allow: bool) -> install::Request {
+    install::Request { slug: slug.into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), allow_rebuild: allow, ..Default::default() }
+}
+
+fn builds(world: &World) -> Vec<String> {
+    world.patcher_calls().into_iter().filter(|call| call.starts_with("build")).collect()
+}
+
+fn sidecar_on_headset(world: &World) -> PathBuf {
+    PathBuf::from(format!("{}.gunkata.json", world.obb().display()))
+}
+
+#[test]
+fn a_level_with_enemies_of_its_own_asks_once_then_rebuilds_the_game_file_and_is_sent() {
+    let Some(fixture) = fixture() else { return };
+    let (world, sha) = pack_world(fixture);
+    let default_build = fs::read(world.obb()).unwrap();
+    assert!(sidecar_on_headset(&world).is_file(), "the build's record is left beside the game file");
+    let backup = fs::read(modkit::paths(&world.env.data).backup).unwrap();
+    // The library names the level's packs; the kit's own is recognised by its hash.
+    let index = library::load_index(&library::parse_source(world.env.library_source()).unwrap()).unwrap();
+    let entry = library::find(&index, "sentinel-song-arena").unwrap();
+    assert_eq!(entry.packs.iter().map(|pack| (pack.id.as_str(), pack.builtin)).collect::<Vec<_>>(), [("gunkata.marines", true), ("test.sentinels", false)]);
+    assert_eq!(entry.packs[1].path.as_deref(), Some("sentinel-song-arena/packs/test.sentinels"));
+    assert_eq!(entry.packs[1].preview.as_deref(), Some("sentinel-song-arena/pack-test.sentinels.png"));
+
+    // Without the person's word nothing is built and nothing is copied: the one question is asked.
+    let calls = world.calls().matches("push").count();
+    let (result, progress) = run_install(&world, &pack_request(fixture, "sentinel-song-arena", false));
+    let error = result.unwrap_err();
+    assert_eq!((error.code.as_str(), error.message.as_str()), ("needs_pack_rebuild", QUESTION));
+    assert!(error.hint.contains("Sentinels by Tester") && error.hint.contains("backed up"), "{}", error.hint);
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    assert_eq!((world.calls().matches("push").count(), builds(&world).len()), (calls, 1));
+    assert!(packs::stored(&world.env.data, &sha).is_none());
+
+    // With it: the pack is fetched and checked, the game file is built from the backup with it, checked, copied and
+    // verified, and the send goes on by itself.
+    let request = pack_request(fixture, "sentinel-song-arena", true);
+    assert_eq!(install::steps(&request).len(), 9);
+    let (result, progress) = run_install(&world, &request);
+    result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done", "9:done"]);
+    assert!(progress.iter().any(|p| p.step == 3 && p.state == "done" && p.detail == "Added: Sentinels."));
+    let game = fs::read(world.obb()).unwrap();
+    assert!(game.starts_with(&default_build) && String::from_utf8_lossy(&game).ends_with(&format!("PACK {sha}\n")), "the default build plus the pack");
+    assert_eq!(world.patcher_calls().iter().filter(|call| call.contains("--packs")).collect::<Vec<_>>(), ["build --packs test.sentinels", "verify --packs test.sentinels"]);
+    assert!(world.patcher_calls().contains(&"packs validate".to_string()));
+    assert!(world.levels().join("zip/Gunkata-sentinel-song-arena.zip").exists());
+    assert_eq!(fs::read(modkit::paths(&world.env.data).backup).unwrap(), backup, "the backup is only read");
+    let stored = packs::stored(&world.env.data, &sha).unwrap();
+    assert_eq!(stored, world.env.data.join("packs").join(&sha));
+    assert!(stored.join("meshes/body.mesh").is_file());
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert!(status.file.kind == "patched" && status.file.has_pack(&sha) && status.file.features.contains(&"enemySet:Sentinels".to_string()));
+    assert!(status.file.packs.iter().any(|pack| pack.id == "gunkata.marines" && pack.builtin));
+    let record: serde_json::Value = serde_json::from_str(&fs::read_to_string(sidecar_on_headset(&world)).unwrap()).unwrap();
+    assert_eq!(record["output_sha256"], status.file.sha256);
+    let records = packs::load_records(&world.env.data, SERIAL);
+    assert_eq!(records.levels["gunkata-sentinel-song-arena"].packs[0].sha256, sha);
+
+    // The game has them now: sending the level again is as quick as any other, with or without the permission.
+    let before = world.patcher_calls().len();
+    let (result, progress) = run_install(&world, &install::Request { replace_existing: true, ..pack_request(fixture, "sentinel-song-arena", false) });
+    result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:skipped", "4:done", "5:done", "6:done", "7:done", "8:done"]);
+    let (result, progress) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
+    result.unwrap();
+    assert_eq!(states(&progress)[2], "3:skipped");
+    assert_eq!(world.patcher_calls().len(), before, "nothing was built or checked again");
+
+    // "Patch my game" again keeps what the levels on the headset need; a level without packs of its own is sent as ever.
+    let (again, progress) = patch(&world, None);
+    assert!(again.unwrap().file.has_pack(&sha));
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:skipped", "4:skipped", "5:skipped", "6:done"]);
+    run_install(&world, &pack_request(fixture, "kit-song-arena", false)).0.unwrap();
+
+    // Another computer (no record of this build here) learns what the file is from the record beside it, confirmed by the hash.
+    fs::write(world.env.data.join("modkit/known.json"), serde_json::json!([{ "sha256": sha256_bytes(ORIGINAL), "kind": "original",
+        "game_version": "1.6.0.2", "label": "Original game file", "features": [] }]).to_string()).unwrap();
+    assert_eq!(modkit::game_file(&world.adb(), &world.env.data).unwrap().kind, "unknown");
+    let learnt = modkit::game_file_hinted(&world.env, &world.adb()).unwrap();
+    assert!(learnt.kind == "patched" && learnt.has_pack(&sha) && learnt.label.contains("another computer"), "{learnt:?}");
+    // A record that describes another file is not believed.
+    fs::write(world.env.data.join("modkit/known.json"), "[]").unwrap();
+    fs::write(sidecar_on_headset(&world), fs::read_to_string(sidecar_on_headset(&world)).unwrap().replace(&learnt.sha256, &"0".repeat(64))).unwrap();
+    assert_eq!(modkit::game_file_hinted(&world.env, &world.adb()).unwrap().kind, "unknown");
+}
+
+#[test]
+fn a_rebuild_cut_off_during_the_copy_is_finished_by_sending_again() {
+    let Some(fixture) = fixture() else { return };
+    let (world, sha) = pack_world(fixture);
+    let request = pack_request(fixture, "sentinel-song-arena", true);
+    // The cable comes out while the new game file is copied: the headset keeps no half file.
+    world.set_devices(serde_json::json!([{ "serial": SERIAL, "state": "device", "model": "Quest_3", "product": "eureka", "version": "1.6.0.2", "drop_push": true }]));
+    let (result, progress) = run_install(&world, &request);
+    let error = result.unwrap_err();
+    assert!(error.message.contains("did not finish") && error.hint.contains("Send to headset") && error.hint.contains("untouched"), "{error:?}");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    assert!(!world.obb().exists() && modkit::paths(&world.env.data).backup.is_file());
+    world.set_devices(serde_json::json!([{ "serial": SERIAL, "state": "device", "model": "Quest_3", "product": "eureka", "version": "1.6.0.2" }]));
+    // The game has no data file now. The send says what it would do, and does it when allowed: only the copy is repeated.
+    assert_eq!(run_install(&world, &pack_request(fixture, "sentinel-song-arena", false)).0.unwrap_err().code, "needs_pack_rebuild");
+    let built = builds(&world).len();
+    let (result, progress) = run_install(&world, &request);
+    result.unwrap();
+    assert_eq!(states(&progress).len(), 9);
+    assert_eq!(builds(&world).len(), built, "the file that was built is copied; it is not built again");
+    assert!(String::from_utf8_lossy(&fs::read(world.obb()).unwrap()).ends_with(&format!("PACK {sha}\n")));
+    assert!(world.levels().join("zip/Gunkata-sentinel-song-arena.zip").exists());
+
+    // "Patch my game" is the other way to finish such a copy, and it puts back the file with the level's enemies.
+    fs::remove_file(world.obb()).unwrap();
+    let (again, progress) = patch(&world, None);
+    assert!(again.unwrap().file.has_pack(&sha));
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:skipped", "4:skipped", "5:done", "6:done"]);
+
+    // A cancel is obeyed before the copy starts, never during it: the file on the headset is the old one, whole.
+    let library = PathBuf::from(&world.env.settings.index_source);
+    pack_level(&library, fixture, "drone-song-arena", "Drone Song - Arena", "test.drones", "Drones", "1.0.0", false);
+    let before = fs::read(world.obb()).unwrap();
+    let request = pack_request(fixture, "drone-song-arena", true);
+    let adb = world.adb();
+    let cancel = AtomicBool::new(false);
+    let report = |progress: Progress| {
+        if progress.state == "note" && progress.detail.contains("Checking the new game file") {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    };
+    let mut job = Job::new(install::steps(&request), &cancel, &report);
+    let error = install::install(&world.env, Some(&adb), &request, &mut job).unwrap_err();
+    assert_eq!(error.code, "cancelled");
+    assert_eq!(fs::read(world.obb()).unwrap(), before);
+    assert!(modkit::paths(&world.env.data).backup.is_file());
+}
+
+#[test]
+fn a_pack_that_is_not_what_the_level_names_or_that_the_helper_refuses_is_never_used() {
+    let Some(fixture) = fixture() else { return };
+    let (world, sha) = pack_world(fixture);
+    let library = PathBuf::from(&world.env.settings.index_source);
+    let request = pack_request(fixture, "sentinel-song-arena", true);
+    let game = fs::read(world.obb()).unwrap();
+    let refused = |code: &str, why: &str| {
+        let (result, progress) = run_install(&world, &request);
+        let error = result.unwrap_err();
+        assert_eq!(error.code, code, "{why}: {error:?}");
+        assert!(error.hint.contains("othing was changed"), "{}", error.hint);
+        assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+        assert_eq!(fs::read(world.obb()).unwrap(), game, "{why}: the game file is untouched");
+        assert_eq!(builds(&world).len(), 1, "{why}: nothing was built");
+        assert!(packs::stored(&world.env.data, &sha).is_none() && !world.env.data.join("packs").join(&sha).exists(), "{why}: nothing is kept");
+    };
+    // One byte of a mesh file changed on the way.
+    let mesh = library.join("sentinel-song-arena/packs/test.sentinels/meshes/body.mesh");
+    let good = fs::read(&mesh).unwrap();
+    fs::write(&mesh, b"the mesh of test.sentinels 1.0.X").unwrap();
+    refused("pack_hash_mismatch", "a changed data file");
+    fs::write(&mesh, &good).unwrap();
+    // Another pack.json than the one the level names (its hash is the pack's identity).
+    let json = library.join("sentinel-song-arena/packs/test.sentinels/pack.json");
+    let described = fs::read_to_string(&json).unwrap();
+    fs::write(&json, described.replace("Tester", "Someone else")).unwrap();
+    refused("pack_hash_mismatch", "a changed pack.json");
+    // A file name that would leave the pack's folder is refused before anything is fetched under it.
+    let mut hostile: serde_json::Value = serde_json::from_str(&described).unwrap();
+    hostile["files"]["../../escape.sh"] = serde_json::json!({"bytes": 1, "sha256": "0".repeat(64)});
+    let text = hostile.to_string();
+    fs::write(&json, &text).unwrap();
+    let manifest_path = library.join("sentinel-song-arena/manifest.json");
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    fs::write(&manifest_path, manifest.replace(&sha, &sha256_bytes(text.as_bytes()))).unwrap();
+    let (result, _) = run_install(&world, &request);
+    assert_eq!(result.unwrap_err().code, "pack_invalid");
+    assert!(!world.dir.path().join("escape.sh").exists() && !world.env.data.join("escape.sh").exists());
+    fs::write(&json, &described).unwrap();
+    fs::write(&manifest_path, &manifest).unwrap();
+    assert!(packs::file_name_ok("meshes/body.mesh") && packs::file_name_ok("a.mesh"));
+    for bad in ["../x", "/x", "a/b/c", "A.mesh", ".hidden", "a\\b", "meshes/../x", ""] {
+        assert!(!packs::file_name_ok(bad), "{bad}");
+    }
+
+    // Every hash is right, and the helper's reader refuses the pack: it is not kept and not built in.
+    let bad = pack_level(&library, fixture, "broken-song-arena", "Broken Song - Arena", "test.broken", "Broken", "1.0.0", true);
+    let (result, progress) = run_install(&world, &pack_request(fixture, "broken-song-arena", true));
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "pack_invalid");
+    assert!(error.message.contains("\"Broken\"") && error.message.contains("degenerate"), "{}", error.message);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    assert!(!world.env.data.join("packs").join(&bad).exists());
+    assert_eq!((fs::read(world.obb()).unwrap() == game, builds(&world).len()), (true, 1));
+
+    // The good pack still installs afterwards.
+    run_install(&world, &request).0.unwrap();
+    assert!(packs::stored(&world.env.data, &sha).is_some());
+}
+
+#[test]
+fn two_levels_whose_packs_claim_the_same_name_cannot_be_on_the_headset_together() {
+    let Some(fixture) = fixture() else { return };
+    let (world, sha) = pack_world(fixture);
+    let library = PathBuf::from(&world.env.settings.index_source);
+    // Another author's "Sentinels", the same pack in a newer version, and a second level that uses the very same pack.
+    pack_level(&library, fixture, "rival-song-arena", "Rival Song - Arena", "other.sentinels", "Sentinels", "1.0.0", false);
+    pack_level(&library, fixture, "newer-song-arena", "Newer Song - Arena", "test.sentinels", "Sentinels", "1.1.0", false);
+    let same = pack_level(&library, fixture, "twin-song-arena", "Twin Song - Arena", "test.sentinels", "Sentinels", "1.0.0", false);
+    assert_eq!(same, sha, "a pack is its bytes: the same pack in two levels is one pack");
+    run_install(&world, &pack_request(fixture, "sentinel-song-arena", true)).0.unwrap();
+    let game = fs::read(world.obb()).unwrap();
+    for (slug, what) in [("rival-song-arena", "enemies called \"Sentinels\" from two different packs"), ("newer-song-arena", "in two different versions (1.1.0 and 1.0.0)")] {
+        let (result, progress) = run_install(&world, &pack_request(fixture, slug, true));
+        let error = result.unwrap_err();
+        assert_eq!(error.code, "pack_conflict");
+        assert!(error.message.contains("\"Sentinel Song - Arena\", which is on the headset") && error.message.contains(what), "{}", error.message);
+        assert!(error.hint.contains("Remove \"Sentinel Song - Arena\""), "{}", error.hint);
+        assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    }
+    assert_eq!((fs::read(world.obb()).unwrap() == game, builds(&world).len()), (true, 2));
+    // The twin shares the pack: it goes straight through.
+    let (result, progress) = run_install(&world, &pack_request(fixture, "twin-song-arena", false));
+    result.unwrap();
+    assert_eq!(states(&progress).len(), 8);
+    // Once the first level is gone from the headset (removed in the game, say), the rival may come; the twin still needs its pack.
+    fs::remove_file(world.levels().join("zip/Gunkata-sentinel-song-arena.zip")).unwrap();
+    assert_eq!(run_install(&world, &pack_request(fixture, "rival-song-arena", true)).0.unwrap_err().code, "pack_conflict");
+    fs::remove_file(world.levels().join("zip/Gunkata-twin-song-arena.zip")).unwrap();
+    run_install(&world, &pack_request(fixture, "rival-song-arena", true)).0.unwrap();
+    let text = String::from_utf8_lossy(&fs::read(world.obb()).unwrap()).to_string();
+    assert_eq!(text.matches("PACK ").count(), 1, "the pack that clashes with the new one is not kept: {text}");
+}
+
+#[test]
+fn removing_a_level_keeps_its_enemies_unless_asked_and_settings_lists_the_packs() {
+    let Some(fixture) = fixture() else { return };
+    let (world, sha) = pack_world(fixture);
+    let default_build = fs::read(world.obb()).unwrap();
+    let adb = world.adb();
+    run_install(&world, &pack_request(fixture, "sentinel-song-arena", true)).0.unwrap();
+    let with_pack = fs::read(world.obb()).unwrap();
+
+    // Settings: the kit's own first, then the level's, with who made it, its size and the level that uses it.
+    let listed = packs::list(&world.env, Some(&adb)).unwrap();
+    assert_eq!(listed.iter().map(|pack| pack.pack.label()).collect::<Vec<_>>(), ["Marines", "Programs", "Sentinels"]);
+    let sentinels = &listed[2];
+    assert!(sentinels.stored && sentinels.in_game && sentinels.stored_bytes > 0 && sentinels.pack.author == "Tester");
+    assert_eq!(sentinels.used_by, ["Sentinel Song - Arena"]);
+    assert!(listed[0].pack.builtin && listed[0].in_game && !listed[0].stored);
+    assert_eq!(packs::remove(&world.env, Some(&adb), &listed[0].pack.sha256).unwrap_err().code, "pack_builtin");
+    let in_use = packs::remove(&world.env, Some(&adb), &sha).unwrap_err();
+    assert!(in_use.code == "pack_in_use" && in_use.message.contains("Sentinel Song - Arena"), "{in_use:?}");
+
+    // The level is removed. Its enemies are named as no longer needed; by default they stay, and nothing is rebuilt.
+    device::remove_level(&adb, "Gunkata-sentinel-song-arena.zip", "zip").unwrap();
+    let orphans = packs::after_removal(&world.env, &adb, "Gunkata-sentinel-song-arena.zip").unwrap();
+    assert_eq!(orphans.iter().map(|pack| pack.sha256.as_str()).collect::<Vec<_>>(), [sha.as_str()]);
+    assert_eq!(fs::read(world.obb()).unwrap(), with_pack);
+    assert!(packs::load_records(&world.env.data, SERIAL).levels.is_empty());
+    // Kept: the level comes back without a rebuild.
+    let built = builds(&world).len();
+    let (result, progress) = run_install(&world, &pack_request(fixture, "sentinel-song-arena", false));
+    result.unwrap();
+    assert_eq!((states(&progress).len(), builds(&world).len()), (8, built));
+
+    // Removed again, and this time the enemies are taken out: the game file is built again without them.
+    device::remove_level(&adb, "Gunkata-sentinel-song-arena.zip", "zip").unwrap();
+    assert_eq!(packs::after_removal(&world.env, &adb, "Gunkata-sentinel-song-arena.zip").unwrap().len(), 1);
+    assert_eq!(packs::remove(&world.env, Some(&adb), &sha).unwrap_err().code, "pack_in_game");
+    let (result, progress) = run_job(&packs::SYNC_STEPS, None, |job| packs::sync(&world.env, &adb, job));
+    assert!(!result.unwrap().file.has_pack(&sha));
+    assert_eq!(states(&progress), ["1:done", "2:done"]);
+    assert_eq!(fs::read(world.obb()).unwrap(), default_build, "the default build again: the base and the kit's own packs");
+    assert_eq!(world.patcher_calls().last().map(String::as_str), Some("verify"));
+    // With nothing to take out, nothing is built.
+    let (_, progress) = run_job(&packs::SYNC_STEPS, None, |job| packs::sync(&world.env, &adb, job));
+    assert_eq!(states(&progress), ["1:done", "2:skipped"]);
+    // Now the pack can leave this computer too.
+    packs::remove(&world.env, Some(&adb), &sha).unwrap();
+    assert!(packs::stored(&world.env.data, &sha).is_none());
+    assert_eq!(packs::list(&world.env, Some(&adb)).unwrap().len(), 2);
+    // A level without packs of its own leaves nothing behind when it is removed.
+    run_install(&world, &pack_request(fixture, "kit-song-arena", false)).0.unwrap();
+    assert!(packs::after_removal(&world.env, &adb, "Gunkata-kit-song-arena.zip").unwrap().is_empty());
+}
+
+#[test]
+fn a_pack_gone_from_this_computer_is_fetched_again_or_patching_stops_and_asks() {
+    let Some(fixture) = fixture() else { return };
+    let (world, sha) = pack_world(fixture);
+    let default_build = fs::read(world.obb()).unwrap();
+    let adb = world.adb();
+    run_install(&world, &pack_request(fixture, "sentinel-song-arena", true)).0.unwrap();
+    let with_pack = fs::read(world.obb()).unwrap();
+    let patch_again = |without: bool| run_job(&modkit::PATCH_STEPS, None, |job| modkit::patch(&world.env, &adb, job, without));
+    let store = world.env.data.join("packs").join(&sha);
+    let in_library = world.dir.path().join("packlib/sentinel-song-arena/packs");
+
+    // The pack is gone from the store, and the library still has it: patching fetches it again and keeps the enemies.
+    fs::remove_dir_all(&store).unwrap();
+    let (result, _) = patch_again(false);
+    let outcome = result.unwrap();
+    assert!(outcome.file.has_pack(&sha) && outcome.needs_pack.is_empty() && packs::stored(&world.env.data, &sha).is_some());
+    assert_eq!(fs::read(world.obb()).unwrap(), with_pack);
+
+    // Gone from both: nothing is built and nothing is copied. The app says which level needs it and what can be done.
+    fs::remove_dir_all(&store).unwrap();
+    fs::rename(&in_library, in_library.with_extension("away")).unwrap();
+    let (built, pushes) = (builds(&world).len(), world.calls().matches("push").count());
+    let (result, progress) = patch_again(false);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "packs_unavailable");
+    assert!(error.message.contains("\"Sentinel Song - Arena\"") && error.message.contains("\"Sentinels\"") && error.message.contains("could not be fetched again"), "{}", error.message);
+    assert!(error.hint.contains("Nothing was changed") && error.hint.contains("rebuild without it") && error.hint.contains("cancel"), "{}", error.hint);
+    assert!(progress.is_empty(), "no step was started");
+    assert_eq!((builds(&world).len(), world.calls().matches("push").count()), (built, pushes));
+    assert_eq!(fs::read(world.obb()).unwrap(), with_pack);
+    // Taking unused enemies out, which builds too, stops the same way and names the level.
+    let (result, _) = run_job(&packs::SYNC_STEPS, None, |job| packs::sync(&world.env, &adb, job));
+    let error = result.unwrap_err();
+    assert!(error.code == "pack_missing" && error.message.contains("Sentinel Song - Arena"), "{error:?}");
+    assert_eq!(fs::read(world.obb()).unwrap(), with_pack);
+
+    // "Rebuild without it": the default build goes on the headset, and the level is marked as needing its pack.
+    let (result, progress) = patch_again(true);
+    let outcome = result.unwrap();
+    assert_eq!(outcome.needs_pack, ["Sentinel Song - Arena"]);
+    assert!(outcome.message.contains("without the enemies of \"Sentinel Song - Arena\"") && outcome.message.contains("Installed page"), "{}", outcome.message);
+    assert_eq!(states(&progress).last().map(String::as_str), Some("6:done"));
+    assert_eq!(fs::read(world.obb()).unwrap(), default_build);
+    assert!(packs::load_records(&world.env.data, SERIAL).levels["gunkata-sentinel-song-arena"].needs_pack);
+    let mut installed = device::list_levels(&adb).unwrap();
+    packs::flag_installed(&world.env, &adb, &mut installed);
+    assert_eq!(installed.iter().filter(|level| level.needs_pack).map(|level| level.name.as_str()).collect::<Vec<_>>(), ["Gunkata-sentinel-song-arena.zip"]);
+    // No later build asks for the pack of a level that is marked: patching and tidying work as on any headset.
+    let (result, _) = patch_again(false);
+    assert!(result.unwrap().needs_pack.is_empty());
+    let (result, progress) = run_job(&packs::SYNC_STEPS, None, |job| packs::sync(&world.env, &adb, job));
+    result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:skipped"]);
+    // Sending it while the pack cannot be had says so and changes nothing.
+    let error = run_install(&world, &install::Request { replace_existing: true, ..pack_request(fixture, "sentinel-song-arena", true) }).0.unwrap_err();
+    assert_eq!(error.code, "pack_missing");
+    assert_eq!(fs::read(world.obb()).unwrap(), default_build);
+
+    // The pack is back in the library: sending the level again restores its enemies and clears the mark.
+    fs::rename(in_library.with_extension("away"), &in_library).unwrap();
+    run_install(&world, &install::Request { replace_existing: true, ..pack_request(fixture, "sentinel-song-arena", true) }).0.unwrap();
+    assert_eq!(fs::read(world.obb()).unwrap(), with_pack);
+    assert!(!packs::load_records(&world.env.data, SERIAL).levels["gunkata-sentinel-song-arena"].needs_pack);
+    let mut installed = device::list_levels(&adb).unwrap();
+    packs::flag_installed(&world.env, &adb, &mut installed);
+    assert!(installed.iter().all(|level| !level.needs_pack));
+
+    // A level copied to the headset by hand that names enemies the game file does not hold is marked too.
+    let by_hand = world.levels().join("mix/By hand");
+    fs::create_dir_all(&by_hand).unwrap();
+    fs::write(by_hand.join("level.pw"), r#"{"sceneDisplayName": "By hand", "enemySet": "Ghosts"}"#).unwrap();
+    let mut installed = device::list_levels(&adb).unwrap();
+    packs::flag_installed(&world.env, &adb, &mut installed);
+    assert_eq!(installed.iter().filter(|level| level.needs_pack).map(|level| level.name.as_str()).collect::<Vec<_>>(), ["By hand"]);
+}
+
+#[test]
+fn with_packs_switched_off_remotely_such_levels_are_not_available_and_nothing_else_changes() {
+    let Some(fixture) = fixture() else { return };
+    let (mut world, sha) = pack_world(fixture);
+    world.env.remote.features.insert("packs".into(), false);
+    let game = fs::read(world.obb()).unwrap();
+    for allow in [false, true] {
+        let (result, progress) = run_install(&world, &pack_request(fixture, "sentinel-song-arena", allow));
+        let error = result.unwrap_err();
+        assert_eq!((error.code.as_str(), error.message.as_str()), ("packs_off", "This level is not available right now."));
+        assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    }
+    assert!(fs::read(world.obb()).unwrap() == game && packs::stored(&world.env.data, &sha).is_none() && builds(&world).len() == 1);
+    // Levels that need only what Gunkata itself has, and patching, are as before.
+    run_install(&world, &pack_request(fixture, "kit-song-arena", false)).0.unwrap();
+    assert_eq!(states(&patch(&world, None).1), ["1:done", "2:skipped", "3:skipped", "4:skipped", "5:skipped", "6:done"]);
+    // Switched on again (the default when the document says nothing), the level installs.
+    world.env.remote.features.clear();
+    run_install(&world, &pack_request(fixture, "sentinel-song-arena", true)).0.unwrap();
+}
+
+#[test]
+fn without_the_original_on_this_computer_new_enemies_cannot_be_added_and_the_game_is_left_alone() {
+    let Some(fixture) = fixture() else { return };
+    let (world, _) = pack_world(fixture);
+    let backup = modkit::paths(&world.env.data).backup;
+    fs::rename(&backup, world.dir.path().join("moved.obb")).unwrap();
+    let game = fs::read(world.obb()).unwrap();
+    let (result, progress) = run_install(&world, &pack_request(fixture, "sentinel-song-arena", true));
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "no_original");
+    assert!(error.message.contains("no backup of your original game file") && error.hint.contains("keep working"), "{error:?}");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    assert_eq!(fs::read(world.obb()).unwrap(), game);
+    // A game that was never set up is led to setup first, as for any Gunkata level.
+    fs::write(world.obb(), ORIGINAL).unwrap();
+    assert_eq!(run_install(&world, &pack_request(fixture, "sentinel-song-arena", true)).0.unwrap_err().code, "needs_setup");
+}
+
+#[test]
+fn a_library_on_the_web_lists_packs_once_in_a_catalogue_and_they_are_fetched_from_there() {
+    let Some(fixture) = fixture() else { return };
+    let (mut world, sha) = pack_world(fixture);
+    let folder = PathBuf::from(&world.env.settings.index_source);
+    // index.json as `share_level.py index` writes it for format 4: levels name their packs, the catalogue says where each is.
+    let scanned = library::load_index(&library::Source::Folder(folder.clone())).unwrap();
+    assert_eq!(scanned.format, 3);
+    let mut levels = serde_json::to_value(&scanned.levels).unwrap();
+    let mut catalogue = Vec::new();
+    for level in levels.as_array_mut().unwrap() {
+        let slug = level["slug"].clone();
+        for pack in level["packs"].as_array_mut().unwrap() {
+            if pack["builtin"] == false {
+                let mut listed = pack.clone();
+                listed["levels"] = serde_json::json!([slug]);
+                catalogue.push(listed);
+            }
+            pack["path"] = serde_json::Value::Null;
+        }
+    }
+    fs::write(folder.join("index.json"), serde_json::json!({"format": 4, "title": "Test", "levels": levels, "packs": catalogue}).to_string()).unwrap();
+    let (address, server) = serve_logged(folder.clone());
+    world.env.settings.index_source = format!("{address}/index.json");
+    let index = library::load_index(&library::parse_source(world.env.library_source()).unwrap()).unwrap();
+    assert_eq!((index.format, index.packs.len(), index.levels.len()), (4, 1, 2));
+    let entry = library::find(&index, "sentinel-song-arena").unwrap();
+    assert_eq!(entry.packs[1].path.as_deref(), Some("sentinel-song-arena/packs/test.sentinels"), "from the catalogue");
+    assert!(library::find(&index, "kit-song-arena").unwrap().packs.is_empty(), "a format 3 level beside it reads as before");
+    run_install(&world, &pack_request(fixture, "sentinel-song-arena", true)).0.unwrap();
+    let fetched: Vec<String> = server.log.lock().unwrap().iter().filter(|line| line.contains("/packs/")).cloned().collect();
+    assert_eq!(fetched, ["sentinel-song-arena/packs/test.sentinels/pack.json 200", "sentinel-song-arena/packs/test.sentinels/meshes/body.mesh 200"]);
+    assert!(packs::stored(&world.env.data, &sha).is_some());
+    // A pack that is in the store is not fetched again.
+    run_install(&world, &install::Request { replace_existing: true, ..pack_request(fixture, "sentinel-song-arena", true) }).0.unwrap();
+    assert_eq!(server.log.lock().unwrap().iter().filter(|line| line.contains("/packs/")).count(), 2);
+    // A catalogue that points outside the library, and a format this app does not know, are refused whole.
+    let text = fs::read_to_string(folder.join("index.json")).unwrap();
+    fs::write(folder.join("index.json"), text.replace("\"sentinel-song-arena/packs/test.sentinels\"", "\"../elsewhere\"")).unwrap();
+    assert_eq!(library::load_index(&library::Source::Folder(folder.clone())).unwrap_err().code, "bad_index");
+    fs::write(folder.join("index.json"), text.replace("\"format\":4,\"levels\"", "\"format\":5,\"levels\"")).unwrap();
+    let error = library::load_index(&library::Source::Folder(folder.clone())).unwrap_err();
+    assert!(error.code == "bad_index" && error.hint.contains("Update the app"), "{error:?}");
+}
+
+#[test]
+fn a_submission_with_a_pack_is_shown_with_it_and_tested_with_it() {
+    let Some(fixture) = fixture() else { return };
+    let (mut world, _) = pack_world(fixture);
+    // What `review.py fetch 14` leaves: the packed level with its pack beside it.
+    let reviews = world.dir.path().join("review");
+    let folder = reviews.join("14-walker-song-arena");
+    let sha = pack_level(&folder, fixture, "walker-song-arena", "Walker Song - Arena", "test.walkers", "Walkers", "1.0.0", false);
+    fs::write(folder.join("review.json"), serde_json::json!({"issue": 14, "title": "Submission: Walker Song - Arena", "author": "someone", "slug": "walker-song-arena",
+        "url": "https://github.com/o/r/issues/14", "fetched": "2026-11-29", "ok": true, "problems": [], "skipped": []}).to_string()).unwrap();
+    world.env.settings.review_dir = reviews.to_string_lossy().into();
+    let items = review::list(&reviews).unwrap();
+    let pack = items[0].level.packs.iter().find(|pack| !pack.builtin).unwrap();
+    assert_eq!((pack.label().as_str(), pack.author.as_str(), pack.triangles, pack.enemy_sets.as_slice()), ("Walkers", "Tester", Some(12), &["Walkers".to_string()][..]));
+    assert!(pack.bytes.is_some_and(|bytes| bytes > 0));
+    assert!(review::read_image(&reviews, &format!("14-walker-song-arena/{}", pack.preview.as_deref().unwrap())).unwrap().starts_with(b"\x89PNG"));
+    let request = install::Request { review: Some(folder.clone()), ..pack_request(fixture, "walker-song-arena", false) };
+    assert_eq!(run_install(&world, &request).0.unwrap_err().code, "needs_pack_rebuild");
+    let (result, progress) = run_install(&world, &install::Request { allow_rebuild: true, ..request });
+    assert!(result.unwrap().title.starts_with("REVIEW"));
+    assert_eq!(states(&progress).len(), 9);
+    assert!(String::from_utf8_lossy(&fs::read(world.obb()).unwrap()).ends_with(&format!("PACK {sha}\n")));
+    assert!(world.levels().join("zip/Gunkata-review-walker-song-arena.zip").exists());
+}
+
+#[test]
+fn the_submit_page_learns_a_levels_packs_from_the_zip_and_says_pack_problems_in_plain_words() {
+    let Some(fixture) = fixture() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    // A plain kit level: no packs of its own, and nothing that calls for a change to the kit.
+    let described = submit::describe(&fixture.join("built-kit.zip")).unwrap();
+    assert!(described.packs.is_empty() && described.packs_found && !described.needs_kit_change);
+    // The builder records the packs in gunkata.pw_meta and writes their files beside the ZIP, in "Name.packs".
+    let mut entries = gunkata_core::audio::levelzip::read(&fs::read(fixture.join("built-kit.zip")).unwrap()).unwrap();
+    let level = entries.iter().position(|entry| entry.name == "level.pw").unwrap();
+    let mut parsed: serde_json::Value = serde_json::from_slice(&entries[level].content().unwrap()).unwrap();
+    parsed["enemySet"] = "Sentinels".into();
+    let text = parsed.to_string();
+    entries[level] = gunkata_core::audio::levelzip::Entry::new("level.pw", text.as_bytes(), 8);
+    let zip = dir.path().join("Sentinel Level.zip");
+    let own = make_pack(&dir.path().join("elsewhere"), "test.sentinels", "Sentinels", "1.0.0", false);
+    let meta = serde_json::json!({"format": 1, "requires": {"packs": [{"id": own["id"], "version": "1.0.0", "sha256": own["sha256"], "name": "Sentinels", "enemy_sets": ["Sentinels"]}]}});
+    let mut with_meta = entries.clone();
+    with_meta.push(gunkata_core::audio::levelzip::Entry::new("gunkata.pw_meta", meta.to_string().as_bytes(), 8));
+    fs::write(&zip, gunkata_core::audio::levelzip::write(&with_meta)).unwrap();
+    let described = submit::describe(&zip).unwrap();
+    assert_eq!(described.requires, ["obstacleSet:Hidden", "enemySet:Sentinels"]);
+    assert_eq!(described.packs.iter().map(|pack| pack.id.as_str()).collect::<Vec<_>>(), ["test.sentinels"]);
+    assert!(!described.packs_found && described.packs_dir.ends_with("Sentinel Level.packs") && !described.needs_kit_change);
+    make_pack(&dir.path().join("Sentinel Level.packs/test.sentinels"), "test.sentinels", "Sentinels", "1.0.0", false);
+    assert!(submit::describe(&zip).unwrap().packs_found);
+    // The same level without a pack that provides its enemies needs something a level file cannot bring: only then
+    // is a change to the kit (and its pull-request field) called for.
+    fs::write(&zip, gunkata_core::audio::levelzip::write(&entries)).unwrap();
+    let bare = submit::describe(&zip).unwrap();
+    assert!(bare.needs_kit_change && bare.packs.is_empty());
+    assert_eq!(submit::beyond_packs(&["obstacleSet:Hidden".into(), "enemySet:Marines".into(), "enemySet:Sentinels".into(), "soundSet:Lasers".into()], &described.packs), ["soundSet:Lasers"]);
+
+    for code in ["missing_pack", "bad_pack", "pack_mismatch", "pack_validator_unavailable", "pack_collision", "unexpected_pack_file", "executable_in_pack", "packs_too_large"] {
+        let (plain, hint) = submit::pack_problem(code, "packs/x: the kit said so").unwrap();
+        assert!(!plain.contains('_') && plain.ends_with('.') && hint.contains("the kit said so"), "{code}: {plain} {hint}");
+    }
+    assert!(submit::pack_problem("no_source", "x").is_none());
+}
+
+// ---------------------------------------------------------------- the frozen helper and its packs
+
+/// The whole path with what the real tools write: the builder's pack format, the share tool's format 4 folder and
+/// index, and the app reading them. Only the headset and the patcher are stand-ins.
+#[test]
+fn a_real_pack_goes_from_a_built_level_to_a_submission_and_from_a_library_to_the_game() {
+    let Some(fixture) = fixture() else { return };
+    // Submitting: the packs beside the built ZIP are checked and carried in the one submission file.
+    let mut world = World::new(Some("1.6.0.2"));
+    world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
+    fs::create_dir_all(world.env.data.join("sequences")).unwrap();
+    fs::copy(fixture.join("sequences.json"), world.env.data.join("sequences/sequences.json")).unwrap();
+    let described = submit::describe(&fixture.join("built-pack.zip")).unwrap();
+    assert_eq!(described.packs.iter().map(|pack| pack.id.as_str()).collect::<Vec<_>>(), ["example.sentinel-squad"]);
+    assert!(described.packs_found && !described.needs_kit_change, "{:?}", described.requires);
+    let draft = submit::Draft { level_zip: fixture.join("built-pack.zip"), source_url: "https://www.youtube.com/watch?v=abc123".into(),
+                                song_title: "Squad Song".into(), artist: "Nobody".into(), mapper: "Tester".into(), description: "With its own enemies.".into(),
+                                ..Default::default() };
+    let made = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
+    assert!(made.ok, "{:?}", made.problems);
+    let names = zip_names(Path::new(&made.file));
+    for name in ["squad-song-arena/manifest.json", "squad-song-arena/level.gunkata.zip", "squad-song-arena/packs/example.sentinel-squad/pack.json",
+                 "squad-song-arena/packs/example.sentinel-squad/meshes/sentinels_1sh_body.mesh"] {
+        assert!(names.contains(&name.to_string()), "{name} is not in {names:?}");
+    }
+    assert!(!names.iter().any(|name| name.ends_with(".py") || name.ends_with(".sh")));
+
+    // Installing: the library the share tool wrote lists the pack; the app fetches it by hash, has it checked and builds it in.
+    let mut world = install_world(fixture);
+    world.env.settings.index_source = fixture.join("library-packs").to_string_lossy().into();
+    patch(&world, None).0.unwrap();
+    let index = library::load_index(&library::parse_source(world.env.library_source()).unwrap()).unwrap();
+    assert_eq!((index.format, index.packs.len()), (4, 1));
+    let entry = library::find(&index, "squad-song-arena").unwrap();
+    let pack = entry.packs.iter().find(|pack| !pack.builtin).unwrap().clone();
+    assert_eq!((pack.id.as_str(), pack.enemy_sets.clone(), pack.path.as_deref()), ("example.sentinel-squad", vec!["Sentinels".to_string()], Some("squad-song-arena/packs/example.sentinel-squad")));
+    assert_eq!(sha256_bytes(&fs::read(fixture.join("library-packs/squad-song-arena/packs/example.sentinel-squad/pack.json")).unwrap()), pack.sha256);
+    assert_eq!(run_install(&world, &pack_request(fixture, "squad-song-arena", false)).0.unwrap_err().code, "needs_pack_rebuild");
+    let (result, progress) = run_install(&world, &pack_request(fixture, "squad-song-arena", true));
+    result.unwrap();
+    assert_eq!(states(&progress).len(), 9);
+    let stored = packs::stored(&world.env.data, &pack.sha256).unwrap();
+    assert!(stored.join("meshes/sentinels_4sh_body.mesh").is_file());
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert!(status.file.has_pack(&pack.sha256) && status.file.features.contains(&"enemySet:Sentinels".to_string()));
+    // A format 3 level from the same library is sent as it always was.
+    let (result, progress) = run_install(&world, &pack_request(fixture, "kit-song-arena", false));
+    result.unwrap();
+    assert_eq!(states(&progress).len(), 8);
+}
+
+/// The helper as it ships inside the app (`sh app/helper/build.sh` makes it), when it has been built here.
+fn frozen_helper() -> Option<PathBuf> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../helper/dist/gunkata-modkit/gunkata-modkit");
+    path.is_file().then_some(path)
+}
+
+/// Run the helper and return its one result line.
+fn helper_result(helper: &Path, args: &[&std::ffi::OsStr]) -> serde_json::Value {
+    let output = std::process::Command::new(helper).args(args).output().unwrap();
+    String::from_utf8_lossy(&output.stdout).lines().rev().find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok().filter(|value| value["event"] == "result"))
+        .unwrap_or_else(|| panic!("the helper gave no result: {}", String::from_utf8_lossy(&output.stderr)))
+}
+
+/// A helper frozen without `modkit/packs/` refuses every build (`missing_builtin_packs`). This runs whenever the
+/// frozen helper is here: it must know the pack format, carry the kit's own two packs and read a pack.
+#[test]
+fn the_frozen_helper_carries_the_kits_own_packs_and_reads_a_pack() {
+    let Some(helper) = frozen_helper() else {
+        println!("SKIPPED: no frozen helper at app/helper/dist (sh app/helper/build.sh)");
+        return;
+    };
+    let version = helper_result(&helper, &["version".as_ref()]);
+    if version["pack_format"].is_null() && std::env::var_os("GUNKATA_REQUIRE_FROZEN_HELPER").is_none() {
+        println!("SKIPPED: the frozen helper at app/helper/dist was built before asset packs. Build it again: sh app/helper/build.sh");
+        return;
+    }
+    assert_eq!(version["pack_format"], 1, "{version}");
+    let own: Vec<String> = modkit::builtin_packs().into_iter().map(|pack| pack.sha256).collect();
+    assert_eq!(version["builtin_packs"].as_array().unwrap().iter().map(|pack| pack["sha256"].as_str().unwrap().to_string()).collect::<Vec<_>>(), own);
+    let internal = helper.parent().unwrap().join("_internal/packs");
+    for folder in ["marines", "programs"] {
+        assert!(internal.join(folder).join("pack.json").is_file(), "the frozen helper does not carry packs/{folder}");
+        let read = helper_result(&helper, &["packs".as_ref(), "validate".as_ref(), internal.join(folder).as_os_str()]);
+        assert!(read["ok"] == true && read["packs"][0]["builtin"] == true && own.contains(&read["packs"][0]["sha256"].as_str().unwrap().to_string()), "{read}");
+    }
+    // A pack that is not the kit's own, read from the repository's example; and the build key of the default build.
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../modkit/examples/sentinels");
+    let read = helper_result(&helper, &["packs".as_ref(), "validate".as_ref(), example.as_os_str()]);
+    assert!(read["ok"] == true && read["packs"][0]["builtin"] == false && read["packs"][0]["provides"]["enemy_sets"][0] == "Sentinels", "{read}");
+    let key = helper_result(&helper, &["packs".as_ref(), "key".as_ref()]);
+    assert!(key["ok"] == true && key["build_key"].as_str().is_some_and(|key| key.len() == 64) && key["packs"].as_array().unwrap().len() == 2, "{key}");
+    let bases = helper_result(&helper, &["packs".as_ref(), "bases".as_ref()]);
+    assert!(bases["ok"] == true, "{bases}");
+}
+
+/// The frozen helper builds the default game file (the base and the kit's own two packs: the build that was played
+/// in a headset) from the real original, byte for byte, and says which packs are in it.
+///   GUNKATA_ORIGINAL_OBB=/path/to/main.2105.com.cloudheadgames.pistolwhip.obb cargo test -p gunkata-core --test backend the_frozen_helper_builds
+/// Needs the frozen helper, about 4 GB of scratch space and a minute.
+#[test]
+fn the_frozen_helper_builds_the_proven_game_file_and_lists_its_packs() {
+    let (Some(helper), Some(original)) = (frozen_helper(), std::env::var_os("GUNKATA_ORIGINAL_OBB")) else {
+        println!("SKIPPED: needs the frozen helper (sh app/helper/build.sh) and GUNKATA_ORIGINAL_OBB");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out").join(OBB_NAME);
+    let work = dir.path().join("work");
+    let built = helper_result(&helper, &["build".as_ref(), original.as_os_str(), out.as_os_str(), "--work".as_ref(), work.as_os_str()]);
+    assert!(built["ok"] == true, "{built}");
+    const PROVEN: &str = "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d";
+    assert_eq!(built["output_sha256"], PROVEN);
+    assert_eq!(sha256_file(&out).unwrap(), PROVEN);
+    assert!(sha256_file(Path::new(&original)).unwrap().starts_with("a82f1951"), "the original is only read");
+    let listed = helper_result(&helper, &["packs".as_ref(), "list".as_ref(), out.as_os_str(), "--sha256".as_ref(), PROVEN.as_ref()]);
+    assert!(listed["ok"] == true && listed["matches"] == true, "{listed}");
+    assert_eq!(listed["packs"].as_array().unwrap().iter().map(|pack| pack["id"].as_str().unwrap()).collect::<Vec<_>>(), ["gunkata.marines", "gunkata.programs"]);
+    assert_eq!(listed["build_key"], built["build_key"]);
+    let other = helper_result(&helper, &["packs".as_ref(), "list".as_ref(), out.as_os_str(), "--sha256".as_ref(), "0".repeat(64).as_ref()]);
+    assert_eq!(other["matches"], false);
+}
+
+#[test]
+fn only_the_helpers_stages_are_shown_under_a_running_step() {
+    for line in ["Hashing the patched file", "Reading the asset packs", "Checking that this is the original game file", "Hashing both files"] {
+        assert!(modkit::stage_line(line), "{line}");
+    }
+    for line in ["name U3DMesh | verts 3346 | tris 3410", "channels [('pos', 'stream0')]", "SMRs updated: 15", "new mesh: 610 verts 324 tris", "wrote /Users/someone/out.obb",
+                 "VERIFY OK  (10s)  sha256 34d3", "  Marines/Shield     ragdoll  Ragdoll_Enemy_Marine_Shield    658 objects", "material (DoNotEdit)LiveMat_Enemy", "obstacle set \"Hidden\": 9 prefabs", ""] {
+        assert!(!modkit::stage_line(line), "{line}");
+    }
 }

@@ -226,6 +226,23 @@ class SubmissionFileTests(unittest.TestCase):
         self.assertEqual(slug, 'a-level')
         self.assertEqual(sorted(files), ['audio.ogg', 'cover.png', 'level.gunkata.zip', 'manifest.json', 'preview-1.png'])
 
+    def test_a_levels_own_packs_are_read_as_data_files_and_nothing_else(self):
+        packs = [('a-level/packs/me.squad/pack.json', b'{}'), ('a-level/packs/me.squad/meshes/body.mesh', b'x'),
+                 ('a-level/packs/me.squad/flat.mesh', b'x'), ('a-level/pack-me.squad.png', b'x'),
+                 ('a-level/packs/', b''), ('a-level/packs/me.squad/', b''), ('a-level/packs/me.squad/meshes/', b'')]
+        slug, files = review.read_submission(submission_zip(self.GOOD + packs))
+        self.assertEqual(sorted(name for name in files if 'pack' in name),
+                         ['pack-me.squad.png', 'packs/me.squad/flat.mesh', 'packs/me.squad/meshes/body.mesh', 'packs/me.squad/pack.json'])
+        with tempfile.TemporaryDirectory() as scratch:
+            review.unpack(files, Path(scratch) / slug)
+            self.assertEqual((Path(scratch) / slug / 'packs' / 'me.squad' / 'meshes' / 'body.mesh').read_bytes(), b'x')
+        for name in ('a-level/packs/me.squad/run.sh', 'a-level/packs/me.squad/tool.exe', 'a-level/packs/me.squad/notes.txt',
+                     'a-level/packs/me.squad/meshes/deeper/x.mesh', 'a-level/packs/Me.Squad/pack.json',
+                     'a-level/packs/me.squad/../../../x.mesh', 'a-level/packs/loose.mesh', 'a-level/packs/me.squad/pack.json.sh',
+                     'a-level/pack-me.squad.exe', 'a-level/packs/me.squad/meshes/body.mesh/'):
+            with self.subTest(name=name):
+                self.assertIn(name.rstrip('/').rsplit('/', 1)[-1], self.refused(self.GOOD + [(name, b'x')]))
+
     def test_hostile_files_are_refused(self):
         good = self.GOOD
         self.assertIn("'../x'", self.refused(good + [('../x', b'x')]))
@@ -240,7 +257,7 @@ class SubmissionFileTests(unittest.TestCase):
                                                                ('Bad Name/level.gunkata.zip', b'x')]))
         self.assertIn('manifest.json', self.refused(good[1:]))
         self.assertIn('limits', self.refused(good + [('a-level/preview-2.png', b'\0' * (review.MAX_UNPACKED_BYTES + 1))]))
-        self.assertIn('limits', self.refused([(f'a-level/preview-{n}.png', b'x') for n in range(1, 30)]))
+        self.assertIn('limits', self.refused([(f'a-level/packs/me.pack/m{n}.mesh', b'x') for n in range(review.MAX_ENTRIES + 1)]))
         self.assertIn('not a ZIP', self.refused_bytes(b'not a zip at all'))
         # A symbolic link, and the same name twice.
         link = zipfile.ZipInfo('a-level/cover.png')
@@ -349,7 +366,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in (folder / self.slug).iterdir()),
                          sorted(path.name for path in self.pack.iterdir()))
         record = json.loads((folder / 'review.json').read_text())
-        self.assertEqual(sorted(record), ['attachment', 'author', 'fetched', 'issue', 'ok', 'problems', 'sha256',
+        self.assertEqual(sorted(record), ['attachment', 'author', 'fetched', 'issue', 'ok', 'packs', 'problems', 'sha256',
                                           'skipped', 'slug', 'title', 'url'])
         self.assertEqual((record['issue'], record['author'], record['slug'], record['ok'], record['problems']),
                          (12, 'mapper1', self.slug, True, []))
@@ -429,6 +446,98 @@ class ReviewTests(unittest.TestCase):
         status, out, _ = self.run_tool('accept', '12', '--replace')
         self.assertEqual(status, 0)
         self.assertNotIn('gh issue create', out)
+
+    def pack_submission(self, title, pack_id=None, set_name=None, version='1.0.0'):
+        """(slug, submission bytes) of a level that brings an asset pack: the test level's own, or a small new one."""
+        share = share_helpers.share
+        folder = Path(tempfile.mkdtemp(dir=self.scratch))
+        source = share_helpers.TEST_PACK
+        if pack_id:
+            source = folder / 'source' / pack_id
+            share_helpers.skeleton_fixture.small_pack(source, pack_id, set_name, version=version)
+        pack = share.read_pack(source)
+        level = folder / 'Level.zip'
+        share_helpers.level_zip(level, (self.scratch / 'charted.ogg').read_bytes(), title=title,
+                                enemy_set=pack.provides['enemy_sets'][0], packs=[share_helpers.needs(pack)])
+        shutil.copytree(source, folder / 'Level.packs' / pack.id)
+        shared = share.pack(level, folder / 'packed', previews=False, source_url='https://example.org/watch?v=abc')
+        (shared / 'preview-1.png').write_bytes(share_helpers.png(96, 64))
+        (shared / f'pack-{pack.id}.png').write_bytes(share_helpers.png(96, 64))
+        manifest = json.loads((shared / 'manifest.json').read_text())
+        manifest['files']['previews'] = ['preview-1.png']
+        manifest['packs'][0]['preview'] = f'pack-{pack.id}.png'
+        (shared / 'manifest.json').write_text(json.dumps(manifest, indent=1) + '\n')
+        entries = [(f'{shared.name}/{path.relative_to(shared).as_posix()}', path.read_bytes())
+                   for path in sorted(shared.rglob('*')) if path.is_file()]
+        return shared.name, pack, submission_zip(entries)
+
+    def test_a_submission_with_a_pack_is_listed_validated_and_accepted_with_its_pack(self):
+        slug, pack, data = self.pack_submission('Sentinel Song - Stage')
+        status, out, errors = self.run_tool('fetch', '12', data=data)
+        self.assertEqual(status, 0, out + errors)
+        folder = self.root / 'review' / f'12-{slug}'
+        self.assertIn(f'BRINGS A PACK: {pack.id} 1.0.0  "Sentinel Squad" by Gunkata', out)
+        self.assertIn('enemy sets: Sentinels', out)
+        self.assertIn(str(folder / slug / f'pack-{pack.id}.png'), out)
+        record = json.loads((folder / 'review.json').read_text())
+        self.assertEqual([(entry['id'], entry['sha256'], entry['triangles']) for entry in record['packs']],
+                         [(pack.id, pack.sha256, pack.triangles)])
+        self.assertTrue((folder / slug / 'packs' / pack.id / 'pack.json').is_file())
+        status, out, errors = self.run_tool('accept', '12', '--dry-run')
+        self.assertEqual(status, 0, out + errors)
+        self.assertIn(f'add the pack {pack.id} 1.0.0 in the catalogue', out)
+        self.assertFalse((self.root / 'levels' / slug).exists())
+        status, out, errors = self.run_tool('accept', '12')
+        self.assertEqual(status, 0, errors)
+        index = json.loads((self.root / 'levels' / 'index.json').read_text())
+        self.assertEqual((index['format'], [(entry['id'], entry['sha256'], entry['path'], entry['levels']) for entry in index['packs']]),
+                         (4, [(pack.id, pack.sha256, f'{slug}/packs/{pack.id}', [slug])]))
+        self.assertEqual(index['levels'][0]['packs'][0]['id'], pack.id)
+        staged = self.staged()
+        self.assertIn(f'levels/{slug}/packs/{pack.id}/pack.json', staged)
+        self.assertIn(f'levels/{slug}/pack-{pack.id}.png', staged)
+        self.assertIn(f'with the pack {pack.id} 1.0.0', out)
+        self.assertTrue(share_helpers.share.validate(all_in=self.root / 'levels', strict=True)['ok'])
+
+    def test_a_pack_that_takes_a_name_the_library_holds_is_refused_at_fetch_and_at_accept(self):
+        slug, pack, data = self.pack_submission('Sentinel Song - Stage')
+        self.assertEqual(self.run_tool('fetch', '12', data=data)[0], 0)
+        # Another submission wants the same enemy-set name. Before the first is accepted it passes ...
+        other_slug, other, other_data = self.pack_submission('Impostor - Stage', 'tests.impostor', 'Sentinels')
+        self.issues.append(dict(self.issues[0], number=14, title='Submission: Impostor'))
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        self.assertEqual(self.run_tool('fetch', '14', data=other_data)[0], 0)
+        self.assertEqual(self.run_tool('accept', '12')[0], 0)
+        # ... and once the name is taken it does not: at accept, and at a new fetch.
+        status, out, errors = self.run_tool('accept', '14')
+        self.assertEqual(status, 2)
+        self.assertIn('pack_collision', out)
+        self.assertIn("'Sentinels' already belongs to the pack example.sentinel-squad", out)
+        self.assertFalse((self.root / 'levels' / other_slug).exists())
+        status, out, _ = self.run_tool('fetch', '14', data=other_data)
+        self.assertEqual(status, 1)
+        self.assertIn('pack_collision', out)
+        record = json.loads((self.root / 'review' / f'14-{other_slug}' / 'review.json').read_text())
+        self.assertEqual((record['ok'], [problem['code'] for problem in record['problems']]), (False, ['pack_collision']))
+        # The same pack, byte for byte, brought by another level is fine, and is in the catalogue once.
+        again_slug, _, again = self.pack_submission('Second Sentinel Song - Stage')
+        self.issues.append(dict(self.issues[0], number=15, title='Submission: Second'))
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        self.assertEqual(self.run_tool('fetch', '15', data=again)[0], 0)
+        status, out, errors = self.run_tool('accept', '15', '--dry-run')
+        self.assertIn(f'reuse the pack {pack.id} 1.0.0', out)
+        self.assertEqual(self.run_tool('accept', '15')[0], 0)
+        index = json.loads((self.root / 'levels' / 'index.json').read_text())
+        self.assertEqual([(entry['id'], entry['levels']) for entry in index['packs']], [(pack.id, sorted([slug, again_slug]))])
+
+    def test_a_submission_with_a_program_in_its_pack_is_not_unpacked(self):
+        slug, pack, data = self.pack_submission('Sentinel Song - Stage')
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = [(info.filename, archive.read(info)) for info in archive.infolist()]
+        status, _, errors = self.run_tool('fetch', '12', data=submission_zip(entries + [(f'{slug}/packs/{pack.id}/run.sh', b'#!/bin/sh')]))
+        self.assertEqual(status, 2)
+        self.assertIn('run.sh', errors)
+        self.assertFalse((self.root / 'review').exists())
 
     def test_reject_prints_the_command_and_posts_only_when_asked(self):
         status, out, _ = self.run_tool('reject', '12', '--reason', 'The link is dead.')
@@ -523,10 +632,11 @@ class SampleFilesTests(unittest.TestCase):
         for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
                       'audio_declaration', 'licence', 'kit_pull_request'):
             self.assertIn(fields[field], ('input', 'textarea'), field)
-        # How long review takes, and what a level that needs a kit change must bring: said on the form and in the guide.
+        # How long review takes, that a level's own enemies come in the file, and what still needs a kit change: on the form and in the guide.
         guide = (ROOT / 'docs' / 'index-repo' / 'CONTRIBUTING.md').read_text()
         for words in ('This can take up to five days. You will get a reply on your submission either way.',
-                      'also open a pull request on the Gunkata repository with your changes to the mod kit'):
+                      'A level can bring its own enemies: they are in the submission file as an asset pack',
+                      'Only a level that needs something a pack cannot express (a new mechanism, player guns, sounds) also needs a pull request'):
             self.assertIn(words, text)
             self.assertIn(words, guide)
         self.assertEqual(review.LABEL, 'submission')

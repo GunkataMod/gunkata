@@ -1,0 +1,101 @@
+{
+ "format": 1,
+ "id": "example.sentinels",
+ "name": "Sentinels",
+ "version": "1.0.0",
+ "author": "Gunkata",
+ "license": "MIT",
+ "description": "An example pack: one box-built sentinel in the Normal slot. Every other enemy is the stock one.",
+ "requires": {
+  "game": "1.6.0.2",
+  "kit": "0.8.0",
+  "features": [
+   "enemy-set/1"
+  ]
+ },
+ "provides": {
+  "enemy_sets": [
+   "Sentinels"
+  ]
+ },
+ "files": {
+  "meshes/sentinel.mesh": {
+   "bytes": 12096,
+   "sha256": "04cbe2add6ae3262c2989da9067f373882bdfff029b9338fb8d7224ada568882"
+  }
+ },
+ "enemy_sets": [
+  {
+   "name": "Sentinels",
+   "based_on": "Normal",
+   "materials": [
+    {
+     "name": "Teal",
+     "kind": "enemy_body",
+     "colour": [
+      0.04,
+      0.42,
+      0.45
+     ]
+    },
+    {
+     "name": "Amber",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.62,
+      0.08
+     ]
+    }
+   ],
+   "meshes": {
+    "sentinel": {
+     "file": "meshes/sentinel.mesh",
+     "float": "f4",
+     "vertices": 432,
+     "triangles": 216,
+     "unity_name": "enm_1SH_Sentinel_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Teal",
+       "triangles": 168
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 12
+      },
+      {
+       "material": "Amber",
+       "triangles": 36
+      }
+     ]
+    }
+   },
+   "enemies": [
+    {
+     "slot": "Normal",
+     "base": "henchman_1sh",
+     "prefab_name": "Enemy_Sentinel_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Sentinel_1SH",
+     "mesh": "sentinel"
+    }
+   ]
+  }
+ ]
+}

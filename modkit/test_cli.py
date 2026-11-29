@@ -55,6 +55,14 @@ class CommandLine(unittest.TestCase):
         for entry in known['files']:
             self.assertEqual(sorted(entry), ['features', 'game_version', 'kind', 'label', 'sha256'])
             self.assertRegex(entry['sha256'], '^[0-9a-f]{64}$')
+        for entry in known['builtin_packs']:
+            self.assertEqual(sorted(entry), ['folder', 'id', 'sha256', 'version'])
+            self.assertRegex(entry['sha256'], '^[0-9a-f]{64}$')
+        by_packs = {key: value for key, value in known['reference_builds']['by_packs'].items() if key != 'note'}
+        self.assertEqual(by_packs[' '.join(entry['id'] for entry in known['builtin_packs'])], known['reference_builds']['default'],
+                         'the default build is the base and the built-in packs')
+        for value in by_packs.values():
+            self.assertRegex(value, '^[0-9a-f]{64}$')
 
     def test_an_unknown_file_is_unknown(self):
         status, progress, result = run('status', self.file)
@@ -175,7 +183,8 @@ class CommandLine(unittest.TestCase):
 
 
 class PinnedModels(unittest.TestCase):
-    """The meshes the kit writes come from kit/pinned_models/, so the patch hashes do not move with level art."""
+    """The kit's own packs were generated from kit/pinned_models/ (modkit/tools/export_packs.py), and `verify` compares
+    a default build with that code. A build itself runs none of it: it reads the packs."""
 
     def test_the_pinned_model_code_is_the_recorded_one(self):
         self.assertEqual(cli.pinned_models_digest(), cli.known_builds()['reference_builds']['pinned_models_sha256'],
@@ -204,6 +213,38 @@ class PinnedModels(unittest.TestCase):
             self.assertEqual((status, result['ok']), (0, True), result)
             self.assertEqual(result['output_sha256'], cli.known_builds()['reference_builds']['default'])
             self.assertEqual(cli.sha256_file(out), result['output_sha256'])
+            self.assertEqual([(pack['id'], pack['sha256']) for pack in result['packs']],
+                             [(entry['id'], entry['sha256']) for entry in cli.known_builds()['builtin_packs']])
+            self.assertEqual(result['features'][-2:], ['enemySet:Marines', 'enemySet:Programs'])
+            self.assertEqual(result['build_key'], run('packs', 'key')[2]['build_key'])
+            self.assertFalse([name for name in sys.modules if name.startswith('pinned_models')],
+                             'a build reads the packs and never runs the model code')
+
+    def test_a_third_party_pack_builds_and_verifies_without_any_kit_code_for_it(self):
+        """The base and the example pack alone: one enemy from 14 kB of data, the other slots those of the stock set."""
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if not os.path.isfile(original):
+            self.skipTest('set GUNKATA_ORIGINAL_OBB to the original game file to build')
+        try:
+            import numpy, UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('building needs numpy and UnityPy (modkit/requirements.txt)')
+        pack = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'examples', 'sentinels')
+        with tempfile.TemporaryDirectory(dir=os.environ.get('GUNKATA_BUILD_SCRATCH') or None) as scratch:
+            out, work = os.path.join(scratch, 'out', 'game.obb'), os.path.join(scratch, 'work')
+            status, _, result = run('build', original, out, '--work', work, '--packs', pack)
+            self.assertEqual((status, result['ok']), (0, True), result)
+            self.assertEqual(result['output_sha256'], cli.known_builds()['reference_builds']['by_packs']['example.sentinels'])
+            self.assertEqual(([pack['id'] for pack in result['packs']], result['names']['enemy_sets']), (['example.sentinels'], ['Sentinels']))
+            self.assertEqual(result['features'], list(cli.BASE_FEATURES) + ['enemySet:Sentinels'])
+            listed = run('packs', 'list', out, '--sha256', result['output_sha256'])[2]
+            self.assertEqual((listed['matches'], listed['packs']), (True, result['packs']))
+            # verify wants exactly the packs the build records
+            self.assertEqual(run('verify', original, out, '--work', work)[2]['code'], 'packs_mismatch')
+            status, progress, result = run('verify', original, out, '--work', work, '--packs', pack)
+            self.assertEqual((status, result['ok'], result['verified']), (0, True, True), result)
+            self.assertTrue(any('equal an independent rebuild' in line for line in progress))
+            self.assertTrue(any('519 pack example.sentinels' in line for line in progress), 'every added object is accounted to its pack')
 
 
 if __name__ == '__main__':

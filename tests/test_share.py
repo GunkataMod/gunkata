@@ -1,5 +1,6 @@
 """The audio-free sharing format: pack, install, offset correction, refusals, requirements, validation."""
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
+import skeleton_fixture  # synthetic skeletons, and small_pack(): a little valid asset pack
 import importlib.util
 import io
 import json
@@ -84,7 +85,7 @@ def sequence_dictionary(names=SEQUENCE_NAMES):
 
 
 def level_zip(path, audio, *, title='Test Song - Test Stage', obstacle_set='Rocks', enemy_set='Normal',
-              material='(DoNotEdit)LiveMat_Props', song_length=None, sequences=None):
+              material='(DoNotEdit)LiveMat_Props', song_length=None, sequences=None, packs=None):
     info = share.ogg_info(audio)
     level = {'version': '0.4', 'sceneDisplayName': title, 'songDisplayName': title,
              'songLength': song_length or share._number(info[0]), 'songLocation': 'song.ogg',
@@ -111,6 +112,9 @@ def level_zip(path, audio, *, title='Test Song - Test Stage', obstacle_set='Rock
         archive.writestr('Map_SharedArt.pw_art', json.dumps(art), compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr('Map_sequenceDictionary.pw_seq', sequences or sequence_dictionary(),
                          compress_type=zipfile.ZIP_DEFLATED)
+        if packs is not None:           # what the level builder records: the packs the level needs
+            archive.writestr('gunkata.pw_meta', json.dumps({'format': 1, 'requires': {'packs': packs}}),
+                             compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr('cover.png', png())
         archive.writestr('song.ogg', audio)
     return path
@@ -410,6 +414,298 @@ class ShareTests(unittest.TestCase):
         self.assertTrue(all('progress' in line for line in lines[:-1]))
         self.assertTrue(lines[-1]['ok'])
         self.assertTrue(out.is_file())
+
+
+TEST_PACK = Path(__file__).resolve().parents[1] / 'gunkata' / 'levels' / 'sentinels_test' / 'packs' / 'example.sentinel-squad'
+
+
+def needs(pack):
+    return {'id': pack.id, 'version': pack.version, 'sha256': pack.sha256, 'name': pack.name,
+            'enemy_sets': pack.provides['enemy_sets']}
+
+
+@unittest.skipUnless(np is not None and FFMPEG, 'needs numpy and ffmpeg')
+class PackShareTests(unittest.TestCase):
+    """A level that brings its own enemies: format 4, packs/<id>/, the catalogue and the collision rule."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = Path(tempfile.mkdtemp(prefix='gunkata-pack-share-test-'))
+        ogg = cls.scratch / 'charted.ogg'
+        share.encode_ogg(FFMPEG, song(6), RATE, ogg)
+        cls.audio = ogg.read_bytes()
+        cls.pack = share.read_pack(TEST_PACK)
+        cls.level = cls.built('Sentinel Song - Stage', cls.pack, TEST_PACK)
+        cls.good = cls.shared(cls.level, cls.scratch / 'site')
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    @classmethod
+    def built(cls, title, pack, source, enemy_set=None, extra=()):
+        """A built level and its packs beside it, as `python3 -m gunkata cinematic` leaves them."""
+        folder = Path(tempfile.mkdtemp(dir=cls.scratch))
+        path = folder / 'Level.zip'
+        level_zip(path, cls.audio, title=title, enemy_set=enemy_set or pack.provides['enemy_sets'][0],
+                  packs=[needs(pack), *extra])
+        shutil.copytree(source, folder / 'Level.packs' / pack.id)
+        return path
+
+    @classmethod
+    def shared(cls, level, site, **options):
+        folder = share.pack(level, site, previews=False, source_url=SOURCE, **options)
+        (folder / 'preview-1.png').write_bytes(png(96, 64))
+        ValidateTests.edit(folder, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+        return folder
+
+    def copy(self, name=None):
+        parent = Path(tempfile.mkdtemp(dir=self.scratch))
+        return Path(shutil.copytree(self.good, parent / (name or self.good.name)))
+
+    def codes(self, folder, **options):
+        report = share.validate_folder(folder, strict=True, **options)
+        return sorted(problem['code'] for problem in report['problems'])
+
+    def refused(self, level, **options):
+        site = Path(tempfile.mkdtemp(dir=self.scratch))
+        with self.assertRaises(share.ShareError) as caught:
+            share.pack(level, site, previews=False, source_url=SOURCE, **options)
+        self.assertEqual(list(site.iterdir()), [], 'a refused pack writes nothing')
+        return caught.exception
+
+    def test_the_tool_agrees_with_the_kit_about_its_own_packs_and_version(self):
+        known = json.loads((TOOL.parents[1] / 'modkit' / 'known_builds.json').read_text())['builtin_packs']
+        self.assertEqual([(entry['id'], entry['version'], entry['sha256']) for entry in share.BUILTIN_PACKS],
+                         [(entry['id'], entry['version'], entry['sha256']) for entry in known])
+        self.assertIn(f"KIT_VERSION = '{share.KIT_VERSION}'", (TOOL.parents[1] / 'modkit' / 'gunkata_modkit.py').read_text())
+        reader = share.pack_reader()
+        for entry, record in zip(known, share.BUILTIN_PACKS):
+            pack = share.read_pack(TOOL.parents[1] / 'modkit' / 'packs' / entry['folder'])
+            self.assertEqual((pack.name, pack.author, pack.provides['enemy_sets']), (record['name'], record['author'], record['enemy_sets']))
+        self.assertEqual((reader.MAX_PACK_BYTES, share.STOCK_ENEMY_SETS), (share.MAX_PACKS_BYTES, tuple(__import__('pack_bases').STOCK_SETS)))
+
+    def test_a_level_with_its_own_pack_is_format_4_and_carries_the_pack_as_data(self):
+        manifest = json.loads((self.good / 'manifest.json').read_text())
+        self.assertEqual((manifest['format'], manifest['requires']), (4, ['enemySet:Sentinels']))
+        self.assertEqual(manifest['packs'], [share.pack_record(self.pack, 'packs/example.sentinel-squad')])
+        carried = sorted(path.relative_to(self.good / 'packs').as_posix() for path in (self.good / 'packs').rglob('*') if path.is_file())
+        self.assertEqual(carried, sorted(f'example.sentinel-squad/{path.relative_to(TEST_PACK).as_posix()}'
+                                         for path in TEST_PACK.rglob('*') if path.is_file()))
+        self.assertEqual(share.read_pack(self.good / 'packs' / 'example.sentinel-squad').sha256, self.pack.sha256)
+        with zipfile.ZipFile(self.good / 'level.gunkata.zip') as archive:
+            self.assertIn('gunkata.pw_meta', archive.namelist())
+            self.assertFalse([name for name in archive.namelist() if name.endswith('.mesh')])
+        self.assertEqual(self.codes(self.good), [])
+        self.assertEqual(share.validate_folder(self.good, strict=True)['packs'], manifest['packs'])
+
+    def test_a_pack_gets_a_preview_sheet_of_its_enemies(self):
+        folder = Path(tempfile.mkdtemp(dir=self.scratch)) / 'sheet.png'
+        self.assertTrue(share.pack_preview(TEST_PACK, folder))
+        width, height = share.png_size(folder.read_bytes())
+        self.assertEqual((width, height), (1080, 1080 + 26))       # three rows, and the caption line under them
+
+    def test_pack_refuses_a_missing_a_different_and_an_invalid_pack(self):
+        lonely = Path(tempfile.mkdtemp(dir=self.scratch)) / 'Level.zip'
+        level_zip(lonely, self.audio, title='Lonely - Stage', enemy_set='Sentinels', packs=[needs(self.pack)])
+        self.assertEqual(self.refused(lonely).code, 'missing_pack')
+        self.assertEqual(self.refused(lonely, packs_dir=self.scratch / 'nowhere').code, 'missing_pack')
+        # The packs can be named instead of found beside the ZIP.
+        self.assertTrue((share.pack(lonely, self.scratch / 'named', previews=False, source_url=SOURCE,
+                                    packs_dir=self.level.with_name('Level.packs')) / 'packs').is_dir())
+        other = skeleton_fixture.small_pack(self.scratch / 'other-version', self.pack.id, 'Sentinels', version='1.0.1')
+        self.assertNotEqual(other.sha256, self.pack.sha256)
+        self.assertEqual(self.refused(self.built('Swapped - Stage', self.pack, self.scratch / 'other-version')).code, 'pack_mismatch')
+        broken = self.built('Broken - Stage', self.pack, TEST_PACK)
+        mesh = next((broken.with_name('Level.packs') / self.pack.id / 'meshes').iterdir())
+        mesh.write_bytes(mesh.read_bytes()[:-1] + b'\x00')
+        error = self.refused(broken)
+        self.assertEqual((error.code, error.details['pack_error']), ('bad_pack', 'wrong_hash'))
+
+    def test_a_level_on_the_kits_own_enemies_stays_format_3(self):
+        level = Path(tempfile.mkdtemp(dir=self.scratch)) / 'Level.zip'
+        level_zip(level, self.audio, title='Marine Song - Stage', enemy_set='Marines',
+                  packs=[{key: share.BUILTIN_PACKS[0][key] for key in ('id', 'version', 'sha256')}])
+        folder = self.shared(level, Path(tempfile.mkdtemp(dir=self.scratch)))
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        self.assertEqual((manifest['format'], manifest['requires'], 'packs' in manifest), (3, ['enemySet:Marines'], False))
+        self.assertFalse((folder / 'packs').exists())
+        self.assertEqual(self.codes(folder), [])
+        # Carrying a pack in a format 3 folder is refused: the manifest is what says what a folder holds.
+        shutil.copytree(TEST_PACK, folder / 'packs' / self.pack.id)
+        self.assertEqual(self.codes(folder), ['unexpected_file'])
+
+    def test_a_pack_material_is_named_in_requires(self):
+        level = Path(tempfile.mkdtemp(dir=self.scratch)) / 'Level.zip'
+        level_zip(level, self.audio, material='(DoNotEdit)LiveMat_Paint_Teal')
+        with zipfile.ZipFile(level) as archive:
+            self.assertEqual(share.inspect_level(archive)['requires'],
+                             ['materials:Paint', 'material:(DoNotEdit)LiveMat_Paint_Teal'])
+        level_zip(level, self.audio, material='(DoNotEdit)LiveMat_Paint_Gunmetal')      # one of the kit's twelve
+        with zipfile.ZipFile(level) as archive:
+            self.assertEqual(share.inspect_level(archive)['requires'], ['materials:Paint'])
+
+    def test_validate_rejects_what_is_not_the_pack_the_manifest_names(self):
+        pack_dir = lambda folder: folder / 'packs' / self.pack.id
+        folder = self.copy()
+        shutil.rmtree(folder / 'packs')
+        self.assertEqual(self.codes(folder), ['missing_pack'])
+        folder = self.copy()
+        mesh = next((pack_dir(folder) / 'meshes').iterdir())
+        mesh.write_bytes(mesh.read_bytes()[:-1] + b'\x00')
+        self.assertEqual(self.codes(folder), ['bad_pack'])
+        folder = self.copy()
+        ValidateTests.edit(folder, lambda manifest: manifest['packs'][0].update(sha256='0' * 64))
+        self.assertEqual(self.codes(folder), ['pack_mismatch', 'pack_mismatch'])        # the files, and the level's own record
+        folder = self.copy()
+        ValidateTests.edit(folder, lambda manifest: manifest['packs'][0].update(author='Somebody else', triangles=3))
+        self.assertEqual(self.codes(folder), ['pack_mismatch'])
+        folder = self.copy()
+        ValidateTests.edit(folder, lambda manifest: manifest.pop('packs'))
+        self.assertEqual(self.codes(folder), ['manifest_missing_key', 'pack_mismatch'])
+        folder = self.copy()
+        ValidateTests.edit(folder, lambda manifest: manifest.update(format=3))
+        self.assertIn('missing_pack', self.codes(folder))
+        folder = self.copy()
+        ValidateTests.edit(folder, lambda manifest: manifest['packs'].append(dict(share.builtin_record(share.BUILTIN_PACKS[0]), sha256='1' * 64)))
+        self.assertIn('pack_mismatch', self.codes(folder))
+
+    def test_validate_rejects_programs_and_strange_files_in_a_pack(self):
+        pack_dir = lambda folder: folder / 'packs' / self.pack.id
+        for name, body, code in (('run.sh', b'#!/bin/sh\necho hi\n', 'executable_in_pack'),
+                                 ('meshes/tool.exe', b'MZ\x90\x00', 'executable_in_pack'),
+                                 ('payload.bin', b'\x7fELF\x02\x01\x01', 'executable_in_pack'),
+                                 ('notes.txt', b'hello', 'unexpected_pack_file'),
+                                 ('meshes/extra.mesh', b'\x00' * 64, 'bad_pack'),            # data, but not listed in pack.json
+                                 ('meshes/deep/x.mesh', b'\x00' * 64, 'unexpected_pack_file'),
+                                 ('readme.md', b'# hi', 'unexpected_pack_file')):
+            with self.subTest(name=name):
+                folder = self.copy()
+                target = pack_dir(folder) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(body)
+                self.assertEqual(set(self.codes(folder)), {code})
+        folder = self.copy()
+        (pack_dir(folder) / 'meshes' / 'link.mesh').symlink_to(pack_dir(folder) / 'pack.json')
+        self.assertEqual(self.codes(folder), ['unexpected_pack_file'])
+        folder = self.copy()
+        shutil.copytree(TEST_PACK, folder / 'packs' / 'stowaway.pack')
+        self.assertEqual(self.codes(folder), ['unexpected_pack_file'])
+        folder = self.copy()
+        (folder / 'packs' / 'loose.mesh').write_bytes(b'\x00' * 8)
+        self.assertEqual(self.codes(folder), ['unexpected_pack_file'])
+        folder = self.copy()
+        with mock.patch.object(share, 'MAX_PACKS_BYTES', 1000):
+            self.assertEqual(self.codes(folder), ['packs_too_large'])
+
+    def test_without_the_kits_reader_a_pack_is_not_passed(self):
+        with mock.patch.object(share, 'pack_reader', lambda: None):
+            report = share.validate_folder(self.good, strict=False)
+            self.assertEqual((report['ok'], [note['code'] for note in report['skipped']]), (True, ['pack_validator_unavailable']))
+            self.assertEqual(self.codes(self.good), ['pack_validator_unavailable'])
+            with self.assertRaises(share.ShareError) as caught:
+                share.pack(self.level, self.scratch / 'no-reader', previews=False, source_url=SOURCE)
+            self.assertEqual(caught.exception.code, 'pack_validator_unavailable')
+
+    def test_the_index_lists_each_levels_packs_and_a_catalogue_to_fetch_them_from(self):
+        site = Path(tempfile.mkdtemp(dir=self.scratch))
+        first = self.shared(self.level, site)
+        second = self.shared(self.built('Another Sentinel Song - Stage', self.pack, TEST_PACK), site)      # the same pack again
+        plain = share.pack(kit_level_zip(self.scratch / 'plain.zip', self.audio, title='Plain - Stage'), site,
+                           previews=False, source_url=SOURCE)
+        index = share.build_index(site)
+        self.assertEqual(index['format'], 4)
+        by_slug = {entry['slug']: entry for entry in index['levels']}
+        self.assertNotIn('packs', by_slug[plain.name])
+        self.assertEqual([(pack['id'], pack['sha256'], pack['builtin']) for pack in by_slug[first.name]['packs']],
+                         [(self.pack.id, self.pack.sha256, False)])
+        (entry,) = index['packs']
+        self.assertEqual((entry['id'], entry['version'], entry['sha256'], entry['bytes'], entry['enemy_sets']),
+                         (self.pack.id, self.pack.version, self.pack.sha256, self.pack.bytes, ['Sentinels']))
+        self.assertEqual(entry['levels'], sorted([first.name, second.name]))
+        self.assertEqual(entry['path'], f'{sorted([first.name, second.name])[0]}/packs/{self.pack.id}')
+        # What the app does with it: pack.json at that path has the catalogue's hash, and lists every other file.
+        fetched = site / entry['path'] / 'pack.json'
+        self.assertEqual(share.hashlib.sha256(fetched.read_bytes()).hexdigest(), entry['sha256'])
+        for name, listed in json.loads(fetched.read_text())['files'].items():
+            self.assertEqual(share.hashlib.sha256((site / entry['path'] / name).read_bytes()).hexdigest(), listed['sha256'])
+        self.assertEqual([problem['code'] for level in share.validate(all_in=site, strict=True)['levels']
+                          for problem in level['problems'] if problem['code'].startswith('pack')], [])
+
+    def test_a_library_of_format_3_levels_keeps_a_format_3_index(self):
+        site = Path(tempfile.mkdtemp(dir=self.scratch))
+        share.pack(kit_level_zip(self.scratch / 'plain3.zip', self.audio, title='Plain - Stage'), site, previews=False, source_url=SOURCE)
+        index = share.build_index(site)
+        self.assertEqual((index['format'], 'packs' in index, 'packs' in index['levels'][0]), (3, False, False))
+
+    def test_a_name_another_pack_holds_cannot_join_the_library(self):
+        site = Path(tempfile.mkdtemp(dir=self.scratch))
+        self.shared(self.level, site)
+        share.build_index(site)
+
+        def submitted(title, pack_id, set_name, version='1.0.0'):
+            source = Path(tempfile.mkdtemp(dir=self.scratch)) / pack_id
+            pack = skeleton_fixture.small_pack(source, pack_id, set_name, version=version)
+            return self.shared(self.built(title, pack, source), Path(tempfile.mkdtemp(dir=self.scratch)))
+
+        def against(folder, library):
+            report = share.validate([folder], strict=True, index=library)
+            return [(problem['code'], problem['message']) for problem in report['levels'][0]['problems']]
+
+        for library in (site, site / 'index.json'):
+            # Another pack that wants the enemy-set name "Sentinels".
+            found = against(submitted('Impostor - Stage', 'tests.impostor', 'Sentinels'), library)
+            self.assertEqual([code for code, _ in found], ['pack_collision'])
+            self.assertIn("'Sentinels' already belongs to the pack example.sentinel-squad", found[0][1])
+            # The same id under another version and hash.
+            found = against(submitted('Fork - Stage', self.pack.id, 'Forked', version='2.0.0'), library)
+            self.assertEqual([code for code, _ in found], ['pack_collision'])
+            self.assertIn('already in the library as version 1.0.0', found[0][1])
+            # A pack of its own names, and the very same pack brought by another level, are both fine.
+            self.assertEqual(against(submitted('Fresh - Stage', 'tests.fresh', 'Freshers'), library), [])
+            self.assertEqual(against(self.shared(self.built('Reuse - Stage', self.pack, TEST_PACK),
+                                                 Path(tempfile.mkdtemp(dir=self.scratch))), library), [])
+        # A level may replace its own pack: its own entry in the library is not held against it.
+        revised = submitted('Sentinel Song - Stage', self.pack.id, 'Sentinels', version='1.1.0')
+        self.assertEqual(revised.name, self.good.name)
+        self.assertEqual(against(revised, site), [])
+        # A library is checked against itself with --all.
+        clash = Path(tempfile.mkdtemp(dir=self.scratch))
+        shutil.copytree(self.good, clash / self.good.name)
+        shutil.copytree(submitted('Impostor - Stage', 'tests.impostor', 'Sentinels'), clash / 'impostor-stage')
+        codes = [problem['code'] for level in share.validate(all_in=clash, strict=True)['levels'] for problem in level['problems']]
+        self.assertEqual(codes, ['pack_collision', 'pack_collision'])
+
+    def test_two_packs_of_one_level_that_share_a_name_are_refused(self):
+        source = Path(tempfile.mkdtemp(dir=self.scratch)) / 'tests.twin'
+        twin = skeleton_fixture.small_pack(source, 'tests.twin', 'Sentinels')
+        level = self.built('Twins - Stage', self.pack, TEST_PACK, extra=[needs(twin)])
+        shutil.copytree(source, level.with_name('Level.packs') / twin.id)
+        self.assertEqual(self.refused(level).code, 'pack_collision')
+
+    def test_install_names_the_packs_and_puts_none_in_the_level(self):
+        wav = self.scratch / 'player.wav'
+        write_wav(wav, song(6))
+        out = self.scratch / 'installed.zip'
+        report = share.install(self.good, wav, out)
+        self.assertEqual([(pack['id'], pack['builtin'], pack['path']) for pack in report['packs']],
+                         [(self.pack.id, False, 'packs/example.sentinel-squad')])
+        self.assertIn('brings its own enemies', '\n'.join(share.describe(report)))
+        with zipfile.ZipFile(out) as archive:
+            self.assertFalse([name for name in archive.namelist() if 'pack.json' in name or name.endswith('.mesh')])
+            self.assertEqual(json.loads(archive.read('gunkata.pw_meta'))['requires']['packs'][0]['sha256'], self.pack.sha256)
+
+    def test_the_command_line_reports_pack_refusals_and_collisions_as_json(self):
+        lonely = Path(tempfile.mkdtemp(dir=self.scratch)) / 'Level.zip'
+        level_zip(lonely, self.audio, title='Lonely - Stage', enemy_set='Sentinels', packs=[needs(self.pack)])
+        ran = subprocess.run([sys.executable, str(TOOL), 'pack', str(lonely), str(self.scratch / 'cli'), '--source-url', SOURCE, '--json'],
+                             capture_output=True, text=True)
+        answer = json.loads(ran.stdout.strip().splitlines()[-1])
+        self.assertEqual((ran.returncode, answer['ok'], answer['code'], answer['pack']), (2, False, 'missing_pack', self.pack.id))
+        ran = subprocess.run([sys.executable, str(TOOL), 'validate', '--strict', '--json', '--index', str(self.good.parent), str(self.good)],
+                             capture_output=True, text=True)
+        report = json.loads(ran.stdout)
+        self.assertEqual((ran.returncode, report['ok'], report['levels'][0]['packs'][0]['id']), (0, True, self.pack.id))
 
 
 @unittest.skipUnless(np is not None and FFMPEG, 'needs numpy and ffmpeg')

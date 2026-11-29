@@ -5,6 +5,8 @@
 Enemies come from the kit's own model code (modkit/kit, through tools/enemy_models.py); the Warhound and the
 Thunderhawk from gunkata/imperium.py; the other set pieces are lifted out of the built levels as the simulator
 sees them. Everything is flat shaded here with the light from 11 o'clock: these are desk renders, not the game.
+Enemy bodies are drawn as a headset run showed them (enemy_models.shown): a tint under the game's enemy shimmer,
+nearly flat, with the glow parts bright. Scenery keeps its painted colours, as it does in the game.
 """
 import os
 import sys
@@ -29,7 +31,7 @@ LIGHT = np.array([-.5, .62, -.6]) / np.linalg.norm([-.5, .62, -.6])
 def turned(groups, yaw, pitch):
     cy, sy, cp, sp = cos(radians(yaw)), sin(radians(yaw)), cos(radians(pitch)), sin(radians(pitch))
     matrix = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[cy, 0, -sy], [0, 1, 0], [sy, 0, cy]])
-    return [(np.asarray(triangles, float).reshape(-1, 3, 3) @ matrix.T, colour, lit) for triangles, colour, lit in groups]
+    return [(np.asarray(group[0], float).reshape(-1, 3, 3) @ matrix.T, *group[1:]) for group in groups]
 
 
 def draw(groups, scale, size, origin, over=3):
@@ -37,7 +39,7 @@ def draw(groups, scale, size, origin, over=3):
     w, h = size[0] * over, size[1] * over
     frame = np.zeros((h, w, 4), np.uint8)
     zbuf = np.full((h, w), np.inf)
-    for triangles, colour, lit in groups:
+    for triangles, colour, lit, *flat in groups:                   # a fourth entry, True: an enemy body, shaded nearly flat
         normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
         lengths = np.linalg.norm(normals, axis=1)
         for corners, normal, length in zip(triangles, normals, lengths):
@@ -63,7 +65,9 @@ def draw(groups, scale, size, origin, over=3):
             if not mask.any():
                 continue
             tone = np.array(colour, float)
-            if not lit:
+            if flat and flat[0]:
+                tone = tone * enemy_models.body_shade(max(0.0, float(normal @ LIGHT)))
+            elif not lit:
                 tone = tone * (.46 + .86 * max(0.0, float(normal @ LIGHT)))
             region[mask] = z[mask]
             frame[y0:y1 + 1, x0:x1 + 1][mask] = (*np.clip(tone, 0, 255), 255)
@@ -71,7 +75,7 @@ def draw(groups, scale, size, origin, over=3):
 
 
 def bounds(groups):
-    points = np.concatenate([triangles.reshape(-1, 3) for triangles, _, _ in groups])
+    points = np.concatenate([group[0].reshape(-1, 3) for group in groups])
     return points.min(0), points.max(0)
 
 
@@ -87,7 +91,8 @@ def fitted(groups, yaw, pitch, box, pad=.06):
 # ---------------------------------------------------------------- where the models come from
 
 def kit_enemy(key, glow):
-    return [(triangles, enemy_models.colour_of(colour, glow), lit) for triangles, colour, lit in enemy_models.build(key)]
+    """A kit enemy in the colours the headset shows: bodies tinted under the enemy shimmer, glow parts as they are."""
+    return [(triangles, enemy_models.shown(colour, glow), lit, not lit) for triangles, colour, lit in enemy_models.build(key)]
 
 
 def node_model(node):
@@ -165,6 +170,7 @@ def enemy_sheet(output, title, note, keys, glow, yaw=152):
         sheet.paste(picture, (0, 0), picture)
         pen.text((x + span * scale / 2, floor + 44), label, font=gk.font(24), fill=gk.rgb(gk.BONE_SHADE), anchor='mm')
         x += (span + gap) * scale
+    pen.text((width - 60, 67), 'Desk render. In the headset enemies appear as tinted silhouettes.', font=gk.font(20), fill=gk.rgb(gk.MUTED), anchor='rm')
     sheet.save(output, optimize=True)
 
 

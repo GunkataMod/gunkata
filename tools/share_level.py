@@ -61,9 +61,11 @@ import zlib
 
 # 3: adds source (the link to the charted recording), tags, the workout summary, the date added and audio the
 # submitter has cleared. 2 was the same without them. 1 carried the game's sequence definitions.
-FORMAT = 3
+FORMAT = 3                  # a level that needs nothing beyond the kit's base and its own two enemy packs
+FORMAT_PACKS = 4            # a level that brings asset packs of its own (docs/packs.md), under packs/<id>/
+FORMATS = (FORMAT, FORMAT_PACKS)
 TOOL = 'gunkata-share'
-TOOL_VERSION = '3.0.0'
+TOOL_VERSION = '4.0.0'
 LEVEL_ZIP = 'level.gunkata.zip'
 # Shares packed before the project was renamed. They are still read, validated and installed; "pack" writes LEVEL_ZIP.
 LEGACY_LEVEL_ZIPS = ('level.whipfit.zip',)
@@ -96,6 +98,28 @@ SONG_LENGTH_TOLERANCE = 0.0005
 
 MODKIT_OBSTACLE_SETS = ('Hidden',)
 MODKIT_ENEMY_SETS = ('Marines', 'Programs')
+# The game's own enemy sets. Any other name in level.pw is a set some asset pack has to provide.
+STOCK_ENEMY_SETS = ('Normal', 'Robots', 'Outlaws', 'Targets', 'TheWayHome', 'Majesty', 'Skeletons', 'Fantasy')
+# The prop materials the kit's base adds. Any other LiveMat_Paint_* or LiveMat_Flat_* name comes from a pack.
+KIT_PROP_MATERIALS = {'Flat': ('Red', 'Gold', 'Blue', 'Bone'),
+                      'Paint': ('Blue', 'Red', 'Gold', 'Bone', 'Gunmetal', 'Black', 'Green', 'White')}
+# ---- asset packs (docs/packs.md): a level's own enemies and materials, as plain data
+META_NAME = 'gunkata.pw_meta'       # the entry of a built level that records the packs it needs
+PACKS_DIR = 'packs'                 # in a shared folder: packs/<id>/pack.json and the files it lists
+KIT_VERSION = '0.8.0'               # the mod kit whose reader checks the packs (modkit/gunkata_modkit.py)
+MAX_PACKS = 4                       # packs of its own that one level may bring
+MAX_PACKS_BYTES = 8 * 1024 * 1024   # all of them together
+PACK_ID = re.compile(r'[a-z0-9]+(?:[.-][a-z0-9]+)*')
+PACK_FILE = re.compile(r'(?:[a-z0-9][a-z0-9_-]{0,31}/)?[a-z0-9][a-z0-9_.-]{0,63}')
+PACK_DATA_SUFFIXES = ('.mesh',)     # besides pack.json, the only kind of file a shared pack holds
+# The kit's own packs: every Gunkata game has them, so they are named and never carried. (modkit/known_builds.json
+# is the authority; tests/test_share.py checks that this copy agrees with it.)
+BUILTIN_PACKS = (
+    {'id': 'gunkata.marines', 'version': '1.0.0', 'sha256': '7ad54a48eb664efe6b6e15753355716ee9774b931cd4656b8f4feca7a58d0466',
+     'name': 'Marines', 'author': 'Gunkata', 'enemy_sets': ['Marines'], 'prop_materials': []},
+    {'id': 'gunkata.programs', 'version': '1.0.0', 'sha256': '2cdc7cfdfe26657840a679b20225ae0418ede18a0eeec45c565c4d00b8f2cc25',
+     'name': 'Programs', 'author': 'Gunkata', 'enemy_sets': ['Programs'], 'prop_materials': []},
+)
 MODKIT_MATERIAL = re.compile(r'\(DoNotEdit\)LiveMat_(Paint|Flat)_[A-Za-z0-9]+')
 # A level's own version: three numbers. A manifest written before levels carried one has no "version".
 LEVEL_VERSION = re.compile(r'(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})')
@@ -668,6 +692,225 @@ def _walk_meshes(node):
         yield from _walk_meshes(child)
 
 
+# ---------------------------------------------------------------- asset packs
+
+def pack_reader():
+    """The mod kit's own pack reader (modkit/kit/packs.py), or None when the kit is not beside this tool.
+
+    It is the one reader of packs: strict, data only, and it executes nothing. It needs numpy."""
+    kit = RESOURCES.parent / 'modkit' / 'kit'
+    if not FROZEN:
+        if not (kit / 'packs.py').is_file():
+            return None
+        if str(kit) not in sys.path:
+            sys.path.insert(0, str(kit))
+    try:
+        reader = importlib.import_module('packs')
+    except ImportError:
+        return None
+    return reader if hasattr(reader, 'PackError') and hasattr(reader, 'load') else None
+
+
+def read_pack(path, name=None):
+    """A pack folder read and checked by the kit's reader. Raises ShareError `bad_pack`, or
+    `pack_validator_unavailable` when the kit is not here."""
+    reader = pack_reader()
+    if reader is None:
+        raise ShareError('pack_validator_unavailable', 'This level brings an asset pack, and packs are checked with the mod '
+                         "kit's reader (modkit/kit/packs.py, with numpy), which is not beside this tool.")
+    try:
+        return reader.load(str(path), kit_version=KIT_VERSION, game_version=MODKIT_GAME_VERSION,
+                           builtin_hashes={entry['sha256'] for entry in BUILTIN_PACKS})
+    except reader.PackError as error:
+        raise ShareError('bad_pack', f'The pack {name or Path(path).name} is not one the mod kit accepts: {error} '
+                                     f'({error.code}).', pack=name or Path(path).name, pack_error=error.code) from error
+
+
+def builtin_pack(record):
+    """The kit's own pack a record names by id, version and sha256, or None."""
+    for entry in BUILTIN_PACKS:
+        if all(record.get(key) == entry[key] for key in ('id', 'version', 'sha256')):
+            return entry
+    return None
+
+
+def level_packs(archive):
+    """The packs a built level says it needs: [{'id', 'version', 'sha256', ...}] from its gunkata.pw_meta, [] without."""
+    if META_NAME not in archive.namelist():
+        return []
+    try:
+        listed = _json(archive, META_NAME)['requires']['packs']
+        ok = isinstance(listed, list) and all(
+            isinstance(entry, dict) and isinstance(entry.get('id'), str) and PACK_ID.fullmatch(entry['id'])
+            and isinstance(entry.get('version'), str) and LEVEL_VERSION.fullmatch(entry['version'])
+            and isinstance(entry.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', entry['sha256'])
+            for entry in listed)
+    except (ValueError, KeyError, TypeError):
+        ok = False
+    if not ok or len({entry['id'] for entry in listed}) != len(listed):
+        raise ShareError('bad_level', f'{META_NAME} does not list the level\'s packs as '
+                                      '{"requires": {"packs": [{"id", "version", "sha256"}]}}.')
+    return [{'id': entry['id'], 'version': entry['version'], 'sha256': entry['sha256']} for entry in listed]
+
+
+def pack_record(pack, slug_path=None, preview=None):
+    """A manifest's entry for a pack of the level's own, from the pack as the kit read it."""
+    return {'id': pack.id, 'version': pack.version, 'sha256': pack.sha256, 'name': pack.name, 'author': pack.author,
+            'license': pack.license, 'description': getattr(pack, 'description', '') or '', 'builtin': False,
+            'enemy_sets': list(pack.provides['enemy_sets']), 'prop_materials': list(pack.provides['prop_materials']),
+            'path': slug_path, 'bytes': int(pack.bytes), 'triangles': int(pack.triangles), 'preview': preview}
+
+
+def builtin_record(entry):
+    return {'id': entry['id'], 'version': entry['version'], 'sha256': entry['sha256'], 'name': entry['name'],
+            'author': entry['author'], 'builtin': True, 'enemy_sets': list(entry['enemy_sets']),
+            'prop_materials': list(entry['prop_materials']), 'path': None, 'bytes': None, 'triangles': None,
+            'preview': None}
+
+
+def pack_preview_name(pack_id):
+    return f'pack-{pack_id}.png'
+
+
+def pack_preview(pack_folder, output):
+    """Draw every enemy of a pack with tools/enemy_models.py (the simulator's own models). True when it was drawn."""
+    script = RESOURCES / 'enemy_models.py'
+    if not script.is_file():
+        return False
+    try:
+        sys.path.insert(0, str(script.parent))
+        spec = importlib.util.spec_from_file_location('gunkata_enemy_models', script)
+        module = sys.modules.get('gunkata_enemy_models') or importlib.util.module_from_spec(spec)
+        if 'gunkata_enemy_models' not in sys.modules:
+            sys.modules['gunkata_enemy_models'] = module
+            spec.loader.exec_module(module)
+        module.pack_sheet(pack_folder, output)
+        return True
+    except Exception as error:          # like the frames: a picture must not stop a pack
+        sys.modules.pop('gunkata_enemy_models', None)
+        print(f'No preview of the pack ({type(error).__name__}: {error}).', file=sys.stderr)
+        return False
+    finally:
+        if sys.path and sys.path[0] == str(script.parent):
+            sys.path.pop(0)
+
+
+def gather_packs(needed, packs_dir):
+    """The packs a level needs, found and checked before anything is written.
+
+    -> [(manifest record, kit Pack or None for one of the kit's own, {file name: bytes})]"""
+    out, loaded, total = [], [], 0
+    for record in needed:
+        own = builtin_pack(record)
+        if own:
+            out.append((builtin_record(own), None, {}))
+            continue
+        folder = Path(packs_dir) / record['id'] if packs_dir else None
+        if folder is None or not (folder / 'pack.json').is_file():
+            raise ShareError('missing_pack', f"This level needs the enemy pack {record['id']} {record['version']}, and it is not at "
+                             f"{folder or 'hand'}. The level builder writes a level's packs beside the ZIP, in a folder named like "
+                             'it with ".packs" in place of ".zip": keep the two together, or name the folder with --packs-dir.',
+                             pack=record['id'])
+        pack = read_pack(folder, record['id'])
+        if (pack.id, pack.version, pack.sha256) != (record['id'], record['version'], record['sha256']):
+            raise ShareError('pack_mismatch', f"The pack at {folder} is {pack.id} {pack.version} ({pack.sha256[:12]}), not the "
+                             f"{record['id']} {record['version']} ({record['sha256'][:12]}) the level was built with. Build the "
+                             'level again, or put the pack it was built with back.', pack=record['id'])
+        files = pack_reader().read_files(str(folder))
+        total += sum(len(data) for data in files.values())
+        loaded.append(pack)
+        out.append((pack_record(pack, f'{PACKS_DIR}/{pack.id}'), pack, files))
+    if len(loaded) > MAX_PACKS or total > MAX_PACKS_BYTES:
+        raise ShareError('packs_too_large', f'The level brings {len(loaded)} packs of {total} bytes in all; a level may bring '
+                         f'{MAX_PACKS} packs and {MAX_PACKS_BYTES} bytes.')
+    if loaded:
+        reader = pack_reader()
+        try:
+            reader.check_together(loaded)
+        except reader.PackError as error:
+            raise ShareError('pack_collision', f'The level\'s packs cannot go into one game: {error}.') from error
+    return out
+
+
+def provided_by(packs):
+    """The `requires` features a level's packs satisfy."""
+    return ({f'enemySet:{name}' for entry in packs for name in entry.get('enemy_sets', ())}
+            | {f'material:{name}' for entry in packs for name in entry.get('prop_materials', ())})
+
+
+def catalogue(library, skip_slug=None, scan=False):
+    """The packs a library already holds, for the collision rule: [{'id','version','sha256','enemy_sets',
+    'prop_materials','levels'}]. `library` is a folder of packed levels or an index.json (a path, or its parsed
+    contents); `scan` reads the folder's manifests even when it has an index.json. The level `skip_slug` is left
+    out: a level may replace its own packs."""
+    entries = {}
+
+    def add(slug, pack):
+        if pack.get('builtin') or slug == skip_slug:
+            return
+        key = (pack.get('id'), pack.get('version'), pack.get('sha256'))
+        found = entries.setdefault(key, {'id': key[0], 'version': key[1], 'sha256': key[2],
+                                         'enemy_sets': list(pack.get('enemy_sets') or ()),
+                                         'prop_materials': list(pack.get('prop_materials') or ()), 'levels': []})
+        found['levels'].append(slug)
+
+    if isinstance(library, dict):
+        index = library
+    else:
+        library = Path(library)
+        if library.is_dir() and (scan or not (library / 'index.json').is_file()):
+            index = None
+            for path in sorted(library.iterdir(), key=lambda entry: entry.name):
+                try:
+                    manifest = json.loads((path / MANIFEST).read_text(encoding='utf-8'))
+                except (OSError, ValueError):
+                    continue
+                for pack in manifest.get('packs') or () if isinstance(manifest, dict) else ():
+                    if isinstance(pack, dict):
+                        add(path.name, pack)
+        else:
+            path = library / 'index.json' if library.is_dir() else library
+            try:
+                index = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError) as error:
+                raise ShareError('bad_index', f'{path} cannot be read as a library index ({error}).') from error
+    if index is not None:
+        if not isinstance(index, dict) or not isinstance(index.get('levels'), list):
+            raise ShareError('bad_index', 'The library index has no list of levels.')
+        for level in index['levels']:
+            for pack in (level.get('packs') or ()) if isinstance(level, dict) else ():
+                if isinstance(pack, dict):
+                    add(level.get('slug'), pack)
+    return sorted(entries.values(), key=lambda entry: (str(entry['id']), str(entry['version']), str(entry['sha256'])))
+
+
+def collisions(packs, held):
+    """Why a level's own packs cannot join a library that holds `held` (from `catalogue`). -> [messages]
+
+    A pack id belongs to one version and one hash, and an enemy set or prop material name to one pack: the game
+    holds every installed level's packs at once, and two packs that share a name cannot be in one game. The
+    same pack (id, version and sha256 all equal) may be brought by any number of levels."""
+    out = []
+    for pack in packs:
+        if pack.get('builtin'):
+            continue
+        for other in held:
+            where = ', '.join(str(slug) for slug in other['levels'])
+            same = (pack['id'], pack['version'], pack['sha256']) == (other['id'], other['version'], other['sha256'])
+            if same:
+                continue
+            if pack['id'] == other['id']:
+                out.append(f"the pack id {pack['id']} is already in the library as version {other['version']} "
+                           f"({str(other['sha256'])[:12]}, used by {where}); this level brings version {pack['version']} "
+                           f"({pack['sha256'][:12]}). Use that exact pack, or give yours another id")
+                continue
+            for kind, key in (('enemy set', 'enemy_sets'), ('prop material', 'prop_materials')):
+                for name in sorted(set(pack.get(key) or ()) & set(other.get(key) or ())):
+                    out.append(f"the {kind} name {name!r} already belongs to the pack {other['id']} (used by {where}). "
+                               'Choose another name')
+    return out
+
+
 def inspect_level(archive):
     """Read what the manifest reports from an open level ZIP."""
     names = set(archive.namelist())
@@ -677,15 +920,20 @@ def inspect_level(archive):
     requires = []
     if level.get('obstacleSet') in MODKIT_OBSTACLE_SETS:
         requires.append(f"obstacleSet:{level['obstacleSet']}")
-    if level.get('enemySet') in MODKIT_ENEMY_SETS:
-        requires.append(f"enemySet:{level['enemySet']}")
+    enemy_set = level.get('enemySet')
+    if isinstance(enemy_set, str) and enemy_set and enemy_set not in STOCK_ENEMY_SETS:
+        requires.append(f'enemySet:{enemy_set}')        # the kit's Marines or Programs, or a set from a pack
     art_names = [name for name in names if name.endswith('.pw_art')]
     families = set()
+    materials = set()
     prop_triangles = {}
     placed = 0
     for name in art_names:
         text = archive.read(name).decode('utf-8-sig')
-        families.update(match.group(1) for match in MODKIT_MATERIAL.finditer(text))
+        for match in MODKIT_MATERIAL.finditer(text):
+            families.add(match.group(1))
+            if match.group(0).rsplit('_', 1)[-1] not in KIT_PROP_MATERIALS[match.group(1)]:
+                materials.add(match.group(0))           # not one of the kit's twelve: a pack's
         art = json.loads(text)
         for entry in art.get('propsDictionary', ()):
             prop_triangles[entry.get('key')] = sum(_walk_meshes(entry.get('object', {})))
@@ -696,6 +944,7 @@ def inspect_level(archive):
             for window in art.get(kind, ()):
                 placed += sum(prop_triangles.get(member.get('name'), 0) for member in window.get('members', ()))
     requires += [f'materials:{family}' for family in sorted(families)]
+    requires += [f'material:{name}' for name in sorted(materials)]
     ground = 0
     enemies = {}
     obstacles = {}
@@ -717,6 +966,7 @@ def inspect_level(archive):
                                         for beat in beats)
     return {
         'level': level, 'requires': requires, 'sequences': sequences, 'beats': first_beats or (),
+        'packs': level_packs(archive),
         'counts': {'prop_models': len(prop_triangles), 'model_triangles': sum(prop_triangles.values()),
                    'placed_triangles': placed, 'ground_triangles': ground,
                    'enemies': enemies, 'obstacles': obstacles},
@@ -740,7 +990,7 @@ PREVIEW_SIZE = (960, 540)
 PREVIEW_FOV = 72        # narrower than the simulator's 94 degrees: enemies and set pieces fill more of a small picture
 
 
-def preview_frames(level_zip, folder, duration, count=3, *, times=None, enemy_models=True):
+def preview_frames(level_zip, folder, duration, count=3, *, times=None, enemy_models=True, packs=None):
     """Render frames with tools/preview_scene.py when it and Pillow are available. Returns file names.
 
     The frames are the level's advertisement in the library, so they differ from design-time renders: enemies
@@ -756,7 +1006,8 @@ def preview_frames(level_zip, folder, duration, count=3, *, times=None, enemy_mo
         spec = importlib.util.spec_from_file_location('gunkata_preview_scene', script)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        scene = module.Scene(level_zip, encounters=True, enemy_models=enemy_models)
+        # Enemies of the level's own packs are drawn from the packs: beside the ZIP, or the folders given.
+        scene = module.Scene(level_zip, encounters=True, enemy_models=enemy_models, packs=packs)
         scene.show_colliders = scene.level.get('obstacleSet') != 'Hidden'
         if times is None:
             times = module.preview_moments(scene, count, fov=PREVIEW_FOV)
@@ -851,8 +1102,12 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
          preview_times=None, preview_models=True,
          ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
          description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
-         licence_note=None, fingerprint_data=None, level_version=None, for_index=False):
+         licence_note=None, fingerprint_data=None, level_version=None, for_index=False, packs_dir=None):
     """Write OUTDIR/<slug>/ for one level. Returns the folder.
+
+    A level that brings asset packs of its own (its ``gunkata.pw_meta`` names them) has them read from
+    ``packs_dir`` (default: beside the ZIP, ``Name.packs/``), checked with the mod kit's reader and copied to
+    ``packs/<id>/``; an invalid, missing or different pack stops the pack before anything is written.
 
     ``level_version`` is the level's own version (``1.0.0`` when not given). ``for_index`` applies the
     public index's rule that a level must need the mod kit: a stock-game level is refused.
@@ -888,6 +1143,9 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         level = found['level']
         if for_index and not found['requires']:
             raise ShareError('stock_level', STOCK_LEVEL_MESSAGE + ' Nothing was written.')
+        if packs_dir is None:
+            packs_dir = level_zip.with_name(level_zip.stem + '.packs')
+        gathered = gather_packs(found['packs'], packs_dir)
         # Before anything is written: every sequence the level carries must be one the player's cache gives back.
         stubs = {}
         if found['sequences']:
@@ -942,15 +1200,27 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         (folder / 'cover.png').write_bytes(cover)
     if hosted:
         (folder / hosted_name).write_bytes(hosted)
+    # The level's own packs: exactly pack.json and the files it lists, as the kit's reader read them.
+    packs = []
+    for record, loaded, files in gathered:
+        if loaded is not None:
+            for name, data in files.items():
+                target = folder / PACKS_DIR / loaded.id / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            if previews and pack_preview(folder / PACKS_DIR / loaded.id, folder / pack_preview_name(loaded.id)):
+                record['preview'] = pack_preview_name(loaded.id)
+        packs.append(record)
+    own_packs = [folder / PACKS_DIR / record['id'] for record in packs if not record['builtin']]
     frames = preview_frames(level_zip, folder, seconds, times=preview_times,
-                            enemy_models=preview_models) if previews else []
+                            enemy_models=preview_models, packs=own_packs) if previews else []
     guessed_song = title.split(' - ')[0].strip() if ' - ' in title else title
     audio_record = {'file': song_name, 'sample_rate': rate, 'channels': channels, 'included': bool(hosted)}
     if hosted:
         audio_record.update(licence=licence, licence_note=licence_note.strip())
     audio_record['fingerprint'] = print_
     manifest = {
-        'format': FORMAT,
+        'format': FORMAT_PACKS if own_packs else FORMAT,
         'slug': folder.name,
         'title': title,
         'version': level_version,
@@ -976,6 +1246,8 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                   'audio': hosted_name, 'audio_sha256': hashlib.sha256(hosted).hexdigest() if hosted else None,
                   'audio_bytes': len(hosted) if hosted else None},
     }
+    if own_packs:
+        manifest['packs'] = packs       # every pack the level needs, the kit's own included; format 4 only
     write_manifest(folder, manifest)
     return folder
 
@@ -1015,8 +1287,8 @@ def read_manifest(folder):
     if not path.is_file():
         raise ShareError('not_a_share', f'{folder} has no {MANIFEST}: choose a folder written by "pack".')
     manifest = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(manifest, dict) or manifest.get('format') != FORMAT:
-        raise ShareError('unsupported_format', f'{folder} is not in sharing format {FORMAT}. Pack the level again.')
+    if not isinstance(manifest, dict) or manifest.get('format') not in FORMATS:
+        raise ShareError('unsupported_format', f'{folder} is not in sharing format {FORMAT} or {FORMAT_PACKS}. Pack the level again.')
     return manifest
 
 
@@ -1049,10 +1321,10 @@ def load_manifest(folder):
     if not path.is_file():
         raise ShareError('not_a_share', f'{folder} has no {MANIFEST}: choose a folder written by "pack".')
     manifest = json.loads(path.read_text(encoding='utf-8'))
-    if manifest.get('format') != FORMAT:
+    if manifest.get('format') not in FORMATS:
         older = isinstance(manifest.get('format'), int) and manifest['format'] < FORMAT
         raise ShareError('unsupported_format', f"This level uses sharing format {manifest.get('format')}; "
-                         f'this tool reads format {FORMAT}. '
+                         f'this tool reads formats {FORMAT} and {FORMAT_PACKS}. '
                          + ('Ask whoever shared it to pack it again with the current tool.' if older
                             else 'Update the tool.'))
     level = folder / manifest['files']['level']
@@ -1216,7 +1488,10 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     with open(output, 'wb' if overwrite else 'xb') as file:
         file.write(buffer.getvalue())
     report.update(ok=True, output=str(output), sha256=hashlib.sha256(buffer.getvalue()).hexdigest(),
-                  bytes=len(buffer.getvalue()), requires=manifest.get('requires', []))
+                  bytes=len(buffer.getvalue()), requires=manifest.get('requires', []),
+                  # The ZIP for the headset never holds pack files: the game file there has to contain these packs.
+                  packs=[{key: entry.get(key) for key in ('id', 'version', 'sha256', 'name', 'builtin', 'path')}
+                         for entry in manifest.get('packs') or ()])
     return report
 
 
@@ -1255,6 +1530,13 @@ def describe(report):
         lines.append(f"Wrote {report['output']} ({report['bytes'] / 1e6:.1f} MB).")
         if report.get('requires'):
             lines.append('This level needs the mod kit: ' + ', '.join(report['requires']) + '.')
+        own = [entry for entry in report.get('packs') or () if not entry.get('builtin')]
+        if own:
+            lines.append('It brings its own enemies, which have to be in the game file on the headset before it plays: '
+                         + ', '.join(f"{entry['name']} ({entry['id']} {entry['version']})" for entry in own)
+                         + '. The desktop app adds them when it sends the level. By hand, build the game file with '
+                           '"gunkata_modkit.py build ... --packs builtin ' + ' '.join(f"FOLDER/{entry['path']}" for entry in own)
+                         + '" (modkit/README.md).')
         lines.append('Copy it to CustomLevels/zip on the headset and start the game; it appears under '
                      'Remixes > Local.')
     return lines
@@ -1289,15 +1571,34 @@ def build_index(directory, title='Gunkata levels'):
     """Write index.json and index.html for every packed level directly inside ``directory``."""
     directory = Path(directory)
     levels = []
+    held = {}
+    newest = FORMAT
     # Sorted by folder name and free of dates, so rebuilding an unchanged library changes no byte.
     for path in sorted(directory.iterdir(), key=lambda entry: entry.name):
         if path.name.startswith('.') or not (path / MANIFEST).is_file():
             continue
         manifest = json.loads((path / MANIFEST).read_text(encoding='utf-8'))
-        if manifest.get('format') != FORMAT:
+        if manifest.get('format') not in FORMATS:
             print(f'Skipped {path.name}: sharing format {manifest.get("format")}.', file=sys.stderr)
             continue
         files = manifest['files']
+        newest = max(newest, manifest['format'])
+        level_packs_ = []
+        for pack in manifest.get('packs') or ():
+            inside = lambda name: f'{path.name}/{name}' if name else None
+            level_packs_.append({'id': pack['id'], 'version': pack['version'], 'sha256': pack['sha256'], 'name': pack.get('name'),
+                                 'author': pack.get('author'), 'builtin': bool(pack.get('builtin')),
+                                 'enemy_sets': pack.get('enemy_sets', []), 'prop_materials': pack.get('prop_materials', []),
+                                 'preview': inside(pack.get('preview'))})
+            if not pack.get('builtin'):
+                # The catalogue: each pack once, fetched from the first level (by folder name) that carries it.
+                entry = held.setdefault((pack['id'], pack['version'], pack['sha256']), {
+                    'id': pack['id'], 'version': pack['version'], 'sha256': pack['sha256'], 'name': pack.get('name'),
+                    'author': pack.get('author'), 'license': pack.get('license'), 'description': pack.get('description', ''),
+                    'bytes': pack.get('bytes'), 'triangles': pack.get('triangles'),
+                    'enemy_sets': pack.get('enemy_sets', []), 'prop_materials': pack.get('prop_materials', []),
+                    'path': inside(pack.get('path')), 'preview': inside(pack.get('preview')), 'levels': []})
+                entry['levels'].append(path.name)
         levels.append({
             'slug': path.name, 'path': path.name + '/', 'manifest': f'{path.name}/{MANIFEST}',
             'title': manifest['title'], 'version': manifest.get('version'),
@@ -1320,7 +1621,14 @@ def build_index(directory, title='Gunkata levels'):
             'cover': f"{path.name}/{files['cover']}" if files.get('cover') else None,
             'previews': [f'{path.name}/{name}' for name in files.get('previews', [])],
         })
-    index = {'format': FORMAT, 'title': title, 'tool': {'name': TOOL, 'version': TOOL_VERSION}, 'levels': levels}
+        if manifest['format'] == FORMAT_PACKS:
+            levels[-1]['packs'] = level_packs_
+    # An index of format 3 levels is written as it always was, so an app that reads format 3 keeps reading it.
+    # With the first level that brings a pack the index is format 4 and gains the catalogue of packs.
+    index = {'format': newest, 'title': title, 'tool': {'name': TOOL, 'version': TOOL_VERSION},
+             'levels': levels}
+    if newest == FORMAT_PACKS:
+        index['packs'] = sorted(held.values(), key=lambda entry: (entry['id'], entry['version'], entry['sha256']))
     (directory / 'index.json').write_bytes((json.dumps(index, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))
     items = []
     for entry in levels:
@@ -1770,6 +2078,17 @@ def _check_level_zip(path, manifest, bad):
             if manifest['requires'] != found['requires']:
                 bad('requires_mismatch', f"requires is {manifest['requires']!r}; the level files give "
                                          f"{found['requires']!r}.")
+            stated = [(entry.get('id'), entry.get('version'), entry.get('sha256'))
+                      for entry in manifest.get('packs') or () if isinstance(entry, dict)]
+            real = [(entry['id'], entry['version'], entry['sha256']) for entry in found['packs']]
+            if manifest['format'] == FORMAT_PACKS and stated != real:
+                bad('pack_mismatch', f'packs in the manifest are not the packs the level was built with ({META_NAME} '
+                                     f"names {', '.join(f'{name} {version}' for name, version, _ in real) or 'none'}).")
+            elif manifest['format'] == FORMAT:
+                own = [entry for entry in found['packs'] if not builtin_pack(entry)]
+                if own:
+                    bad('missing_pack', f"The level was built with the pack {own[0]['id']} {own[0]['version']}, and the folder "
+                                        f'does not bring it (format {FORMAT} carries no packs). Pack the level again.')
             mismatched = [name for name, stated, real in (
                 ('counts', manifest['counts'], found['counts']),
                 ('difficulties', manifest['difficulties'], sorted(found['counts']['enemies'])),
@@ -1859,7 +2178,130 @@ def _judge_inspect(report, bad):
         bad('inspect_failed', '"gunkata inspect" found no targets in any beat file.')
 
 
-def validate_folder(folder, *, strict=False):
+_PACK_ENTRY = {'id': str, 'version': str, 'sha256': str, 'name': str, 'author': str, 'builtin': bool,
+               'enemy_sets': [str], 'prop_materials': [str], 'path': _TEXT_OR_NONE, 'bytes': (int, type(None)),
+               'triangles': (int, type(None)), 'preview': _TEXT_OR_NONE}
+
+
+def _check_packs(folder, manifest, bad, skip, strict, held):
+    """The asset packs of a level folder: none in format 3; in format 4 the manifest's `packs`, each of the level's
+    own under packs/<id>/ as plain data the mod kit's reader accepts. -> the preview files the manifest lists."""
+    packs_dir = folder / PACKS_DIR
+    previews = set()
+    if manifest['format'] == FORMAT:
+        if 'packs' in manifest:
+            bad('manifest_value', f'packs belongs to format {FORMAT_PACKS}; this manifest is format {FORMAT}.')
+        if packs_dir.exists() or packs_dir.is_symlink():
+            bad('unexpected_file', f'{PACKS_DIR!r} is in the folder and the manifest (format {FORMAT}) brings no packs.')
+        return previews
+    listed = manifest.get('packs')
+    if not isinstance(listed, list) or not listed:
+        bad('manifest_missing_key', f'packs is missing: a format {FORMAT_PACKS} manifest lists the packs the level needs.')
+        return previews
+    before = []
+    _check_schema(listed, [_PACK_ENTRY], 'packs', lambda code, message: before.append((code, message)))
+    for code, message in before:
+        bad(code, message)
+    if before:
+        return previews
+    for entry in listed:
+        if not (PACK_ID.fullmatch(entry['id']) and 3 <= len(entry['id']) <= 64 and LEVEL_VERSION.fullmatch(entry['version'])
+                and re.fullmatch(r'[0-9a-f]{64}', entry['sha256'])):
+            bad('manifest_value', f"packs: {entry['id']!r} needs an id like yourname.packname, a version of three numbers "
+                                  'and a sha256 of 64 lowercase hexadecimal digits.')
+            return previews
+    if len({entry['id'] for entry in listed}) != len(listed):
+        bad('manifest_value', 'packs names one pack twice.')
+        return previews
+    own = [entry for entry in listed if not entry['builtin']]
+    for entry in listed:
+        if entry['builtin'] and (builtin_pack(entry) is None or entry != builtin_record(builtin_pack(entry))):
+            bad('pack_mismatch', f"packs: {entry['id']} is marked as one of the kit's own packs and is not one "
+                                 '(id, version and sha256 must be the kit\'s, with no path).')
+    if not own:
+        bad('manifest_value', f'format {FORMAT_PACKS} is for a level that brings a pack of its own; this one names only the '
+                              f"kit's. Pack it again: it is a format {FORMAT} level.")
+    if len(own) > MAX_PACKS:
+        bad('packs_too_large', f'The level brings {len(own)} packs; a level may bring {MAX_PACKS}.')
+    total, loaded = 0, []
+    reader = pack_reader()
+    for entry in own:
+        name = entry['id']
+        if entry['path'] != f'{PACKS_DIR}/{name}':
+            bad('bad_file_name', f"packs: the path of {name} is {entry['path']!r}; it must be {PACKS_DIR}/{name}.")
+            continue
+        root = packs_dir / name
+        if packs_dir.is_symlink() or root.is_symlink() or not root.is_dir():
+            bad('missing_pack', f'{PACKS_DIR}/{name} is missing: the manifest says the level brings this pack.')
+            continue
+        clean = True
+        for place, folders, names in os.walk(root, followlinks=False):
+            for item in sorted(folders + names):
+                full = Path(place) / item
+                relative = full.relative_to(root).as_posix()
+                shown = f'{PACKS_DIR}/{name}/{relative}'
+                if full.is_symlink() or not (full.is_dir() or full.is_file()):
+                    bad('unexpected_pack_file', f'{shown!r} is a link or a special file. A pack holds plain data files only.')
+                    clean = False
+                elif full.is_dir():
+                    if '/' in relative:
+                        bad('unexpected_pack_file', f'{shown!r}: a pack\'s folders are one level deep.')
+                        clean = False
+                else:
+                    total += full.stat().st_size
+                    with open(full, 'rb') as file:
+                        head = file.read(16)
+                    data = relative == 'pack.json' or (PACK_FILE.fullmatch(relative) and relative.endswith(PACK_DATA_SUFFIXES))
+                    kind = None if data else sniff_executable(head)
+                    if full.suffix.lower() in EXECUTABLE_EXTENSIONS or kind:
+                        bad('executable_in_pack', f"{shown!r} is a program ({kind or 'by its name'}). A pack is data: nothing in "
+                                                  'it is ever run, and nothing that could be is accepted.')
+                        clean = False
+                    elif not data:
+                        bad('unexpected_pack_file', f"{shown!r} is not a file a shared pack holds: only pack.json and the "
+                                                    f"{', '.join(PACK_DATA_SUFFIXES)} files it lists.")
+                        clean = False
+        if not clean:
+            continue
+        if reader is None:
+            (bad if strict else skip)('pack_validator_unavailable',
+                                      f'{PACKS_DIR}/{name} was not checked: packs are checked with the mod kit\'s reader '
+                                      '(modkit/kit/packs.py, with numpy), which is not beside this tool.')
+            continue
+        try:
+            pack = read_pack(root, name)
+        except ShareError as error:
+            bad(error.code, str(error))
+            continue
+        loaded.append(pack)
+        real = pack_record(pack, entry['path'], entry['preview'])
+        wrong = sorted(key for key in real if entry.get(key) != real[key])
+        if wrong:
+            bad('pack_mismatch', f"packs: the entry for {name} does not describe the pack in {PACKS_DIR}/{name} "
+                                 f"({', '.join(wrong)} differ" + ('; the sha256 of its pack.json is ' + pack.sha256
+                                                                   if 'sha256' in wrong else '') + ').')
+        if entry['preview'] is not None:
+            if entry['preview'] != pack_preview_name(name):
+                bad('bad_file_name', f"packs: the preview of {name} is {entry['preview']!r}; it must be {pack_preview_name(name)}.")
+            else:
+                previews.add(entry['preview'])
+    if packs_dir.is_dir() and not packs_dir.is_symlink():
+        for extra in sorted(packs_dir.iterdir(), key=lambda item: item.name):
+            if extra.name not in {entry['id'] for entry in own}:
+                bad('unexpected_pack_file', f'{PACKS_DIR}/{extra.name!r} is not a pack the manifest lists.')
+    if total > MAX_PACKS_BYTES:
+        bad('packs_too_large', f'The level\'s packs hold {total} bytes in all; the limit is {MAX_PACKS_BYTES}.')
+    if reader is not None and len(loaded) > 1:
+        try:
+            reader.check_together(loaded)
+        except reader.PackError as error:
+            bad('pack_collision', f'The level\'s packs cannot go into one game: {error}.')
+    for message in collisions(own, held or ()):
+        bad('pack_collision', f'This level cannot join the library as it is: {message}.')
+    return previews
+
+
+def validate_folder(folder, *, strict=False, held=None):
     """Check one packed level folder. Returns {'folder', 'slug', 'ok', 'problems', 'skipped'}.
 
     Every problem is reported, each as {'code', 'message'}. Nothing is written or unpacked to disk.
@@ -1893,8 +2335,8 @@ def validate_folder(folder, *, strict=False):
         if manifest is not None:
             before = len(problems)
             _check_schema(manifest, MANIFEST_SCHEMA, '', bad)
-            if len(problems) == before and manifest['format'] != FORMAT:
-                bad('unsupported_format', f"format is {manifest['format']}; this tool checks format {FORMAT}.")
+            if len(problems) == before and manifest['format'] not in FORMATS:
+                bad('unsupported_format', f"format is {manifest['format']}; this tool checks formats {FORMAT} and {FORMAT_PACKS}.")
             if len(problems) != before:
                 manifest = None     # checks that read manifest values are left out; file checks still run
             else:
@@ -1909,10 +2351,18 @@ def validate_folder(folder, *, strict=False):
         level_name = next((name for name in LEVEL_ZIPS if (folder / name).is_file()), LEVEL_ZIP)
     hosted = manifest['files']['audio'] if manifest and manifest['audio']['included'] \
         and manifest['files']['audio'] in HOSTED_AUDIO_NAMES else None
-    expected = {MANIFEST, level_name, 'cover.png', *listed, *([hosted] if hosted else [])}
+    # The level's own asset packs (format 4): packs/<id>/ and one preview sheet for each.
+    pack_previews = _check_packs(folder, manifest, bad, skip, strict, held) if manifest else set()
+    brings = bool(manifest) and manifest['format'] == FORMAT_PACKS
+    expected = {MANIFEST, level_name, 'cover.png', *listed, *([hosted] if hosted else []), *pack_previews}
     total = 0
     present = set()
     for entry in sorted(folder.iterdir(), key=lambda item: item.name):
+        if entry.name == PACKS_DIR and (brings or manifest is None) and entry.is_dir() and not entry.is_symlink():
+            total += sum(file.stat().st_size for file in entry.rglob('*') if file.is_file() and not file.is_symlink())
+            continue                    # checked file by file above
+        if entry.name == PACKS_DIR and manifest and not brings:
+            continue                    # reported above
         plain = entry.is_file() and not entry.is_symlink()
         total += entry.stat().st_size if plain else 0
         if plain and entry.name not in expected and (entry.suffix.lower() in AUDIO_EXTENSIONS
@@ -1927,7 +2377,9 @@ def validate_folder(folder, *, strict=False):
         bad('folder_too_large', f'The folder holds {total} bytes; the limit is {MAX_FOLDER_BYTES}.')
 
     images = [('cover.png', MAX_COVER_BYTES)] + [(name, MAX_PREVIEW_BYTES) for name in sorted(present)
-                                                 if PREVIEW_NAME.fullmatch(name)]
+                                                 if PREVIEW_NAME.fullmatch(name) or name in pack_previews]
+    for name in sorted(pack_previews - present):
+        bad('missing_file', f'{name} is listed as the preview of a pack and is missing.')
     for name, limit in images:
         if name not in present:
             if not manifest or manifest['files']['cover'] is not None:
@@ -1969,11 +2421,17 @@ def validate_folder(folder, *, strict=False):
         if _check_level_zip(level, manifest, bad):
             _check_inspect(level, strict, bad, skip)
     result['ok'] = not problems
+    if manifest and manifest['format'] == FORMAT_PACKS:
+        result['packs'] = manifest.get('packs')
     return result
 
 
-def validate(folders=(), *, all_in=None, strict=False):
-    """Check level folders, and with ``all_in`` every folder in a library and the library's own files."""
+def validate(folders=(), *, all_in=None, strict=False, index=None):
+    """Check level folders, and with ``all_in`` every folder in a library and the library's own files.
+
+    ``index`` is a library (a folder of packed levels, or its index.json) the levels are meant to join: a pack id,
+    enemy-set name or prop-material name it already holds under another pack is reported (``pack_collision``).
+    With ``all_in`` the library is checked against itself in the same way."""
     problems = []
     folders = [Path(folder) for folder in folders]
     if all_in is not None:
@@ -1989,7 +2447,14 @@ def validate(folders=(), *, all_in=None, strict=False):
                 problems.append({'code': 'unexpected_file',
                                  'message': f'{entry.name!r} is neither a level folder nor one of '
                                             f"{', '.join(ROOT_FILES)}."})
-    levels = [validate_folder(folder, strict=strict) for folder in folders]
+    def held(folder):
+        slug = Path(folder).resolve().name
+        found = catalogue(index, skip_slug=slug) if index is not None else []
+        if all_in is not None:
+            found = found + catalogue(all_in, skip_slug=slug, scan=True)
+        return found
+
+    levels = [validate_folder(folder, strict=strict, held=held(folder)) for folder in folders]
     seen = {}
     for level in levels:
         seen.setdefault(level['slug'], []).append(level['folder'])
@@ -2060,6 +2525,9 @@ def main(argv=None):
                    help='Pack for the public index: refuse a stock-game level (the index carries mod-kit levels only).')
     p.add_argument('--fingerprint', type=Path,
                    help='A fingerprint already computed with the same definition, as JSON (the desktop app passes it).')
+    p.add_argument('--packs-dir', type=Path,
+                   help='Where the level\'s own asset packs are, one folder per pack id. Default: beside the level, '
+                        '"Name.packs" for "Name.zip", where the level builder writes them.')
     p.add_argument('--json', action='store_true', help='Print one JSON line instead of sentences.')
     p = commands.add_parser('previews', help='Render a packed level\'s preview frames again; nothing else changes.')
     p.add_argument('level', type=Path, help='The built level the folder was packed from.')
@@ -2091,6 +2559,10 @@ def main(argv=None):
     p.add_argument('--strict', action='store_true',
                    help='The public index\'s rules: also fail a level with no source link, a stock-game level '
                         '(one that needs nothing of the mod kit), and a "gunkata inspect" check that cannot run.')
+    p.add_argument('--index', type=Path, metavar='LIBRARY',
+                   help='The library the levels are meant to join: a folder of packed levels, or its index.json. A pack '
+                        'id, enemy-set name or prop-material name it already has from another pack is refused '
+                        '(pack_collision); the same pack, byte for byte, is fine.')
     p.add_argument('--json', action='store_true', help='Print one JSON report instead of sentences.')
     args = parser.parse_args(argv)
     as_json = getattr(args, 'json', False)
@@ -2098,7 +2570,7 @@ def main(argv=None):
         if args.command == 'validate':
             if not args.folders and args.all is None:
                 raise ShareError('nothing_to_validate', 'Name at least one level folder, or pass --all DIR.')
-            report = validate(args.folders, all_in=args.all, strict=args.strict)
+            report = validate(args.folders, all_in=args.all, strict=args.strict, index=args.index)
             print(json.dumps(report) if as_json else '\n'.join(describe_validation(report)))
             return 0 if report['ok'] else 1
         if args.command == 'set-source':
@@ -2120,13 +2592,15 @@ def main(argv=None):
                           no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
                           include_audio=args.include_audio, audio_file=args.audio_file, licence=args.licence,
                           licence_note=args.licence_note, level_version=args.level_version, for_index=args.index,
+                          packs_dir=args.packs_dir,
                           fingerprint_data=json.loads(precomputed.read_text(encoding='utf-8')) if precomputed else None)
             manifest = json.loads((folder / MANIFEST).read_text(encoding='utf-8'))
             if as_json:
                 print(json.dumps({'ok': True, 'folder': str(folder), 'slug': manifest['slug'],
                                   'title': manifest['title'], 'version': manifest['version'],
                                   'requires': manifest['requires'], 'previews': len(manifest['files']['previews']),
-                                  'source': manifest['source'], 'audio_included': manifest['audio']['included']}))
+                                  'source': manifest['source'], 'audio_included': manifest['audio']['included'],
+                                  'format': manifest['format'], 'packs': manifest.get('packs', [])}))
                 return 0
             print(f'Packed {folder}')
             print(f"  source: {manifest['source']['url'] if manifest['source'] else 'none (TODO: set-source before it is published)'}")
@@ -2136,6 +2610,9 @@ def main(argv=None):
             print(f"  requires: {', '.join(manifest['requires']) or 'nothing (a stock-game level: not for the public index)'}")
             print(f"  previews: {len(manifest['files']['previews'])}")
             print(f"  sequences: {len(manifest['sequences'])} named, none carried")
+            for entry in manifest.get('packs', []):
+                print(f"  pack: {entry['id']} {entry['version']}" + (' (the kit\'s own)' if entry['builtin'] else
+                      f" \"{entry['name']}\" by {entry['author']}, {entry['bytes']} bytes, in {entry['path']}/"))
         elif args.command == 'previews':
             frames = repreview(args.level, args.folder, times=args.preview_times, enemy_models=not args.stand_ins)
             print(f"Rendered {len(frames)} preview frame(s) in {args.folder}")

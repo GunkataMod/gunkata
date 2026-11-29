@@ -41,6 +41,9 @@ class Level:
     modkit_shell_style: str = None
     modkit_perch_style: str = None
     version: str = '1.0.0'          # the level's own version, for the share manifest; raise it when you revise
+    packs: tuple = ()               # asset packs the Gunkata build needs (docs/packs.md): a built-in pack's id, or a
+                                    # pack folder relative to this folder ('KEY/packs/<id>'). The kit's own two
+                                    # sets need no entry. The pack that provides modkit_enemy_set must be here.
 
 
 def discover():
@@ -74,6 +77,8 @@ def _problem(level, module):
     preview = level.briefing[0]
     if not VERSION_PATTERN.match(str(level.version)):
         return f'the version {level.version!r} must be three numbers, like 1.0.0.'
+    if isinstance(level.packs, str) or not all(isinstance(ref, str) and ref for ref in level.packs):
+        return 'LEVEL.packs must be a tuple of pack ids or pack folders, like (\'KEY/packs/yourname.pack\',).'
     if preview != int(preview):
         return 'the preview time in LEVEL.briefing must be a whole number of seconds (docs/format.md, "The level list").'
     return None
@@ -106,6 +111,7 @@ def install():
                              (productions.FAMILIES, level.family), (terrain.DISTRICTS, level.districts)):
             if value is not None:
                 table[key] = value
+        scenes.LEVEL_PACKS[key] = tuple(level.packs)
         productions.BRIEFINGS[key] = (int(level.briefing[0]), level.briefing[1])
         productions.PALETTE_CUES[key] = tuple(level.palette_cues)
 

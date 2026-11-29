@@ -80,10 +80,10 @@ pub fn load_manifest(folder: &Path) -> Result<(Value, PathBuf)> {
     }
     let text = std::fs::read_to_string(&path).map_err(|error| io(&format!("Could not read {}", path.display()), error))?;
     let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| bad_manifest("it is not JSON"))?;
-    if manifest["format"].as_u64() != Some(FORMAT) {
+    if !crate::library::format_ok(manifest["format"].as_u64()) {
         let older = manifest["format"].as_u64().is_some_and(|format| format < FORMAT);
         let advice = if older { "It was packed with an older tool: ask whoever shared it to pack it again." } else { "Update the app." };
-        return Err(refuse("unsupported_format", format!("This level uses sharing format {}; this app reads format {FORMAT}. {advice}", manifest["format"])));
+        return Err(refuse("unsupported_format", format!("This level uses sharing format {}; this app reads formats {FORMAT} and {}. {advice}", manifest["format"], crate::library::FORMAT_PACKS)));
     }
     let name = manifest["files"]["level"].as_str().ok_or_else(|| bad_manifest("it names no level file"))?;
     let level = folder.join(name);

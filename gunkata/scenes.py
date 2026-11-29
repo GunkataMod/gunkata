@@ -25,6 +25,9 @@ OBSTACLE_SETS = {'derezzed': 'Rocks', 'genesis': 'Rocks'}
 SHELL_STYLES = {'derezzed': 'grid', 'genesis': 'hotel'}
 # Enemy sets the mod kit adds to the game. A mod-kit build uses them; the stock build keeps the game's own.
 MODKIT_ENEMY_SETS = {'emperor': 'Marines', 'derezzed': 'Programs'}
+# Asset packs a mod-kit build needs beyond what its enemy set implies (docs/packs.md): a level's own enemies.
+# The kit's own packs (Marines, Programs) are found from the enemy set and need no entry.
+LEVEL_PACKS = {}
 PERCH_STYLES = {'derezzed': 'grid', 'genesis': 'hotel', 'emperor': 'basilica'}
 # Mod-kit builds of the Basilica: invisible obstacles in painted shells, painted perches. The stock
 # build keeps the Castle set's own stone and has no shells.
@@ -978,8 +981,21 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     if made:
         text += f'\n  cover: {made}'
     events = tuple(sorted(set(stage.events) | set(chart.events)))
-    stage = replace(stage, events=events,
-                    enemy_set=MODKIT_ENEMY_SETS.get(track, ENEMY_SETS[track]) if modkit else ENEMY_SETS[track],
+    enemy_set = MODKIT_ENEMY_SETS.get(track, ENEMY_SETS[track]) if modkit else ENEMY_SETS[track]
+    packs = ()
+    if modkit:
+        from . import packkit
+
+        # Every pack is read and checked by the kit's own reader here: a level never builds with a pack the kit
+        # would refuse, or with an enemy set no pack of its own provides.
+        try:
+            packs = tuple(packkit.resolve(LEVEL_PACKS.get(track, ()), enemy_set, key=track))
+        except packkit.PackKitError as error:
+            raise ValueError(f'Enemy packs: {error}') from error
+        if packs:
+            text += '\n  enemy packs: ' + ', '.join(f"{pack['id']} {pack['version']}" + (' (built in)' if pack['builtin'] else '')
+                                                    for pack in packs)
+    stage = replace(stage, events=events, enemy_set=enemy_set, packs=packs,
                     preview_time=preview, description=description,
                     palette_cues=cues, cover=cover)
     return charts[difficulty].draft(phases), stage, text

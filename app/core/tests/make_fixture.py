@@ -5,6 +5,7 @@
                                  OUTDIR/built-kit.zip (a built level with its song), built-stock.zip, built-paint.zip, OUTDIR/preview.png, OUTDIR/ratings.json
                                  OUTDIR/right.wav (the charted song, starting 250 ms late), OUTDIR/wrong.wav
                                  OUTDIR/sequences.json (a synthetic sequence cache), OUTDIR/built.pw_seq
+                                 OUTDIR/built-pack.zip and built-pack.packs/ (a level with its own enemy pack), OUTDIR/library-packs/ (it, shared)
 """
 import importlib.util
 from pathlib import Path
@@ -44,6 +45,17 @@ helpers.level_zip(out / 'built-paint.zip', audio, title='Paint Song - Arena', ma
                                   '"thread": "https://github.com/o/r/issues/8"}, "cleared-song-arena": {"average": 5, "count": 1, '
                                   '"thread": "https://evil.example/x"}}}')
 share.build_index(out / 'library')
+# A level that brings its own enemies, made by the real tools: the test level's pack (docs/packs.md), a built level
+# that names it with the pack beside it ("Name.packs/"), and a library of that level packed in format 4.
+pack_source = repo / 'gunkata' / 'levels' / 'sentinels_test' / 'packs' / 'example.sentinel-squad'
+pack = share.read_pack(pack_source)
+helpers.level_zip(out / 'built-pack.zip', audio, title='Squad Song - Arena', obstacle_set='Hidden',
+                  enemy_set=pack.provides['enemy_sets'][0], packs=[helpers.needs(pack)])
+shutil.rmtree(out / 'built-pack.packs', ignore_errors=True)
+shutil.copytree(pack_source, out / 'built-pack.packs' / pack.id)
+shared = share.pack(out / 'built-pack.zip', out / 'library-packs', previews=False, source_url=SOURCE, added='2026-11-29')
+shutil.copytree(out / 'library' / 'kit-song-arena', out / 'library-packs' / 'kit-song-arena')
+share.build_index(out / 'library-packs')
 # What the fake helper "reads from the game file", and the dictionary a built level carries.
 shutil.copy(helpers.sequence_fixture.PATH, out / 'sequences.json')
 (out / 'built.pw_seq').write_bytes(helpers.sequence_dictionary())

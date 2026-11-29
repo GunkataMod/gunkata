@@ -1,0 +1,881 @@
+{
+ "format": 1,
+ "id": "gunkata.programs",
+ "name": "Programs",
+ "version": "1.0.0",
+ "author": "Gunkata",
+ "license": "MIT",
+ "description": "Neon-circuit programs with arc pistols: three tiers, a hovering bit, hard-light shield, light cycle, trap, and two turrets. Thin orange bolts, a needle muzzle flash, bodies that shatter into cubes.",
+ "requires": {
+  "game": "1.6.0.2",
+  "kit": "0.8.0",
+  "features": [
+   "enemy-set/1"
+  ]
+ },
+ "provides": {
+  "enemy_sets": [
+   "Programs"
+  ]
+ },
+ "files": {
+  "meshes/arc_pistol.mesh": {
+   "bytes": 5544,
+   "sha256": "da5f1f90597d795b8e62a6e5a5488a8b38304adc69327d09a2f2b929402d20c1"
+  },
+  "meshes/bit.mesh": {
+   "bytes": 22732,
+   "sha256": "6b916d2492ec462781e7274b62ba9602c5713641490ef7d414f48acc39018cd3"
+  },
+  "meshes/cycle.mesh": {
+   "bytes": 116620,
+   "sha256": "6598389590ebd258f60a35d16a6206194242276fd8faa2f0eee850ab48358c80"
+  },
+  "meshes/cycle_mount.mesh": {
+   "bytes": 99192,
+   "sha256": "abdd052b7410c1c3b194450ff9c8d43243816a2159eb312f33bbd01dfa2ccdac"
+  },
+  "meshes/flash.mesh": {
+   "bytes": 4800,
+   "sha256": "469be4de6903cc8fa3846fc9cf1abbf44d6022e2a6aa568523fc05a9d620f316"
+  },
+  "meshes/pheavy.mesh": {
+   "bytes": 127192,
+   "sha256": "05dd9f142831c497fbeb35e065ab763b39410f0b70d92eed40f6e54d101c374a"
+  },
+  "meshes/program.mesh": {
+   "bytes": 116620,
+   "sha256": "6598389590ebd258f60a35d16a6206194242276fd8faa2f0eee850ab48358c80"
+  },
+  "meshes/pshield.mesh": {
+   "bytes": 106636,
+   "sha256": "785e78381b0d86a1bee75310d3438e15ed066977c7398ca52b66094e44f65f49"
+  },
+  "meshes/ptough.mesh": {
+   "bytes": 127120,
+   "sha256": "5c9b13bcab8954db8db605500e0e700bf348a46df1378204e9e7822c7cba6db2"
+  },
+  "meshes/ptrap.mesh": {
+   "bytes": 116620,
+   "sha256": "0c3d77b095f2abfe7655b6c8cb58759705daee4698c4e148dd56c9d49554084e"
+  },
+  "meshes/ptrap_orb.mesh": {
+   "bytes": 15912,
+   "sha256": "2184a9f481ccf855fd5c55f24071817d02883b87696d8e853fae969789d80f49"
+  },
+  "meshes/pylon_barrel.mesh": {
+   "bytes": 15504,
+   "sha256": "95fd2fd717f5174cc9533ea4ab7d47107eac4aa80ce543a71d1c9498dacadb21"
+  },
+  "meshes/pylon_base.mesh": {
+   "bytes": 9504,
+   "sha256": "2c51c2cf2213a02ccc38e92dac62baeb2633c5e4a5a823570003b374d558ab91"
+  },
+  "meshes/pylon_body.mesh": {
+   "bytes": 15384,
+   "sha256": "2537357b0996ddf364eaa4f2efbc5e00bc80da1fdb66c0d5a16e40c567d3cbfa"
+  },
+  "meshes/pylon_gun.mesh": {
+   "bytes": 1104,
+   "sha256": "d88fa2ddbaf25a328f2a32d1ff333411482ee734694d1a519f745a9c54a3adcc"
+  },
+  "meshes/shield_hardlight.mesh": {
+   "bytes": 19608,
+   "sha256": "7d8910130aa0d08e3e94b3532ffca64df7ad9fdd15e1bce90cab4563b5bb51ba"
+  },
+  "meshes/spire_base.mesh": {
+   "bytes": 10176,
+   "sha256": "5fd0413977b7cd0a827aae875f4e19db6052005b2858937046aa0c55dd6bac9e"
+  },
+  "meshes/spire_drum.mesh": {
+   "bytes": 12864,
+   "sha256": "3fc6cee95f0c2fea3c83bfe1d170d040e884e61b758403fa7db30d296125b9a2"
+  },
+  "meshes/spire_gun.mesh": {
+   "bytes": 11040,
+   "sha256": "91bba2b80992759c05bc6acc2ea93cbd3ff6064ce7f112fb04ff46343cf7b8b2"
+  },
+  "meshes/spire_swivel.mesh": {
+   "bytes": 5928,
+   "sha256": "b5565bb61c9fce3a935d86a44ab4fedecb0373af8e1e3d6b19714b181ff059a5"
+  }
+ },
+ "enemy_sets": [
+  {
+   "name": "Programs",
+   "based_on": "Robots",
+   "materials": [
+    {
+     "name": "Black",
+     "kind": "enemy_body",
+     "colour": [
+      0.02,
+      0.02,
+      0.025
+     ],
+     "unity_name": "EnemyPaint_Black",
+     "edge": [
+      1.0,
+      0.3,
+      0.04
+     ],
+     "rank": 9
+    },
+    {
+     "name": "GlowRed",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.08,
+      0.04
+     ],
+     "unity_name": "EnemyGlow_Red",
+     "rank": 10
+    },
+    {
+     "name": "GlowOrange",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.38,
+      0.05
+     ],
+     "unity_name": "EnemyGlow_Orange",
+     "rank": 11
+    },
+    {
+     "name": "GlowWhite",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.92,
+      0.55
+     ],
+     "unity_name": "EnemyGlow_White",
+     "rank": 12
+    }
+   ],
+   "meshes": {
+    "arc_pistol": {
+     "file": "meshes/arc_pistol.mesh",
+     "float": "f8",
+     "vertices": 108,
+     "triangles": 60,
+     "unity_name": "EnemyArcPistol",
+     "rank": 2,
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 60
+      }
+     ]
+    },
+    "shield_hardlight": {
+     "file": "meshes/shield_hardlight.mesh",
+     "float": "f8",
+     "vertices": 384,
+     "triangles": 196,
+     "unity_name": "EnemyHardLightShield",
+     "rank": 3,
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 104
+      },
+      {
+       "material": "role:glow",
+       "triangles": 92
+      }
+     ]
+    },
+    "program": {
+     "file": "meshes/program.mesh",
+     "float": "f8",
+     "vertices": 2236,
+     "triangles": 1176,
+     "unity_name": "enm_1SH_Program_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine2",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot",
+      "Head"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 760
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 80
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 44
+      },
+      {
+       "material": "GlowOrange",
+       "triangles": 292
+      }
+     ]
+    },
+    "ptough": {
+     "file": "meshes/ptough.mesh",
+     "float": "f8",
+     "vertices": 2440,
+     "triangles": 1260,
+     "unity_name": "enm_2SH_Program_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine2",
+      "Head",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 868
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 80
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 312
+      }
+     ]
+    },
+    "pheavy": {
+     "file": "meshes/pheavy.mesh",
+     "float": "f8",
+     "vertices": 2440,
+     "triangles": 1272,
+     "unity_name": "enm_4SH_Program_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine2",
+      "Head",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 900
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 40
+      },
+      {
+       "material": "GlowWhite",
+       "triangles": 332
+      }
+     ]
+    },
+    "bit": {
+     "file": "meshes/bit.mesh",
+     "float": "f8",
+     "vertices": 436,
+     "triangles": 228,
+     "unity_name": "Enemy_ProgramBit",
+     "bones": [
+      "Head",
+      "Jaw"
+     ],
+     "submeshes": [
+      {
+       "material": "stock:glow",
+       "triangles": 20
+      },
+      {
+       "material": "Black",
+       "triangles": 96
+      },
+      {
+       "material": "GlowOrange",
+       "triangles": 112
+      }
+     ]
+    },
+    "pshield": {
+     "file": "meshes/pshield.mesh",
+     "float": "f8",
+     "vertices": 2044,
+     "triangles": 1080,
+     "unity_name": "enm_Shield_Program_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine2",
+      "Head",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 760
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 80
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 44
+      },
+      {
+       "material": "GlowOrange",
+       "triangles": 196
+      }
+     ]
+    },
+    "cycle": {
+     "file": "meshes/cycle.mesh",
+     "float": "f8",
+     "vertices": 2236,
+     "triangles": 1176,
+     "unity_name": "enm_Rider_Program_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine2",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot",
+      "Head"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 760
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 80
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 44
+      },
+      {
+       "material": "GlowOrange",
+       "triangles": 292
+      }
+     ]
+    },
+    "cycle_mount": {
+     "file": "meshes/cycle_mount.mesh",
+     "float": "f8",
+     "vertices": 1896,
+     "triangles": 1048,
+     "unity_name": "LightCycle_geo",
+     "bones": [
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 524
+      },
+      {
+       "material": "GlowOrange",
+       "triangles": 432
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 92
+      }
+     ]
+    },
+    "ptrap": {
+     "file": "meshes/ptrap.mesh",
+     "float": "f8",
+     "vertices": 2236,
+     "triangles": 1176,
+     "unity_name": "enm_Trap_Program_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine2",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot",
+      "Head"
+     ],
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 760
+      },
+      {
+       "material": "stock:keep",
+       "triangles": 416
+      }
+     ]
+    },
+    "ptrap_orb": {
+     "file": "meshes/ptrap_orb.mesh",
+     "float": "f8",
+     "vertices": 312,
+     "triangles": 156,
+     "unity_name": "Enemy_Glitch_Program_1SH_orb",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 12
+      },
+      {
+       "material": "role:glow",
+       "triangles": 144
+      }
+     ]
+    },
+    "pylon_base": {
+     "file": "meshes/pylon_base.mesh",
+     "float": "f8",
+     "vertices": 186,
+     "triangles": 96,
+     "unity_name": "Enemy_Program_Pylon_base",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 96
+      }
+     ]
+    },
+    "pylon_body": {
+     "file": "meshes/pylon_body.mesh",
+     "float": "f8",
+     "vertices": 300,
+     "triangles": 164,
+     "unity_name": "Enemy_Program_Pylon_body",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 80
+      },
+      {
+       "material": "role:glow",
+       "triangles": 84
+      }
+     ]
+    },
+    "pylon_barrel": {
+     "file": "meshes/pylon_barrel.mesh",
+     "float": "f8",
+     "vertices": 304,
+     "triangles": 152,
+     "unity_name": "Enemy_Program_Pylon_barrel",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 56
+      },
+      {
+       "material": "role:glow",
+       "triangles": 96
+      }
+     ]
+    },
+    "pylon_gun": {
+     "file": "meshes/pylon_gun.mesh",
+     "float": "f8",
+     "vertices": 22,
+     "triangles": 8,
+     "unity_name": "Enemy_Program_Pylon_gun",
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 8
+      }
+     ]
+    },
+    "spire_base": {
+     "file": "meshes/spire_base.mesh",
+     "float": "f8",
+     "vertices": 198,
+     "triangles": 112,
+     "unity_name": "Enemy_Program_Spire_base",
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 48
+      },
+      {
+       "material": "role:body",
+       "triangles": 64
+      }
+     ]
+    },
+    "spire_swivel": {
+     "file": "meshes/spire_swivel.mesh",
+     "float": "f8",
+     "vertices": 116,
+     "triangles": 60,
+     "unity_name": "Enemy_Program_Spire_swivel",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 60
+      }
+     ]
+    },
+    "spire_gun": {
+     "file": "meshes/spire_gun.mesh",
+     "float": "f8",
+     "vertices": 216,
+     "triangles": 112,
+     "unity_name": "Enemy_Program_Spire_gun",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 56
+      },
+      {
+       "material": "role:glow",
+       "triangles": 56
+      }
+     ]
+    },
+    "spire_drum": {
+     "file": "meshes/spire_drum.mesh",
+     "float": "f8",
+     "vertices": 252,
+     "triangles": 128,
+     "unity_name": "Enemy_Program_Spire_drum",
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 72
+      },
+      {
+       "material": "role:body",
+       "triangles": 56
+      }
+     ]
+    },
+    "flash": {
+     "file": "meshes/flash.mesh",
+     "float": "f8",
+     "vertices": 96,
+     "triangles": 32,
+     "unity_name": "MuzzleFlash_ProgramBurst",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 32
+      }
+     ]
+    }
+   },
+   "enemies": [
+    {
+     "slot": "Normal",
+     "base": "robot_1sh",
+     "rank": 18,
+     "prefab_name": "Enemy_Program_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Program_1SH",
+     "mesh": "program",
+     "gun": {
+      "mode": "swap",
+      "mesh": "arc_pistol"
+     },
+     "death": {
+      "cubes": {
+       "count": 28,
+       "edge": [
+        0.09,
+        0.16
+       ]
+      }
+     }
+    },
+    {
+     "slot": "Tough",
+     "base": "robot_2sh",
+     "rank": 23,
+     "prefab_name": "Enemy_Program_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Program_2SH",
+     "scale": 1.06,
+     "mesh": "ptough",
+     "gun": {
+      "mode": "swap",
+      "mesh": "arc_pistol"
+     },
+     "death": {
+      "cubes": {
+       "count": 28,
+       "edge": [
+        0.1,
+        0.19
+       ]
+      }
+     }
+    },
+    {
+     "slot": "Heavy",
+     "base": "robot_4sh",
+     "rank": 24,
+     "prefab_name": "Enemy_Program_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Program_4SH",
+     "scale": 1.12,
+     "mesh": "pheavy",
+     "gun": {
+      "mode": "swap",
+      "mesh": "arc_pistol"
+     },
+     "death": {
+      "cubes": {
+       "count": 28,
+       "edge": [
+        0.12,
+        0.23
+       ]
+      }
+     }
+    },
+    {
+     "slot": "FlyingBomb",
+     "base": "flying_skull",
+     "rank": 25,
+     "prefab_name": "Enemy_ProgramBit",
+     "ragdoll_name": "Ragdoll_ProgramBit",
+     "mesh": "bit",
+     "death": {
+      "detach": [
+       {
+        "bone": "Jaw",
+        "name": "Jaw_Detach",
+        "impulse": [
+         0.0,
+         -0.9,
+         1.4
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 0.3
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Shield",
+     "base": "robot_shield",
+     "rank": 26,
+     "prefab_name": "Enemy_Program_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Program_Shield",
+     "mesh": "pshield",
+     "gun": {
+      "mode": "swap",
+      "mesh": "arc_pistol"
+     },
+     "shield": "shield_hardlight",
+     "static_materials": {
+      "body": "Black",
+      "shield_glow": "GlowOrange"
+     }
+    },
+    {
+     "slot": "Mounted",
+     "base": "robot_mounted",
+     "rank": 27,
+     "prefab_name": "Enemy_Program_Cycle",
+     "ragdoll": {
+      "share": "Normal"
+     },
+     "mesh": "cycle",
+     "gun": {
+      "mode": "swap",
+      "mesh": "arc_pistol"
+     },
+     "mount": "cycle_mount"
+    },
+    {
+     "slot": "Trap",
+     "base": "robot_trap",
+     "rank": 28,
+     "prefab_name": "Enemy_Glitch_Program_1SH",
+     "ragdoll": {
+      "share": "Normal"
+     },
+     "mesh": "ptrap",
+     "gun": {
+      "mode": "swap",
+      "mesh": "arc_pistol"
+     },
+     "parts": {
+      "orb": "ptrap_orb"
+     }
+    },
+    {
+     "slot": "Turret",
+     "base": "turret",
+     "rank": 29,
+     "prefab_name": "Enemy_Program_Pylon",
+     "ragdoll_name": "Ragdoll_Enemy_Program_Pylon",
+     "parts": {
+      "base": "pylon_base",
+      "body": "pylon_body",
+      "barrel": "pylon_barrel",
+      "gun": "pylon_gun"
+     },
+     "static_materials": {
+      "body": "Black",
+      "glow": "GlowOrange"
+     }
+    },
+    {
+     "slot": "MinigunTurret",
+     "base": "turret_minigun",
+     "rank": 30,
+     "prefab_name": "Enemy_Program_Spire",
+     "ragdoll_name": "Ragdoll_Enemy_Program_Spire",
+     "parts": {
+      "base": "spire_base",
+      "swivel": "spire_swivel",
+      "gun": "spire_gun",
+      "drum": "spire_drum"
+     },
+     "static_materials": {
+      "body": "Black",
+      "glow": "GlowOrange"
+     }
+    }
+   ],
+   "shots": {
+    "projectile": {
+     "shape": {
+      "kind": "radial",
+      "scale": 0.6
+     },
+     "mesh_name": "ProgramBolt",
+     "prefab_name": "EnemyProjectile_Program"
+    },
+    "cheap": {
+     "shape": {
+      "kind": "radial",
+      "scale": 0.8
+     },
+     "mesh_name": "ProgramBolt_Cheap",
+     "prefab_name": "EnemyProjectile_Cheap_Program"
+    },
+    "flash": {
+     "mesh": "flash",
+     "material_name": "MuzzleFlash_Program",
+     "prefab_name": "EnemyMuzzleFlash_Programs",
+     "gradient": [
+      [
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       0.55,
+       0.1
+      ],
+      [
+       1.0,
+       0.08,
+       0.0
+      ]
+     ]
+    },
+    "tint": {
+     "material_name": "EnemyProjectileMat program",
+     "base": [
+      1.0,
+      0.22,
+      0.0
+     ],
+     "tint": [
+      1.0,
+      0.3,
+      0.0
+     ],
+     "frame": [
+      0.6,
+      0.1,
+      0.0
+     ],
+     "fresnel": [
+      1.0,
+      0.78,
+      0.35
+     ],
+     "emission": [
+      1.0,
+      0.25,
+      0.0
+     ]
+    }
+   }
+  }
+ ]
+}

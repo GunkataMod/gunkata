@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { makePage } = require('./testdom.js');
+const View = require('./view.js');
 
 const PAGES = ['setup', 'device', 'library', 'installed', 'make', 'submit', 'maintainer', 'settings', 'about'];
 const LINK = 'https://www.youtube.com/watch?v=charted';
@@ -64,7 +65,7 @@ async function boot(options) {
       settings: world.settings, data_dir: '/data', adb: { found: true, help: [] }, public_library: true, version: world.version,
       song_helper: world.helper, song_helper_home: '/data/tools/yt-dlp', song_cache_dir: '/data/song-cache',
       song_cache_bytes: world.cacheBytes || 0, song_cache_files: world.cacheFiles || 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'],
-      motd: world.motd, update_required: world.updateRequired, api_base: '', features: {} }),
+      motd: world.motd, update_required: world.updateRequired, api_base: '', features: {}, packs_enabled: world.packsEnabled !== false }),
     devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '1' }, help: [], supported_modkit_version: '1.6.0.2',
       devices: [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' }, ownership: world.ownership }] }),
     update_status: () => world.update,
@@ -113,13 +114,22 @@ async function boot(options) {
       return args.kind === 'patch' ? ['Check the headset and the game version', 'Back up your original game file to this computer', 'Build the patched game file on this computer',
         'Check the patched file', 'Stop the game and copy the patched file to the headset', 'Verify the copy on the headset']
         : args.kind === 'restore' ? ['Check the headset and the game version', 'Check the backup of your original game file', 'Stop the game and copy the original file to the headset', 'Verify the copy on the headset']
+        : args.kind === 'packs_sync' ? ['Checking the headset and what its levels need', 'Rebuilding your game file and copying it to the headset']
+        : args.serial && args.request && args.request.allow_rebuild ? ['Getting the level', 'Checking the headset', 'Adding the level\'s enemies to your game',
+          'Reading the enemy movements from your game (once)', 'Getting the song', 'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying']
         : args.serial ? ['Getting the level', 'Checking the headset', 'Reading the enemy movements from your game (once)', 'Getting the song',
           'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying']
         : ['Getting the level', 'Reading the enemy movements from your game (once)', 'Getting the song', 'Checking it is the right recording', 'Building the level', 'Saving the ZIP'];
     },
     job_status: () => (world.jobView || { kind: '', running: false, steps: [] }),
     installed: () => world.installed || [],
-    remove_installed: (args) => { world.installed = (world.installed || []).filter((item) => item.name !== args.name); },
+    remove_installed: (args) => { world.installed = (world.installed || []).filter((item) => item.name !== args.name); return world.orphans || []; },
+    enemy_packs: () => world.packList || [],
+    remove_pack: (args) => {
+      const found = (world.packList || []).find((pack) => pack.sha256 === args.sha256);
+      if (found && found.in_game && !world.synced) throw { code: 'pack_in_game', message: 'It is in the game file on your headset.', hint: '' };
+      world.packList = (world.packList || []).filter((pack) => pack.sha256 !== args.sha256);
+    },
     remove_older: (args) => { world.installed = (world.installed || []).filter((item) => !(item.older && item.stem === args.stem)); },
     cancel_job: () => {},
     open_url: () => {},
@@ -527,8 +537,14 @@ test('the builder\'s own name is not offered as the mapper, and a submission nee
   assert.equal(app.jobs('submit')[0].draft.mapper, 'Me');
   assert.equal(app.jobs('submit')[0].draft.kit_pull_request, '');
   assert.doesNotMatch(root.textContent, /Say who made this level/);
-  // A level that needs a change to the kit says so with the pull request's link; anything else in that field is refused here.
-  assert.match(root.textContent, /also open a pull request on the Gunkata repository with your changes to the mod kit/);
+  // Enemies and colours travel with a level as packs, so nothing is asked about the kit...
+  assert.equal(root.querySelector('#submit-kit_pull_request'), null);
+  assert.doesNotMatch(root.textContent, /pull request/);
+  // ...unless the level needs something a pack cannot carry: then it says so and takes the pull request's link, and nothing else.
+  app.world.described = { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100,
+    requires: ['obstacleSet:Hidden', 'soundSet:Lasers'], packs: [], packs_found: true, needs_kit_change: true };
+  await app.press('Choose another level', root);
+  assert.match(root.textContent, /a pack cannot carry \(soundSet:Lasers\)\. Open a pull request on the Gunkata repository with the change to the mod kit/);
   const kit = root.querySelector('#submit-kit_pull_request');
   kit.value = 'https://github.com/mikecerisano/gunkata/issues/3';
   await kit.dispatch('input');
@@ -872,6 +888,12 @@ test('a refusal from the backend at install time is shown the same way; an unkno
   await damaged.document.getElementById('tab-settings').click();
   await flush();
   assert.ok(!damaged.button('Restore original game', damaged.page('settings')).disabled);
+  // Wherever else the refusal is shown, it leads to the Setup page.
+  await damaged.document.getElementById('tab-device').click();
+  await flush();
+  await damaged.press('Open Setup', damaged.page('device'));
+  assert.deepEqual(current(damaged), ['setup']);
+  assert.match(damaged.page('setup').querySelector('#game-unknown').textContent, /Press “Patch my game” to put a known file back, built from the backup of your original.*one to two minutes/);
 
   // A copy of the game file that was cut off leaves none on the headset. With the backup here, both ways back are offered.
   const cutOff = await boot({ modkit: Object.assign({}, MODKIT, { file: { kind: 'missing', sha256: '', label: 'No game data file on the headset', features: [] } }),
@@ -1022,7 +1044,7 @@ test('a level names kit features only when it needs a newer Gunkata than the gam
 
   // A feature this version of the app does not carry either: the app itself has to be updated first.
   await app.openLevel('three');
-  assert.match(app.page('library').querySelector('#kit-notice').textContent, /needs a newer version of the Gunkata app.*enemySet:Wraiths/);
+  assert.match(app.page('library').querySelector('#kit-notice').textContent, /needs a newer version of the Gunkata app.*Wraiths enemies/);
   await app.press('Send to headset', app.page('library'));
   assert.deepEqual(current(app), ['library']);
   assert.equal(app.commands('start_job').length, 3);
@@ -1423,4 +1445,194 @@ test('a game that already has Gunkata but no original on this computer is set up
   assert.ok(app.button('Patch again', setup).disabled);
   assert.match(setup.textContent, /There is nothing to do here: Gunkata is on your game/);
   assert.ok(app.button('Open the library', setup));
+});
+
+// ---------------------------------------------------------------- enemy packs
+
+const QUESTION = 'This level adds new enemies to your game. Gunkata rebuilds your game file and copies it to the headset (about 1.5 GB). This usually takes one to two minutes.';
+const SENTINELS = { id: 'test.sentinels', version: '1.0.0', sha256: 'c'.repeat(64), name: 'Sentinels', author: 'Someone', license: 'MIT', description: 'Three box-built tiers.',
+  builtin: false, enemy_sets: ['Sentinels'], prop_materials: [], path: 'packed/packs/test.sentinels', preview: 'packed/pack-test.sentinels.png', bytes: 61234, triangles: 1234 };
+const MARINES = { id: 'gunkata.marines', version: '1.0.0', sha256: 'd'.repeat(64), name: 'Marines', author: 'Gunkata', builtin: true, enemy_sets: ['Marines'], prop_materials: [] };
+const packed = () => level('packed', { requires: ['obstacleSet:Hidden', 'enemySet:Marines', 'enemySet:Sentinels'], packs: [MARINES, SENTINELS] });
+
+test('a level with enemies of its own shows them, asks its one question at the first send, and then goes on by itself', async () => {
+  const app = await boot({ levels: [level('one'), packed()], remembered: { packed: '/music/packed.mp3' } });
+  await app.document.getElementById('tab-library').click();
+  await flush();
+  await app.openLevel('packed');
+  const root = app.page('library');
+  // Its enemies, with their picture and who made them. They are no reason to set up or update: the game has Gunkata.
+  assert.match(root.querySelector('#level-packs').textContent, /Sentinels by Someone/);
+  assert.match(root.querySelector('#level-packs').textContent, /Three box-built tiers/);
+  assert.doesNotMatch(root.querySelector('#level-packs').textContent, /Marines|triangles/);
+  assert.ok(app.commands('library_image').some((call) => call.path === 'packed/pack-test.sentinels.png'));
+  assert.match(root.querySelector('#packs-note').textContent, /adds them to your game the first time you send the level.*copies it to the headset \(about 1\.5 GB\)\. This usually takes one to two minutes\..*nothing in a pack is run/);
+  assert.equal(root.querySelector('#kit-notice'), null);
+  // The send is as any other. The backend finds the game lacks them: the one question, in its exact words, and two answers.
+  await app.press('Send to headset', root);
+  assert.equal(app.jobs('install').length, 1);
+  assert.equal(app.jobs('install')[0].request.allow_rebuild, false);
+  await app.fail({ code: 'needs_pack_rebuild', message: QUESTION, hint: 'New: Sentinels by Someone. Your original game file stays backed up on this computer. Nothing was changed yet.' });
+  assert.match(root.textContent, new RegExp(QUESTION.replace(/[.()]/g, '\\$&')));
+  assert.equal(View.REBUILD_QUESTION, QUESTION);
+  assert.ok(app.button('Not now', root));
+  // Yes: one more send, allowed to rebuild, with the extra stage in its list. Nothing else is asked.
+  await app.press('Rebuild my game file and send the level', root);
+  assert.equal(app.jobs('install').length, 2);
+  assert.equal(app.jobs('install')[1].request.allow_rebuild, true);
+  assert.deepEqual(root.querySelector('#send-stages').querySelectorAll('li').map((node) => node.textContent).slice(1, 3), ['Checking the headset', 'Adding the level\'s enemies to your game']);
+  const before = app.commands('modkit_status').length;
+  await app.finish();
+  assert.match(root.textContent, /Installed\./);
+  assert.ok(app.commands('modkit_status').length > before, 'the game file changed: what the app knows of it is read again');
+  // A clash with a level on the headset is said as it is, with nothing to press but what the message names.
+  await app.press('Send to headset', root);
+  await app.fail({ code: 'pack_conflict', message: '"Song packed - Arena" and "Rival", which is on the headset, cannot be in the game together: they bring enemies called "Sentinels" from two different packs (a and b).', hint: 'Remove "Rival" on the Installed page first.' });
+  assert.match(root.textContent, /cannot be in the game together.*Remove "Rival" on the Installed page first/);
+  assert.equal(app.button('Rebuild my game file', root), undefined);
+});
+
+test('with packs switched off remotely, a level that brings enemies is "not available right now" and the rest is as ever', async () => {
+  const app = await boot({ levels: [level('one'), packed()], packsEnabled: false });
+  await app.document.getElementById('tab-library').click();
+  await flush();
+  await app.openLevel('packed');
+  const root = app.page('library');
+  assert.match(root.querySelector('#packs-off').textContent, /This level is not available right now\./);
+  assert.ok(app.button('Send to headset', root).disabled && app.button('Use my own file', root).disabled);
+  assert.equal(root.querySelector('#packs-note'), null);
+  await app.press('← All levels');
+  await app.openLevel('one');
+  assert.ok(!app.button('Send to headset', app.page('library')).disabled);
+  assert.equal(app.page('library').querySelector('#packs-off'), null);
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  assert.match(app.page('settings').querySelector('#packs-switched-off').textContent, /switched off for the moment/);
+});
+
+test('removing a level keeps its enemies unless asked; Settings lists the packs and takes an unused one out with a rebuild', async () => {
+  const installedLevel = { name: 'Gunkata-packed', location: 'mix', title: 'Song packed - Arena', artist: '', mapper: '', requires: [], stem: 'packed', older: false };
+  const listed = [Object.assign({ stored: false, stored_bytes: 0, in_game: true, used_by: [] }, MARINES),
+    Object.assign({ stored: true, stored_bytes: 61234, in_game: true, used_by: ['Song packed - Arena'] }, SENTINELS)];
+  const app = await boot({ installed: [installedLevel], orphans: [SENTINELS], packList: listed });
+  // Settings, "Enemy packs": name, author, size, the level that uses it; a pack in use cannot be removed, the kit's own never.
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  let panel = app.page('settings').querySelector('#packs-panel');
+  const rows = panel.querySelectorAll('.pack-row');
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /Marines by Gunkata.*Part of Gunkata/);
+  assert.equal(rows[0].querySelectorAll('button').length, 0);
+  assert.match(rows[1].textContent, /Sentinels by Someone.*in your game · 60 KB on this computer.*Used by Song packed - Arena/);
+  assert.ok(app.button('Remove', rows[1]).disabled);
+
+  // The level is removed: its enemies are named, and keeping them is the first answer. Nothing is rebuilt.
+  await app.document.getElementById('tab-installed').click();
+  await flush();
+  await app.press('Remove', app.page('installed'));
+  let left = app.page('installed').querySelector('#orphan-packs');
+  assert.match(left.textContent, /Its enemies are still in your game: Sentinels by Someone\..*Keeping them costs nothing.*rebuilds your game file and copies it to the headset \(about 1\.5 GB\)\. This usually takes one to two minutes\./);
+  assert.deepEqual(left.querySelectorAll('button').map((node) => [node.textContent, node.className]), [['Keep them', 'action'], ['Take them out of my game', 'plain']]);
+  await app.press('Keep them', left);
+  assert.equal(app.page('installed').querySelector('#orphan-packs'), null);
+  assert.equal(app.jobs('packs_sync').length, 0);
+
+  // Asked to, the app rebuilds the game file without them: a job with its steps and Cancel, like patching.
+  app.world.installed = [installedLevel];
+  await app.document.getElementById('tab-installed').click();
+  await flush();
+  await app.press('Remove', app.page('installed'));
+  await app.press('Take them out of my game', app.page('installed'));
+  assert.equal(app.jobs('packs_sync').length, 1);
+  assert.ok(app.button('Cancel', app.page('installed')));
+  app.world.synced = true;
+  await app.emit('job-finished', { kind: 'packs_sync', ok: true, result: { message: 'Your game file was rebuilt. Start Pistol Whip on the headset.' }, error: null });
+
+  // In Settings, a pack no level uses can be removed; while the game still holds it that means a rebuild first, and it is asked.
+  app.world.synced = false;
+  app.world.packList = [listed[0], Object.assign({}, listed[1], { used_by: [] })];
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  panel = app.page('settings').querySelector('#packs-panel');
+  assert.match(panel.textContent, /No level on the headset uses it/);
+  await app.press('Remove', panel.querySelectorAll('.pack-row')[1]);
+  assert.equal(app.jobs('packs_sync').length, 2);
+  assert.equal(app.commands('remove_pack').length, 0, 'not before the game file is rebuilt');
+  app.world.synced = true;
+  await app.emit('job-finished', { kind: 'packs_sync', ok: true, result: { message: 'Your game file was rebuilt.' }, error: null });
+  assert.deepEqual(app.commands('remove_pack'), [{ serial: 'Q1', sha256: SENTINELS.sha256 }]);
+  assert.equal(app.page('settings').querySelector('#packs-panel').querySelectorAll('.pack-row').length, 1);
+});
+
+test('the Submit page packs a level\'s own enemies without asking about the kit, and says when the pack is not beside the ZIP', async () => {
+  const described = { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden', 'enemySet:Sentinels'],
+    packs: [MARINES, SENTINELS], packs_dir: '/levels/mine.packs', packs_found: true, needs_kit_change: false };
+  const app = await boot({ picked: '/levels/mine.zip', described });
+  await app.document.getElementById('tab-submit').click();
+  await flush();
+  const root = app.page('submit');
+  await app.press('Choose the built level', root);
+  assert.match(root.querySelector('#submit-level').textContent, /uses hidden obstacles, Sentinels enemies/);
+  assert.match(root.querySelector('#submit-packs').textContent, /brings its own enemies: Sentinels by Someone\. They are packed and checked with the level/);
+  assert.equal(root.querySelector('#submit-kit_pull_request'), null);
+  assert.equal(root.querySelector('#submit-packs-missing'), null);
+  app.world.described = Object.assign({}, described, { packs_found: false });
+  await app.press('Choose another level', root);
+  assert.match(root.querySelector('#submit-packs-missing').textContent, /not beside the ZIP.*\/levels\/mine\.packs/);
+});
+
+test('the Maintainer page lists a submission\'s enemy pack with its picture and figures before it is sent', async () => {
+  const item = { folder: '/index/review/14-packed', pack: '/index/review/14-packed/packed', issue: 14, author: 'someone', url: 'https://github.com/o/r/issues/14', fetched: '2026-11-29',
+    ok: true, problems: [], level: packed() };
+  const app = await boot({ reviews: [item], remembered: { packed: '/music/packed.mp3' },
+    settings: { serial: 'Q1', setup_done: true, song_choice: '', maintainer: true, review_dir: '/index/review', max_offset_seconds: 5 } });
+  await app.document.getElementById('tab-maintainer').click();
+  await flush();
+  const root = app.page('maintainer');
+  await app.press('Open', root);
+  assert.match(root.querySelector('.pack-stats').textContent, /Sentinels by Someone · enemy set Sentinels · 1,234 triangles · 60 KB · test\.sentinels 1\.0\.0 · MIT/);
+  assert.ok(app.commands('library_image').some((call) => call.review && call.path === '14-packed/packed/pack-test.sentinels.png'));
+  await app.press('Send to headset as a test', root);
+  await app.fail({ code: 'needs_pack_rebuild', message: QUESTION, hint: '' });
+  await app.press('Rebuild my game file and send the level', root);
+  const request = app.jobs('install')[1].request;
+  assert.deepEqual([request.review, request.allow_rebuild], ['/index/review/14-packed', true]);
+});
+
+test('patching when a level\'s enemy pack cannot be found stops and asks: rebuild without it, or cancel; the Installed page then marks the level', async () => {
+  const level = { name: 'Gunkata-packed', location: 'mix', title: 'Song packed - Arena', artist: '', mapper: '', requires: [], stem: 'packed', older: false, needs_pack: false };
+  const app = await boot({ modkit: PATCHED, installed: [level] });
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  const root = app.page('setup');
+  await app.press('Patch again', root);
+  assert.equal(app.commands('start_job').at(-1).request, null, 'an ordinary patch asks for nothing special');
+  await app.emit('job-finished', { kind: 'patch', ok: false, result: null, error: { code: 'packs_unavailable',
+    message: '"Song packed - Arena" on your headset needs the enemy pack "Sentinels", which is no longer on this computer and could not be fetched again.',
+    hint: 'Nothing was changed. You can rebuild without it: that level will then not work until you send it again, and the app offers to remove it from the headset. Or cancel, and try again when the level library can be reached.' } });
+  const choice = root.querySelector('#packs-unavailable');
+  assert.match(root.textContent, /"Song packed - Arena" on your headset needs the enemy pack "Sentinels".*Nothing was changed/);
+  assert.deepEqual(choice.querySelectorAll('button').map((node) => node.textContent), ['Rebuild without it', 'Cancel']);
+  // Cancel: the message goes, nothing was started.
+  await app.press('Cancel', choice);
+  assert.equal(root.querySelector('#packs-unavailable'), null);
+  assert.equal(app.jobs('patch').length, 1);
+  // Rebuild without it: the patch runs again, saying so.
+  await app.press('Patch again', root);
+  await app.emit('job-finished', { kind: 'patch', ok: false, result: null, error: { code: 'packs_unavailable', message: 'It needs a pack.', hint: 'Nothing was changed.' } });
+  await app.press('Rebuild without it', root.querySelector('#packs-unavailable'));
+  assert.deepEqual(app.commands('start_job').at(-1).request, { without_missing_packs: true });
+  app.world.installed = [Object.assign({}, level, { needs_pack: true })];
+  await patched(app, { result: { message: 'Your game is patched, without the enemies of "Song packed - Arena".', needs_pack: ['Song packed - Arena'] } });
+  assert.match(root.textContent, /without the enemies of "Song packed - Arena"/);
+  await app.press('Open the Installed page', root.querySelector('#needs-pack-after'));
+  await flush();
+  const installed = app.page('installed');
+  assert.match(installed.querySelector('#needs-pack').textContent, /This level needs its enemy pack: “Song packed - Arena”\..*does not work until you send it again from the library/);
+  assert.match(installed.querySelector('.needs-pack').textContent, /Needs its enemy pack/);
+  // The app offers to remove it from the headset.
+  await app.press('Remove it from the headset', installed.querySelector('#needs-pack'));
+  await flush();
+  assert.deepEqual(app.commands('remove_installed').map((call) => call.name), ['Gunkata-packed']);
+  assert.equal(app.page('installed').querySelector('#needs-pack'), null);
 });

@@ -8,10 +8,13 @@
 
 A submission is an issue labelled ``submission`` with one attached file, ``<slug>.gunkata-submission.zip``:
 a ZIP holding one packed level folder. ``fetch`` downloads it into ``review/<N>-<slug>/`` (which git
-ignores), unpacks it there entry by entry, and runs ``share_level.py validate --strict`` on it. The
+ignores), unpacks it there entry by entry, and runs ``share_level.py validate --strict`` on it, against the
+library as it stands (``--index levels``). A level may bring asset packs of its own (its enemies, as plain data
+under ``packs/<id>/``): they are checked with the mod kit's reader, listed with their preview sheet and
+figures, and refused when a pack id or an enemy-set name already belongs to another pack in the library. The
 Gunkata app's Maintainer page lists that folder and sends the level to your headset as a test level.
-After you have played it, ``accept`` copies it under ``levels/``, stamps the date, rebuilds the index and
-stages the change. It prints the commands that publish it (``tools/publish_site.sh``), close the issue and
+After you have played it, ``accept`` copies it under ``levels/`` with its packs, stamps the date, rebuilds the
+index (which lists each level's packs and a catalogue of them) and stages the change. It prints the commands that publish it (``tools/publish_site.sh``), close the issue and
 open the level's rating thread. It does not run them. ``accept --dry-run`` does the same on a scratch copy
 of ``levels/`` and shows what would be added, changing nothing. ``reject`` prints the command that closes
 the issue with your reason, and runs it only with ``--post``.
@@ -45,10 +48,16 @@ ATTACHMENT = re.compile(
     r'https://github\.com/(?:user-attachments/files|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/files)/[0-9]+/'
     r'[A-Za-z0-9._-]+\.gunkata-submission\.zip')
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
-PACK_FILE = re.compile(r'manifest\.json|level\.gunkata\.zip|cover\.png|preview-[1-9][0-9]?\.png|audio\.(?:ogg|opus|mp3)')
+PACK_ID = r'[a-z0-9]+(?:[.-][a-z0-9]+)*'
+# What a packed level folder holds: its own files, a preview sheet for each asset pack it brings, and the packs
+# themselves, each a pack.json and the mesh files it lists, at most one folder deep (docs/packs.md).
+PACK_FILE = re.compile(r'manifest\.json|level\.gunkata\.zip|cover\.png|preview-[1-9][0-9]?\.png|audio\.(?:ogg|opus|mp3)'
+                       rf'|pack-{PACK_ID}\.png'
+                       rf'|packs/{PACK_ID}/(?:pack\.json|(?:[a-z0-9][a-z0-9_-]{{0,31}}/)?[a-z0-9][a-z0-9_.-]{{0,63}}\.mesh)')
+PACK_FOLDER = re.compile(rf'packs(?:/{PACK_ID}(?:/[a-z0-9][a-z0-9_-]{{0,31}})?)?')
 MAX_DOWNLOAD_BYTES = 32 << 20
 MAX_UNPACKED_BYTES = 32 << 20
-MAX_ENTRIES = 16
+MAX_ENTRIES = 16 + 4 * 65               # a level's own files, and up to four packs of at most 64 files and a pack.json
 
 
 class ReviewError(Exception):
@@ -129,7 +138,10 @@ def attachment_url(body):
 
 
 def read_submission(data):
-    """(slug, {file name: bytes}) of a submission ZIP. Nothing is written; anything unexpected is refused."""
+    """(slug, {file name: bytes}) of a submission ZIP. Nothing is written; anything unexpected is refused.
+
+    A file name is relative to the level folder: `manifest.json`, or `packs/<id>/meshes/x.mesh` for a file of an
+    asset pack the level brings. `unpack` writes them."""
     import io
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -150,12 +162,13 @@ def read_submission(data):
             plain = not (name.startswith('/') or '\\' in name or ':' in name or link or info.flag_bits & 0x01
                          or any(part in ('', '.', '..') for part in parts)
                          or any(ord(character) < 32 or ord(character) == 127 for character in name))
+            inside = '/'.join(parts[1:])
             if info.is_dir():
-                if not plain or len(parts) != 1 or info.file_size:
+                if not plain or info.file_size or (len(parts) != 1 and not PACK_FOLDER.fullmatch(inside)):
                     raise ReviewError(f'The submission holds a folder it should not: {name!r}. Nothing was unpacked.')
                 slugs.add(parts[0])
                 continue
-            if not plain or len(parts) != 2 or not PACK_FILE.fullmatch(parts[1]) or name in seen:
+            if not plain or len(parts) < 2 or not PACK_FILE.fullmatch(inside) or name in seen:
                 raise ReviewError(f'The submission holds something a packed level does not: {name!r}. '
                                   'Nothing was unpacked.')
             slugs.add(parts[0])
@@ -166,13 +179,62 @@ def read_submission(data):
                 raise ReviewError(f'{name!r} in the submission cannot be read ({error}).') from None
             if len(body) != info.file_size:
                 raise ReviewError(f'{name!r} in the submission is not the size it declares.')
-            files[parts[1]] = body
+            files[inside] = body
         if len(slugs) != 1 or not SLUG.fullmatch(next(iter(slugs))) or len(next(iter(slugs))) > 80:
             raise ReviewError('The submission must hold exactly one level folder named by its slug. '
                               'Nothing was unpacked.')
         if 'manifest.json' not in files or 'level.gunkata.zip' not in files:
             raise ReviewError('The submission has no manifest.json or no level.gunkata.zip.')
         return next(iter(slugs)), files
+
+
+def unpack(files, folder):
+    """Write the files `read_submission` returned under `folder`. Every name has passed PACK_FILE: plain, relative,
+    and of a kind a packed level holds. Nothing is executed and no archive is unpacked by another program."""
+    for name, body in files.items():
+        target = Path(folder).joinpath(*name.split('/'))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body)
+
+
+def library(root):
+    """The library a submission is meant to join, for the collision rule; None before there is one."""
+    levels = Path(root) / 'levels'
+    return levels if levels.is_dir() else None
+
+
+def check(share, pack, root):
+    """validate --strict on one fetched level, against the library as it stands. A share tool from before asset
+    packs takes no library."""
+    try:
+        return share.validate([pack], strict=True, index=library(root))
+    except TypeError:
+        return share.validate([pack], strict=True)
+
+
+def packs_of(pack):
+    """The asset packs a fetched level brings, from its manifest: what the maintainer looks at before playing."""
+    try:
+        listed = json.loads((Path(pack) / 'manifest.json').read_text(encoding='utf-8')).get('packs') or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [entry for entry in listed if isinstance(entry, dict)]
+
+
+def say_packs(pack):
+    for entry in packs_of(pack):
+        if entry.get('builtin'):
+            print(f"  uses the kit's own pack {entry.get('id')} {entry.get('version')}")
+            continue
+        print(f"  BRINGS A PACK: {entry.get('id')} {entry.get('version')}  \"{entry.get('name')}\" by {entry.get('author')}"
+              f" ({entry.get('license') or 'no licence named'})")
+        print(f"    enemy sets: {', '.join(entry.get('enemy_sets') or []) or 'none'}; "
+              f"prop materials: {', '.join(entry.get('prop_materials') or []) or 'none'}")
+        print(f"    {entry.get('triangles')} triangles, {entry.get('bytes')} bytes, sha256 {entry.get('sha256')}")
+        if entry.get('preview'):
+            print(f"    look at its enemies: {Path(pack) / entry['preview']}")
+        print('    It is data only and was checked by the mod kit\'s reader. Sending the level from the app\'s Maintainer '
+              'page adds the pack to your game file first (a rebuild and a 1.5 GB copy to the headset: one to two minutes).')
 
 
 def review_folder(root, number):
@@ -224,18 +286,18 @@ def cmd_fetch(args):
         shutil.rmtree(old)
     pack = folder / slug
     pack.mkdir(parents=True)
-    for name, body in files.items():
-        (pack / name).write_bytes(body)
-    report = share.validate([pack], strict=True)
+    unpack(files, pack)
+    report = check(share, pack, args.root)
     level = report['levels'][0]
     record = {'issue': args.number, 'title': issue.get('title', ''),
               'author': (issue.get('author') or {}).get('login', ''), 'url': issue.get('url', ''),
               'attachment': attachment, 'sha256': hashlib.sha256(data).hexdigest(), 'slug': slug,
               'fetched': today(), 'ok': bool(report['ok']), 'problems': level['problems'] + report['problems'],
-              'skipped': level['skipped']}
+              'skipped': level['skipped'], 'packs': packs_of(pack)}
     (folder / 'review.json').write_text(json.dumps(record, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     print(f"Submission #{args.number} by {record['author'] or '?'}: {record['title']}")
     print(f'Unpacked to {pack}')
+    say_packs(pack)
     say_validation(share, report)
     if report['ok']:
         print('It passes every check. Now play it: open the Gunkata app, turn on "Maintainer" in Settings, choose '
@@ -273,8 +335,14 @@ def accept_dry_run(args, share, pack, slug):
         entry = next(level for level in index['levels'] if level['slug'] == slug)
         print(f'DRY RUN. Nothing was changed. Accepting #{args.number} would:')
         print(f"  {'replace' if (levels / slug).exists() else 'add'} levels/{slug}/")
-        for path in sorted((stage / slug).iterdir()):
-            print(f'    {path.name:<20} {path.stat().st_size:>9} bytes')
+        for path in sorted(entry for entry in (stage / slug).rglob('*') if entry.is_file()):
+            print(f'    {path.relative_to(stage / slug).as_posix():<44} {path.stat().st_size:>9} bytes')
+        held = {(item['id'], item['sha256']) for item in json.loads((levels / 'index.json').read_text(encoding='utf-8')).get('packs', [])} \
+            if (levels / 'index.json').is_file() else set()
+        for item in index.get('packs', []):
+            if slug in item['levels']:
+                print(f"  {'reuse' if (item['id'], item['sha256']) in held else 'add'} the pack {item['id']} {item['version']} "
+                      f"in the catalogue (enemy sets: {', '.join(item['enemy_sets']) or 'none'}; fetched from {item['path']})")
         print(f"  list it in levels/index.json and index.html: {len(before)} -> {len(index['levels'])} levels")
         print(f'    {describe_entry(entry)}')
         print('  the library as a whole would ' + ('still pass validate --strict.' if whole['ok']
@@ -291,7 +359,9 @@ def cmd_accept(args):
     slug = record['slug']
     pack = folder / slug
     share = load_share_tool(args.root, args.tool)
-    report = share.validate([pack], strict=True)
+    # Against the library as it stands now: a pack id or enemy-set name another level's pack took since the fetch
+    # is refused here (pack_collision). With --replace the level's own entry is not held against it.
+    report = check(share, pack, args.root)
     if not report['ok']:
         say_validation(share, report)
         raise ReviewError('The submission does not pass validate --strict, so it is not accepted. Nothing was changed.')
@@ -319,6 +389,10 @@ def cmd_accept(args):
         sys.path.pop(0)
     quote = shlex.quote
     print(f"Added levels/{slug} ({title}); the index now lists {len(index['levels'])} levels. The change is staged.")
+    for item in index.get('packs', []):
+        if slug in item['levels']:
+            print(f"  with the pack {item['id']} {item['version']} ({', '.join(item['enemy_sets']) or 'no enemy sets'}); the "
+                  f"catalogue now holds {len(index['packs'])} pack(s). Players' apps fetch it from {item['path']}.")
     print('Nothing was committed and the issue is still open. When you are ready, run:')
     print(f"  tools/publish_site.sh -m {quote('Add ' + title)}     # checks, commits, pushes, republishes the site")
     print(f"  gh issue close {args.number} --comment {quote('Accepted. Thank you: ' + title + ' is in the index.')}")

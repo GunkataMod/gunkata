@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """pw_modkit.py - ADDITIVE data mod for Pistol Whip (Quest, 1.6.0.2). Local files only, never touches a device.
 
-  python pw_modkit.py build  <original.obb> <out.obb> [--work DIR] [--meshpatch pw_meshpatch.py]
-                             [--boltgun boltgun.obj | --no-boltgun] [--no-sound] [--no-marines] [--no-enemy-colours]
-                             [--no-fx] [--gun-entry]
-  python pw_modkit.py verify <original.obb> <out.obb> [--work DIR] [--compare-mesh other.obb]
+Run it through modkit/gunkata_modkit.py (build / verify), which reads the asset packs and calls cmd_build and
+cmd_verify here. apply_steps() is the one order everything is added in: base steps, packs, optional gun entry.
 
 What `build` puts into data.unity3d (everything else in the OBB is copied byte for byte):
   1. the boltgun mesh swap, done by pw_meshpatch.cmd_replace itself (mesh 742 in sharedassets1.assets);
@@ -18,13 +16,10 @@ What `build` puts into data.unity3d (everything else in the OBB is copied byte f
      keyword CH_ENABLE_EDGES, i.e. a variant a stock material already uses) with a fixed _HueMaster, appended to
      SceneAppearanceManager.materials with no animated properties, so the level palette never reaches them.
      Names: "(DoNotEdit)LiveMat_Paint_Blue", _Red, _Gold, _Bone, _Gunmetal, _Black, _Green, _White.
-  5. enemy set "Marines" (pw_marine.add_marine_set, the module that owns that code; --no-marines skips it): two
-     new meshes, clones of the Henchman prefab and its ragdoll, a 9th EnemySet in EnemyDB and a 47th profile in
-     RagdollDB. level.pw: "enemySet": "Marines". Its objects get the pathIDs after the ones above.
-  5b. per-set projectiles, muzzle flash and death for those sets (pw_fx.fx_steps, the module that owns that code;
-     --no-fx skips it, --no-marines implies it): themed projectile / cheap projectile / muzzle flash prefabs for
-     "Marines" and "Programs", a piece that breaks off the Marine ragdolls and a Programs ragdoll that shatters into
-     cubes. It edits only the new sets' EnemyDB entries, appends pool-size entries, and the kit's own ragdoll clones.
+  5. the asset packs (pw_packs.apply, driven by pack data alone; docs/packs.md): enemy sets as clones of stock enemy
+     and ragdoll prefabs with new meshes and fixed-colour materials, appended to EnemyDB and RagdollDB; per set
+     projectiles, muzzle flash and deaths; prop materials. The kit's own two packs (modkit/packs/) give the sets
+     "Marines" and "Programs". level.pw: "enemySet": "Marines". Their objects get the pathIDs after the ones above.
 And into assets/Audio/GeneratedSoundBanks/Android/English(US)/Global.bnk (Wwise 2021.1, bank version 140):
   6. a synthesised layered "bolter" shot (synth_bolter, version 2: crack + blast, swept body thump + rocket kick,
      mechanical clack, short early-reflection tail) for the pistol sound set SFX_01 ("Gun Sound (Default)"):
@@ -103,6 +98,15 @@ def import_fx():
     sys.modules.setdefault('pw_modkit', sys.modules[__name__])
     import pw_fx
     return pw_fx
+
+
+def import_packs():
+    """pw_packs.py (same folder) applies asset packs: the one path that adds enemy sets; same arrangement as import_marine."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path: sys.path.insert(0, here)
+    sys.modules.setdefault('pw_modkit', sys.modules[__name__])
+    import pw_packs
+    return pw_packs
 
 
 def import_gun():
@@ -345,16 +349,19 @@ def parse_live_materials(raw, p=LIVEMAT_ARRAY_AT):
     return out, p
 
 
-def add_flat_materials(bf):
+def add_flat_materials(bf, colours=None, have=36):
+    """colours = [(name, rgb)] (the kit's own four by default); have = the LiveMaterial count expected before, None
+    when a pack adds more after the kit's own."""
+    colours = FLAT_COLOURS if colours is None else colours
     sa1, res, lv1 = bf.files[SA1], bf.files[RES], bf.files[LV1]
     sam = lv1.objects[SCENE_APPEARANCE]; raw = raw_of(sam)
     live, end = parse_live_materials(raw)
-    assert len(live) == 36 and len(raw) - end == 132, (len(live), len(raw) - end)
+    assert (len(live) == have if have else len(live) >= 36 + N_NEW_MATERIAL_OBJECTS // 2) and len(raw) - end == 132, (len(live), len(raw) - end)
     res_in_lv1, sa1_in_lv1 = file_id(lv1, RES), file_id(lv1, SA1)
     assert ((res_in_lv1, REF_GLOW), (res_in_lv1, LIVE_GLOW)) in [(m, l) for m, l, _ in live], 'Glow entry not found'
     res_ext, sa1_ext = ext_names(res), ext_names(sa1)
     next_id = max(sa1.objects) + 1; added = []; entries = b''
-    for cname, rgb in FLAT_COLOURS:
+    for cname, rgb in colours:
         pair = []
         for src_id, mname in ((REF_GLOW, 'RefMat_Flat_' + cname), (LIVE_GLOW, '(DoNotEdit)LiveMat_Flat_' + cname)):
             src = res.objects[src_id]; d = src.read_typetree()
@@ -381,22 +388,23 @@ def add_flat_materials(bf):
     return added
 
 
-def add_paint_materials(bf):
+def add_paint_materials(bf, colours=None, have='kit'):
     """shaded fixed-colour paints: clones of the RefMat/LiveMat pair of (DoNotEdit)LiveMat_Props_NoDistortion.
     Why this holds its colour: PW_Props takes its colour from the per-material property _HueMaster (UnityPerMaterial
     cbuffer); the only writer is LiveMaterialProperty.SetProperty (Material.SetColor on the LiveMaterial's own liveMat,
     one call per serialized LiveMaterialProperty). An entry with zero properties is never written. The shader's only
     scene-wide inputs are unity_FogColor, _MainLight*, _Time and _NoiseTex, so the paints still fog like everything else."""
+    colours = PAINT_COLOURS if colours is None else colours; have = 36 + len(FLAT_COLOURS) if have == 'kit' else have
     sa1, res, lv1 = bf.files[SA1], bf.files[RES], bf.files[LV1]
     sam = lv1.objects[SCENE_APPEARANCE]; raw = raw_of(sam)
     live, end = parse_live_materials(raw)
-    assert len(live) == 36 + len(FLAT_COLOURS) and len(raw) - end == 132, (len(live), len(raw) - end)
+    assert (len(live) == have if have else len(live) >= 36 + N_NEW_MATERIAL_OBJECTS // 2) and len(raw) - end == 132, (len(live), len(raw) - end)
     lv_ext = ext_names(lv1); sa1_in_lv1 = file_id(lv1, SA1); sa1_ext = ext_names(sa1)
     src = [(m, l) for m, l, _ in live[:36] if l == (file_id(lv1, RES), LIVE_PROPS_ND)]
     assert len(src) == 2 and src[0] == src[1], 'LiveMat_Props_NoDistortion entries not found'
     next_id = max(sa1.objects) + 1; added = []; entries = b''
     mix = lambda rgb: tuple(c + (1.0 - c) * PAINT_EDGE_MIX for c in rgb)
-    for cname, rgb in PAINT_COLOURS:
+    for cname, rgb in colours:
         pair = []
         for (fid, pid), mname in zip(src[0], ('RefMat_Paint_' + cname, '(DoNotEdit)LiveMat_Paint_' + cname)):
             sf = bf.files[lv_ext[fid - 1]]; so = sf.objects[pid]; d = so.read_typetree(); s_ext = ext_names(sf)
@@ -752,22 +760,15 @@ def apply_boltgun(pm, bf, data_path, obj):
         pm.load, pm.save = keep
 
 
-def cmd_build(a):
-    for p in (a.obb, a.out):
-        ap = os.path.realpath(p)
-        assert a.out != a.obb
-        assert '/PistolWhipBolterMod/patched/' not in os.path.realpath(a.out) and '/PistolWhipBolterMod/original/' not in os.path.realpath(a.out), 'refusing to write there'
-    pm = import_meshpatch(a.meshpatch)
-    os.makedirs(a.work, exist_ok=True); os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    data = extract_data(a.obb, os.path.join(a.work, 'orig', 'data.unity3d'))
-    got = sha256(data)
-    assert got == DATA_SHA256 or a.force, 'data.unity3d is not the 1.6.0.2 original (sha256 %s); --force to try anyway' % got
-    env, bf = pm.load(data)
+def apply_steps(pm, bf, data, a, packs):
+    """everything the kit puts into the opened bundle, in its one order: the base steps (boltgun mesh on the pistol,
+    obstacle set "Hidden", Flat and Paint prop materials), then the asset packs, then the optional gun entry.
+    -> (blocks = [(label, first pathID, last pathID)], ledger of pw_packs.apply)"""
     assert not (a.gun_entry and a.no_boltgun), '--gun-entry is the boltgun as its own gun; drop --no-boltgun'
     if not a.no_boltgun and not a.gun_entry: apply_boltgun(pm, bf, data, a.boltgun)
     # every step below appends objects to sharedassets1 at max(pathID) + 1 as it stands when the step runs, so the
     # steps cannot collide in any order; this is asserted per step (one contiguous block above everything before it)
-    sa1 = bf.files[SA1]; blocks = []
+    sa1 = bf.files[SA1]; blocks = []; ledger = []
 
     def step(label, fn):
         before = set(sa1.objects); top = max(before); fn(bf)
@@ -778,13 +779,28 @@ def cmd_build(a):
     step('obstacle set Hidden', add_hidden_obstacle_set)
     step('Flat materials', add_flat_materials)
     step('Paint materials', add_paint_materials)
-    if not a.no_marines:
-        step('enemy sets Marines + Programs', lambda bf: import_marine().add_marine_set(bf, colours=not a.no_enemy_colours))
-        # per-set projectiles, muzzle flash and death: needs the sets and their ragdoll clones, so it runs right after
-        if not a.no_fx: step('fx (projectiles, muzzle flash, death)', lambda bf: import_fx().fx_steps(bf))
+    if packs:                                                # enemy sets with their shots and deaths, prop materials: all pack data
+        step('packs %s' % ', '.join(sorted(p.id for p in packs)), lambda bf: ledger.extend(import_packs().apply(bf, packs)))
+        assert (blocks[-1][1], blocks[-1][2]) == (min(l[2] for l in ledger), max(l[3] for l in ledger))
     if a.gun_entry:                                          # Boltgun as its own gun-case entry; Glock and SFX_01 stay stock
         G = import_gun()
         step('gun entry Boltgun', lambda bf: G.add_gun_entry(bf, obj=a.boltgun, sound_state=None if a.no_sound else 'SFX_07'))
+    return blocks, ledger
+
+
+def cmd_build(a):
+    """a.packs = the asset packs to apply (packs.Pack objects, already read and checked)."""
+    for p in (a.obb, a.out):
+        ap = os.path.realpath(p)
+        assert a.out != a.obb
+        assert '/PistolWhipBolterMod/patched/' not in os.path.realpath(a.out) and '/PistolWhipBolterMod/original/' not in os.path.realpath(a.out), 'refusing to write there'
+    pm = import_meshpatch(a.meshpatch)
+    os.makedirs(a.work, exist_ok=True); os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    data = extract_data(a.obb, os.path.join(a.work, 'orig', 'data.unity3d'))
+    got = sha256(data)
+    assert got == DATA_SHA256 or a.force, 'data.unity3d is not the 1.6.0.2 original (sha256 %s); --force to try anyway' % got
+    env, bf = pm.load(data)
+    blocks, ledger = apply_steps(pm, bf, data, a, list(a.packs))
     print('new pathIDs in %s: %s' % (SA1, '; '.join('%s %d..%d' % b for b in blocks)))
     new_data = os.path.join(a.work, 'new', 'data.unity3d'); os.makedirs(os.path.dirname(new_data), exist_ok=True)
     pm.save(bf, new_data)
@@ -798,6 +814,7 @@ def cmd_build(a):
         repl[BANK_NAME] = new_bank
     rewrite_obb(a.obb, a.out, repl)
     print('built', a.out, 'sha256', sha256(a.out))
+    return ledger
 
 
 # ------------------------------------------------------------------ verify
@@ -888,14 +905,13 @@ def cmd_verify(a):
     # allowed edits: the two list objects, the gun mesh, and the SkinnedMeshRenderer bounds pw_meshpatch refreshes
     assert set(changed) <= {SA1, LV1}
     allowed = {(SA1, LEVEL_ASSET_DB), (SA1, BOLT_MESH), (LV1, SCENE_APPEARANCE)}
-    # the Marine step grows EnemyDB and RagdollDB: both or neither (neither = built with --no-marines)
-    M = import_marine(); marine_dbs = {(SA1, M.ENEMY_DB), (SA1, M.RAGDOLL_DB)}
-    hit = marine_dbs & {(SA1, pid) for pid, _ in changed.get(SA1, [])}
-    assert hit in (set(), marine_dbs), ('only one of EnemyDB / RagdollDB changed', hit)
-    has_marines = bool(hit); allowed |= hit
-    # the fx step (pw_fx) changes no further stock object: it edits EnemyDB (already allowed: the new sets' entries and
-    # appended pool sizes, checked byte for byte in verify_marine_set) and objects that the Marine step ADDED
-    F = import_fx() if has_marines else None; has_fx = bool(F and F.has_fx(B))
+    # packs with enemy sets grow EnemyDB and RagdollDB: both or neither. Nothing else of the game changes for a pack:
+    # its shots and deaths edit EnemyDB (the new sets' entries, appended pool sizes) and objects the pack itself added
+    packs = list(a.packs); PX = import_packs(); M = import_marine(); F = import_fx()
+    pack_dbs = {(SA1, M.ENEMY_DB), (SA1, M.RAGDOLL_DB)}
+    hit = pack_dbs & {(SA1, pid) for pid, _ in changed.get(SA1, [])}
+    assert hit == (pack_dbs if PX.has_enemy_sets(packs) else set()), ('EnemyDB / RagdollDB changed, or did not, against the pack list', hit)
+    allowed |= hit
     G = import_gun(); has_gun = G.has_gun_entry(B)
     if has_gun:                                              # --gun-entry: Glock mesh and every renderer stay stock
         allowed.discard((SA1, BOLT_MESH))
@@ -970,8 +986,9 @@ def cmd_verify(a):
     # --- materials
     lv = B.files[LV1]; live, end = parse_live_materials(lv.objects[SCENE_APPEARANCE].get_raw_data())
     olive, _ = parse_live_materials(A.files[LV1].objects[SCENE_APPEARANCE].get_raw_data())
-    assert live[:36] == olive and len(live) == 36 + len(FLAT_COLOURS) + len(PAINT_COLOURS)
-    sid = file_id(lv, SA1); names = []; mat_ids = {p for (_, mp), (_, lp), _ in live[36:] for p in (mp, lp)}
+    kit_mats = 36 + len(FLAT_COLOURS) + len(PAINT_COLOURS); pack_mats = [x for p in PX.PK.apply_order(packs) for k in ('Flat', 'Paint') for x in p.prop_materials if x['kind'] == k]
+    assert live[:36] == olive and len(live) == kit_mats + len(pack_mats)
+    sid = file_id(lv, SA1); names = []; mat_ids = {p for (_, mp), (_, lp), _ in live[36:kit_mats] for p in (mp, lp)}
     assert len(mat_ids) == N_NEW_MATERIAL_OBJECTS and all(f.objects[p].type.name == 'Material' for p in mat_ids)
     for (mf, mp), (lf, lp), props in live:
         ff = B.files[ext_names(lv)[lf - 1]]; names.append(ff.objects[lp].read_typetree()['m_Name'])
@@ -989,7 +1006,7 @@ def cmd_verify(a):
     # shaded paints: same shader/keywords/textures/values as stock LiveMat_Props_NoDistortion except the three colours
     res_b = B.files[RES]; src_pair = [x for x in olive if x[1] == (file_id(lv, RES), LIVE_PROPS_ND)][0][:2]
     flat = lambda d: dict([(k, v) for k, v in d['m_SavedProperties']['m_Floats']] + [(k, tuple(v[c] for c in 'rgba')) for k, v in d['m_SavedProperties']['m_Colors']])
-    for ((mf, mp), (lf, lp), props), (cname, rgb) in zip(live[nf:], PAINT_COLOURS):
+    for ((mf, mp), (lf, lp), props), (cname, rgb) in zip(live[nf:kit_mats], PAINT_COLOURS):
         assert mf == lf == sid and mp in new_ids and lp in new_ids and props == []
         for pid, (sfid, spid), nm in zip((mp, lp), src_pair, ('RefMat_Paint_', '(DoNotEdit)LiveMat_Paint_')):
             d = f.objects[pid].read_typetree(); sh = d['m_Shader']; assert d['m_Name'] == nm + cname
@@ -1005,21 +1022,44 @@ def cmd_verify(a):
             assert all(abs(x - y) < 1e-6 for x, y in zip(a_['_HueMaster'][:3], rgb))
         print('  material "%s" live pathID %d ref pathID %d  _HueMaster %s  shader %s#%d (HighEnd/PW_Props) keywords %s, no animated properties'
               % (f.objects[lp].read_typetree()['m_Name'], lp, mp, rgb, PROPS_SHADER[0], PROPS_SHADER[1], PAINT_KEYWORDS))
-    assert names[nf:] == ['(DoNotEdit)LiveMat_Paint_' + c for c, _ in PAINT_COLOURS] and len(set(names[36:])) == len(names[36:])
+    assert names[nf:kit_mats] == ['(DoNotEdit)LiveMat_Paint_' + c for c, _ in PAINT_COLOURS] and len(set(names[36:])) == len(names[36:])
+    assert names[kit_mats:] == [x['material'] for x in pack_mats] and all(props == [] and mf == lf == sid and {mp, lp} <= new_ids for (mf, mp), (lf, lp), props in live[kit_mats:])
+    if pack_mats: print('  prop materials of packs: %s' % names[kit_mats:])
     assert not set(names[36:]) & set(names[:36])
     print('LiveMaterial list: %d entries, stock 36 unchanged and in place' % len(live))
-    # --- enemy set "Marines" (checks owned by pw_marine), then: every added object belongs to exactly one step
-    fx_ids = set()
-    if has_marines:
-        # with fx: verify_marine_set still compares every clone with its stock source and accepts ONLY what
-        # pw_fx.Allowance names (the new sets' three shot PPtrs, appended pool sizes, Detachables on ragdoll clones)
-        marine_ids = M.verify_marine_set(A, B, new_ids, fx=F.Allowance() if has_fx else None)
-        if has_fx: fx_ids = F.verify_fx(A, B, new_ids)
-        else: print('fx: not in this build (--no-fx): the new sets use their source sets\' projectiles, flash and plain ragdolls')
-    else:
-        marine_ids = set(); print('enemySets: EnemyDB and RagdollDB are the stock objects (built with --no-marines)')
-    parts = [('Hidden', hidden_ids), ('materials', mat_ids), ('enemy sets', marine_ids), ('fx', fx_ids), ('gun entry', gun_ids)]
-    union = hidden_ids | mat_ids | marine_ids | fx_ids | gun_ids
+    # --- an independent rebuild: original -> the kit's steps -> packs (-> gun entry) in memory must equal the file on
+    # disk object for object. It also says which pack each added object belongs to (the ledger of pw_packs.apply).
+    import io, contextlib
+    home = os.path.dirname(os.path.abspath(__file__)); pm = import_meshpatch(os.path.join(home, 'pw_meshpatch.py'))
+    boltgun = A.files[SA1].objects[BOLT_MESH].get_raw_data() != f.objects[BOLT_MESH].get_raw_data()
+    assert not (has_gun and boltgun), 'a gun-entry build must leave the stock pistol mesh alone'
+    sound = has_gun and A.files[SA1].objects[G.GUN_PARAMS].get_raw_data() != f.objects[G.GUN_PARAMS].get_raw_data()
+    env, E = pm.load(od)
+    with contextlib.redirect_stdout(io.StringIO()):
+        blocks, ledger = apply_steps(pm, E, od, argparse.Namespace(no_boltgun=not boltgun and not has_gun, gun_entry=has_gun, no_sound=not sound,
+                                                                    boltgun=os.path.join(home, 'boltgun.obj')), packs)
+    exp = F._snapshot(E)
+    got = {(fn, pid): F._digest(o.get_raw_data()) for fn, fl in B.files.items() if hasattr(fl, 'objects') for pid, o in fl.objects.items()}
+    assert set(got) == set(exp), ('object lists differ from the rebuild', len(got), len(exp))
+    bad = [k for k in exp if exp[k] != got[k]]; assert not bad, ('reloaded objects differ from the rebuild', bad[:8])
+    print('reload: all %d objects of the produced data.unity3d equal an independent rebuild (original -> kit -> packs%s), byte for byte'
+          % (len(got), ' -> gun entry' if has_gun else ''))
+    del E, env
+    # --- the packs (checks owned by pw_packs), then: every added object belongs to exactly one step or pack
+    owned = PX.verify(A, B, new_ids, packs, ledger)
+    if getattr(a, 'deep', False):
+        # the kit's two own packs, and nothing else: the checks the kit had before packs, which regenerate every mesh
+        # from the model code (kit/pinned_models) and compare each clone with its stock source field by field
+        try:
+            M._kit()
+        except ImportError:
+            print('deep check: skipped, the model code (kit/pinned_models) is not here')
+        else:
+            marine_ids = M.verify_marine_set(A, B, new_ids, fx=F.Allowance()); fx_ids = F.verify_fx(A, B, new_ids)
+            assert marine_ids | fx_ids == set().union(*owned.values()) and not marine_ids & fx_ids, 'the pack objects are not the ones the model code accounts for'
+            print('deep check: the %d pack objects are exactly what the kit\'s model code generates (pw_marine / pw_fx checks passed)' % len(marine_ids | fx_ids))
+    parts = [('Hidden', hidden_ids), ('materials', mat_ids)] + [('pack ' + k, v) for k, v in sorted(owned.items())] + [('gun entry', gun_ids)]
+    union = set().union(*(v for _, v in parts))
     assert sum(len(v) for _, v in parts) == len(union), 'steps share pathIDs'
     assert union == new_ids, ('added objects not accounted for', sorted(new_ids - union)[:8])
     print('added objects: %d = %s; no pathID used twice, none unaccounted for'
@@ -1040,20 +1080,4 @@ def cmd_verify(a):
 
 
 if __name__ == '__main__':
-    home = os.path.dirname(os.path.abspath(__file__))
-    here = os.path.dirname(os.path.abspath(__file__))
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sp = ap.add_subparsers(dest='cmd', required=True)
-    p = sp.add_parser('build'); p.add_argument('obb'); p.add_argument('out')
-    p.add_argument('--meshpatch', default=os.path.join(home, 'pw_meshpatch.py'))
-    p.add_argument('--boltgun', default=os.path.join(home, 'boltgun.obj')); p.add_argument('--no-boltgun', action='store_true')
-    p.add_argument('--work', default=os.path.join(here, 'work')); p.add_argument('--force', action='store_true')
-    p.add_argument('--no-sound', action='store_true', help='leave Global.bnk untouched')
-    p.add_argument('--no-marines', action='store_true', help='do not add the enemy set "Marines" (pw_marine.py)')
-    p.add_argument('--no-enemy-colours', action='store_true', help='enemy models on the two stock palette materials only')
-    p.add_argument('--no-fx', action='store_true', help='no per-set projectiles / muzzle flash / death (pw_fx.py) for the new enemy sets')
-    p.add_argument('--gun-entry', action='store_true', help='Boltgun as its OWN gun-case entry with its own sound set (pw_gun.py); '
-                   'the default pistol keeps the stock Glock mesh and stock SFX_01. Untested in a headset')
-    p = sp.add_parser('verify'); p.add_argument('obb'); p.add_argument('out')
-    p.add_argument('--work', default=os.path.join(here, 'work')); p.add_argument('--compare-mesh', default=None)
-    a = ap.parse_args(); globals()['cmd_' + a.cmd](a)
+    sys.exit('Run modkit/gunkata_modkit.py: it reads the asset packs and calls cmd_build / cmd_verify here.')

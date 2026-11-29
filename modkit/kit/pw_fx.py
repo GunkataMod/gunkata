@@ -722,10 +722,8 @@ def original_data(obb, work):
 
 
 def cmd_build(a):
-    """the one build path is pw_modkit's (default flags: everything on, no --gun-entry)."""
-    K.cmd_build(argparse.Namespace(obb=a.obb, out=a.out, work=a.work, meshpatch=os.path.join(HOME, 'pw_meshpatch.py'),
-                                   boltgun=os.path.join(HOME, 'boltgun.obj'), no_boltgun=a.no_boltgun, force=False, no_sound=a.no_sound,
-                                   no_marines=False, no_enemy_colours=False, gun_entry=False, no_fx=False))
+    """the one build path is pw_modkit's, driven by modkit/gunkata_modkit.py (which reads the asset packs)."""
+    sys.exit('Run modkit/gunkata_modkit.py build: the enemy sets and their fx are applied from asset packs (pw_packs.py).')
 
 
 # ------------------------------------------------------------------ verify

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use gunkata_core::error::{err, AppError, Result};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::jobs::Gate;
-use gunkata_core::{config, device, fetcher, install, library, modkit, ownership, platform, remote, review, settings, submit, tools, update, welcome, Env};
+use gunkata_core::{config, device, fetcher, install, library, modkit, ownership, packs, platform, remote, review, settings, submit, tools, update, welcome, Env};
 
 mod updates;
 
@@ -65,6 +65,8 @@ struct Overview {
     api_base: String,
     features: std::collections::BTreeMap<String, bool>,
     update_required: bool,
+    /// Levels may bring enemy packs of their own (the remote config can switch this off; on when it says nothing).
+    packs_enabled: bool,
 }
 
 /// Whether this start is the first one ever, decided once in `main` before anything writes to the data folder.
@@ -82,7 +84,7 @@ async fn overview(first: State<'_, FirstLaunch>) -> Result<Overview> {
                       song_helper: fetcher::status(&env), song_helper_home: fetcher::own_path(&env.data).to_string_lossy().to_string(),
                       song_cache_dir: fetcher::cache_dir(&env.data).to_string_lossy().to_string(), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
                       licences: submit::LICENCES.to_vec(), welcome, licences_url: config::licences_url(&remote.repository_url),
-                      update_required: remote.too_old(VERSION), repository_url: remote.repository_url, tip_url: remote.tip_url,
+                      update_required: remote.too_old(VERSION), packs_enabled: remote.packs_enabled(), repository_url: remote.repository_url, tip_url: remote.tip_url,
                       motd: remote.motd, api_base: remote.api_base, features: remote.features,
                       settings: env.settings, version: VERSION })
     }).await
@@ -299,15 +301,46 @@ async fn review_list() -> Result<Vec<review::Item>> {
 #[tauri::command]
 async fn installed(serial: String) -> Result<Vec<device::InstalledLevel>> {
     blocking(move || {
-        let adb = headset(&Env::load(), &serial)?;
+        let env = Env::load();
+        let adb = headset(&env, &serial)?;
         device::require_game(&adb)?;
-        device::list_levels(&adb)
+        let mut levels = device::list_levels(&adb)?;
+        packs::flag_installed(&env, &adb, &mut levels);
+        Ok(levels)
+    }).await
+}
+
+/// Remove a level from the headset. Returns the enemy packs in the game file that no level on the headset needs
+/// any more: they stay unless the person asks for them to be taken out (the "packs_sync" job).
+#[tauri::command]
+async fn remove_installed(serial: String, name: String, location: String) -> Result<Vec<packs::PackRef>> {
+    blocking(move || {
+        let env = Env::load();
+        let adb = headset(&env, &serial)?;
+        device::remove_level(&adb, &name, &location)?;
+        // The level is gone either way; not knowing what it leaves behind is not a failure of the removal.
+        Ok(packs::after_removal(&env, &adb, &name).unwrap_or_default())
+    }).await
+}
+
+/// The enemy packs the app knows of, for the Settings page: on this computer, and in the game of the headset in use.
+#[tauri::command]
+async fn enemy_packs(serial: String) -> Result<Vec<packs::Listed>> {
+    blocking(move || {
+        let env = Env::load();
+        let adb = if serial.is_empty() { None } else { headset(&env, &serial).ok() };
+        // With no headset to ask (unplugged, asleep), the packs on this computer are still listed.
+        packs::list(&env, adb.as_ref()).or_else(|_| packs::list(&env, None))
     }).await
 }
 
 #[tauri::command]
-async fn remove_installed(serial: String, name: String, location: String) -> Result<()> {
-    blocking(move || device::remove_level(&headset(&Env::load(), &serial)?, &name, &location)).await
+async fn remove_pack(serial: String, sha256: String) -> Result<()> {
+    blocking(move || {
+        let env = Env::load();
+        let adb = if serial.is_empty() { None } else { Some(headset(&env, &serial)?) };
+        packs::remove(&env, adb.as_ref(), &sha256)
+    }).await
 }
 
 /// "Remove older versions of this level": every copy of the level that a newer copy on the headset replaces.
@@ -392,6 +425,7 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
         "install" => install::steps(&request).iter().map(|label| label.to_string()).collect(),
         "patch" => modkit::PATCH_STEPS.iter().map(|label| label.to_string()).collect(),
         "restore" => modkit::RESTORE_STEPS.iter().map(|label| label.to_string()).collect(),
+        "packs_sync" => packs::SYNC_STEPS.iter().map(|label| label.to_string()).collect(),
         "helper_install" | "helper_update" => HELPER_STEPS.iter().map(|label| label.to_string()).collect(),
         "submit" => submit::STAGES.iter().map(|label| label.to_string()).collect(),
         _ => return Err(err("internal", "Unknown job.", "Restart the app and try again.")),
@@ -431,7 +465,8 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
                 match kind.as_str() {
                     "install" if serial.is_empty() => json(serde_json::to_value(install::install(&env, None, &request, &mut job)?)),
                     "install" => json(serde_json::to_value(install::install(&env, Some(&headset(&env, &serial)?), &request, &mut job)?)),
-                    "patch" => json(serde_json::to_value(modkit::patch(&env, &headset(&env, &serial)?, &mut job)?)),
+                    "patch" => json(serde_json::to_value(modkit::patch(&env, &headset(&env, &serial)?, &mut job, request.without_missing_packs)?)),
+                    "packs_sync" => json(serde_json::to_value(packs::sync(&env, &headset(&env, &serial)?, &mut job)?)),
                     _ => json(serde_json::to_value(modkit::restore(&env, &headset(&env, &serial)?, &mut job)?)),
                 }
             }
@@ -634,7 +669,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![overview, save_settings, devices, load_library, library_image, check_audio, song_plan, song_helper,
                                                  clear_song_cache, open_url, reveal, submit_describe, review_list,
-                                                 installed, remove_installed, remove_older, modkit_status, start_job, job_status, cancel_job,
+                                                 installed, remove_installed, remove_older, modkit_status, enemy_packs, remove_pack, start_job, job_status, cancel_job,
                                                  update_status, update_check, update_install])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

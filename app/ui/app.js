@@ -80,7 +80,11 @@
 
   function ownershipBox() {
     const report = blockedReport();
-    return report ? h('div', { id: 'ownership-block' }, errorBox({ code: 'ownership', message: report.message, hint: report.reason })) : null;
+    if (!report) return null;
+    // Only the game file is in question, and the Setup page is where one press puts it right.
+    const fileOnly = (report.checks || []).every((check) => check.state !== 'fail' || check.id === 'game_file');
+    return h('div', { id: 'ownership-block' }, errorBox({ code: 'ownership', message: report.message, hint: report.reason },
+      fileOnly && state.page !== 'setup' ? h('div', { class: 'row' }, button('Open Setup', () => show('setup'), 'action')) : null));
   }
 
   // "Re-check": ask the headset again. A refusal that no longer applies is cleared.
@@ -247,7 +251,7 @@
       job.running ? h('div', { class: 'row' },
         button(job.cancelling ? 'Stopping…' : 'Cancel', cancelJob, 'plain', job.cancelling),
         h('span', { class: 'muted small' }, job.cancelling ? 'It stops as soon as the step in hand allows.'
-          : job.kind === 'patch' || job.kind === 'restore' ? 'Cancelling stops before the next step. A copy of the game file to the headset that has started is finished first.'
+          : job.kind === 'patch' || job.kind === 'restore' || job.kind === 'packs_sync' ? 'Cancelling stops before the next step. A copy of the game file to the headset that has started is finished first.'
           : 'Cancelling stops it and removes anything half-made.')) : null];
   }
 
@@ -255,7 +259,8 @@
   function outcomeParts(job) {
     return [
       job.result && job.result.message ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message)),
-        job.result.audio && job.result.audio.sha256 ? h('p', { class: 'small muted' }, 'sha256 ' + job.result.audio.sha256) : null) : null,
+        job.result.audio && job.result.audio.sha256 ? h('p', { class: 'small muted' }, 'sha256 ' + job.result.audio.sha256) : null,
+        (job.result.needs_pack || []).length ? h('div', { class: 'row', id: 'needs-pack-after' }, button('Open the Installed page', () => show('installed'), 'action')) : null) : null,
       job.note ? h('p', { class: 'muted', id: 'job-note' }, job.note) : null,
       job.error ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null];
   }
@@ -277,6 +282,7 @@
   // The page a job's own panel is on, and whether that page is the one in view.
   function jobPage(job) {
     if (job.kind === 'install') return job.context && job.context.review ? 'maintainer' : 'library';
+    if (job.kind === 'packs_sync') return state.page === 'installed' ? 'installed' : 'settings';
     return { patch: 'setup', restore: 'settings', helper_install: 'settings', helper_update: 'settings', submit: 'submit' }[job.kind] || 'library';
   }
 
@@ -350,6 +356,9 @@
     if (job.result && job.onDone) await job.onDone(job.result);
     if (state.job !== job) return undefined;       // what followed it has taken over (the send after the helper)
     if (job.kind === 'patch' || job.kind === 'restore') return loadModkit();
+    if (job.kind === 'packs_sync') { if (state.page === 'installed') loadInstalled(); return rerender(); }
+    // A send that rebuilt the game file changed what the game has.
+    if (job.kind === 'install' && job.result && job.steps.length === 9) { state.modkit = null; loadModkit(); }
     if (job.kind !== 'install') return rerender();
     // The game on the headset is not what the app thought (reinstalled, updated, restored): look again.
     if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { state.modkit = null; loadModkit(); }
@@ -360,7 +369,7 @@
   });
 
   function rerender() {
-    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, settings: () => { renderGamePanel(); renderHelperPanel(); },
+    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, settings: () => { renderGamePanel(); renderPacksPanel(); renderHelperPanel(); },
       make: () => {}, submit: renderSubmit, maintainer: renderMaintainer, about: () => {} })[state.page]();
     renderSongDialog();
     renderActivity();
@@ -417,7 +426,8 @@
       h('p', { class: 'mono muted' }, device.serial),
       device.usable ? gameLine : h('div', null, h('p', null, device.problem), h('p', null, device.fix)),
       device.ownership && !device.ownership.ok
-        ? errorBox({ code: 'ownership', message: device.ownership.message, hint: device.ownership.reason }) : null);
+        ? errorBox({ code: 'ownership', message: device.ownership.message, hint: device.ownership.reason },
+          (device.ownership.checks || []).every((check) => check.state !== 'fail' || check.id === 'game_file') ? h('div', { class: 'row' }, button('Open Setup', () => show('setup'), 'action')) : null) : null);
   }
 
   function renderDevices() {
@@ -490,7 +500,7 @@
     const pending = state.pending;
     state.pending = null;
     // The send that led here goes on, now that the game is ready for it.
-    if (pending && View.kitGate(state.modkit, pending.context.level.requires).state === 'ready') {
+    if (pending && View.kitGate(state.modkit, View.levelNeeds(pending.context.level)).state === 'ready') {
       show(pending.page);
       return send(pending.context);
     }
@@ -505,8 +515,12 @@
     show('setup');
   }
 
-  function patchGame() {
-    startJob('patch');
+  // "Patch my game". When a pack that levels on the headset need cannot be had, the job stops before anything is
+  // built and the person chooses: rebuild without it (those levels are marked as needing their pack), or cancel.
+  function patchGame(without) {
+    const job = begin('patch', null, { errorActions: (error) => error.code === 'packs_unavailable' ? h('div', { class: 'row', id: 'packs-unavailable' },
+      button('Rebuild without it', () => { state.job = null; patchGame(true); }, 'action'), button('Cancel', dismissJob, 'plain')) : null });
+    if (job) startJob('patch', without === true ? { request: { without_missing_packs: true } } : null, job);
   }
 
   async function confirmRestore() {
@@ -527,7 +541,7 @@
   function patchStep(reachable) {
     const status = state.modkit;
     const pending = state.pending;
-    const gate = pending ? View.kitGate(status, pending.context.level.requires) : null;
+    const gate = pending ? View.kitGate(status, View.levelNeeds(pending.context.level)) : null;
     const parts = [
       h('p', { id: 'patch-explained' }, 'Gunkata’s levels use enemies, colours and obstacles that the game does not ship. This step adds them to your own copy of the game, on your headset. '
         + 'Your original game file is backed up on this computer first, and you can put it back at any time (Settings, “Restore original game”). '
@@ -551,7 +565,9 @@
       parts.push(h('div', { class: 'panel', id: 'game-state' },
         h('div', { class: 'row spread' }, h('strong', null, 'Your game'), h('span', { class: 'status ' + (kind === 'patched' && !update ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
         h('p', { class: 'small muted' }, 'Pistol Whip ' + status.game.version + ' · ' + status.file.label),
-        kind === 'unknown' ? h('p', null, 'The app does not recognise this file, so it will not use it as a backup. If this computer has a backup of your original, patching puts a known file back; otherwise restore the game with the tool that changed it, or reinstall Pistol Whip.') : null,
+        kind === 'unknown' ? h('p', { id: 'game-unknown' }, status.backup_present
+          ? 'The app does not recognise this file: it was made by another tool, or by another computer that left no record of it. Press “Patch my game” to put a known file back, built from the backup of your original on this computer. ' + View.REBUILD_TIME
+          : 'The app does not recognise this file, so it will not use it as a backup, and this computer has no backup of your original. Restore the game with the tool that changed it, or reinstall Pistol Whip from the store.') : null,
         kind === 'missing' && status.backup_present ? h('p', { id: 'game-missing' }, 'The game’s data file is not on the headset: a copy to the headset did not finish (a cable that came out, a headset that switched off). Pistol Whip will not start until it has. Press “Patch my game” to copy it again; nothing that was already done is repeated. “Restore original game” in Settings puts the original back instead.') : null,
         h('div', { class: 'small muted', id: 'original-note' }, View.originalNote(status).lines.map((line) => h('p', null, line))),
         status.patcher_found ? null : h('p', null, h('span', { class: 'status bad' }, 'The patcher is not available. '), status.patcher_problem + ' Download the app again.')));
@@ -580,7 +596,7 @@
     const firstRun = !!state.overview && !state.overview.settings.setup_done;
     const word = { done: 'Done', current: 'Do this now', todo: 'Later' };
     const pending = state.pending;
-    const ready = !!pending && View.kitGate(state.modkit, pending.context.level.requires).state === 'ready';
+    const ready = !!pending && View.kitGate(state.modkit, View.levelNeeds(pending.context.level)).state === 'ready';
     setChildren(page('setup'), 
       h('h2', null, 'Set up Gunkata'),
       h('p', { class: 'lead' }, 'Five steps, once. You need your own copy of Pistol Whip on a Quest and a USB cable that carries data. Nothing else has to be installed.'),
@@ -690,7 +706,7 @@
 
   function sendRequest(context, extra) {
     const request = Object.assign({ slug: context.slug, audio: '', serial: state.serial, ignore_requirements: false, replace_existing: false,
-      review: context.review }, extra || {});
+      allow_rebuild: false, review: context.review }, extra || {});
     delete request.saveOnly;
     return request;
   }
@@ -707,6 +723,12 @@
       }
       if (error.code === 'already_installed') {
         return h('div', { class: 'row' }, button('Replace', () => startSend(context, Object.assign({}, extra, { replace_existing: true })), 'action'));
+      }
+      // The one question a level with enemies of its own asks. Yes: the game file is rebuilt, and the send goes on by itself.
+      if (error.code === 'needs_pack_rebuild') {
+        return h('div', { class: 'row', id: 'pack-rebuild' },
+          button('Rebuild my game file and send the level', () => startSend(context, Object.assign({}, extra, { allow_rebuild: true })), 'action'),
+          button('Not now', dismissJob));
       }
       return null;
     };
@@ -726,7 +748,7 @@
       try { state.modkit = await invoke('modkit_status', { serial: state.serial }); } catch (error) { state.modkitError = error; }
     }
     if (job && !current(job)) return false;
-    const gate = View.kitGate(state.modkit, context.level.requires);
+    const gate = View.kitGate(state.modkit, View.levelNeeds(context.level));
     if (gate.state === 'setup' || gate.state === 'update') {
       leadToSetup(context);
       return false;
@@ -888,7 +910,7 @@
   // Shown on a level only when the game on the headset cannot play it as it is: exactly which of Gunkata's
   // features are missing, and the one thing to do about it.
   function kitNotice(level, context) {
-    const gate = View.kitGate(state.modkit, level.requires);
+    const gate = View.kitGate(state.modkit, View.levelNeeds(level));
     if (gate.state === 'ready' || gate.state === 'unknown') return null;
     if (gate.state === 'setup') {
       return h('div', { class: 'panel', id: 'kit-notice' }, h('p', null, h('strong', null, 'Gunkata is not set up on your game yet.'),
@@ -934,6 +956,24 @@
     return 'The song is not part of the level, and the level has no link to it yet: you add your own file.';
   }
 
+  // Levels may bring enemies of their own unless that has been switched off for everyone (the remote config).
+  const packsOff = (level) => View.ownPacks(level).length > 0 && !!state.overview && state.overview.packs_enabled === false;
+
+  // The enemies a level brings: each pack with its picture and who made it. A maintainer also sees its figures.
+  function packsPanel(level, prefix, review) {
+    const packs = View.ownPacks(level);
+    if (!packs.length) return [];
+    return [h('h3', null, packs.length === 1 ? 'Its own enemies' : 'Its own enemies (' + packs.length + ' packs)'),
+      h('div', { id: 'level-packs' }, packs.map((pack) => h('div', { class: 'panel pack' },
+        pack.preview ? image(prefix + pack.preview, 'pack-preview', review) : null,
+        h('p', null, h('strong', null, pack.name || pack.id), pack.author ? ' by ' + pack.author : ''),
+        pack.description ? h('p', { class: 'small' }, pack.description) : null,
+        review ? h('p', { class: 'small muted pack-stats' }, View.packLine(pack, true) + (pack.license ? ' · ' + pack.license : '')) : null))),
+      packsOff(level) ? h('div', { class: 'panel error', id: 'packs-off' }, h('p', null, h('strong', null, 'This level is not available right now.')),
+          h('p', null, 'It brings its own enemies, and adding enemies to the game is switched off for the moment while a problem is looked at. Levels without their own enemies work as before.'))
+        : h('p', { class: 'small muted', id: 'packs-note' }, 'The app adds them to your game the first time you send the level, from the backup of your original. ' + View.REBUILD_TIME + ' They are data only, checked before use; nothing in a pack is run.')];
+  }
+
   function levelDetail(level, review) {
     const counts = level.counts || {};
     const enemies = Object.entries(counts.enemies || {}).map(([name, count]) => name + ' ' + count).join(', ');
@@ -957,8 +997,8 @@
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
           h('div', { class: 'row' }, button(busy() && state.job.kind === 'install' && sameContext(state.job.context, context) ? 'Working…' : review ? 'Send to headset as a test' : 'Send to headset',
-            () => send(context), 'action', busy() || !device || !!blockedReport()),
-            button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !device || !!blockedReport()),
+            () => send(context), 'action', busy() || !device || !!blockedReport() || packsOff(level)),
+            button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !device || !!blockedReport() || packsOff(level)),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
           device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
             : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))))),
@@ -967,6 +1007,7 @@
       sendPanel(context),
       state.linkError ? errorBox(state.linkError) : null,
       h('div', { class: 'frames' }, level.previews.map((path) => image(prefix + path, '', !!review))),
+      ...packsPanel(level, prefix, !!review),
       h('h3', null, 'The song'),
       h('p', null, songNote(level)),
       link ? h('div', { class: 'row' }, h('span', { class: 'mono link' }, link), button('Open link', () => openUrl(link))) : null,
@@ -1117,16 +1158,40 @@
       return setChildren(root, ...head, errorBox(error, h('div', { class: 'row' }, button('Try again', loadInstalled, 'action'))));
     }
     const notice = h('div', { id: 'installed-notice' });
+    // Enemies a removed level leaves in the game: kept unless the person asks (taking them out rebuilds the game file).
+    const leftBehind = () => {
+      const packs = state.orphans || [];
+      if (!packs.length) return null;
+      const names = packs.map((pack) => View.packLine(pack)).join(', ');
+      return h('div', { class: 'panel', id: 'orphan-packs' },
+        h('p', null, h('strong', null, 'The level is removed. Its enemies are still in your game: ' + names + '.')),
+        h('p', null, 'No level on the headset needs them now. Keeping them costs nothing and makes sending the level again quick. To take them out, ' + View.REBUILD_TIME),
+        h('div', { class: 'row' }, button('Keep them', () => { state.orphans = null; draw(); }, 'action', busy()),
+          button('Take them out of my game', () => { state.orphans = null; syncPacks(); draw(); }, 'plain', busy())));
+    };
+    // Levels whose enemies the game file was rebuilt without ("Rebuild without it"): they do not work as they are.
+    const needsPack = () => {
+      const lacking = levels.filter((level) => level.needs_pack);
+      if (!lacking.length) return null;
+      const names = lacking.map((level) => '“' + (level.title || level.name) + '”').join(', ');
+      return h('div', { class: 'panel', id: 'needs-pack' },
+        h('p', null, h('strong', null, (lacking.length === 1 ? 'This level needs its enemy pack: ' : 'These levels need their enemy packs: ') + names + '.')),
+        h('p', null, 'The game file on your headset does not hold ' + (lacking.length === 1 ? 'its' : 'their') + ' enemies: it was rebuilt without them because the pack could not be found, or the level was copied here by another tool. '
+          + (lacking.length === 1 ? 'It does' : 'They do') + ' not work until you send ' + (lacking.length === 1 ? 'it' : 'them') + ' again from the library, which fetches the pack and adds it to your game.'),
+        h('div', { class: 'row' }, button(state.removing === 'needs-pack' ? 'Removing…' : lacking.length === 1 ? 'Remove it from the headset' : 'Remove them from the headset', () => removeLacking(lacking), 'plain', !!state.removing || busy()),
+          button('Open the library', () => show('library'), 'plain')));
+    };
     const draw = () => {
       const working = !!state.removing;
       const rows = View.olderCopies(levels).map(({ level, older, tidy }) => h('tr', null,
         h('td', null, h('div', null, h('strong', null, level.title || level.name)), h('div', { class: 'mono muted' }, level.name),
           older ? h('div', { class: 'small' }, h('span', { class: 'status warn' }, 'Older copy'), ' of a level that is on the headset in a newer one.') : null,
+          level.needs_pack ? h('div', { class: 'small needs-pack' }, h('span', { class: 'status warn' }, 'Needs its enemy pack'), ' The game file on your headset does not hold this level’s enemies, so it will not work. Send it again from the library to add them, or remove it.') : null,
           tidy ? h('div', { class: 'row tidy' }, button(state.removing === 'older:' + level.stem ? 'Removing…' : 'Remove older versions of this level', () => removeOlder(level, tidy), 'plain', working),
             h('span', { class: 'small muted' }, tidy === 1 ? '1 older copy is on the headset too.' : tidy + ' older copies are on the headset too.')) : null),
         h('td', null, level.location === 'mix' ? 'Imported' : 'Waiting for the game’s next start'),
         h('td', null, button(state.removing === level.location + ':' + level.name ? 'Removing…' : 'Remove', () => remove(level), 'danger', working))));
-      setChildren(root, ...head, notice, levels.length
+      setChildren(root, ...head, notice, needsPack(), leftBehind(), jobPanel('packs_sync'), levels.length
         ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
         : h('div', { class: 'panel' }, h('p', { class: 'muted' }, 'No custom levels on this headset yet.'),
           h('div', { class: 'row' }, button('Open the library', () => show('library'), 'action'), button('Make a level', () => show('make')))));
@@ -1150,7 +1215,17 @@
     const remove = async (level) => {
       const sure = await dialog.confirm('Remove "' + (level.title || level.name) + '" from the headset?\n\nPistol Whip is closed first. Scores for this level kept by the game may be lost.',
         { title: 'Remove level', kind: 'warning' });
-      if (sure) await removing(level.location + ':' + level.name, () => invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location }));
+      if (sure) await removing(level.location + ':' + level.name, async () => {
+        state.orphans = await invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location });
+      });
+    };
+    const removeLacking = async (lacking) => {
+      const sure = await dialog.confirm('Remove from the headset?\n\n' + lacking.map((level) => level.title || level.name).join('\n') + '\n\nPistol Whip is closed first. Scores for these levels kept by the game may be lost.',
+        { title: 'Remove levels', kind: 'warning' });
+      if (sure) await removing('needs-pack', async () => {
+        for (const level of lacking) await invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location });
+        state.orphans = null;
+      });
     };
     const removeOlder = async (level, count) => {
       const names = levels.filter((other) => other.older && other.stem === level.stem).map((other) => other.name);
@@ -1159,6 +1234,13 @@
       if (sure) await removing('older:' + level.stem, () => invoke('remove_older', { serial: state.serial, stem: level.stem }));
     };
     return draw();
+  }
+
+  // Build the game file again with only the enemy packs the levels on the headset need. A job like patching.
+  function syncPacks(then) {
+    const job = begin('packs_sync', null, { onDone: async () => { state.modkit = null; await loadModkit(); if (then) await then(); renderPacksPanel(); } });
+    if (job) startJob('packs_sync', {}, job);
+    return job;
   }
 
   // ---------------------------------------------------------------- Make a level
@@ -1219,7 +1301,7 @@
       h('p', { id: 'make-next' }, 'The assistant listens to the song, drafts a chart and a world, builds the level, runs the repository’s checks, sends it to your headset, then asks how it played.'),
       h('h3', null, 'When you are happy'),
       h('p', null, 'Offer it to the library: ', button('Submit it here', () => show('submit'), 'action')),
-      h('p', { class: 'small muted', id: 'make-kit' }, 'If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link in the submission. The level is added to the library after the kit change is released.'),
+      h('p', { class: 'small muted', id: 'make-kit' }, 'Your level can have enemies of its own: ask your assistant to make them as a pack (docs/packs.md in the repository). They travel with the level, and the app adds them to a player’s game when the level is installed. Only something a pack cannot carry (a new mechanism, player guns, sounds) needs a pull request on the Gunkata repository.'),
       state.linkError ? errorBox(state.linkError) : null);
   }
 
@@ -1247,6 +1329,11 @@
       form.title = found.title;
       form.seconds = found.seconds;
       form.requires = found.requires || [];
+      form.packs = (found.packs || []).filter((pack) => !pack.builtin);
+      form.packsFound = found.packs_found !== false;
+      form.packsDir = found.packs_dir || '';
+      form.needsKitChange = !!found.needs_kit_change;
+      if (!form.needsKitChange) form.draft.kit_pull_request = '';
     } catch (error) {
       // Not a level the library takes (a stock-game level, for one): the reason is shown and nothing is kept of it.
       form.error = error;
@@ -1309,7 +1396,12 @@
       h('div', { class: 'row' }, button(form.reading ? 'Reading the level…' : draft.level_zip ? 'Choose another level…' : 'Choose the built level (.zip)…', chooseLevelZip, draft.level_zip ? 'plain' : 'action', busy() || form.reading),
         h('span', { class: 'mono muted' }, draft.level_zip)),
       form.title ? h('p', { id: 'submit-level' }, h('strong', null, form.title), ' · ' + View.clock(form.seconds)
-        + ((form.requires || []).length ? ' · uses ' + form.requires.map(View.featureName).join(', ') : '')) : null];
+        + ((form.requires || []).length ? ' · uses ' + form.requires.map(View.featureName).join(', ') : '')) : null,
+      form.title && (form.packs || []).length ? h('p', { id: 'submit-packs' }, 'It brings its own enemies: ' + form.packs.map((pack) => View.packLine(pack)).join(', ')
+        + '. They are packed and checked with the level; nothing else is needed for them.') : null,
+      form.title && (form.packs || []).length && !form.packsFound ? h('div', { class: 'panel error', id: 'submit-packs-missing' },
+        h('p', null, h('strong', null, 'The level’s enemy pack is not beside the ZIP.')),
+        h('p', null, 'The builder writes it next to the level, in the folder ', h('span', { class: 'mono' }, form.packsDir), '. Keep the two together (or build the level again), then choose the ZIP again.')) : null];
     if (draft.level_zip) {
       parts.push(h('h3', null, '2. About it'),
         ...input('source_url', 'Link to the recording', 'Where the exact recording you charted to can be found, normally its YouTube page. Players’ copies of the app fetch the song from it. Required.', { placeholder: 'https://' }),
@@ -1318,7 +1410,9 @@
         ...input('level_version', 'Version of the level', 'Three numbers. 1.0.0 for a new level; raise it when you submit a revision of one that is already in the library.', { placeholder: '1.0.0' }),
         ...input('description', 'Description', 'A sentence or two about the level.', { rows: '3' }),
         ...input('tags', 'World or theme tags', 'Short words, separated by commas. For example: neon, city, chase.'),
-        ...input('kit_pull_request', 'Kit pull request link (optional)', 'If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link here. The level is added to the library after the kit change is released.', { placeholder: 'https://github.com/mikecerisano/gunkata/pull/…' }),
+        // Enemies and colours travel with the level as packs. Only a level that needs something packs cannot carry (a new
+        // mechanism, a player gun, sounds) needs a change to the kit itself, and only then is its link asked for.
+        ...(form.needsKitChange ? input('kit_pull_request', 'Kit pull request link', 'Your level uses something that is not in Gunkata and that a pack cannot carry (' + View.levelNeeds({ requires: form.requires, packs: form.packs }).filter((feature) => !((state.modkit && state.modkit.kit_features) || []).includes(feature)).map(View.featureName).join(', ') + '). Open a pull request on the Gunkata repository with the change to the mod kit (your assistant can do this for you) and put its link here. The level is added to the library after that change is released.', { placeholder: 'https://github.com/mikecerisano/gunkata/pull/…' }) : []),
         h('h3', null, '3. The audio'),
         h('p', null, 'Levels are shared without their song. Include the audio only if it is yours to share.'),
         h('label', { class: 'inline', for: 'submit-include' }, include, ' Include the audio: I have the right to share it'),
@@ -1445,6 +1539,7 @@
   // ---------------------------------------------------------------- Settings
 
   function renderSettings() {
+    loadPacks();
     const root = page('settings');
     const settings = state.overview.settings;
     const notice = h('div');
@@ -1519,6 +1614,8 @@
       notice,
       h('h3', null, 'Your game'),
       h('div', { id: 'game-panel' }),
+      h('h3', null, 'Enemy packs'),
+      h('div', { id: 'packs-panel' }),
       h('h3', null, 'Song helper'),
       h('div', { class: 'panel', id: 'helper-panel' }),
       h('h3', null, 'Updates'),
@@ -1637,6 +1734,55 @@
       status && original.restore ? h('p', { class: 'small muted' }, '“Restore original game” copies your own untouched game file back to the headset. Gunkata’s levels then stop working until you set it up again; the backup stays where it is.') : null,
       jobPanel('restore')));
     renderActivity();
+  }
+
+  // Settings, "Enemy packs": the enemies in the game and on this computer, who made them, which levels use them.
+  async function loadPacks() {
+    try {
+      state.packs = await invoke('enemy_packs', { serial: state.serial || '' });
+      state.packsError = null;
+    } catch (error) {
+      state.packsError = error;
+    }
+    renderPacksPanel();
+  }
+
+  async function removePack(pack) {
+    state.packsError = null;
+    const drop = async () => {
+      try { await invoke('remove_pack', { serial: state.serial || '', sha256: pack.sha256 }); } catch (error) { state.packsError = error; }
+      return loadPacks();
+    };
+    if (pack.in_game) {
+      const sure = await dialog.confirm('Take "' + (pack.name || pack.id) + '" out of your game?\n\nNo level on the headset needs it. ' + View.REBUILD_TIME + ' Pistol Whip is closed during the copy.',
+        { title: 'Remove enemy pack', kind: 'warning' });
+      if (!sure) return undefined;
+      return syncPacks(drop);
+    }
+    return drop();
+  }
+
+  function renderPacksPanel() {
+    const root = document.getElementById('packs-panel');
+    if (!root) return;
+    const packs = state.packs;
+    const off = !!state.overview && state.overview.packs_enabled === false;
+    const row = (pack) => {
+      const used = (pack.used_by || []).length;
+      const where = pack.builtin ? 'Part of Gunkata' : [pack.in_game ? 'in your game' : 'not in your game', pack.stored ? View.sizeText(pack.stored_bytes) + ' on this computer' : null].filter(Boolean).join(' · ');
+      return h('tr', { class: 'pack-row' },
+        h('td', null, h('div', null, h('strong', null, pack.name || pack.id), pack.author ? ' by ' + pack.author : ''), h('div', { class: 'small muted' }, where)),
+        h('td', { class: 'small' }, pack.builtin ? 'Every Gunkata level may use it' : used ? 'Used by ' + pack.used_by.join(', ') : 'No level on the headset uses it'),
+        h('td', null, pack.builtin ? null : button('Remove', () => removePack(pack), 'danger', busy() || used > 0)));
+    };
+    setChildren(root, h('div', { class: 'panel' },
+      h('p', { class: 'small muted' }, 'A level can bring its own enemies as a pack of plain data. The app checks each pack and adds it to your game when you send the level. Marines and Programs come with Gunkata.'),
+      off ? h('p', { id: 'packs-switched-off' }, h('span', { class: 'status warn' }, 'Adding enemies is switched off for the moment.'), ' Levels that bring their own are not available right now; everything else works.') : null,
+      state.packsError ? errorBox(state.packsError) : null,
+      !packs ? h('p', { 'aria-live': 'polite' }, 'Looking…')
+        : packs.length ? h('table', { id: 'packs-table' }, h('tbody', null, packs.map(row)))
+        : h('p', { class: 'muted' }, 'None yet.'),
+      jobPanel('packs_sync')));
   }
 
   function showMaintainerTab() {

@@ -52,9 +52,9 @@ You need an Apple-silicon Mac, a Meta Quest in developer mode with a USB cable, 
 
 How it fits together:
 
-- **Setting up patches your own copy of the game once.** That one patch adds everything in Gunkata's kit: all of its enemy sets (today the Space-Marine-style *Marines* and the neon *Programs*), the paint colours, the invisible rising obstacles, the projectile and death effects, and the boltgun. Levels do not install enemies.
-- **A level is a small file**, about half a megabyte without its song. It carries its own chart, scenery, set pieces and lighting, and names the kit enemy set and obstacles it uses. Sending one is quick and changes nothing in the game itself.
-- **New enemy sets arrive with app updates, not inside levels.** When a level needs something your installed kit does not have yet, the app says so and offers "Update Gunkata on your game", which patches again from the backup.
+- **Setting up patches your own copy of the game once.** That one patch adds everything in Gunkata's kit: its own enemy sets (the Space-Marine-style *Marines* and the neon *Programs*), the paint colours, the invisible rising obstacles, the projectile and death effects, and the boltgun.
+- **A level is a small file**, about half a megabyte without its song. It carries its own chart, scenery, set pieces and lighting, and names the enemy set and obstacles it uses. Sending one is quick and, for a level on the built-in enemies, changes nothing in the game itself.
+- **A level can bring its own enemies.** They come with the level as a data-only pack: models, colours and options, nothing that runs. The app adds them to your game when you install the level, the first time: Gunkata rebuilds your game file from the backup and copies it to the headset (about 1.5 GB), which usually takes one to two minutes. After that it takes no extra time. The built-in sets are already there.
 - **Your original game file is backed up on your computer**, and "Restore original game" puts it back.
 
 ### The three levels
@@ -231,7 +231,7 @@ Some things a level might want are not in the game. The kit (`modkit/`) adds the
 - flat and painted prop materials;
 - a boltgun that replaces the default pistol's mesh and sound.
 
-The patch is made once per game, not once per level: a level only names the enemy set and obstacles it uses, and installing one changes nothing in the game. Something new, such as a third enemy set, is added to the kit here in the repository and reaches players with an app update, when the app offers "Update Gunkata on your game" and patches again from the backup. To add an enemy set, contribute it to the kit.
+The patch is made once per game, not once per level: a level names the enemy set and obstacles it uses, and installing a level on the built-in sets changes nothing in the game. A level with enemies of its own carries them as an asset pack, plain data that the kit reads and checks ([docs/packs.md](docs/packs.md)); the app then builds the game file again from your backup with that pack added, once per pack. Only what a pack cannot express (a new mechanism, player guns, sounds) is added to the kit here in the repository and reaches players with an app update.
 
 Nothing a stock level uses is changed, the kit refuses any file but the original 1.6.0.2 one, and putting your saved original back ("Restore original game", or reinstalling the game) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
 
@@ -244,10 +244,10 @@ Nothing a stock level uses is changed, the kit refuses any file but the original
   <img src="docs/media/capture-grid-2.jpg" width="49%" alt="Programs in the headset: two figures behind orange shields on a dark neon road">
 </p>
 
-The two enemy sets in the headset (above), and as model sheets drawn by the project's model viewer, whose colours differ from the game's (below).
+The two enemy sets in the headset (above), and as model sheets drawn by the project's model viewer (below). The sheets are desk renders: enemy bodies are drawn as an approximation of the tinted silhouettes the headset shows, and their colours differ from the game's.
 
 <p align="center">
-  <img src="docs/media/models-marines.png" alt="Model viewer render of the Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun, all in blue armour" width="1280">
+  <img src="docs/media/models-marines.png" alt="Model viewer render of the Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun, all in armour tinted blue-violet" width="1280">
   <img src="docs/media/models-programs.png" alt="Model viewer render of the Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire" width="1280">
 </p>
 
@@ -273,7 +273,7 @@ Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest
 
 - **Other platforms.** The Steam version first. The mod kit and the app's checks are written for the Quest build only.
 - **The app on Windows and Linux.** It has only ever been built and run on a Mac.
-- **More worlds and enemy sets.** How the worlds are built is in [docs/worlds.md](docs/worlds.md). A world travels inside its level; an enemy set is contributed to the kit ([modkit/README.md](modkit/README.md)) and reaches players with an app update.
+- **More worlds and enemy sets.** How the worlds are built is in [docs/worlds.md](docs/worlds.md). A world travels inside its level, and so can its enemies, as an asset pack made with `python3 -m gunkata pack` ([docs/packs.md](docs/packs.md)).
 - **Playtests.** Headset reports on the example levels, with the game version and what felt off and where.
 
 ## Status

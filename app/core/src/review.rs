@@ -45,7 +45,7 @@ pub fn read(folder: &Path) -> Result<Item> {
     let manifest = std::fs::read_to_string(pack.join("manifest.json")).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .ok_or_else(|| not_a_review(folder, "the packed level has no readable manifest"))?;
     let level = library::entry_from_manifest(slug, &manifest)
-        .ok_or_else(|| not_a_review(folder, &format!("the level is not in sharing format {}", library::FORMAT)))?;
+        .ok_or_else(|| not_a_review(folder, &format!("the level is not in sharing format {} or {}", library::FORMAT, library::FORMAT_PACKS)))?;
     let problems = record["problems"].as_array().map(|list| list.iter().map(|problem| Problem {
         code: problem["code"].as_str().unwrap_or("").to_string(), message: problem["message"].as_str().unwrap_or("").to_string() }).collect()).unwrap_or_default();
     Ok(Item { folder: folder.to_path_buf(), pack, issue: record["issue"].as_u64().unwrap_or(0), author: record["author"].as_str().unwrap_or("").to_string(),

@@ -12,6 +12,7 @@ use crate::audio::resample::resample;
 use crate::audio::vorbis;
 use crate::error::{err, io, AppError, Result};
 use crate::library::link_problem;
+use crate::packs::PackRef;
 use crate::platform;
 use crate::proc::{self, Limits};
 use crate::sequences;
@@ -89,6 +90,30 @@ pub struct Described {
     pub seconds: f64,
     /// The kit features the level uses. Never empty: a stock-game level is refused.
     pub requires: Vec<String>,
+    /// The enemy packs the level says it needs (its `gunkata.pw_meta`), the kit's own included.
+    pub packs: Vec<PackRef>,
+    /// The folder beside the ZIP that holds the level's own packs (`Name.packs`), and whether every one is in it.
+    pub packs_dir: String,
+    pub packs_found: bool,
+    /// The level uses something neither Gunkata nor its own packs provide: only then is a change to the kit
+    /// (and the "Kit pull request link" field) called for.
+    pub needs_kit_change: bool,
+}
+
+/// The features a level may use without bringing anything: the kit's own, as known_builds.json lists them.
+fn kit_features() -> Vec<String> {
+    crate::modkit::kit_features()
+}
+
+/// What a level needs that packs cannot express and this Gunkata does not have.
+pub fn beyond_packs(requires: &[String], packs: &[PackRef]) -> Vec<String> {
+    let kit = kit_features();
+    crate::packs::beyond(requires, packs).into_iter().filter(|feature| !kit.contains(feature) && !feature.starts_with("material:")).collect()
+}
+
+/// The folder a level's own packs are kept in, beside its ZIP: `Name.zip` -> `Name.packs`.
+pub fn packs_dir(level_zip: &Path) -> PathBuf {
+    level_zip.with_extension("packs")
 }
 
 fn not_a_level(why: &str) -> AppError {
@@ -101,6 +126,7 @@ struct Opened {
     has_sequences: bool,
     /// Kit features the level uses, found the way `tools/share_level.py` finds them.
     requires: Vec<String>,
+    packs: Vec<PackRef>,
 }
 
 /// The library and this app carry Gunkata (mod-kit) levels only. A level that uses nothing the kit adds is
@@ -138,7 +164,14 @@ fn open(level_zip: &Path) -> Result<Opened> {
     if requires.is_empty() {
         return Err(stock_level());
     }
-    Ok(Opened { level, song, has_sequences, requires })
+    // The packs the builder recorded (gunkata.pw_meta, "requires.packs"). Their files are beside the ZIP, never in it.
+    let mut packs: Vec<PackRef> = match find("gunkata.pw_meta") {
+        Some(entry) => serde_json::from_slice::<serde_json::Value>(&entry.content()?).ok()
+            .and_then(|meta| serde_json::from_value(meta["requires"]["packs"].clone()).ok()).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    crate::packs::mark(&mut packs);
+    Ok(Opened { level, song, has_sequences, requires, packs })
 }
 
 /// Read the names a built level carries, for the form.
@@ -148,7 +181,12 @@ pub fn describe(level_zip: &Path) -> Result<Described> {
     let title = if text("sceneDisplayName").is_empty() { level_zip.file_stem().map(|stem| stem.to_string_lossy().to_string()).unwrap_or_default() } else { text("sceneDisplayName") };
     let song_title = title.split_once(" - ").map_or(title.clone(), |(song, _)| song.trim().to_string());
     let seconds = vorbis::ogg_info(&opened.song).map(|info| info.seconds).unwrap_or(0.0);
-    Ok(Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds, requires: opened.requires.clone() })
+    let dir = packs_dir(level_zip);
+    let own = crate::packs::needed(&opened.packs);
+    let packs_found = own.iter().all(|pack| crate::device::safe_name(&pack.id).is_ok_and(|id| dir.join(id).join("pack.json").is_file()));
+    Ok(Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds,
+                   needs_kit_change: !beyond_packs(&opened.requires, &opened.packs).is_empty(), requires: opened.requires.clone(),
+                   packs: opened.packs.clone(), packs_dir: dir.to_string_lossy().to_string(), packs_found })
 }
 
 /// The share helper: the one named in Settings (tests, development), else the one inside the app.
@@ -287,10 +325,45 @@ pub fn repository_ok(repository: &str) -> bool {
     name(parts.next()) && name(parts.next()) && parts.next().is_none()
 }
 
+/// Every file under `folder`, as paths with forward slashes: the packed level's files, and its packs in `packs/<id>/`.
+fn files_under(folder: &Path, prefix: &str, depth: usize, names: &mut Vec<String>) -> Result<()> {
+    for entry in std::fs::read_dir(folder).map_err(|error| io("Could not read the packed level", error))?.filter_map(|entry| entry.ok()) {
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        let kind = entry.file_type().map_err(|error| io("Could not read the packed level", error))?;
+        if kind.is_file() {
+            names.push(name);
+        } else if kind.is_dir() && depth < 4 && (depth > 0 || name == "packs") {
+            files_under(&entry.path(), &format!("{name}/"), depth + 1, names)?;
+        }
+    }
+    Ok(())
+}
+
+/// What the checks say about a level's packs, in words for the person who made the level. None: not about packs.
+pub fn pack_problem(code: &str, message: &str) -> Option<(String, String)> {
+    let (plain, hint) = match code {
+        "missing_pack" => ("The level's enemy pack is not beside the ZIP.",
+                           "The builder writes it next to the level: for \"Name.zip\" the folder \"Name.packs\". Keep the two together (or build the level again) and choose the ZIP again."),
+        "bad_pack" => ("The level's enemy pack is not one Gunkata can use.",
+                       "Build the pack again with the builder (python3 -m gunkata pack build) and check it (python3 -m gunkata pack validate); then build the level again."),
+        "pack_mismatch" => ("The enemy pack beside the ZIP is not the one this level was built with.",
+                            "Build the level again, so that the ZIP and its \"Name.packs\" folder belong together."),
+        "pack_validator_unavailable" => ("This copy of the app cannot check enemy packs.", "Download the app again."),
+        "pack_collision" => ("The library already has enemies with this name, or this pack in another version.",
+                             "Give your pack and its enemy set a name of their own (or use exactly the pack that is in the library), then build the level again."),
+        "unexpected_pack_file" => ("The enemy pack holds a file that does not belong in a pack.",
+                                   "A pack is pack.json and the mesh files it lists, nothing else. Build the pack again with the builder."),
+        "executable_in_pack" => ("The enemy pack holds a program. A pack is data only.", "Remove it: build the pack again with the builder."),
+        "packs_too_large" => ("The level's enemy packs are too large.", "A level may bring at most 4 packs and 8 MB of them. Use fewer triangles or fewer packs."),
+        _ => return None,
+    };
+    Some((plain.to_string(), format!("{hint} (The check said: {})", message.trim())))
+}
+
 /// `folder` as a ZIP whose one top folder is the slug: the submission file.
 fn zip_folder(folder: &Path, slug: &str) -> Result<Vec<u8>> {
-    let mut names: Vec<String> = std::fs::read_dir(folder).map_err(|error| io("Could not read the packed level", error))?
-        .filter_map(|entry| entry.ok()).filter(|entry| entry.path().is_file()).map(|entry| entry.file_name().to_string_lossy().to_string()).collect();
+    let mut names = Vec::new();
+    files_under(folder, "", 0, &mut names)?;
     names.sort();
     let mut entries = Vec::new();
     for name in names {
@@ -367,14 +440,29 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
             if packed["code"] == "stock_level" {
                 return Err(stock_level());
             }
+            let code = packed["code"].as_str().unwrap_or("");
+            if let Some((plain, hint)) = pack_problem(code, packed["message"].as_str().unwrap_or("")) {
+                return Err(err(code, plain, format!("{hint} No file was made.")));
+            }
             return Err(err(packed["code"].as_str().unwrap_or("share_helper_failed"), packed["message"].as_str().unwrap_or("The level could not be packed.").to_string(), ""));
         }
         let slug = crate::device::safe_name(packed["slug"].as_str().unwrap_or(""))?.to_string();
         let folder = packs.join(&slug);
         on_progress("Checking the level");
-        let (_, report) = run_helper(env, &["validate".as_ref(), "--strict".as_ref(), "--json".as_ref(), folder.as_os_str()], cancel)?;
-        let list = |value: &serde_json::Value| value.as_array().map(|problems| problems.iter().map(|problem| Problem {
-            code: problem["code"].as_str().unwrap_or("").to_string(), message: problem["message"].as_str().unwrap_or("").to_string() }).collect::<Vec<_>>()).unwrap_or_default();
+        // With the library at hand, names that are taken there (a pack id, an enemy set) are refused here, not after submitting.
+        let index = crate::library::parse_source(env.library_source()).ok()
+            .and_then(|source| crate::library::local_index(&source, &env.data.join("library-cache"))).filter(|_| !opened.packs.is_empty());
+        let mut check: Vec<&std::ffi::OsStr> = vec!["validate".as_ref(), "--strict".as_ref(), "--json".as_ref()];
+        if let Some(index) = &index {
+            check.push("--index".as_ref());
+            check.push(index.as_os_str());
+        }
+        check.push(folder.as_os_str());
+        let (_, report) = run_helper(env, &check, cancel)?;
+        let list = |value: &serde_json::Value| value.as_array().map(|problems| problems.iter().map(|problem| {
+            let (code, message) = (problem["code"].as_str().unwrap_or(""), problem["message"].as_str().unwrap_or(""));
+            Problem { code: code.to_string(), message: pack_problem(code, message).map(|(plain, hint)| format!("{plain} {hint}")).unwrap_or_else(|| message.to_string()) }
+        }).collect::<Vec<_>>()).unwrap_or_default();
         let mut problems = list(&report["problems"]);
         problems.extend(list(&report["levels"][0]["problems"]));
         let passed = report["ok"] == true && problems.is_empty();
@@ -405,4 +493,25 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
     })();
     let _ = std::fs::remove_dir_all(&work);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_submission_file_carries_the_levels_packs_and_their_pictures_and_nothing_else_from_below() {
+        let dir = std::env::temp_dir().join(format!("gunkata-submit-zip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("packs/test.sentinels/meshes")).unwrap();
+        std::fs::create_dir_all(dir.join("stray/deep")).unwrap();
+        for name in ["manifest.json", "level.gunkata.zip", "cover.png", "pack-test.sentinels.png", "packs/test.sentinels/pack.json",
+                     "packs/test.sentinels/meshes/body.mesh", "stray/deep/x.bin"] {
+            std::fs::write(dir.join(name), name.as_bytes()).unwrap();
+        }
+        let names: Vec<String> = levelzip::read(&zip_folder(&dir, "my-level").unwrap()).unwrap().into_iter().map(|entry| entry.name).collect();
+        assert_eq!(names, ["my-level/cover.png", "my-level/level.gunkata.zip", "my-level/manifest.json", "my-level/pack-test.sentinels.png",
+                           "my-level/packs/test.sentinels/meshes/body.mesh", "my-level/packs/test.sentinels/pack.json"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -10,6 +10,7 @@ use crate::device::{self, OBB_NAME, OBB_PATH};
 use crate::error::{err, io, Result};
 use crate::hashing::sha256_file;
 use crate::jobs::{done, skipped, Job};
+use crate::packs::PackRef;
 use crate::proc::{self, Limits};
 use crate::settings::write_atomic;
 use crate::{platform, Env};
@@ -25,6 +26,20 @@ pub struct KnownFile {
     pub game_version: String,
     pub label: String,
     pub features: Vec<String>,
+    /// The asset packs in the build, as the helper recorded them. Empty for the original and for builds made before packs.
+    #[serde(default)]
+    pub packs: Vec<PackRef>,
+    /// The helper's one hash for "which build is this": its source, the game file, the options and the packs.
+    #[serde(default)]
+    pub build_key: String,
+}
+
+/// One of the kit's own asset packs (`builtin_packs` in known_builds.json): inside the helper, never a file here.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct BuiltinPack {
+    pub id: String,
+    pub version: String,
+    pub sha256: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -32,11 +47,42 @@ struct KnownList {
     supported_game_version: String,
     kit_features: Vec<String>,
     files: Vec<KnownFile>,
+    #[serde(default)]
+    builtin_packs: Vec<BuiltinPack>,
+}
+
+pub fn builtin_packs() -> Vec<BuiltinPack> {
+    bundled().builtin_packs
+}
+
+/// The packs a build holds besides the kit's own: what they are and their folders in the pack store, by id.
+#[derive(Debug, Clone, Default)]
+pub struct Extra {
+    pub refs: Vec<PackRef>,
+    pub folders: Vec<PathBuf>,
+}
+
+impl Extra {
+    fn hashes(&self) -> Vec<String> {
+        let mut hashes: Vec<String> = self.refs.iter().map(|pack| pack.sha256.clone()).collect();
+        hashes.sort();
+        hashes
+    }
+}
+
+/// Where a copy of the build's JSON goes on the headset, beside the game file: a hint the hash confirms.
+pub fn sidecar_path() -> String {
+    format!("{OBB_PATH}.gunkata.json")
 }
 
 fn bundled() -> KnownList {
     // One list for the app and the helper: the mod kit's own.
     serde_json::from_str(include_str!("../../../modkit/known_builds.json")).expect("known_builds.json is valid")
+}
+
+/// The features of the kit this app carries (the default build: the base and the kit's own packs).
+pub fn kit_features() -> Vec<String> {
+    bundled().kit_features
 }
 
 pub fn supported_version() -> String {
@@ -90,6 +136,11 @@ pub struct State {
     pub built_gun_entry: bool,
     pub kit_version: String,
     pub verified: bool,
+    /// sha256 of the packs the build was asked to hold besides the kit's own, sorted.
+    pub built_extra: Vec<String>,
+    /// Every pack in the build, and its build key, as the helper reported them.
+    pub built_packs: Vec<PackRef>,
+    pub build_key: String,
 }
 
 fn load_state(data: &Path) -> State {
@@ -113,6 +164,63 @@ pub struct GameFile {
     pub sha256: String,
     pub label: String,
     pub features: Vec<String>,
+    /// The asset packs in it, the kit's own included, when the build's record says.
+    pub packs: Vec<PackRef>,
+    pub build_key: String,
+}
+
+impl GameFile {
+    pub fn has_pack(&self, sha256: &str) -> bool {
+        self.kind == "patched" && self.packs.iter().any(|pack| pack.sha256 == sha256)
+    }
+}
+
+/// `game_file`, and for a file this computer has no record of, the record on the headset: the JSON the app
+/// that built the file left beside it. It is believed only when the helper says it describes a file with
+/// exactly this hash; then it is remembered like a build made here.
+pub fn game_file_hinted(env: &Env, adb: &Adb) -> Result<GameFile> {
+    let file = game_file(adb, &env.data)?;
+    if file.kind != "unknown" || !adb.exists(&sidecar_path()).unwrap_or(false) {
+        return Ok(file);
+    }
+    let scratch = paths(&env.data).root.join("headset-record.json");
+    let learnt = (|| -> Result<Option<KnownFile>> {
+        std::fs::create_dir_all(paths(&env.data).root).map_err(|error| io("Could not create the mod kit folder", error))?;
+        adb.pull(&sidecar_path(), &scratch)?;
+        if std::fs::metadata(&scratch).map(|meta| meta.len() > 1 << 20).unwrap_or(true) {
+            return Ok(None);
+        }
+        let Ok(answer) = run_helper(env, &["packs".as_ref(), "list".as_ref(), scratch.as_os_str(), "--sha256".as_ref(), file.sha256.as_ref()],
+                                    Duration::from_secs(60), None, &|_| {}) else { return Ok(None) };
+        if answer["matches"] != true || answer["game_version"].as_str() != Some(supported_version().as_str()) {
+            return Ok(None);
+        }
+        let kit = answer["base"]["kit_version"].as_str().unwrap_or("").to_string();
+        Ok(Some(KnownFile { sha256: file.sha256.clone(), kind: "patched".into(), game_version: supported_version(),
+                            label: format!("Mod kit {kit} built on another computer").replace("  ", " "),
+                            features: serde_json::from_value(answer["features"].clone()).unwrap_or_default(),
+                            packs: packs_of(&answer["packs"]), build_key: answer["build_key"].as_str().unwrap_or("").to_string() }))
+    })();
+    let _ = std::fs::remove_file(&scratch);
+    match learnt {
+        Ok(Some(entry)) => {
+            remember_build(&env.data, entry)?;
+            Ok(classify(&file.sha256, &known_files(&env.data)))
+        }
+        _ => Ok(file),
+    }
+}
+
+fn packs_of(value: &serde_json::Value) -> Vec<PackRef> {
+    value.as_array().map(|list| list.iter().map(PackRef::from_helper).collect()).unwrap_or_default()
+}
+
+/// Leave the build's JSON beside the game file on the headset. A hint for another computer: failing to write it is not an error.
+fn push_sidecar(adb: &Adb, data: &Path) {
+    let local = sidecar(&paths(data).built);
+    if local.is_file() {
+        let _ = adb.push(&local, &sidecar_path());
+    }
 }
 
 /// Hash the game file on the headset and look it up. Hashing 1.5 GB takes the headset several
@@ -120,7 +228,7 @@ pub struct GameFile {
 pub fn game_file(adb: &Adb, data: &Path) -> Result<GameFile> {
     let stat = adb.shell_status(&format!("stat -c '%s %Y' {}", quote(OBB_PATH)), QUICK)?;
     if !stat.ok {
-        return Ok(GameFile { kind: "missing".into(), sha256: String::new(), label: "No game data file on the headset".into(), features: Vec::new() });
+        return Ok(GameFile { kind: "missing".into(), sha256: String::new(), label: "No game data file on the headset".into(), features: Vec::new(), packs: Vec::new(), build_key: String::new() });
     }
     let key = format!("{} {}", adb.serial.clone().unwrap_or_default(), stat.stdout.trim());
     let cache_path = paths(data).hash_cache;
@@ -144,8 +252,8 @@ pub fn game_file(adb: &Adb, data: &Path) -> Result<GameFile> {
 pub fn classify(sha256: &str, known: &[KnownFile]) -> GameFile {
     match known.iter().rev().find(|file| file.sha256 == sha256) {
         Some(file) => GameFile { kind: if file.kind == "original" { "stock" } else { "patched" }.into(), sha256: sha256.into(),
-                                 label: file.label.clone(), features: file.features.clone() },
-        None => GameFile { kind: "unknown".into(), sha256: sha256.into(), label: "Not a game file this app knows".into(), features: Vec::new() },
+                                 label: file.label.clone(), features: file.features.clone(), packs: file.packs.clone(), build_key: file.build_key.clone() },
+        None => GameFile { kind: "unknown".into(), sha256: sha256.into(), label: "Not a game file this app knows".into(), features: Vec::new(), packs: Vec::new(), build_key: String::new() },
     }
 }
 
@@ -162,7 +270,8 @@ pub fn feature_name(feature: &str) -> String {
         "enemySet:Programs" => "Program enemies",
         "materials:Paint" => "painted props",
         "materials:Flat" => "flat-colour props",
-        other => other,
+        // Enemies that come from a pack are called by their own name.
+        other => return other.strip_prefix("enemySet:").map(|set| format!("{set} enemies")).unwrap_or_else(|| other.to_string()),
     }.to_string()
 }
 
@@ -209,7 +318,7 @@ pub fn status(env: &Env, adb: &Adb) -> Result<Status> {
     let paths = paths(&env.data);
     let supported = supported_version();
     let kit = helper_version(env);
-    let file = game_file(adb, &env.data)?;
+    let file = game_file_hinted(env, adb)?;
     Ok(Status {
         version_supported: game.version == supported, supported_version: supported, game,
         original_elsewhere: file.kind == "patched" && !paths.backup.is_file(),
@@ -284,8 +393,17 @@ pub fn helper_version(env: &Env) -> Result<KitInfo> {
     }
 }
 
+/// A progress line of the helper that is a stage in plain words ("Reading the asset packs"), as opposed to one of
+/// the kit's own working lines (object counts, mesh layouts, file paths), which mean nothing to a player.
+pub fn stage_line(line: &str) -> bool {
+    let mut letters = line.chars();
+    letters.next().is_some_and(|first| first.is_ascii_uppercase()) && letters.next().is_some_and(|second| second.is_ascii_lowercase())
+        && !line.contains([':', '|', '[', '{', '"', '/', '\\', '=']) && !line.chars().any(|c| c.is_ascii_digit())
+}
+
 fn job_helper(env: &Env, job: &Job, args: &[&std::ffi::OsStr]) -> Result<serde_json::Value> {
-    run_helper(env, args, Duration::from_secs(2 * 3600), Some(job.cancel_flag()), &|line| job.note(line))
+    // Only the stages are shown under the running step; the kit's working lines are not for the window.
+    run_helper(env, args, Duration::from_secs(2 * 3600), Some(job.cancel_flag()), &|line| if stage_line(line) { job.note(line) })
 }
 
 /// The JSON the helper writes beside a file it built.
@@ -357,7 +475,7 @@ pub fn interrupted_hint(again: &str) -> String {
 /// Copy a game file to the headset, showing how far it is. Not cancellable: a game file that is half copied would not start.
 /// A copy that fails says what that means for the game and how to finish it (`again` is the button that does).
 fn push_game_file(adb: &Adb, local: &Path, job: &Job, again: &str) -> Result<()> {
-    let report = |have: u64, total: u64| job.portion(&format!("{} of {}", crate::install::size_text(have), crate::install::size_text(total)), have, total);
+    let report = |have: u64, total: u64| job.portion(&format!("Copying to the headset: {} of {}", crate::install::size_text(have), crate::install::size_text(total)), have, total);
     adb.push_watched(local, OBB_PATH, &crate::adb::Watch { cancel: None, on_bytes: Some(&report) }).map_err(|mut error| {
         error.message = format!("The copy of the game file to the headset did not finish. {}", error.message);
         error.hint = interrupted_hint(again);
@@ -378,11 +496,157 @@ pub const PATCH_STEPS: [&str; 6] = [
 pub struct Outcome {
     pub file: GameFile,
     pub message: String,
+    /// Titles of the levels on the headset whose enemies this build was made without (`patch`, `without_missing`).
+    pub needs_pack: Vec<String>,
 }
 
 /// Patch the player's game. Every step first looks for its own finished result, so running
 /// this again after a cancel, a pulled cable or a crash continues instead of starting over.
-pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
+///
+/// Levels on this headset that brought enemies of their own keep them when the game is patched again. When a pack
+/// one of them needs cannot be had, nothing is built (`packs_unavailable`) unless `without_missing` is set: then
+/// the build leaves those enemies out, and the levels are marked as needing their pack and named in the outcome.
+pub fn patch(env: &Env, adb: &Adb, job: &mut Job, without_missing: bool) -> Result<Outcome> {
+    let plan = crate::packs::for_patch(env, adb, without_missing)?;
+    let mut outcome = patch_with(env, adb, job, &plan.extra)?;
+    crate::packs::mark_needing(adb, &env.data, &plan.left_out)?;
+    if !plan.left_out.is_empty() {
+        outcome.needs_pack = plan.left_out.iter().map(|(_, title)| title.clone()).collect();
+        outcome.message = format!("Your game is patched, without the enemies of {}. {} not work until you send {} again from the library; you can remove {} on the Installed page.",
+                                  outcome.needs_pack.iter().map(|title| format!("\"{title}\"")).collect::<Vec<_>>().join(", "),
+                                  if outcome.needs_pack.len() == 1 { "That level does" } else { "Those levels do" },
+                                  if outcome.needs_pack.len() == 1 { "it" } else { "them" }, if outcome.needs_pack.len() == 1 { "it" } else { "them" });
+    }
+    Ok(outcome)
+}
+
+/// Build the patched file from the backup unless the one kept from an earlier run is this very build.
+/// Returns its sha256 and whether it was already there.
+fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra, state: &mut State) -> Result<(String, bool)> {
+    let data = &env.data;
+    let paths = paths(data);
+    let gun_entry = env.settings.modkit_gun_entry;
+    // A build kept from an older version of the app is not reused: "Update Gunkata on your game" builds again.
+    if !state.built_sha256.is_empty() && state.built_from_sha256 == original && state.built_gun_entry == gun_entry && state.built_extra == extra.hashes()
+        && state.kit_version == kit.kit_version && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
+        return Ok((state.built_sha256.clone(), true));
+    }
+    for stale in [paths.building.clone(), sidecar(&paths.building)] {
+        let _ = std::fs::remove_file(stale);
+    }
+    let mut args: Vec<&std::ffi::OsStr> = vec!["build".as_ref(), paths.backup.as_os_str(), paths.building.as_os_str(),
+                                               "--work".as_ref(), paths.work.as_os_str()];
+    if gun_entry {
+        args.push("--gun-entry".as_ref());
+    }
+    // The default build (the kit's own packs) is asked for as it always was; other packs are named after them.
+    if !extra.folders.is_empty() {
+        args.push("--packs".as_ref());
+        args.push("builtin".as_ref());
+        for folder in &extra.folders {
+            args.push(folder.as_os_str());
+        }
+    }
+    let result = job_helper(env, job, &args)?;
+    // The helper describes what it built (the same JSON it wrote beside the file); the app checks the hash itself.
+    let hash = sha256_file(&paths.building)?;
+    if result["output_sha256"].as_str() != Some(hash.as_str()) || result["input_sha256"].as_str() != Some(original) {
+        return Err(err("patcher_failed", "The patched file does not match what the patcher reported.",
+                       "Nothing on the headset was changed. Run the step again."));
+    }
+    let built_packs = packs_of(&result["packs"]);
+    if let Some(missing) = extra.refs.iter().find(|pack| !built_packs.iter().any(|built| built.sha256 == pack.sha256)) {
+        return Err(err("patcher_failed", format!("The patcher did not put the enemy pack \"{}\" into the file it built.", missing.label()),
+                       "Nothing on the headset was changed. Update the app and try again."));
+    }
+    let features: Vec<String> = serde_json::from_value(result["features"].clone()).unwrap_or_default();
+    for old in [paths.built.clone(), sidecar(&paths.built)] {
+        let _ = std::fs::remove_file(old);
+    }
+    std::fs::rename(sidecar(&paths.building), sidecar(&paths.built)).map_err(|error| io("Could not store the patched file's description", error))?;
+    std::fs::rename(&paths.building, &paths.built).map_err(|error| io("Could not store the patched file", error))?;
+    *state = State { built_sha256: hash.clone(), built_from_sha256: original.to_string(), built_features: features, built_gun_entry: gun_entry,
+                     kit_version: result["kit_version"].as_str().unwrap_or("").to_string(), verified: false, built_extra: extra.hashes(),
+                     built_packs, build_key: result["build_key"].as_str().unwrap_or("").to_string() };
+    save_state(data, state)?;
+    Ok((hash, false))
+}
+
+/// Have the helper check the file it built, unless that was done. Returns whether it was already done.
+fn verify_file(env: &Env, job: &Job, built: &str, extra: &Extra, state: &mut State) -> Result<bool> {
+    let data = &env.data;
+    let paths = paths(data);
+    if state.verified && state.built_sha256 == built {
+        return Ok(true);
+    }
+    let mut args: Vec<&std::ffi::OsStr> = vec!["verify".as_ref(), paths.backup.as_os_str(), paths.built.as_os_str(), "--work".as_ref(), paths.work.as_os_str()];
+    if !extra.folders.is_empty() {
+        args.push("--packs".as_ref());
+        args.push("builtin".as_ref());
+        for folder in &extra.folders {
+            args.push(folder.as_os_str());
+        }
+    }
+    let result = job_helper(env, job, &args).map_err(|mut error| {
+        if !error.code.starts_with("patcher_") {
+            return error;                      // cancelled, timed out or the helper is missing: not a verdict on the file
+        }
+        error.code = "verify_failed".into();
+        error.message = format!("The patcher's own check rejected the file it built. {}", error.message);
+        error.hint = "Nothing on the headset was changed. Do not install this file; report the message to the mod kit's author.".into();
+        error
+    })?;
+    if result["verified"] != true || result["output_sha256"].as_str() != Some(built) {
+        return Err(err("verify_failed", "The patcher's check did not confirm the file it built.",
+                       "Nothing on the headset was changed. Do not install this file; report this to the mod kit's author."));
+    }
+    state.verified = true;
+    save_state(data, state)?;
+    remember_build(data, KnownFile { sha256: built.to_string(), kind: "patched".into(), game_version: supported_version(),
+                                     label: format!("Mod kit {} built on this computer", state.kit_version).replace("  ", " "),
+                                     features: state.built_features.clone(), packs: state.built_packs.clone(), build_key: state.build_key.clone() })?;
+    // The intermediate files (about 1 GB) are only needed while building and checking.
+    let _ = std::fs::remove_dir_all(&paths.work);
+    Ok(false)
+}
+
+/// Build the game file again with `extra` packs and put it on the headset, as one step of another job (a send
+/// that brings new enemies, or taking unused ones out). The same care as `patch`: it builds from the backup,
+/// which is only read; a build and a check that are already done are not repeated; a cancel is obeyed before the
+/// copy to the headset starts and not during it; and a copy that was cut off is finished by running this again.
+pub fn rebuild(env: &Env, adb: &Adb, job: &Job, extra: &Extra, again: &str) -> Result<GameFile> {
+    let data = &env.data;
+    let paths = paths(data);
+    for folder in [paths.backup.parent(), paths.building.parent(), Some(paths.work.as_path())].into_iter().flatten() {
+        std::fs::create_dir_all(folder).map_err(|error| io("Could not create the mod kit folder", error))?;
+    }
+    check_headset(adb)?;
+    crate::ownership::require(env, adb, crate::ownership::Purpose::Patch)?;
+    let kit = helper_version(env)?;
+    let original = checked_backup(data)?.ok_or_else(|| err("no_original", "Adding enemies means building your game file again, and this computer has no backup of your original game file to build it from.",
+        format!("Nothing was changed. The levels already on the headset keep working. {WAYS_TO_THE_ORIGINAL} Then set Gunkata up from this computer (Setup page) and send the level again.")))?;
+    let mut state = load_state(data);
+    job.note("Building your game file on this computer");
+    let (built, _) = build_file(env, job, &kit, &original, extra, &mut state)?;
+    job.note("Checking the new game file");
+    verify_file(env, job, &built, extra, &mut state)?;
+    if job.cancelled() {
+        return Err(err("cancelled", "Cancelled.", "Nothing on the headset was changed. Start again whenever you like: the file that was built is kept."));
+    }
+    if game_file(adb, data)?.sha256 != built {
+        device::stop_game(adb)?;
+        job.note("Copying it to the headset");
+        push_game_file(adb, &paths.built, job, again)?;
+    }
+    device::verify_remote(adb, OBB_PATH, &built).map_err(|mut error| {
+        error.hint = format!("The game may not start until this is fixed. Press \"{again}\" again to copy the file again, or use \"Restore original game\" in Settings.");
+        error
+    })?;
+    push_sidecar(adb, data);
+    Ok(classify(&built, &known_files(data)))
+}
+
+pub fn patch_with(env: &Env, adb: &Adb, job: &mut Job, extra: &Extra) -> Result<Outcome> {
     let data = &env.data;
     let paths = paths(data);
     for folder in [paths.backup.parent(), paths.building.parent(), Some(paths.work.as_path())].into_iter().flatten() {
@@ -393,7 +657,7 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
         check_headset(adb)?;
         crate::ownership::require(env, adb, crate::ownership::Purpose::Patch)?;
         let kit = helper_version(env)?;
-        let file = game_file(adb, data)?;
+        let file = game_file_hinted(env, adb)?;
         let detail = format!("Pistol Whip {}. Game file on the headset: {}.", supported_version(), file.label);
         done((file, kit), detail)
     })?;
@@ -426,66 +690,13 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
     })?;
 
     let mut state = load_state(data);
-    let gun_entry = env.settings.modkit_gun_entry;
     let built = job.step(|job| {
-        // A build kept from an older version of the app is not reused: "Update Gunkata on your game" builds again.
-        if !state.built_sha256.is_empty() && state.built_from_sha256 == original && state.built_gun_entry == gun_entry
-            && state.kit_version == kit.kit_version && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
-            return skipped(state.built_sha256.clone(), "Already built from this backup.");
-        }
-        for stale in [paths.building.clone(), sidecar(&paths.building)] {
-            let _ = std::fs::remove_file(stale);
-        }
-        let mut args: Vec<&std::ffi::OsStr> = vec!["build".as_ref(), paths.backup.as_os_str(), paths.building.as_os_str(),
-                                                   "--work".as_ref(), paths.work.as_os_str()];
-        if gun_entry {
-            args.push("--gun-entry".as_ref());
-        }
-        let result = job_helper(env, job, &args)?;
-        // The helper describes what it built (the same JSON it wrote beside the file); the app checks the hash itself.
-        let hash = sha256_file(&paths.building)?;
-        if result["output_sha256"].as_str() != Some(hash.as_str()) || result["input_sha256"].as_str() != Some(original.as_str()) {
-            return Err(err("patcher_failed", "The patched file does not match what the patcher reported.",
-                           "Nothing on the headset was changed. Run the step again."));
-        }
-        let features: Vec<String> = serde_json::from_value(result["features"].clone()).unwrap_or_default();
-        for old in [paths.built.clone(), sidecar(&paths.built)] {
-            let _ = std::fs::remove_file(old);
-        }
-        std::fs::rename(sidecar(&paths.building), sidecar(&paths.built)).map_err(|error| io("Could not store the patched file's description", error))?;
-        std::fs::rename(&paths.building, &paths.built).map_err(|error| io("Could not store the patched file", error))?;
-        state = State { built_sha256: hash.clone(), built_from_sha256: original.clone(), built_features: features, built_gun_entry: gun_entry,
-                        kit_version: result["kit_version"].as_str().unwrap_or("").to_string(), verified: false };
-        save_state(data, &state)?;
-        done(hash.clone(), format!("Built. sha256 {hash}"))
+        let (hash, kept) = build_file(env, job, &kit, &original, extra, &mut state)?;
+        if kept { skipped(hash, "Already built from this backup.") } else { done(hash.clone(), format!("Built. sha256 {hash}")) }
     })?;
 
     job.step(|job| {
-        if state.verified && state.built_sha256 == built {
-            return skipped((), "Already checked.");
-        }
-        let result = job_helper(env, job, &["verify".as_ref(), paths.backup.as_os_str(), paths.built.as_os_str(),
-                                            "--work".as_ref(), paths.work.as_os_str()]).map_err(|mut error| {
-            if !error.code.starts_with("patcher_") {
-                return error;                      // cancelled, timed out or the helper is missing: not a verdict on the file
-            }
-            error.code = "verify_failed".into();
-            error.message = format!("The patcher's own check rejected the file it built. {}", error.message);
-            error.hint = "Nothing on the headset was changed. Do not install this file; report the message to the mod kit's author.".into();
-            error
-        })?;
-        if result["verified"] != true || result["output_sha256"].as_str() != Some(built.as_str()) {
-            return Err(err("verify_failed", "The patcher's check did not confirm the file it built.",
-                           "Nothing on the headset was changed. Do not install this file; report this to the mod kit's author."));
-        }
-        state.verified = true;
-        save_state(data, &state)?;
-        remember_build(data, KnownFile { sha256: built.clone(), kind: "patched".into(), game_version: supported_version(),
-                                         label: format!("Mod kit {} built on this computer", state.kit_version).replace("  ", " "),
-                                         features: state.built_features.clone() })?;
-        // The intermediate files (about 1 GB) are only needed while building and checking.
-        let _ = std::fs::remove_dir_all(&paths.work);
-        done((), "The patcher's check passed.")
+        if verify_file(env, job, &built, extra, &mut state)? { skipped((), "Already checked.") } else { done((), "The patcher's check passed.") }
     })?;
 
     let already = on_device.sha256 == built;
@@ -504,10 +715,11 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
             error.hint = "The game may not start until this is fixed. Press \"Patch my game\" again to copy the file again, or use \"Restore original game\" in Settings.".into();
             error
         })?;
+        push_sidecar(adb, data);
         done((), format!("sha256 {built} on the headset."))
     })?;
 
-    Ok(Outcome { file: classify(&built, &known_files(data)), message: "Your game is patched. Start Pistol Whip on the headset.".into() })
+    Ok(Outcome { file: classify(&built, &known_files(data)), message: "Your game is patched. Start Pistol Whip on the headset.".into(), needs_pack: Vec::new() })
 }
 
 pub const RESTORE_STEPS: [&str; 4] = [
@@ -546,7 +758,9 @@ pub fn restore(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
             error.hint = "Run \"Restore original game\" again. The backup on this computer is untouched.".into();
             error
         })?;
+        // The record beside the game file described the patched one.
+        let _ = adb.shell(&format!("rm -f {}", quote(&sidecar_path())), QUICK);
         done((), format!("sha256 {original} on the headset."))
     })?;
-    Ok(Outcome { file: classify(&original, &known_files(data)), message: "The original game file is back. Start Pistol Whip on the headset.".into() })
+    Ok(Outcome { file: classify(&original, &known_files(data)), message: "The original game file is back. Start Pistol Whip on the headset.".into(), needs_pack: Vec::new() })
 }

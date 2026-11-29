@@ -224,6 +224,7 @@ class Stage:
     material_set: str = "Default"
     obstacle_set: str = "Normal"
     enemy_color: str = "000000"
+    packs: tuple = ()               # asset packs the level needs, as gunkata.packkit.resolve returns them
 
 
 def stage(phase_plan=None, *, theme="circuit", motion=False, enemy_set="Normal"):

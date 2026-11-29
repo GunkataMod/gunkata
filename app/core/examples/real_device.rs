@@ -13,13 +13,18 @@
 //!   restore | patch                 the job, as "start_job" runs it
 //!       --kill-push-at <0..1>       kill the adb push once it is that far (a pulled cable)
 //!       --cancel-at-push            press Cancel as the push starts
-//!   install <slug> <audio> [--replace]
-//!   remove <name> <mix|zip>         "Remove" on the Installed page
+//!       --without-missing-packs     patch: "Rebuild without it", after `packs_unavailable`
+//!   install <slug> <audio> [--replace] [--allow-rebuild]
+//!       --allow-rebuild             the answer yes to "This level adds new enemies to your game…"
+//!   remove <name> <mix|zip>         "Remove" on the Installed page; prints the enemies left in the game file
+//!   remove-pack <sha256>            Settings, "Enemy packs", "Remove": take a pack out of the store on this computer
+//!   packs-sync                      "Take them out of my game"
+//!   --library <folder or address>   the level library for this run (the settings file is not changed)
 //!   remove-older <stem>             "Remove older versions of this level"
 use gunkata_core::adb::Adb;
 use gunkata_core::error::{err, Result};
 use gunkata_core::jobs::{done, skipped, Job, Progress};
-use gunkata_core::{device, install, library, modkit, ownership, sequences, tools, Env};
+use gunkata_core::{device, install, library, modkit, ownership, packs, sequences, tools, Env};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -50,7 +55,11 @@ fn main() {
         std::process::exit(2);
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let env = Env::load();
+    let mut env = Env::load();
+    // "--library <folder or address>": the level library for this run only; the settings file is not written.
+    if let Some(library) = option(&args, "--library") {
+        env.settings.index_source = library;
+    }
     let started = Instant::now();
     let serial_holder: Mutex<String> = Mutex::new(String::new());
     // Nothing printed may carry the headset's serial number.
@@ -102,23 +111,34 @@ fn run(env: &Env, args: &[String], started: Instant, serial_holder: &Mutex<Strin
         }
         let (headset, serial) = pick(env)?;
         *serial_holder.lock().unwrap() = serial;
+        let mut levels = device::list_levels(&headset)?;
+        packs::flag_installed(env, &headset, &mut levels);
+        let records = packs::load_records(&env.data, &serial_holder.lock().unwrap());
         return Ok(serde_json::json!({ "adb": { "path": status.path, "version": status.version, "bundled": status.bundled },
-            "devices": listed, "modkit": modkit::status(env, &headset)?, "installed": device::list_levels(&headset)? }));
+            "devices": listed, "modkit": modkit::status(env, &headset)?, "installed": levels,
+            "packs": packs::list(env, Some(&headset))?, "records": records }));
     }
 
     let (headset, serial) = pick(env)?;
     *serial_holder.lock().unwrap() = serial.clone();
     match command {
-        "remove" => return json(device::remove_level(&headset, &args[1], &args[2])?),
+        // The window's `remove_installed`: the level goes, and the enemies it leaves in the game file are named.
+        "remove" => {
+            device::remove_level(&headset, &args[1], &args[2])?;
+            return json(serde_json::json!({ "left_in_game": packs::after_removal(env, &headset, &args[1])? }));
+        }
+        // Settings, "Enemy packs", Remove: refused while a level needs the pack or the game file holds it.
+        "remove-pack" => return json(packs::remove(env, Some(&headset), &args[1])?),
         "remove-older" => return json(device::remove_older(&headset, &args[1])?),
         _ => {}
     }
 
     let request = install::Request { slug: args.get(1).cloned().unwrap_or_default(), audio: PathBuf::from(args.get(2).cloned().unwrap_or_default()),
-                                     serial: serial.clone(), replace_existing: flag(args, "--replace"), ..Default::default() };
+                                     serial: serial.clone(), replace_existing: flag(args, "--replace"), allow_rebuild: flag(args, "--allow-rebuild"), ..Default::default() };
     let labels: Vec<&str> = match command {
         "patch" => modkit::PATCH_STEPS.to_vec(),
         "restore" => modkit::RESTORE_STEPS.to_vec(),
+        "packs-sync" => packs::SYNC_STEPS.to_vec(),
         "install" => install::steps(&request).to_vec(),
         "sequences" => vec![install::SEQUENCES_STEP],
         other => return Err(err("internal", format!("Unknown command {other}."), "")),
@@ -131,7 +151,7 @@ fn run(env: &Env, args: &[String], started: Instant, serial_holder: &Mutex<Strin
     let report = |progress: Progress| {
         let mut seen = events.lock().unwrap();
         seen.0 += 1;
-        let copying = progress.label.contains("copy the");
+        let copying = progress.label.contains("copy the") || progress.detail.starts_with("Copying to the headset");
         if copying && progress.state == "running" && cancel_at_push {
             cancel.store(true, Ordering::SeqCst);
             println!("[{:7.1}s] -- Cancel pressed as the copy starts", started.elapsed().as_secs_f64());
@@ -161,8 +181,9 @@ fn run(env: &Env, args: &[String], started: Instant, serial_holder: &Mutex<Strin
     };
     let mut job = Job::new(&labels, &cancel, &report);
     let outcome = match command {
-        "patch" => modkit::patch(env, &headset, &mut job).and_then(json),
+        "patch" => modkit::patch(env, &headset, &mut job, flag(args, "--without-missing-packs")).and_then(json),
         "restore" => modkit::restore(env, &headset, &mut job).and_then(json),
+        "packs-sync" => packs::sync(env, &headset, &mut job).and_then(json),
         "install" => install::install(env, Some(&headset), &request, &mut job).and_then(json),
         _ => {
             // The level's sequence names, read the way `install::run` reads them.

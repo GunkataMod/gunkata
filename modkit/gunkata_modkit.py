@@ -3,8 +3,12 @@
 
     gunkata_modkit.py version
     gunkata_modkit.py status  GAME.obb
-    gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--gun-entry]
-    gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR
+    gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...] [--gun-entry]
+    gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...]
+    gunkata_modkit.py packs validate PACK ...
+    gunkata_modkit.py packs list OUT.obb | OUT.obb.json [--sha256 HASH]
+    gunkata_modkit.py packs key [--packs PACK ...] [--gun-entry]
+    gunkata_modkit.py packs bases
     gunkata_modkit.py sequences GAME.obb OUT.json [--known-sha256 HASH]
 
 Everything it prints on stdout is one JSON object per line:
@@ -29,7 +33,16 @@ definitions. A build is recognised by its sha256 (``known_builds.json``, the JSO
 without game data names its sequences; whoever installs it puts the definitions back from this file.
 The reading is done by ``gunkata/sequences.py``, the same code ``setup`` runs.
 
-It never talks to a headset and never changes its input. The patching itself is in ``kit/``.
+A build is the base kit (hidden obstacles, prop materials, the boltgun and its sound) plus an ordered set of
+asset packs: folders or zips of plain data (``docs/packs.md``) that add enemy sets and prop materials. A PACK
+is a path, ``builtin`` (the kit's own packs, all of them: the default) or ``builtin:NAME`` (one of them);
+``--packs`` with nothing after it builds the base alone. Packs are applied in the order of their ids whatever
+order they are named in, so one set of packs gives one file. ``packs validate`` checks packs without a game
+file, ``packs list`` reads the JSON beside a build (base version, each pack's id, version and sha256),
+``packs key`` says which build a set of packs would give, ``packs bases`` prints the allow-list a pack chooses from.
+
+It never talks to a headset and never changes its input. Nothing in a pack is ever executed. The patching itself
+is in ``kit/``.
 """
 import argparse
 import hashlib
@@ -40,7 +53,7 @@ import sys
 
 FORMAT = 1
 TOOL = 'gunkata-modkit'
-KIT_VERSION = '0.7.0'
+KIT_VERSION = '0.8.0'
 GAME_VERSION = '1.6.0.2'
 NEEDED_BYTES = 4 << 30           # the patched file (1.6 GB) and two unpacked copies of the game data
 
@@ -52,18 +65,25 @@ RESOURCES = getattr(sys, '_MEIPASS', HERE)
 KIT = RESOURCES if FROZEN else os.path.join(HERE, 'kit')
 # Source files whose contents decide the bytes of a build. The models come from kit/pinned_models/, the kit's
 # frozen copy of gunkata/imperium.py and gunkata/modelkit.py (see kit/pinned_models/__init__.py).
-KIT_SOURCES = ('pw_modkit.py', 'pw_marine.py', 'pw_models.py', 'pw_fx.py', 'pw_gun.py', 'pw_meshpatch.py', 'boltgun.obj')
+KIT_SOURCES = ('pw_modkit.py', 'pw_marine.py', 'pw_models.py', 'pw_fx.py', 'pw_gun.py', 'pw_meshpatch.py', 'boltgun.obj',
+               'packs.py', 'pack_bases.py', 'pw_packs.py')
 PINNED_MODELS = ('imperium.py', 'modelkit.py')
 # Sidecars written before the project was renamed carry the old tool name; they are still believed.
 TOOLS = (TOOL, 'whipfit-modkit')
 
 
-class Refusal(Exception):
-    """A problem the user can act on. ``code`` is stable for callers."""
+# The kit's own asset packs: beside this file from source, under the unpacked resources when frozen.
+PACKS_DIR = os.path.join(RESOURCES, 'packs')
+BASE_FEATURES = ('obstacleSet:Hidden', 'materials:Flat', 'materials:Paint')
 
-    def __init__(self, code, message):
+
+class Refusal(Exception):
+    """A problem the user can act on. ``code`` is stable for callers; ``extra`` goes into the result as it is."""
+
+    def __init__(self, code, message, **extra):
         super().__init__(message)
         self.code = code
+        self.extra = extra
 
 
 _REAL_STDOUT = sys.stdout
@@ -159,18 +179,96 @@ def load_kit():
 
 # ---------------------------------------------------------------- what a build contains
 
-def describe_build(kit, options):
+def load_pack_reader():
+    """kit/packs.py, the one reader of asset packs. It needs numpy and nothing of the game."""
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    try:
+        import packs
+    except ImportError as error:
+        raise Refusal('missing_dependency', f'The mod kit could not start: {error}. It needs Python 3.12 with '
+                      'UnityPy and numpy (see modkit/requirements.txt).') from error
+    return packs
+
+
+def builtin_packs():
+    """The kit's own packs as known_builds.json records them: [{id, version, sha256, folder}]."""
+    return known_builds()['builtin_packs']
+
+
+def load_packs(tokens):
+    """The asset packs a command names, read and checked, in the order they are applied (by id).
+
+    ``tokens`` is what followed ``--packs``: paths, ``builtin`` or ``builtin:NAME``. None means the default,
+    every built-in pack; an empty list means none.
+    """
+    reader = load_pack_reader()
+    own = builtin_packs()
+    wanted = []
+    for token in (['builtin'] if tokens is None else tokens):
+        if token == 'builtin':
+            wanted += [(os.path.join(PACKS_DIR, entry['folder']), entry) for entry in own]
+        elif token.startswith('builtin:'):
+            match = [entry for entry in own if token[8:] in (entry['folder'], entry['id'])]
+            if not match:
+                raise Refusal('no_pack', f"There is no built-in pack \"{token[8:]}\". The kit has: "
+                              + ', '.join(entry['folder'] for entry in own) + '.')
+            wanted.append((os.path.join(PACKS_DIR, match[0]['folder']), match[0]))
+        else:
+            wanted.append((os.path.abspath(token), None))
+    loaded = []
+    for path, entry in wanted:
+        if entry and not os.path.isfile(os.path.join(path, 'pack.json')):
+            raise Refusal('missing_builtin_packs', f"The kit's own pack {entry['id']} is not at {path}. A frozen helper has to "
+                          'carry modkit/packs/ as data (app/helper/gunkata-modkit.spec). Nothing was written.')
+        try:
+            pack = reader.load(path, kit_version=KIT_VERSION, game_version=GAME_VERSION,
+                               builtin_hashes={item['sha256'] for item in own})
+        except reader.PackError as error:
+            raise Refusal('bad_pack', f'{path} is not a pack this kit can use: {error}. Nothing was written.',
+                          pack=path, pack_error=error.code) from error
+        if entry and (pack.id, pack.version, pack.sha256) != (entry['id'], entry['version'], entry['sha256']):
+            raise Refusal('bad_pack', f"The built-in pack {entry['id']} is not the one this kit was released with "
+                          f"(sha256 {pack.sha256}).", pack=path, pack_error='builtin_changed')
+        loaded.append(pack)
+    try:
+        return reader.check_together(loaded)
+    except reader.PackError as error:
+        raise Refusal('pack_conflict', f'These packs cannot go into one build: {error}. Nothing was written.',
+                      pack_error=error.code) from error
+
+
+def pack_records(packs):
+    return [{'id': pack.id, 'version': pack.version, 'sha256': pack.sha256, 'name': pack.name,
+             'provides': pack.provides} for pack in packs]
+
+
+def build_key(input_digest, options, packs):
+    """One hash that names a build before it is made: the kit's source, the game file, the options and the packs.
+
+    Two builds with the same key are the same bytes (on one operating system and numpy; see the README), so a
+    caller can tell whether the build it wants is the one it already has without building it.
+    """
+    lines = ['gunkata-build-key 1', source_digest(), input_digest, 'gun_entry=%d' % bool(options.get('gun_entry'))]
+    lines += ['%s %s %s' % (pack['id'], pack['version'], pack['sha256']) for pack in sorted(packs, key=lambda p: p['id'])]
+    return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
+
+
+def describe_build(kit, options, packs=()):
     """Features (the strings a level's ``requires`` uses) and the names a level can write."""
     flat = [f'(DoNotEdit)LiveMat_Flat_{name}' for name, _ in kit.FLAT_COLOURS]
     paint = [f'(DoNotEdit)LiveMat_Paint_{name}' for name, _ in kit.PAINT_COLOURS]
     features = [f'obstacleSet:{kit.NEW_SET}', 'materials:Flat', 'materials:Paint']
+    assert tuple(features) == BASE_FEATURES
     names = {'obstacle_sets': [kit.NEW_SET], 'materials': flat + paint, 'enemy_sets': [], 'guns': []}
     extras = []
-    if not options.get('no_marines'):
-        names['enemy_sets'] = ['Marines', 'Programs']
-        features += ['enemySet:Marines', 'enemySet:Programs']
-        if not options.get('no_fx'):
-            extras.append('themed projectiles, muzzle flashes and deaths for the two enemy sets')
+    for pack in packs:                              # in the order they are applied
+        names['enemy_sets'] += pack.provides['enemy_sets']
+        names['materials'] += pack.provides['prop_materials']
+        features += [f'enemySet:{name}' for name in pack.provides['enemy_sets']]
+        features += [f'material:{name}' for name in pack.provides['prop_materials']]
+        if any(group['shots'] or any(enemy['death'] for enemy in group['enemies']) for group in pack.sets):
+            extras.append(f'themed projectiles, muzzle flashes and deaths for the enemy sets of {pack.id}')
     if options.get('gun_entry'):
         names['guns'] = ['Boltgun']
         extras.append('Boltgun as its own gun-case entry with its own sound; the default pistol is unchanged')
@@ -219,7 +317,7 @@ def classify(path, digest=None):
         answer.update(kind='patched', game_version=record.get('game_version'),
                       label=f"Mod kit {record.get('kit_version', '?')} built on this computer",
                       features=record.get('features', []), source='sidecar', kit_version=record.get('kit_version'),
-                      names=record.get('names', {}))
+                      names=record.get('names', {}), packs=record.get('packs'), build_key=record.get('build_key'))
     return answer
 
 
@@ -227,7 +325,8 @@ def cmd_version(args):
     known = known_builds()
     return {'tool': TOOL, 'kit_version': KIT_VERSION, 'game_version': GAME_VERSION, 'frozen': FROZEN,
             'source_sha256': source_digest(), 'python': sys.version.split()[0],
-            'originals': [entry['sha256'] for entry in known['files'] if entry['kind'] == 'original']}
+            'originals': [entry['sha256'] for entry in known['files'] if entry['kind'] == 'original'],
+            'pack_format': 1, 'builtin_packs': known['builtin_packs']}
 
 
 def cmd_status(args):
@@ -238,8 +337,7 @@ def cmd_status(args):
 
 
 def _options(args):
-    return {'gun_entry': bool(args.gun_entry), 'no_sound': False, 'no_marines': False, 'no_fx': False,
-            'no_boltgun': False, 'no_enemy_colours': False}
+    return {'gun_entry': bool(args.gun_entry), 'no_sound': False, 'no_boltgun': False}
 
 
 def cmd_build(args):
@@ -255,6 +353,8 @@ def cmd_build(args):
         raise Refusal('not_original', f"This is not the original Pistol Whip {GAME_VERSION} game file "
                       f"(sha256 {input_digest}: {found['label']}). The kit only patches that exact file. "
                       'Nothing was written.')
+    progress('Reading the asset packs')
+    packs = load_packs(args.packs)                  # before anything is written: a bad pack stops here
     kit = load_kit()
     options = _options(args)
     os.makedirs(work, exist_ok=True)
@@ -271,17 +371,20 @@ def cmd_build(args):
     kit.cmd_build(argparse.Namespace(
         obb=original, out=partial, work=work, force=False,
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
-        no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], no_marines=options['no_marines'],
-        no_enemy_colours=options['no_enemy_colours'], no_fx=options['no_fx'], gun_entry=options['gun_entry']))
+        no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'], packs=packs))
     progress('Hashing the patched file')
     output_digest = sha256_file(partial)
-    features, names, extras = describe_build(kit, options)
+    features, names, extras = describe_build(kit, options, packs)
+    applied = pack_records(packs)
     record = {
         'format': FORMAT, 'tool': TOOL, 'kit_version': KIT_VERSION, 'kit_source_sha256': source_digest(),
         'game_version': GAME_VERSION,
         'input_sha256': input_digest, 'input_bytes': os.path.getsize(original),
         'output_sha256': output_digest, 'output_bytes': os.path.getsize(partial),
         'options': {'gun_entry': options['gun_entry']},
+        'base': {'kit_version': KIT_VERSION, 'features': list(BASE_FEATURES)},
+        'packs': applied,
+        'build_key': build_key(input_digest, options, applied),
         'features': features, 'names': names, 'also': extras,
     }
     os.replace(partial, output)
@@ -303,11 +406,68 @@ def cmd_verify(args):
     if record.get('input_sha256') != input_digest or record.get('output_sha256') != output_digest:
         raise Refusal('hash_mismatch', 'The files do not match the hashes recorded when the patched file was '
                       'built. Build it again.')
+    progress('Reading the asset packs')
+    recorded = record.get('packs')                  # a JSON written before packs (kit 0.7) has none: the default applies
+    packs = load_packs(args.packs)
+    have = [(pack.id, pack.version, pack.sha256) for pack in packs]
+    if recorded is not None and have != [(pack.get('id'), pack.get('version'), pack.get('sha256')) for pack in recorded]:
+        raise Refusal('packs_mismatch', 'This file was built with other asset packs than the ones given. It needs: '
+                      + (', '.join(f"{pack.get('id')} {pack.get('version')}" for pack in recorded) or 'none')
+                      + '. Name exactly those with --packs.', packs=recorded)
+    own = {(entry['id'], entry['version'], entry['sha256']) for entry in builtin_packs()}
     kit = load_kit()
     os.makedirs(work, exist_ok=True)
-    kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None))
+    kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None, packs=packs,
+                                      deep=bool(have) and set(have) == own))
     return {'verified': True, 'input_sha256': input_digest, 'output_sha256': output_digest,
-            'kit_version': record.get('kit_version'), 'features': record.get('features', [])}
+            'kit_version': record.get('kit_version'), 'features': record.get('features', []),
+            'packs': pack_records(packs)}
+
+
+def cmd_packs(args):
+    """``packs validate | list | key | bases``: everything about asset packs that needs no game file."""
+    if args.action == 'validate':
+        reader = load_pack_reader()
+        own = {entry['sha256'] for entry in builtin_packs()}
+        out = []
+        for path in args.pack:
+            progress(f'Checking {path}')
+            try:
+                out.append(dict(reader.load(os.path.abspath(path), kit_version=KIT_VERSION, game_version=GAME_VERSION,
+                                            builtin_hashes=own).summary(), path=os.path.abspath(path)))
+            except reader.PackError as error:
+                raise Refusal('bad_pack', f'{path} is not a pack this kit can use: {error}.',
+                              pack=os.path.abspath(path), pack_error=error.code) from error
+        return {'packs': out, 'pack_format': reader.FORMAT, 'kit_version': KIT_VERSION}
+    if args.action == 'list':
+        path = args.file if args.file.endswith('.json') else sidecar_path(args.file)
+        try:
+            with open(path, encoding='utf-8') as file:
+                record = json.load(file)
+        except (OSError, ValueError) as error:
+            raise Refusal('no_description', f'{path} cannot be read as the JSON beside a build ({error}).') from error
+        if not isinstance(record, dict) or record.get('tool') not in TOOLS or not isinstance(record.get('output_sha256'), str):
+            raise Refusal('no_description', f'{path} is not the JSON this kit writes beside a build.')
+        packs = record.get('packs')
+        if packs is None:                           # written by a kit before packs: the two sets were part of the kit
+            packs = [dict(entry, name=entry['folder'].capitalize()) for entry in builtin_packs()] \
+                if 'enemySet:Marines' in record.get('features', []) else []
+        answer = {'output_sha256': record['output_sha256'], 'game_version': record.get('game_version'),
+                  'base': record.get('base') or {'kit_version': record.get('kit_version'), 'features': list(BASE_FEATURES)},
+                  'packs': packs, 'options': record.get('options', {}), 'features': record.get('features', []),
+                  'names': record.get('names', {}), 'build_key': record.get('build_key')}
+        if args.sha256:
+            answer['matches'] = args.sha256.lower() == record['output_sha256']
+        return answer
+    if args.action == 'key':
+        packs = pack_records(load_packs(args.packs))
+        original = [entry['sha256'] for entry in known_builds()['files'] if entry['kind'] == 'original'][0]
+        options = {'gun_entry': bool(args.gun_entry)}
+        return {'build_key': build_key(original, options, packs), 'packs': packs, 'options': options,
+                'kit_source_sha256': source_digest(), 'input_sha256': original}
+    load_pack_reader()
+    kit = load_kit()
+    return dict(kit.import_packs().public_bases(), pack_format=1)
 
 
 def load_sequence_reader():
@@ -364,10 +524,25 @@ def main(argv=None):
     p.add_argument('--work', required=True, help='Folder for intermediate files (about 3 GB while it runs).')
     p.add_argument('--gun-entry', action='store_true',
                    help='Add the Boltgun as its own gun instead of replacing the default pistol. Not yet played.')
+    packs_help = ('Asset packs to apply: folders, zips, "builtin" or "builtin:NAME". Default: every built-in pack. '
+                  '--packs with nothing after it: none.')
+    p.add_argument('--packs', nargs='*', default=None, metavar='PACK', help=packs_help)
     p = commands.add_parser('verify', help="Reload a patched file and run the kit's own checks on it.")
     p.add_argument('original')
     p.add_argument('out')
     p.add_argument('--work', required=True)
+    p.add_argument('--packs', nargs='*', default=None, metavar='PACK', help='The packs the file was built with. ' + packs_help)
+    p = commands.add_parser('packs', help='Check asset packs, or say which ones a build holds.')
+    actions = p.add_subparsers(dest='action', required=True)
+    q = actions.add_parser('validate', help='Read and check packs. Needs no game file.')
+    q.add_argument('pack', nargs='+')
+    q = actions.add_parser('list', help='The base version and the packs of a build, from the JSON beside it.')
+    q.add_argument('file', help='The built game file, or the JSON beside it.')
+    q.add_argument('--sha256', help='sha256 of a game file (the one on a headset, say): does the JSON describe it?')
+    q = actions.add_parser('key', help='The build key a set of packs would give, without building.')
+    q.add_argument('--packs', nargs='*', default=None, metavar='PACK', help=packs_help)
+    q.add_argument('--gun-entry', action='store_true')
+    actions.add_parser('bases', help='The allow-list a pack chooses from: slots, bases, bones, options.')
     p = commands.add_parser('sequences', help="Read the enemy sequences out of the player's own game file.")
     p.add_argument('original', help='The game file (.obb), original or patched by the kit, or a data.unity3d '
                                     'taken out of the original.')
@@ -381,7 +556,7 @@ def main(argv=None):
     try:
         result = dict(globals()['cmd_' + args.command](args), event='result', ok=True)
     except Refusal as error:
-        result, status = {'event': 'result', 'ok': False, 'code': error.code, 'message': str(error)}, 2
+        result, status = dict(error.extra, event='result', ok=False, code=error.code, message=str(error)), 2
     except AssertionError as error:
         # The kit asserts every structure it parses: a failed assertion means "not the file I was written for".
         import traceback

@@ -43,6 +43,14 @@ rm -rf "$HERE/dist/gunkata-modkit"
 PYTHONHASHSEED=1 "$VENV/bin/python" -m PyInstaller --noconfirm --clean --log-level WARN \
     --distpath "$HERE/dist" --workpath "$HERE/build/work" "$HERE/gunkata-modkit.spec"
 "$HERE/dist/gunkata-modkit/gunkata-modkit" version
+# The kit's own asset packs travel as data; a helper without them refuses every build (missing_builtin_packs).
+for pack in marines programs; do
+  [ -f "$HERE/dist/gunkata-modkit/_internal/packs/$pack/pack.json" ] || { echo "gunkata-modkit is missing packs/$pack" >&2; exit 1; }
+  "$HERE/dist/gunkata-modkit/gunkata-modkit" packs validate "$HERE/dist/gunkata-modkit/_internal/packs/$pack" | grep -q '"ok": true' \
+    || { echo "gunkata-modkit cannot read its own pack $pack" >&2; exit 1; }
+done
+"$HERE/dist/gunkata-modkit/gunkata-modkit" packs key | grep -q '"ok": true' || { echo "gunkata-modkit cannot name the default build" >&2; exit 1; }
+echo "gunkata-modkit: packs ok"
 "$HERE/dist/gunkata-modkit/gunkata-share" validate --help > /dev/null && echo "gunkata-share: ok"
 # The share helper draws preview frames with files it loads from their paths; a missing one only shows when a level is packed.
 for name in preview_scene.py target_pose.py enemy_models.py scene.py; do

@@ -48,6 +48,28 @@ To repeat that check after a release: install the previous version's DMG from it
 
 **What is not tested.** An install that has to wait for a running transfer or patch on a real headset, an update across more than one version, and everything on Windows, Linux and Intel Macs.
 
+## Checking a release against a real headset
+
+`core/examples/real_device.rs` runs the jobs the window runs, with the same core functions, against the headset that is plugged in. Do this with the signed build **before** notarising and publishing: a defect found here costs a rebuild, not a second release (0.2.0 was done in this order; two defects were fixed before anything was uploaded).
+
+```sh
+cd app && cargo build --release -p gunkata-core --example real_device
+export GUNKATA_REAL_DEVICE=1
+export GUNKATA_APP_DATA="$HOME/Library/Application Support/Gunkata"      # or a scratch folder
+export GUNKATA_RESOURCES="$PWD/target/release/bundle/macos/Gunkata.app/Contents/Resources"
+target/release/examples/real_device status
+target/release/examples/real_device patch
+target/release/examples/real_device install <slug> <audio> --library <folder with the packed level> [--allow-rebuild] [--replace]
+target/release/examples/real_device remove <name> <mix|zip>
+target/release/examples/real_device packs-sync
+```
+
+- Close the game first (`adb shell am force-stop com.cloudheadgames.pistolwhip`) and check it stays closed. With more than one Android device attached, the driver picks the Quest that has the game, as the window does.
+- `--library` names the level library for that run only; the settings file is not written. With the real data folder, a level sent for a test leaves its song choice in `songs.json`, its ZIP in `builds/` and its pack in `packs/`: take them out afterwards (`remove-pack <sha256>` for the pack).
+- Read the sha256 of the game file back after every job (`adb shell sha256sum /sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb`), and end on the default build: `known_builds.json` lists it, so every copy of the app recognises it.
+- Timings on the owner's Mac and Quest 3: the default build from an unknown file 88 s; a send that adds a pack 73 to 92 s; the same send again 3 to 7 s; taking a pack out 75 to 120 s. The 1.5 GB copy is about 35 s of each.
+- The default build can be checked without a headset: `helper/dist/gunkata-modkit/gunkata-modkit build ORIGINAL OUT --work DIR` gives sha256 `57a87be0…` in about 25 seconds, from the original 1.6.0.2 file.
+
 ## The remote config
 
 At start the app also reads a small document, so that addresses can change without a release: `app/remote-config.json` on the default branch, fetched from `https://raw.githubusercontent.com/mikecerisano/gunkata/main/app/remote-config.json`; if that does not answer, `https://mikecerisano.github.io/gunkata-levels/app-config.json` (not published yet: copy the same file there when the levels repository's site exists). Then the copy kept from the last fetch; then the values compiled in (`core/src/config.rs`). Fields: `index_url` (the level library), `repository_url`, `tip_url` (empty: no tip button), `api_base` and `features` (the optional backend, `server/API.md`; nothing in the app uses them yet), `min_app_version` (older apps show a line asking to update), `motd` (a line of plain text), `update_url` (another manifest address). An address is used only if it is plain https; anything else falls back to the compiled value. To move a server, edit that file on the default branch: no release is needed. Both addresses of the document itself are compiled in, so keep at least one of them alive.

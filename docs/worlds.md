@@ -48,6 +48,7 @@ Verified on the desktop only: a scaffolded level built from the command line (th
 | `districts` | for `terrain.street_geometry`: one `(half width of the road, bank height, skyline height)` per phase | none |
 | `modkit_enemy_set`, `modkit_shell_style`, `modkit_perch_style` | what the default (Gunkata, mod-kit) build uses instead; a `--stock` build keeps the plain ones | none |
 | `version` | the level's own version, three numbers; raise it when a released level is revised. It is not part of the title | `'1.0.0'` |
+| `packs` | asset packs the default build needs: a pack folder relative to `gunkata/levels/` (`'KEY/packs/yourname.packname'`) or a built-in pack's id. The kit's own `Marines` and `Programs` need no entry. The pack that provides `modkit_enemy_set` must be listed ([A level's own enemy set](#a-levels-own-enemy-set)) | `()` |
 
 `build` returns:
 
@@ -216,6 +217,8 @@ Constants at the top of `gunkata/modelkit.py`. A material is chosen by name.
 | `ENEMY`, `ENEMY_GLOW` | `(DoNotEdit)LiveMat_Enemies`, `...EnemyGlow` | the enemies' materials |
 | `PAINT_BLUE`, `_RED`, `_GOLD`, `_BONE`, `_GUNMETAL`, `_BLACK`, `_GREEN`, `_WHITE` | `(DoNotEdit)LiveMat_Paint_*` | **mod kit only.** Lit paints that keep their colour whatever the palette does |
 | `FLAT_RED`, `_GOLD`, `_BLUE`, `_BONE` | `(DoNotEdit)LiveMat_Flat_*` | **mod kit only.** Unlit: they read as emissive lines |
+
+On scenery these paints show as the colour they are: a blue prop is blue in the headset. Enemies are another matter: the game lays its shimmer over them and a body colour only tints the silhouette ([A level's own enemy set](#a-levels-own-enemy-set)).
 
 A stock game does not have the `PAINT_*` and `FLAT_*` materials. Choose materials from the `modkit` flag in one place, as `palette(modkit, armour)` in `gunkata/imperium.py`, `GridPalette(modkit)` in `gunkata/grid_craft.py` and `Palette(modkit)` in `gunkata/hotel_dressing.py` do.
 
@@ -510,7 +513,7 @@ The first section's four colours are also written as the level's menu colours (`
 
 ## Enemy sets
 
-`enemy_set` in the `Level` (`ENEMY_SETS[KEY]`) is written to `level.pw` as `enemySet`. Enemy models come only from the game's sets. The game has eight; the names are `STOCK_SETS` in `modkit/kit/pw_marine.py`, in the game's own order.
+`enemy_set` in the `Level` (`ENEMY_SETS[KEY]`) is written to `level.pw` as `enemySet`. In the stock game, enemy models come only from the game's sets. The game has eight; the names are `STOCK_SETS` in `modkit/kit/pw_marine.py`, in the game's own order.
 
 | `enemySet` | Looks like | Loads in a custom level |
 | --- | --- | --- |
@@ -534,7 +537,9 @@ The mod kit adds two sets. A level that names one only plays on a game patched w
 | `Marines` | the kit's Marine troopers: a copy of `Normal` with models built from `gunkata/imperium.py` (Scrap Basilica's default build) | the patched game |
 | `Programs` | the kit's Program figures: a copy of `Robots` with new models (Grid Pursuit's default build) | the patched game |
 
-Set `modkit_enemy_set` in the `Level` (`MODKIT_ENEMY_SETS[KEY]`); the default build uses it, and `--stock` keeps `enemy_set`. `tools/share_level.py` lists `enemySet:Marines` or `enemySet:Programs` in the level's `requires`, with `obstacleSet:Hidden`, `materials:Paint` and `materials:Flat` when the level uses them ([sharing.md](sharing.md)). An earlier build of the kit's enemy sets was played in a headset; the latest additions were not (modkit/README.md).
+Both are asset packs that the kit carries (`modkit/packs/`) and every Gunkata game has. A third set comes with the level that uses it: [A level's own enemy set](#a-levels-own-enemy-set), below.
+
+Set `modkit_enemy_set` in the `Level` (`MODKIT_ENEMY_SETS[KEY]`); the default build uses it, and `--stock` keeps `enemy_set`. `tools/share_level.py` lists `enemySet:<Name>` in the level's `requires`, with `obstacleSet:Hidden`, `materials:Paint` and `materials:Flat` when the level uses them ([sharing.md](sharing.md)). An earlier build of the kit's enemy sets was played in a headset; the latest additions were not (modkit/README.md).
 
 Enemy types the chart can write (`KINDS` in `gunkata/chartkit.py`) map to slots of a set: 0 Normal, 1 Tough, 2 Heavy, 3 FlyingBomb, 4 Minigun Turret, 5 Shield, 6 Boss, 7 Normal Turret, 8 Mounted, 9 Trap.
 
@@ -560,24 +565,22 @@ So a prop the player dodges needs `Rocks` (set `shell_style`, which selects it) 
 
 Materials are a different thing: a model's surface names one of the game's materials ([Materials](#materials)), and the mod kit adds twelve (`PAINT_*`, `FLAT_*`). The kit adds no material set.
 
-### Adding a mod-kit enemy set
+### A level's own enemy set
 
-The kit patches the player's own original game file and is pinned to 1.6.0.2: `build` refuses any other file ([modkit/README.md](../modkit/README.md)). Nothing below can be done or checked without that file, and none of it was run for this document. This is the map of what the two existing sets touch:
+A level can bring its own enemies. They are an asset pack: plain data (your models on the game's skeletons, colours, death and shot options) that the mod kit writes into the player's game, and that travels with the level and with its submission. No kit code changes and no pull request is needed.
 
-1. `modkit/kit/pw_marine.py`
-   - `NEW_SETS`: add `('YourSet', 'StockSetItCopies')`.
-   - `MODELS`: one dict per slot you re-make, with `set='YourSet'`, `slot`, and the identifiers of the stock prefab it clones (`live`, `rag`, `src_mesh`, `rag_mesh`, `objects`), its new names, `gun`, `scale` and `main` colour. The identifiers are object IDs in the 1.6.0.2 game data. Reuse the ones the existing entries for the same stock prefab carry; new ones have to be read from the game file.
-   - `SLOTS_LEFT_STOCK['YourSet']`: the slots left on the stock prefab. The build asserts that re-made and left-stock slots together are exactly 0 to 9.
-   - `model_parts(key, J)`: route your model keys to geometry builders. Builders (`marine_parts`, `program_parts`, and `program_tier`, `bit_parts`, `cycle_parts`, `TURRETS` in `modkit/kit/pw_models.py`) return triangles per bone, keyed by geometry names that `COLOUR_SLOT` and `LEGACY_SUB` map to materials (`ENEMY_PAINTS`, `ENEMY_GLOWS`). A skinned model with its gun is limited to `MAX_TRIS` (3000).
-2. `modkit/kit/pw_fx.py`: `SPECS` (projectiles and muzzle flash), `FX_BUILDERS` (death) and `fx_steps`, which names both sets explicitly.
-3. Geometry is built from `modkit/kit/pinned_models/` (`imperium.py`, `modelkit.py`), frozen copies of the level code. The kit never imports `gunkata`. If your models need new shared code there, follow `modkit/kit/pinned_models/__init__.py`: copy the files over keeping the header, bump `KIT_VERSION` in `modkit/gunkata_modkit.py`, and record the new `pinned_models_sha256`.
-4. `modkit/gunkata_modkit.py` `describe_build`: the `enemy_sets` names and `enemySet:` features are written out by hand. Bump `KIT_VERSION`.
-5. Build with and without `--gun-entry`, run `verify`, and record in `modkit/known_builds.json`: `kit_features`, a new entry under `files` for each build, and both hashes under `reference_builds`. Every kit change moves these hashes.
-6. Names elsewhere: `MODKIT_ENEMY_SETS` in `tools/share_level.py`, the `requires` table in `docs/sharing.md`, the labels in `app/ui/view.js`, `FEATURES` in `app/core/tests/fake_patcher.py`, the table in `modkit/README.md`.
-7. `python3 -m unittest discover -s modkit -p 'test_*.py'`. With `GUNKATA_ORIGINAL_OBB` set to the original game file it also builds and compares the default build's hash.
-8. `modkit_enemy_set='YourSet'` in the level's `Level` (`MODKIT_ENEMY_SETS[KEY]` in `gunkata/scenes.py` for the examples).
+```sh
+python3 -m gunkata pack new KEY --id yourname.packname --set SetName --author "Your name"   # gunkata/levels/KEY_enemies.py
+python3 -m gunkata pack build KEY --preview local-scenes/KEY-enemies.png                     # gunkata/levels/KEY/packs/<id>/
+```
 
-Not verified here: whether steps 1 and 2 are complete for a third set. `pw_marine.py` and `pw_fx.py` assert the structures they parse, so a missed table stops the build; a wrong object ID may not. Per [modkit/README.md](../modkit/README.md), an earlier build of the kit (enemy sets and effects) was played in a headset and the latest additions were not.
+Then `modkit_enemy_set='SetName', packs=('KEY/packs/yourname.packname',)` in the `Level`. The build checks the pack with the kit's own reader and stops when it is missing or invalid; it records the pack in the ZIP (`gunkata.pw_meta`) and copies its files beside the ZIP (`Name.packs/<id>/`). The simulator draws the pack's enemies with `--enemy-models`. [packs.md, "Making your own enemies"](packs.md#making-your-own-enemies) is the whole workflow: the bases and their bones, the proportions, and the rules that keep enemies readable (one-hit, two-hit and four-hit enemies differ first in size and silhouette, each has one dominant body colour, and every enemy keeps a glow element). `gunkata/levels/sentinels_test_enemies.py` is the worked example.
+
+**What the headset shows.** A headset run of the test level (Sentinels) showed enemies as tinted silhouettes: the game's enemy shimmer covers the model and a body paint comes through as a tint (blue armour read as blue-purple). So make the tiers differ first by size and silhouette, give each tier one dominant colour over its whole body rather than many small colour blocks, add a glow element that contrasts with it, and do not rely on colour alone. The pack preview and the simulator's `--enemy-models` draw enemy bodies flattened and tinted to approximate this; they are desk renders. Scenery paints are not affected and show as real colour.
+
+A level with its own set plays only on a game file that contains its pack. The desktop app adds it when it sends the level; [modkit/README.md](../modkit/README.md) has the command for doing it by hand.
+
+What a pack cannot bring still goes into the kit itself, by pull request on the Gunkata repository: a new base mechanism (another stock prefab, the Boss slot), player guns, sounds, custom projectile meshes. The kit's code for that is `modkit/kit/` (`pack_bases.py` is the allow-list a pack chooses from, `pw_packs.py` applies packs); every such change moves the reference hashes in `modkit/known_builds.json` and needs a headset run of its own.
 
 ## Checking a world on the desktop
 

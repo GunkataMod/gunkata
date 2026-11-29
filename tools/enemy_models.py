@@ -10,9 +10,22 @@ figure in a frame are close to the game's, not identical. Turret parts are stack
 
     enemy_model('Marines', 'Tough')     -> ((triangles (n,3,3), colour name, lit), ...)
     python3 tools/enemy_models.py out.png            a sheet of every model, to check them by eye
+
+Enemy sets that come from an asset pack (docs/packs.md) are drawn from the pack's own data: `register_pack(path)`
+reads a pack with the kit's reader and its sets are then known to `enemy_model`; `pack_sheet(path, out.png)` draws
+every enemy of a pack. A pack mesh is in the bind pose of the game's skeleton. With the joints read from the
+player's own game (`local-data/skeletons.json`, written by `python3 -m gunkata setup --game-file`) the gun arm is
+raised to aim; without them the figure is drawn in the bind pose, arms out and down.
+
+How enemies are coloured here follows a headset run (the Sentinels test level): the game draws an enemy as a
+shimmering silhouette and a paint only tints it. `shown` is that look for every picture of an enemy: the body
+colour pulled toward the shimmer and a little toward grey, shaded almost flat (`body_shade`); glow parts stay as
+bright as they are. It is an approximation made by eye, not the game's shader.
 """
 from functools import lru_cache
+import json
 import math
+import os
 from pathlib import Path
 import sys
 
@@ -38,6 +51,13 @@ COLOURS = {'Blue': (38, 70, 170), 'Red': (160, 30, 28), 'Gold': (196, 150, 50), 
            'Black': (30, 36, 48), 'GlowRed': (255, 60, 40), 'GlowOrange': (255, 132, 30),
            'GlowWhite': (255, 236, 150), 'Trap': (200, 60, 200), 'Generic': (150, 156, 168)}
 LIT = {'glow', 'GlowRed', 'GlowOrange', 'GlowWhite'}
+
+# The headset look of an enemy body (see the module text). The shimmer the game lays over an enemy, as one colour;
+# how far a paint is pulled toward it and toward its own grey; and how little the facets are told apart by light.
+SHIMMER = (86, 78, 132)
+TINT_MIX, GREY_MIX = .42, .25
+FLAT_SHADE = (.82, .18)         # shade = base + range * (how far a facet faces the light, 0 to 1)
+CAPTION = 'Preview. In the headset enemies appear as tinted silhouettes.'
 
 # ---- the stand-in skeleton: metres, +y up, the figure faces +z, its left is -x, arms straight out
 _SIDE = {'Shoulder': (.06, 1.46, 0), 'Arm': (.19, 1.45, 0), 'ForeArm': (.47, 1.45, 0), 'Hand': (.72, 1.45, 0),
@@ -281,12 +301,268 @@ def _finish(groups, scale, lift=0.0):
 
 
 def enemy_model(enemy_set, enemy_type):
+    if enemy_set in PACK_SETS:
+        return pack_model(enemy_set, enemy_type)
     return build(model_key(enemy_set, enemy_type))
+
+
+# ---- enemy sets from asset packs ------------------------------------------------------------------
+# enemyType in a chart -> the slot name a pack uses (docs/packs.md).
+SLOT_OF_TYPE = {'Normal': 'Normal', 'Tough': 'Tough', 'ChuckNorris': 'Heavy', 'FlyingBomb': 'FlyingBomb',
+                'Shield': 'Shield', 'Mounted Enemy': 'Mounted', 'Normal Turret': 'Turret',
+                'Minigun Turret': 'MinigunTurret', 'Trap': 'Trap'}
+PACK_SETS = {}          # enemy set name -> (pack, set) as the kit's reader returns them
+SKELETONS_ENV = 'GUNKATA_SKELETONS'
+_STATIC_FRAMES = {'turret': 'tarantula', 'turret_minigun': 'bastion'}
+
+
+def _pack_reader():
+    if KIT.is_dir() and str(KIT) not in sys.path:
+        sys.path.insert(0, str(KIT))
+    import packs
+    return packs
+
+
+def _builtin_hashes():
+    for path in (KIT.parent / 'known_builds.json', Path(__file__).resolve().parent / 'known_builds.json'):
+        try:
+            return {entry['sha256'] for entry in json.loads(path.read_text(encoding='utf-8'))['builtin_packs']}
+        except (OSError, ValueError, KeyError):
+            continue
+    return set()
+
+
+def load_pack(path):
+    """A pack read and checked by the kit's own reader (modkit/kit/packs.py). Raises its PackError."""
+    return _pack_reader().load(str(path), kit_version='99.0.0', builtin_hashes=_builtin_hashes())
+
+
+def register_pack(path):
+    """Make the enemy sets of the pack at `path` known to `enemy_model`. -> the set names.
+
+    The kit's own packs are skipped: their sets are drawn by the model code above, posed and armed."""
+    pack = path if hasattr(path, 'sets') else load_pack(path)
+    names = []
+    for group in pack.sets:
+        if group['name'] in MODEL_KEYS:
+            continue
+        PACK_SETS[group['name']] = (pack, group)
+        names.append(group['name'])
+        for material in group['materials'].values():
+            name = f"{group['name']}:{material['name']}"
+            COLOURS[name] = tuple(min(255, int(round(255 * channel ** (1 / 2.2)))) for channel in material['colour'])
+            if material['kind'] == 'enemy_glow':
+                LIT.add(name)
+    pack_model.cache_clear()
+    return names
+
+
+def _skeleton(base):
+    """Bind-space joints of a base from the player's own game, when `setup` has read them. -> {bone: xyz} or None"""
+    override = os.environ.get(SKELETONS_ENV)
+    path = Path(override).expanduser() if override else Path(__file__).resolve().parent.parent / 'local-data' / 'skeletons.json'
+    try:
+        joints = json.loads(path.read_text(encoding='utf-8'))['bases'][base]['joints']
+    except (OSError, ValueError, KeyError):
+        return None
+    return {name: np.array(point, float) for name, point in joints.items()}
+
+
+def _toward(a, b):
+    """The rotation that turns direction a onto direction b."""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    v, c = np.cross(a, b), float(a @ b)
+    if c < -1 + 1e-9:
+        return -np.eye(3)
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + k + k @ k / (1 + c)
+
+
+def _material_colour(group, enemy, reference):
+    statics = enemy['static_materials']
+    if reference == 'stock:glow':
+        return 'glow'
+    if reference == 'stock:keep':
+        return 'Generic'
+    if reference == 'role:body':
+        return f"{group['name']}:{statics['body']}" if statics.get('body') else 'Generic'
+    if reference == 'role:glow':
+        return f"{group['name']}:{statics['glow']}" if statics.get('glow') else 'glow'
+    return f"{group['name']}:{reference}"
+
+
+def _mesh_groups(group, enemy, mesh, select=None):
+    """[(triangles, colour)] of a pack mesh, one entry per submesh; `select(vertex indices) -> matrix` poses it."""
+    out = []
+    for (reference, _), triangles in zip(mesh.submeshes, mesh.sub_triangles()):
+        corners = mesh.P[triangles]
+        if select is not None:
+            corners = np.stack([_apply(select(triangle), mesh.P[triangle]) for triangle in triangles])
+        out.append((corners, _material_colour(group, enemy, reference)))
+    return out
+
+
+def _generic_gun():
+    M, _ = _kit()
+    _, modelkit = M._kit()
+    gun = modelkit.Shape()
+    gun.box((0, .03, .10), (.035, .06, .26))
+    gun.box((0, -.04, 0), (.03, .10, .05))
+    return np.array(gun.triangles, float).reshape(-1, 3, 3)
+
+
+def _pack_figure(group, enemy):
+    """A pack enemy with a skinned mesh: posed to aim when the joints are known, else in the bind pose."""
+    mesh = enemy['mesh']
+    joints = _skeleton(enemy['base'])
+    aim = np.eye(4)
+    hand = None
+    arm = ('RightArm', 'RightForeArm', 'RightHand')
+    if joints is not None and all(name in joints for name in arm):
+        turn = _toward(joints['RightHand'] - joints['RightArm'], np.array((-.06, -.12, 1.0)))
+        aim[:3, :3] = turn
+        aim[:3, 3] = joints['RightArm'] - turn @ joints['RightArm']
+        hand = _apply(aim, joints['RightHand'])
+    moved = np.array([name.startswith('Right') and any(part in name for part in ('Arm', 'Hand', 'Gun_jnt')) and 'Shoulder' not in name
+                      for name in mesh.bones])
+    select = (lambda triangle: aim if moved[mesh.bone[triangle[0]]] else np.eye(4)) if hand is not None else None
+    out = _mesh_groups(group, enemy, mesh, select)
+    if hand is None and 'RightHand' in mesh.bones:
+        hand = mesh.P[mesh.bone == mesh.bones.index('RightHand')].mean(0)
+    if hand is not None and 'Hips' in mesh.bones:
+        # What the hand holds: the pack's own gun, or a plain block for the stock gun the enemy keeps.
+        along = aim[:3, :3] @ (joints['RightHand'] - joints['RightForeArm']) if joints is not None and 'RightForeArm' in joints else np.array((.75, -.6, .1))
+        held = np.eye(4)
+        held[:3, :3] = _toward(np.array((0, 0, 1.0)), along)
+        held[:3, 3] = hand + held[:3, :3] @ np.array((0, .02, .08))
+        gun = enemy['gun']
+        triangles = gun['mesh'].P[gun['mesh'].T] if gun else _generic_gun()
+        out.append((_apply(held, triangles), 'glow' if not gun else 'Generic'))
+        if enemy['shield'] is not None:
+            left = joints['LeftHand'] if joints is not None and 'LeftHand' in joints else mesh.P[:, :].min(0) * (1, 0, 0) + (0, 1.2, 0)
+            carried = _place(np.asarray(left) + (.10, .0, .18))
+            out += [(_apply(carried, corners), colour) for corners, colour in _mesh_groups(group, enemy, enemy['shield'])]
+    return out
+
+
+@lru_cache(maxsize=None)
+def pack_model(enemy_set, enemy_type):
+    """One enemy of a registered pack set, as `build` returns the kit's. A slot the pack does not fill is the stock
+    enemy of the set it is based on, which is drawn as the plain figure."""
+    pack, group = PACK_SETS[enemy_set]
+    slot = SLOT_OF_TYPE.get(enemy_type, enemy_type)
+    enemy = next((entry for entry in group['enemies'] if entry['slot'] == slot), None)
+    if enemy is None:
+        return build(GENERIC)
+    lift, scale = 0.0, enemy['scale']
+    if enemy['mesh'] is not None and 'Hips' not in enemy['mesh'].bones and enemy['base'] == 'flying_skull':
+        groups = [(corners * 2.0, colour) for corners, colour in _mesh_groups(group, enemy, enemy['mesh'])]
+        lift = 1.45
+    elif enemy['mesh'] is not None:
+        groups = _pack_figure(group, enemy)
+        if enemy['mount'] is not None:
+            seat = _place((0, .3, .42))
+            groups = [(_apply(seat, corners), colour) for corners, colour in groups]
+            groups += _mesh_groups(group, enemy, enemy['mount'])
+    else:
+        groups = []
+    frames = TURRET_FRAMES.get(_STATIC_FRAMES.get(enemy['base']), {})
+    for part, mesh in enemy['parts'].items():
+        frame = frames.get(part, _place((-.55, 1.75, .1), scale=.38) if part == 'orb' else _place())
+        groups += [(_apply(frame, corners), colour) for corners, colour in _mesh_groups(group, enemy, mesh)]
+    return _finish(groups, scale, lift)
+
+
+def pack_sheet(path, output=None, size=360, glow=(110, 245, 235)):
+    """Every enemy of a pack, front, three-quarter and back, one row each. -> (PIL image, [row descriptions]).
+
+    The same models `enemy_model` gives the simulator, so a preview and a simulator frame agree. Bodies are drawn
+    as the headset tints them (`shown`), and the sheet says so in its last line (`CAPTION`)."""
+    from PIL import Image, ImageDraw
+    pack = load_pack(path)
+    register_pack(pack)
+    rows = [(group, enemy) for group in pack.sets for enemy in group['enemies']]
+    types = {slot: kind for kind, slot in SLOT_OF_TYPE.items()}
+    views = (0, 30, 180)
+    strip = 26                      # the caption under the rows
+    page = Image.new('RGB', (len(views) * size, max(1, len(rows)) * size + strip), (40, 42, 50))
+    draw = ImageDraw.Draw(page)
+    draw.text((6, page.height - strip + 7), CAPTION, fill=(220, 226, 236))
+    notes = []
+    for row, (group, enemy) in enumerate(rows):
+        model = enemy_model(group['name'], types[enemy['slot']])
+        high = max(float(triangles[..., 1].max()) for triangles, _, _ in model)
+        wide = max(float(np.abs(triangles[..., (0, 2)]).max()) for triangles, _, _ in model)
+        zoom = (size - 40) / max(high, 2 * wide, 2.2)
+        for column, yaw in enumerate(views):
+            tile = _draw(model, yaw, size, zoom, glow)
+            page.paste(Image.fromarray(tile), (column * size, row * size))
+        meshes = [mesh for mesh in [enemy['mesh'], enemy['mount'], enemy['shield'], *(enemy['parts'].values())] if mesh is not None]
+        triangles = sum(mesh.tris for mesh in meshes) + (enemy['gun']['mesh'].tris if enemy['gun'] else 0)
+        note = f"{group['name']} / {enemy['slot']}: {enemy['base']}, {triangles} triangles, {high:.2f} m tall"
+        if enemy['death']:
+            note += ', ' + ('shatters into cubes' if 'cubes' in enemy['death'] else 'pieces break off')
+        notes.append(note)
+        draw.text((6, row * size + 4), note, fill=(220, 226, 236))
+    if output is not None:
+        page.save(output, 'PNG', optimize=True)
+    return page, notes
+
+
+def _draw(model, yaw, size, zoom, glow, background=(40, 42, 50)):
+    """One z-buffered, flat-shaded tile of a model seen from the front, turned `yaw` degrees."""
+    tile = np.zeros((size, size, 3), np.uint8)
+    tile[:] = background
+    depth = np.full((size, size), -np.inf)
+    light = np.array((.45, .6, .66)) / np.linalg.norm((.45, .6, .66))
+    view = _turn((0, yaw, 0))
+    for triangles, colour, lit in model:
+        rgb = np.array(shown(colour, glow), float)
+        turned = triangles @ view.T
+        normals = np.cross(turned[:, 1] - turned[:, 0], turned[:, 2] - turned[:, 0])
+        normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
+        for corners, normal in zip(turned, normals):
+            xs = size / 2 - corners[:, 0] * zoom        # seen from in front
+            ys = size - 14 - corners[:, 1] * zoom
+            x0, x1 = int(max(0, xs.min())), int(min(size - 1, math.ceil(xs.max())))
+            y0, y1 = int(max(0, ys.min())), int(min(size - 1, math.ceil(ys.max())))
+            den = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
+            if x1 < x0 or y1 < y0 or abs(den) < 1e-9:
+                continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)
+            w0 = ((ys[1] - ys[2]) * (gx - xs[2]) + (xs[2] - xs[1]) * (gy - ys[2])) / den
+            w1 = ((ys[2] - ys[0]) * (gx - xs[2]) + (xs[0] - xs[2]) * (gy - ys[2])) / den
+            w2 = 1 - w0 - w1
+            z = w0 * corners[0, 2] + w1 * corners[1, 2] + w2 * corners[2, 2]
+            region = depth[y0:y1 + 1, x0:x1 + 1]
+            inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4) & (z > region)
+            region[inside] = z[inside]
+            shade = 1.0 if lit else body_shade(abs(float(normal @ light)))
+            tile[y0:y1 + 1, x0:x1 + 1][inside] = np.clip(rgb * shade, 0, 255)
+    return tile
 
 
 def colour_of(name, glow):
     """RGB of a model colour; 'glow' is the level's own glow colour."""
     return tuple(glow) if name == 'glow' else COLOURS[name]
+
+
+def headset_tint(rgb):
+    """A body paint as the headset shows it: a tint under the enemy shimmer, a little greyer than the paint."""
+    grey = .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2]
+    return tuple(int(round((value + (grey - value) * GREY_MIX) * (1 - TINT_MIX) + shimmer * TINT_MIX))
+                 for value, shimmer in zip(rgb, SHIMMER))
+
+
+def shown(name, glow):
+    """RGB an enemy part is drawn in: glow parts as they are, body paints as the headset's tint."""
+    rgb = colour_of(name, glow)
+    return tuple(rgb) if name in LIT else headset_tint(rgb)
+
+
+def body_shade(facing):
+    """Brightness of a body facet: nearly flat, as a silhouette is. `facing` is 0 (edge on to the light) to 1."""
+    return FLAT_SHADE[0] + FLAT_SHADE[1] * min(1.0, max(0.0, float(facing)))
 
 
 def edge_light(name, rgb):
@@ -303,36 +579,9 @@ def sheet(output, size=300):
     columns = len(MODEL_KEYS['Marines'])
     page = Image.new('RGB', (columns * size, 3 * size), (40, 42, 50))
     draw = ImageDraw.Draw(page)
-    light = np.array((.45, .6, .66)) / np.linalg.norm((.45, .6, .66))
-    view = _turn((0, 25, 0))
+    draw.text((size + 12, 3 * size - 20), CAPTION, fill=(220, 226, 236))
     for index, (enemy_set, enemy_type) in enumerate(keys):
-        tile = np.zeros((size, size, 3), np.uint8)
-        tile[:] = (40, 42, 50)
-        depth = np.full((size, size), -np.inf)
-        zoom = size / 3.4
-        for triangles, colour, lit in enemy_model(enemy_set, enemy_type):
-            rgb = np.array(colour_of(colour, (110, 245, 235)), float)
-            turned = triangles @ view.T
-            normals = np.cross(turned[:, 1] - turned[:, 0], turned[:, 2] - turned[:, 0])
-            normals /= np.linalg.norm(normals, axis=1)[:, None]
-            for corners, normal in zip(turned, normals):
-                xs = size / 2 - corners[:, 0] * zoom        # seen from in front
-                ys = size - 14 - corners[:, 1] * zoom
-                x0, x1 = int(max(0, xs.min())), int(min(size - 1, math.ceil(xs.max())))
-                y0, y1 = int(max(0, ys.min())), int(min(size - 1, math.ceil(ys.max())))
-                den = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
-                if x1 < x0 or y1 < y0 or abs(den) < 1e-9:
-                    continue
-                gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)
-                w0 = ((ys[1] - ys[2]) * (gx - xs[2]) + (xs[2] - xs[1]) * (gy - ys[2])) / den
-                w1 = ((ys[2] - ys[0]) * (gx - xs[2]) + (xs[0] - xs[2]) * (gy - ys[2])) / den
-                w2 = 1 - w0 - w1
-                z = w0 * corners[0, 2] + w1 * corners[1, 2] + w2 * corners[2, 2]
-                region = depth[y0:y1 + 1, x0:x1 + 1]
-                inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4) & (z > region)
-                region[inside] = z[inside]
-                shade = 1.0 if lit else .4 + .7 * abs(float(normal @ light))
-                tile[y0:y1 + 1, x0:x1 + 1][inside] = np.clip(rgb * shade, 0, 255)
+        tile = _draw(enemy_model(enemy_set, enemy_type), 25, size, size / 3.4, (110, 245, 235))
         x, y = (index % columns) * size, (index // columns) * size
         page.paste(Image.fromarray(tile), (x, y))
         draw.text((x + 6, y + 4), f'{enemy_set} / {enemy_type}: {model_key(enemy_set, enemy_type)}', fill=(220, 226, 236))
@@ -340,4 +589,7 @@ def sheet(output, size=300):
 
 
 if __name__ == '__main__':
-    sheet(sys.argv[1] if len(sys.argv) > 1 else 'enemy_models.png')
+    if len(sys.argv) > 2:                       # enemy_models.py PACK out.png: the enemies of an asset pack
+        print('\n'.join(pack_sheet(sys.argv[1], sys.argv[2])[1]))
+    else:
+        sheet(sys.argv[1] if len(sys.argv) > 1 else 'enemy_models.png')

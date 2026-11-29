@@ -13,7 +13,7 @@ body:
 
         After you press **Create**: within a minute or two an automatic check comments on the issue whether the file passes. Then the maintainer plays the level on a headset, and either adds it to the library or closes the issue with the reason, so an answer can take a while. GitHub emails you when anything happens here.
 
-        If your level uses enemies, colours or effects that are not in Gunkata yet, also open a pull request on the Gunkata repository with your changes to the mod kit (your assistant can do this for you) and put its link in the submission. The level is added to the library after the kit change is released.
+        A level can bring its own enemies: they are in the submission file as an asset pack (plain data, checked like the level), and the app adds them to a player's game when the level is installed. Only a level that needs something a pack cannot express (a new mechanism, player guns, sounds) also needs a pull request on the Gunkata repository; put its link in the submission, and the level is added after that kit change is released.
   - type: input
     id: level_title
     attributes:
@@ -79,7 +79,7 @@ body:
     id: kit_pull_request
     attributes:
       label: Kit pull request link
-      description: Optional. Only if the level uses enemies, colours or effects that are not in Gunkata yet. The address of your pull request on the Gunkata repository, like https://github.com/mikecerisano/gunkata/pull/12. The level is added to the library after the kit change is released.
+      description: Optional, and rarely needed. A level's own enemies travel in the submission file as a pack. Only if the level needs something a pack cannot express (a new mechanism, player guns, sounds), give the address of your pull request on the Gunkata repository, like https://github.com/mikecerisano/gunkata/pull/12. The level is added to the library after that kit change is released.
       placeholder: https://github.com/mikecerisano/gunkata/pull/
   - type: textarea
     id: submission_file

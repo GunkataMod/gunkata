@@ -2,6 +2,7 @@
 use crate::error::{err, io, AppError, Result};
 use crate::hashing::{sha256_bytes, sha256_file};
 use crate::settings::write_atomic;
+use crate::packs::PackRef;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,14 @@ use std::time::Duration;
 /// 3: levels say where the charted recording is (`source`), and carry tags, a workout summary and, when
 /// the submitter cleared it, audio. 2 lacked those; 1 carried the game's sequence definitions. Both are refused.
 pub const FORMAT: u64 = 3;
+/// The format of a level that brings asset packs of its own (`packs/<id>/` beside the level ZIP), and of an
+/// index that lists one. Format 3 (levels that need only the kit's own packs) is read as before.
+pub const FORMAT_PACKS: u64 = 4;
+
+/// A manifest or index format this app reads.
+pub fn format_ok(format: Option<u64>) -> bool {
+    format.is_some_and(|format| (FORMAT..=FORMAT_PACKS).contains(&format))
+}
 /// The largest audio file a level may host (tools/share_level.py, MAX_AUDIO_BYTES), with room to spare.
 const MAX_AUDIO: u64 = 16 << 20;
 const MAX_INDEX: u64 = 8 << 20;
@@ -115,6 +124,8 @@ pub struct LevelEntry {
     pub audio: Option<String>,
     pub audio_sha256: Option<String>,
     pub audio_bytes: Option<u64>,
+    /// The asset packs the level needs, the kit's own included (format 4). `path` and `preview` are relative to the library.
+    pub packs: Vec<PackRef>,
 }
 
 impl LevelEntry {
@@ -134,6 +145,8 @@ pub struct Index {
     pub format: u64,
     pub title: String,
     pub levels: Vec<LevelEntry>,
+    /// The catalogue: every pack that is not the kit's own, once, with the folder to fetch it from.
+    pub packs: Vec<PackRef>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -272,8 +285,14 @@ pub fn read_image(source: &Source, relative: &str) -> Result<Vec<u8>> {
 }
 
 pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> Option<LevelEntry> {
-    if manifest["format"].as_u64() != Some(FORMAT) {
+    if !format_ok(manifest["format"].as_u64()) {
         return None;
+    }
+    let mut packs: Vec<PackRef> = serde_json::from_value(manifest["packs"].clone()).unwrap_or_default();
+    crate::packs::mark(&mut packs);
+    for pack in &mut packs {
+        pack.path = pack.path.take().filter(|path| !path.is_empty()).map(|path| format!("{folder_name}/{path}"));
+        pack.preview = pack.preview.take().filter(|path| !path.is_empty()).map(|path| format!("{folder_name}/{path}"));
     }
     let files = &manifest["files"];
     let text = |value: &serde_json::Value| value.as_str().unwrap_or("").to_string();
@@ -301,15 +320,37 @@ pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> O
         audio: files["audio"].as_str().filter(|_| included).map(inside),
         audio_sha256: files["audio_sha256"].as_str().map(String::from),
         audio_bytes: files["audio_bytes"].as_u64(),
+        packs,
     })
 }
 
 fn parse_index(bytes: &[u8]) -> Result<Index> {
-    let index: Index = serde_json::from_slice(bytes)
+    let mut index: Index = serde_json::from_slice(bytes)
         .map_err(|error| err("bad_index", format!("The library index is not valid: {error}"), "Check the address points at an index.json written by share_level.py index."))?;
-    if index.format != FORMAT {
+    if !format_ok(Some(index.format)) {
         let hint = if index.format < FORMAT { "The library was packed with an older tool. Tell whoever hosts it to pack the levels again." } else { "Update the app." };
-        return Err(err("bad_index", format!("The library uses sharing format {}; this app reads format {FORMAT}.", index.format), hint));
+        return Err(err("bad_index", format!("The library uses sharing format {}; this app reads formats {FORMAT} and {FORMAT_PACKS}.", index.format), hint));
+    }
+    // A level's packs say where they are through the catalogue: one folder per pack, fetched once.
+    crate::packs::mark(&mut index.packs);
+    let catalogue = index.packs.clone();
+    for pack in catalogue.iter().chain(index.levels.iter().flat_map(|level| level.packs.iter())) {
+        for path in [&pack.path, &pack.preview].into_iter().flatten() {
+            safe_relative(path)?;
+        }
+    }
+    for level in &mut index.levels {
+        crate::packs::mark(&mut level.packs);
+        for pack in &mut level.packs {
+            if let Some(listed) = catalogue.iter().find(|listed| listed.sha256 == pack.sha256 && listed.id == pack.id) {
+                pack.path = listed.path.clone();
+                pack.preview = pack.preview.take().or_else(|| listed.preview.clone());
+                pack.bytes = pack.bytes.or(listed.bytes);
+                pack.triangles = pack.triangles.or(listed.triangles);
+                if pack.description.is_empty() { pack.description = listed.description.clone(); }
+                if pack.license.is_empty() { pack.license = listed.license.clone(); }
+            }
+        }
     }
     for level in &index.levels {
         safe_relative(&level.level)?;
@@ -319,6 +360,15 @@ fn parse_index(bytes: &[u8]) -> Result<Index> {
         }
     }
     Ok(index)
+}
+
+/// The library as a file or folder on this computer, for a tool that reads one (`share_level.py validate --index`):
+/// the folder itself, or the copy of a web library's index.json kept from the last fetch. None when there is neither.
+pub fn local_index(source: &Source, cache: &Path) -> Option<PathBuf> {
+    match source {
+        Source::Folder(folder) => folder.is_dir().then(|| folder.clone()),
+        Source::Url { base, .. } => Some(cached_file(cache, base, "index.json")).filter(|file| file.is_file()),
+    }
 }
 
 /// Where the copy of one library file fetched from `base` is kept.
@@ -382,7 +432,7 @@ pub fn load_index_cached(source: &Source, cache: Option<&Path>) -> Result<(Index
                 return Err(err("empty_library", format!("{} holds no packed levels.", folder.display()),
                                "Choose the folder that contains index.json, or the level folders written by share_level.py pack."));
             }
-            return Ok((Index { format: FORMAT, title: folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default(), levels }, "fresh"));
+            return Ok((Index { format: FORMAT, title: folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default(), levels, packs: Vec::new() }, "fresh"));
         }
     };
     parse_index(&bytes).map(|index| (index, "fresh"))

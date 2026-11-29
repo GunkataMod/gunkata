@@ -212,7 +212,7 @@ def chart_name(level, difficulty=None):
 
 
 class Scene:
-    def __init__(self, package, *, encounters=False, difficulty=None, enemy_models=False):
+    def __init__(self, package, *, encounters=False, difficulty=None, enemy_models=False, packs=None):
         self.encounters = encounters
         # False: every enemy is the same amber stand-in (quick, and the design-time default).
         # True: mod-kit levels get the kit's own Marine and Program models, other levels a plain grey figure.
@@ -250,6 +250,20 @@ class Scene:
             raise ValueError('Expected a Gunkata ZIP with an Ogg Vorbis soundtrack.')
         self.colors = art['colors']
         self.enemy_set = self.level.get('enemySet') or 'Normal'
+        # A level's own enemies come from asset packs (docs/packs.md): beside a built level in "Name.packs/<id>/",
+        # beside a shared one in "packs/<id>/", or named by the caller. They are drawn from the pack's own data.
+        if self.enemy_models:
+            package = Path(package)
+            found = list(packs or [])
+            for folder in (package.with_name(package.stem + '.packs'), package.parent / 'packs'):
+                if folder.is_dir():
+                    found += sorted(entry for entry in folder.iterdir() if (entry / 'pack.json').is_file())
+            for path in found:
+                try:
+                    enemy_kit.register_pack(path)
+                except Exception as error:      # a pack that cannot be read is drawn as the plain figure
+                    print(f'The enemy pack {path} was not read ({error}): its enemies are drawn as plain figures.',
+                          file=sys.stderr)
         self.duration = float(self.level['songLength'])
         self.models = {entry['key']: parse_node(entry['object']) for entry in art['propsDictionary']}
         events = defaultdict(list)
@@ -637,7 +651,8 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
         kind = 1 if model_part or material == 'target marker' else 2 if label in moving else 0
         if model_part:
             _, colour_name, lit = material.split('|')
-            color = enemy_kit.colour_of(colour_name, hex_rgb(palette['glowColor']))
+            # A body paint as the headset shows it: a tint under the enemy shimmer (enemy_models.shown).
+            color = enemy_kit.shown(colour_name, hex_rgb(palette['glowColor']))
             material_name = 'livemat_flat_enemy' if lit == '1' else 'enemy'
         elif 'glow' in material_name:
             color = hex_rgb(palette['glowColor'])
@@ -679,7 +694,12 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
                         centre = triangle.mean(axis=0)
                         rim = (1 - abs(float(normal @ centre)) / max(1e-9, float(np.linalg.norm(centre)))) ** 2
                         base = np.asarray(color) + rim * .6 * np.asarray(enemy_kit.edge_light(colour_name, color))
-                    shade = 1 if 'glow' in material_name or 'livemat_flat_' in material_name else .72 + .40 * normal[1] - .18 * normal[0]
+                    if 'glow' in material_name or 'livemat_flat_' in material_name:
+                        shade = 1
+                    elif model_part:
+                        shade = enemy_kit.body_shade(.5 + .5 * normal[1] - .22 * normal[0])     # nearly flat: a silhouette
+                    else:
+                        shade = .72 + .40 * normal[1] - .18 * normal[0]
                     haze *= .8 if 'glow' in material_name or model_part and shade == 1 else 1   # lights carry a little further
                 face_color = np.clip(np.asarray(base) * shade * (1 - haze) + fog * .48 * haze, 0, 255)
             for inside in clip_triangle(triangle, 0.12):
@@ -917,6 +937,9 @@ def main():
     parser.add_argument('--enemy-models', action='store_true',
                         help='Draw the mod kit\'s Marine and Program models (a grey figure for other enemy sets) '
                              'instead of the amber stand-ins. Slower. Needs --encounters.')
+    parser.add_argument('--packs', type=Path, nargs='+', default=[], metavar='PACK',
+                        help='Asset packs whose enemies to draw with --enemy-models. The packs beside the level '
+                             '("Name.packs/" next to a built ZIP, "packs/" next to a shared one) are found without it.')
     parser.add_argument('--best', type=int, metavar='N',
                         help='Add the N frames that show the level off: its densest moments and set-piece peaks.')
     parser.add_argument('--difficulty', choices=('Easy', 'Normal', 'Hard'), help='Choose the chart to preview.')
@@ -947,7 +970,7 @@ def main():
             parser.error(f'{existing} already exists. Choose another file or pass --overwrite.')
     try:
         scene = Scene(args.package, encounters=args.encounters, difficulty=args.difficulty,
-                      enemy_models=args.enemy_models)
+                      enemy_models=args.enemy_models, packs=args.packs)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         parser.error(str(error))
     if args.enemy_models and not args.encounters:

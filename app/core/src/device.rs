@@ -132,6 +132,9 @@ pub struct InstalledLevel {
     pub stem: String,
     /// A newer copy of the same level is on the headset too, so this one can be tidied away.
     pub older: bool,
+    /// The game file was rebuilt without this level's enemies (its pack could not be had): it does not work
+    /// until it is sent again. Set by `packs::flag_installed`, from the app's record of this headset.
+    pub needs_pack: bool,
 }
 
 /// The slug a title or file name comes to: lower-case letters and digits, joined by single dashes.
@@ -212,12 +215,16 @@ pub fn remove_older(adb: &Adb, stem: &str) -> Result<Vec<String>> {
     Ok(removed)
 }
 
+/// The enemy sets the game ships with (modkit/kit/pack_bases.py, STOCK_SETS).
+pub const STOCK_ENEMY_SETS: [&str; 8] = ["Normal", "Robots", "Outlaws", "Targets", "TheWayHome", "Majesty", "Skeletons", "Fantasy"];
+
 pub fn requires_from_level(level: &serde_json::Value) -> Vec<String> {
     let mut requires = Vec::new();
     if level["obstacleSet"] == "Hidden" {
         requires.push("obstacleSet:Hidden".to_string());
     }
-    if let Some(set) = level["enemySet"].as_str().filter(|set| ["Marines", "Programs"].contains(set)) {
+    // Any enemy set that is not one of the game's own comes from a pack: the kit's (Marines, Programs) or the level's.
+    if let Some(set) = level["enemySet"].as_str().filter(|set| !set.is_empty() && !STOCK_ENEMY_SETS.contains(set)) {
         requires.push(format!("enemySet:{set}"));
     }
     requires
@@ -236,7 +243,7 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
             let level: serde_json::Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or_default();
             let field = |key: &str| level[key].as_str().unwrap_or("").to_string();
             levels.push(InstalledLevel { title: field("sceneDisplayName"), artist: field("songArtist"), mapper: field("mapper"),
-                                         requires: requires_from_level(&level), stem: level_stem(&name), older: false, name, location: "mix".into() });
+                                         requires: requires_from_level(&level), stem: level_stem(&name), older: false, needs_pack: false, name, location: "mix".into() });
         }
     };
     for line in output.stdout.lines() {
@@ -250,7 +257,7 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
             let name = line.trim();
             if !name.is_empty() {
                 levels.push(InstalledLevel { name: name.to_string(), location: "zip".into(), title: String::new(), stem: level_stem(name),
-                                             older: false, artist: String::new(), mapper: String::new(), requires: Vec::new() });
+                                             older: false, needs_pack: false, artist: String::new(), mapper: String::new(), requires: Vec::new() });
             }
         } else if let Some((_, text)) = current.as_mut() {
             text.push_str(line);

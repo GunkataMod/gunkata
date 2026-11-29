@@ -1,0 +1,1034 @@
+{
+ "format": 1,
+ "id": "gunkata.marines",
+ "name": "Marines",
+ "version": "1.0.0",
+ "author": "Gunkata",
+ "license": "MIT",
+ "description": "Armoured marines with boltguns: trooper, sergeant, warlord, servo-skull, storm shield, jump-pack assault, trap, and two turrets. Bolter rounds, a star muzzle flash, helmets and pauldrons that break off.",
+ "requires": {
+  "game": "1.6.0.2",
+  "kit": "0.8.0",
+  "features": [
+   "enemy-set/1"
+  ]
+ },
+ "provides": {
+  "enemy_sets": [
+   "Marines"
+  ]
+ },
+ "files": {
+  "meshes/assault.mesh": {
+   "bytes": 172022,
+   "sha256": "ee074280c11fcf840d0062aadcf23f12de37f4df84da2c07c9774e46212d0a0f"
+  },
+  "meshes/assault_mount.mesh": {
+   "bytes": 306,
+   "sha256": "39d7caa27996e03673f360268832b568e242302fdb1ad6509b8d64e8420b1f14"
+  },
+  "meshes/bastion_base.mesh": {
+   "bytes": 11448,
+   "sha256": "b3b049f03bc507509c956eab6ee8283a330192a433a47e3f5985ccf04f5107e4"
+  },
+  "meshes/bastion_drum.mesh": {
+   "bytes": 8040,
+   "sha256": "1f35ea4a028e94560fdf52f2fe5d2f508acaa0c43fd07ca14f2af01a1ec31201"
+  },
+  "meshes/bastion_gun.mesh": {
+   "bytes": 18456,
+   "sha256": "ac4eac23f3d566528121ba4d30912ea6847c859d2c66e99620c2c5416888087d"
+  },
+  "meshes/bastion_swivel.mesh": {
+   "bytes": 6144,
+   "sha256": "ad211c2827effd425b7813164c8fe77f39a5bc4337ab2d1ad8c8ebd7d1b01d8e"
+  },
+  "meshes/boltgun.mesh": {
+   "bytes": 31224,
+   "sha256": "e2b932276afb64f945663060a2daa146148a6723fb04b364865ef3eb6033a36a"
+  },
+  "meshes/boltgun_92.mesh": {
+   "bytes": 31224,
+   "sha256": "1b247a0181ccc9791771a8af88ebe76d52f4788727e99038e53540133f4b9905"
+  },
+  "meshes/flash.mesh": {
+   "bytes": 3300,
+   "sha256": "ed1a1afd3e18a776d88aa7526ac1ca48e44482faf2357617d620a20c1965d8eb"
+  },
+  "meshes/marine.mesh": {
+   "bytes": 150712,
+   "sha256": "483e5bc71e3959fd4591a02172e2bd45baef514bd1717d1d348ced127086a847"
+  },
+  "meshes/mtrap.mesh": {
+   "bytes": 150712,
+   "sha256": "307fda37f8b763308f9edc60ea5e6dcec9ec92433bde69f60542140c761aae33"
+  },
+  "meshes/mtrap_orb.mesh": {
+   "bytes": 19680,
+   "sha256": "9f5e8dd990b9e15ba1439ac28ec942605bdad50a141f8fe3db945af480d1682b"
+  },
+  "meshes/sergeant.mesh": {
+   "bytes": 175988,
+   "sha256": "c822a4a4f884d6247c9039eaa663f6cdfcb3b1df062adf043dda61b3a0640d76"
+  },
+  "meshes/shield.mesh": {
+   "bytes": 150320,
+   "sha256": "217af975eb0be542be4309afcfba662294260989e0c939d39b1f0a9cbb8d58f5"
+  },
+  "meshes/shield_storm.mesh": {
+   "bytes": 19056,
+   "sha256": "665d5bf34acdc5d82dde72fcd134dbcbfb3adf0cdcb07e0efbe8e00fc0a16070"
+  },
+  "meshes/skull.mesh": {
+   "bytes": 52268,
+   "sha256": "38a7b9a99c1e90bbabfb7e9190be41a2e1fbab331a6858d62992c4bd1e9b7cec"
+  },
+  "meshes/tarantula_barrel.mesh": {
+   "bytes": 15336,
+   "sha256": "a381d260f770b37dba83d50961b5adbf8b753e2251a109216feb12193b4d28c0"
+  },
+  "meshes/tarantula_base.mesh": {
+   "bytes": 18624,
+   "sha256": "9ca89fa1a8de7d85e701152bf780dfe1282202571c94fe49c797afe3e4f84b9f"
+  },
+  "meshes/tarantula_body.mesh": {
+   "bytes": 11040,
+   "sha256": "1feb72a1076bd38a4087c8bdb0ec2e042d64e7b7fd29d57a29da58d1bdc4aaee"
+  },
+  "meshes/tarantula_gun.mesh": {
+   "bytes": 7392,
+   "sha256": "25dd45fae96bfb5377becddf037d2e48d05dc1d9eae0c788de3b4167da6bc263"
+  },
+  "meshes/warlord.mesh": {
+   "bytes": 205206,
+   "sha256": "5af184fb46a6cd2ac191d2753b930ed44ba601362a7c984690cb7c4dc69aea11"
+  }
+ },
+ "enemy_sets": [
+  {
+   "name": "Marines",
+   "based_on": "Normal",
+   "materials": [
+    {
+     "name": "Blue",
+     "kind": "enemy_body",
+     "colour": [
+      0.1,
+      0.22,
+      0.8
+     ],
+     "unity_name": "EnemyPaint_Blue",
+     "rank": 5
+    },
+    {
+     "name": "Gold",
+     "kind": "enemy_body",
+     "colour": [
+      0.85,
+      0.6,
+      0.15
+     ],
+     "unity_name": "EnemyPaint_Gold",
+     "rank": 6
+    },
+    {
+     "name": "Bone",
+     "kind": "enemy_body",
+     "colour": [
+      0.85,
+      0.8,
+      0.66
+     ],
+     "unity_name": "EnemyPaint_Bone",
+     "rank": 7
+    },
+    {
+     "name": "Red",
+     "kind": "enemy_body",
+     "colour": [
+      0.6,
+      0.05,
+      0.04
+     ],
+     "unity_name": "EnemyPaint_Red",
+     "rank": 8
+    },
+    {
+     "name": "GlowRed",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.08,
+      0.04
+     ],
+     "unity_name": "EnemyGlow_Red",
+     "rank": 10
+    },
+    {
+     "name": "GlowOrange",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.38,
+      0.05
+     ],
+     "unity_name": "EnemyGlow_Orange",
+     "rank": 11
+    }
+   ],
+   "meshes": {
+    "boltgun": {
+     "file": "meshes/boltgun.mesh",
+     "float": "f8",
+     "vertices": 610,
+     "triangles": 324,
+     "unity_name": "EnemyBoltgun",
+     "rank": 0,
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 324
+      }
+     ]
+    },
+    "boltgun_92": {
+     "file": "meshes/boltgun_92.mesh",
+     "float": "f8",
+     "vertices": 610,
+     "triangles": 324,
+     "unity_name": "EnemyBoltgun_92",
+     "rank": 1,
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 324
+      }
+     ]
+    },
+    "shield_storm": {
+     "file": "meshes/shield_storm.mesh",
+     "float": "f8",
+     "vertices": 372,
+     "triangles": 200,
+     "unity_name": "EnemyStormShield",
+     "rank": 4,
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 100
+      },
+      {
+       "material": "role:body",
+       "triangles": 100
+      }
+     ]
+    },
+    "marine": {
+     "file": "meshes/marine.mesh",
+     "float": "f8",
+     "vertices": 2896,
+     "triangles": 1468,
+     "unity_name": "enm_1SH_Marine_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "Head",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Blue",
+       "triangles": 1124
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 96
+      },
+      {
+       "material": "Gold",
+       "triangles": 176
+      },
+      {
+       "material": "Bone",
+       "triangles": 12
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 60
+      }
+     ]
+    },
+    "sergeant": {
+     "file": "meshes/sergeant.mesh",
+     "float": "f8",
+     "vertices": 3380,
+     "triangles": 1728,
+     "unity_name": "enm_2SH_MarineSergeant_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "Head",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Blue",
+       "triangles": 876
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 172
+      },
+      {
+       "material": "Gold",
+       "triangles": 280
+      },
+      {
+       "material": "Bone",
+       "triangles": 108
+      },
+      {
+       "material": "Red",
+       "triangles": 292
+      }
+     ]
+    },
+    "warlord": {
+     "file": "meshes/warlord.mesh",
+     "float": "f8",
+     "vertices": 3942,
+     "triangles": 2008,
+     "unity_name": "enm_4SH_MarineWarlord_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "Head",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Blue",
+       "triangles": 1204
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 196
+      },
+      {
+       "material": "Gold",
+       "triangles": 344
+      },
+      {
+       "material": "Bone",
+       "triangles": 220
+      },
+      {
+       "material": "Red",
+       "triangles": 20
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 24
+      }
+     ]
+    },
+    "skull": {
+     "file": "meshes/skull.mesh",
+     "float": "f8",
+     "vertices": 1004,
+     "triangles": 512,
+     "unity_name": "Enemy_ServoSkull",
+     "bones": [
+      "Head",
+      "Jaw"
+     ],
+     "submeshes": [
+      {
+       "material": "stock:glow",
+       "triangles": 80
+      },
+      {
+       "material": "Bone",
+       "triangles": 404
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 28
+      }
+     ]
+    },
+    "shield": {
+     "file": "meshes/shield.mesh",
+     "float": "f8",
+     "vertices": 2888,
+     "triangles": 1468,
+     "unity_name": "enm_Shield_Marine_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "Head",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "Blue",
+       "triangles": 1124
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 96
+      },
+      {
+       "material": "Gold",
+       "triangles": 176
+      },
+      {
+       "material": "Bone",
+       "triangles": 12
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 60
+      }
+     ]
+    },
+    "assault": {
+     "file": "meshes/assault.mesh",
+     "float": "f8",
+     "vertices": 3302,
+     "triangles": 1704,
+     "unity_name": "enm_Assault_Marine_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot",
+      "Head"
+     ],
+     "submeshes": [
+      {
+       "material": "Blue",
+       "triangles": 1056
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 208
+      },
+      {
+       "material": "Gold",
+       "triangles": 280
+      },
+      {
+       "material": "Bone",
+       "triangles": 12
+      },
+      {
+       "material": "GlowRed",
+       "triangles": 60
+      },
+      {
+       "material": "GlowOrange",
+       "triangles": 88
+      }
+     ]
+    },
+    "assault_mount": {
+     "file": "meshes/assault_mount.mesh",
+     "float": "f8",
+     "vertices": 6,
+     "triangles": 2,
+     "unity_name": "Mount_Hidden",
+     "bones": [
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 1
+      },
+      {
+       "material": "stock:keep",
+       "triangles": 1
+      }
+     ]
+    },
+    "mtrap": {
+     "file": "meshes/mtrap.mesh",
+     "float": "f8",
+     "vertices": 2896,
+     "triangles": 1468,
+     "unity_name": "enm_Trap_Marine_geo",
+     "bones": [
+      "Hips",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "Head",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot"
+     ],
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 1256
+      },
+      {
+       "material": "stock:keep",
+       "triangles": 212
+      }
+     ]
+    },
+    "mtrap_orb": {
+     "file": "meshes/mtrap_orb.mesh",
+     "float": "f8",
+     "vertices": 384,
+     "triangles": 208,
+     "unity_name": "Enemy_Glitch_Marine_1SH_orb",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 140
+      },
+      {
+       "material": "role:glow",
+       "triangles": 68
+      }
+     ]
+    },
+    "tarantula_base": {
+     "file": "meshes/tarantula_base.mesh",
+     "float": "f8",
+     "vertices": 364,
+     "triangles": 192,
+     "unity_name": "Enemy_Marine_Tarantula_base",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 192
+      }
+     ]
+    },
+    "tarantula_body": {
+     "file": "meshes/tarantula_body.mesh",
+     "float": "f8",
+     "vertices": 216,
+     "triangles": 112,
+     "unity_name": "Enemy_Marine_Tarantula_body",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 64
+      },
+      {
+       "material": "role:glow",
+       "triangles": 48
+      }
+     ]
+    },
+    "tarantula_barrel": {
+     "file": "meshes/tarantula_barrel.mesh",
+     "float": "f8",
+     "vertices": 300,
+     "triangles": 156,
+     "unity_name": "Enemy_Marine_Tarantula_barrel",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 112
+      },
+      {
+       "material": "role:glow",
+       "triangles": 44
+      }
+     ]
+    },
+    "tarantula_gun": {
+     "file": "meshes/tarantula_gun.mesh",
+     "float": "f8",
+     "vertices": 144,
+     "triangles": 80,
+     "unity_name": "Enemy_Marine_Tarantula_gun",
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 80
+      }
+     ]
+    },
+    "bastion_base": {
+     "file": "meshes/bastion_base.mesh",
+     "float": "f8",
+     "vertices": 224,
+     "triangles": 116,
+     "unity_name": "Enemy_Marine_Bastion_base",
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 24
+      },
+      {
+       "material": "role:body",
+       "triangles": 92
+      }
+     ]
+    },
+    "bastion_swivel": {
+     "file": "meshes/bastion_swivel.mesh",
+     "float": "f8",
+     "vertices": 120,
+     "triangles": 64,
+     "unity_name": "Enemy_Marine_Bastion_swivel",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 64
+      }
+     ]
+    },
+    "bastion_gun": {
+     "file": "meshes/bastion_gun.mesh",
+     "float": "f8",
+     "vertices": 360,
+     "triangles": 196,
+     "unity_name": "Enemy_Marine_Bastion_gun",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 104
+      },
+      {
+       "material": "role:glow",
+       "triangles": 92
+      }
+     ]
+    },
+    "bastion_drum": {
+     "file": "meshes/bastion_drum.mesh",
+     "float": "f8",
+     "vertices": 156,
+     "triangles": 92,
+     "unity_name": "Enemy_Marine_Bastion_drum",
+     "submeshes": [
+      {
+       "material": "role:glow",
+       "triangles": 20
+      },
+      {
+       "material": "role:body",
+       "triangles": 72
+      }
+     ]
+    },
+    "flash": {
+     "file": "meshes/flash.mesh",
+     "float": "f8",
+     "vertices": 66,
+     "triangles": 22,
+     "unity_name": "MuzzleFlash_BolterStar",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 22
+      }
+     ]
+    }
+   },
+   "enemies": [
+    {
+     "slot": "Normal",
+     "base": "henchman_1sh",
+     "rank": 13,
+     "prefab_name": "Enemy_Marine_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_1SH",
+     "scale": 1.15,
+     "mesh": "marine",
+     "gun": {
+      "mode": "main",
+      "mesh": "boltgun",
+      "muzzle": [
+       0.0,
+       0.09720000000000001,
+       0.432
+      ]
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Helmet_Detach",
+        "impulse": [
+         0.0,
+         3.2,
+         -1.6
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 2.0
+       },
+       {
+        "bone": "LeftShoulder",
+        "name": "Pauldron_Detach",
+        "impulse": [
+         -2.0,
+         2.4,
+         -0.6
+        ],
+        "spin": 5.0,
+        "variance": 0.5,
+        "mass": 1.5
+       }
+      ],
+      "mass_scale": 1.8
+     }
+    },
+    {
+     "slot": "Tough",
+     "base": "henchman_2sh",
+     "rank": 14,
+     "prefab_name": "Enemy_Marine_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_2SH",
+     "scale": 1.12,
+     "mesh": "sergeant",
+     "gun": {
+      "mode": "main",
+      "mesh": "boltgun",
+      "muzzle": [
+       0.0,
+       0.09720000000000001,
+       0.432
+      ]
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Helmet_Detach",
+        "impulse": [
+         0.0,
+         3.2,
+         -1.6
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 2.0
+       },
+       {
+        "bone": "LeftShoulder",
+        "name": "Pauldron_Detach",
+        "impulse": [
+         -2.0,
+         2.4,
+         -0.6
+        ],
+        "spin": 5.0,
+        "variance": 0.5,
+        "mass": 1.5
+       }
+      ],
+      "mass_scale": 1.8
+     }
+    },
+    {
+     "slot": "Heavy",
+     "base": "henchman_4sh",
+     "rank": 15,
+     "prefab_name": "Enemy_Marine_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_4SH",
+     "scale": 1.08,
+     "mesh": "warlord",
+     "gun": {
+      "mode": "main",
+      "mesh": "boltgun_92",
+      "muzzle": [
+       0.0,
+       0.12420000000000002,
+       0.552
+      ]
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "LeftShoulder",
+        "name": "Pauldron_Detach",
+        "impulse": [
+         -2.2,
+         2.6,
+         -0.8
+        ],
+        "spin": 4.0,
+        "variance": 0.5,
+        "mass": 3.0
+       }
+      ],
+      "mass_scale": 1.8
+     }
+    },
+    {
+     "slot": "FlyingBomb",
+     "base": "flying_skull",
+     "rank": 16,
+     "prefab_name": "Enemy_ServoSkull",
+     "ragdoll_name": "Ragdoll_ServoSkull",
+     "mesh": "skull",
+     "death": {
+      "detach": [
+       {
+        "bone": "Jaw",
+        "name": "Jaw_Detach",
+        "impulse": [
+         0.0,
+         -0.9,
+         1.4
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 0.3
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Shield",
+     "base": "henchman_shield",
+     "rank": 17,
+     "prefab_name": "Enemy_Marine_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_Shield",
+     "scale": 1.08,
+     "mesh": "shield",
+     "gun": {
+      "mode": "main",
+      "mesh": "boltgun",
+      "muzzle": [
+       0.0,
+       0.09720000000000001,
+       0.432
+      ]
+     },
+     "shield": "shield_storm",
+     "static_materials": {
+      "body": "Blue"
+     }
+    },
+    {
+     "slot": "Mounted",
+     "base": "robot_mounted",
+     "rank": 19,
+     "prefab_name": "Enemy_Marine_Assault",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_Assault",
+     "scale": 1.12,
+     "mesh": "assault",
+     "gun": {
+      "mode": "main",
+      "mesh": "boltgun",
+      "muzzle": [
+       0.0,
+       0.09720000000000001,
+       0.432
+      ]
+     },
+     "mount": "assault_mount",
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Helmet_Detach",
+        "impulse": [
+         0.0,
+         3.2,
+         -1.6
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 2.0
+       },
+       {
+        "bone": "LeftShoulder",
+        "name": "Pauldron_Detach",
+        "impulse": [
+         -2.0,
+         2.4,
+         -0.6
+        ],
+        "spin": 5.0,
+        "variance": 0.5,
+        "mass": 1.5
+       }
+      ],
+      "mass_scale": 1.8
+     }
+    },
+    {
+     "slot": "Trap",
+     "base": "henchman_trap",
+     "rank": 20,
+     "prefab_name": "Enemy_Glitch_Marine_1SH",
+     "ragdoll": {
+      "share": "Normal"
+     },
+     "scale": 1.15,
+     "mesh": "mtrap",
+     "gun": {
+      "mode": "main",
+      "mesh": "boltgun",
+      "muzzle": [
+       0.0,
+       0.09720000000000001,
+       0.432
+      ]
+     },
+     "parts": {
+      "orb": "mtrap_orb"
+     }
+    },
+    {
+     "slot": "Turret",
+     "base": "turret",
+     "rank": 21,
+     "prefab_name": "Enemy_Marine_Tarantula",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_Tarantula",
+     "parts": {
+      "base": "tarantula_base",
+      "body": "tarantula_body",
+      "barrel": "tarantula_barrel",
+      "gun": "tarantula_gun"
+     },
+     "static_materials": {
+      "body": "Blue"
+     }
+    },
+    {
+     "slot": "MinigunTurret",
+     "base": "turret_minigun",
+     "rank": 22,
+     "prefab_name": "Enemy_Marine_Bastion",
+     "ragdoll_name": "Ragdoll_Enemy_Marine_Bastion",
+     "parts": {
+      "base": "bastion_base",
+      "swivel": "bastion_swivel",
+      "gun": "bastion_gun",
+      "drum": "bastion_drum"
+     },
+     "static_materials": {
+      "body": "Blue"
+     }
+    }
+   ],
+   "shots": {
+    "projectile": {
+     "shape": {
+      "kind": "slug",
+      "nose_radius": 0.085,
+      "nose_length": 0.26,
+      "tip_z": 0.09,
+      "trail_length": 1.3,
+      "trail_radius": 0.8,
+      "trail_z": -0.12
+     },
+     "mesh_name": "BolterRound",
+     "prefab_name": "EnemyProjectile_Bolter"
+    },
+    "cheap": {
+     "shape": {
+      "kind": "streak",
+      "radius": 1.15,
+      "length": 1.5,
+      "tip_z": 0.09
+     },
+     "mesh_name": "BolterRound_Cheap",
+     "prefab_name": "EnemyProjectile_Cheap_Bolter"
+    },
+    "flash": {
+     "mesh": "flash",
+     "material_name": "MuzzleFlash_Bolter",
+     "prefab_name": "EnemyMuzzleFlash_Marines"
+    }
+   }
+  }
+ ]
+}

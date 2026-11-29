@@ -53,6 +53,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: numpy, for the mod kit's pack reader (asset packs are checked with it)
+        run: python3 -m pip install --quiet 'numpy==2.5.5'
       - name: Validate the level folders this pull request touches
         working-directory: index
         # File names come from the pull request. They are read by Python from git's
@@ -105,6 +107,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: numpy, for the mod kit's pack reader (asset packs are checked with it)
+        run: python3 -m pip install --quiet 'numpy==2.5.5'
       - name: Validate every level folder
         run: python3 gunkata/tools/share_level.py validate --strict --all index/levels
       - name: Copy the level folders and build the index

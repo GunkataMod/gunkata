@@ -1,0 +1,393 @@
+{
+ "format": 1,
+ "id": "example.sentinel-squad",
+ "name": "Sentinel Squad",
+ "version": "1.0.0",
+ "author": "Gunkata",
+ "license": "MIT",
+ "description": "Box-built sentinels in three tiers you can tell apart at a glance: a teal Sentinel (one hit, shatters into cubes), a crimson crested Warden (two hits, loses its helmet) and a gunmetal-and-gold Bulwark with back pylons (four hits, breaks apart).",
+ "requires": {
+  "game": "1.6.0.2",
+  "kit": "0.8.0",
+  "features": [
+   "enemy-set/1"
+  ]
+ },
+ "provides": {
+  "enemy_sets": [
+   "Sentinels"
+  ]
+ },
+ "files": {
+  "meshes/sentinels_1sh_body.mesh": {
+   "bytes": 19632,
+   "sha256": "dfafd33eab1e5d68aac04ae958d83320eb078fd70bb672be31131ec4182d3ebb"
+  },
+  "meshes/sentinels_2sh_body.mesh": {
+   "bytes": 22296,
+   "sha256": "4ebbe0f8e1ebe1970db49d56712ba89cca67755f7884539d82e66873f56f9092"
+  },
+  "meshes/sentinels_4sh_body.mesh": {
+   "bytes": 29040,
+   "sha256": "a8bc85ccc413869d200c4247fbfdbfe7651aacd6a20d4f68296027a7015821a7"
+  },
+  "meshes/sentinels_flash.mesh": {
+   "bytes": 2808,
+   "sha256": "36c09e55e4da9ad9502a2800b4f93592cbe593b28d4dc25eead2120cb83f199a"
+  }
+ },
+ "enemy_sets": [
+  {
+   "name": "Sentinels",
+   "based_on": "Normal",
+   "materials": [
+    {
+     "name": "Teal",
+     "kind": "enemy_body",
+     "colour": [
+      0.04,
+      0.42,
+      0.45
+     ]
+    },
+    {
+     "name": "Crimson",
+     "kind": "enemy_body",
+     "colour": [
+      0.55,
+      0.03,
+      0.05
+     ]
+    },
+    {
+     "name": "Bone",
+     "kind": "enemy_body",
+     "colour": [
+      0.85,
+      0.8,
+      0.66
+     ]
+    },
+    {
+     "name": "Gunmetal",
+     "kind": "enemy_body",
+     "colour": [
+      0.06,
+      0.07,
+      0.09
+     ],
+     "edge": [
+      0.45,
+      0.5,
+      0.6
+     ]
+    },
+    {
+     "name": "Gold",
+     "kind": "enemy_body",
+     "colour": [
+      0.85,
+      0.55,
+      0.08
+     ]
+    },
+    {
+     "name": "Amber",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.62,
+      0.08
+     ]
+    },
+    {
+     "name": "Red",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.08,
+      0.04
+     ]
+    }
+   ],
+   "meshes": {
+    "Sentinels_1SH_body": {
+     "file": "meshes/sentinels_1sh_body.mesh",
+     "float": "f4",
+     "vertices": 696,
+     "triangles": 372,
+     "unity_name": "enm_Sentinels_1SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Teal",
+       "triangles": 308
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 12
+      },
+      {
+       "material": "Amber",
+       "triangles": 52
+      }
+     ]
+    },
+    "Sentinels_2SH_body": {
+     "file": "meshes/sentinels_2sh_body.mesh",
+     "float": "f4",
+     "vertices": 792,
+     "triangles": 416,
+     "unity_name": "enm_Sentinels_2SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftShoulder",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightShoulder",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Crimson",
+       "triangles": 308
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 48
+      },
+      {
+       "material": "Bone",
+       "triangles": 60
+      }
+     ]
+    },
+    "Sentinels_4SH_body": {
+     "file": "meshes/sentinels_4sh_body.mesh",
+     "float": "f4",
+     "vertices": 1032,
+     "triangles": 540,
+     "unity_name": "enm_Sentinels_4SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftShoulder",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightShoulder",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Gunmetal",
+       "triangles": 308
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 72
+      },
+      {
+       "material": "Red",
+       "triangles": 12
+      },
+      {
+       "material": "Gold",
+       "triangles": 148
+      }
+     ]
+    },
+    "Sentinels_flash": {
+     "file": "meshes/sentinels_flash.mesh",
+     "float": "f4",
+     "vertices": 108,
+     "triangles": 36,
+     "unity_name": "EnemyMuzzleFlashMesh_Sentinels",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 36
+      }
+     ]
+    }
+   },
+   "enemies": [
+    {
+     "slot": "Normal",
+     "base": "henchman_1sh",
+     "prefab_name": "Enemy_Sentinels_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Sentinels_1SH",
+     "mesh": "Sentinels_1SH_body",
+     "death": {
+      "cubes": {
+       "count": 26,
+       "edge": [
+        0.08,
+        0.15
+       ]
+      }
+     }
+    },
+    {
+     "slot": "Tough",
+     "base": "henchman_2sh",
+     "prefab_name": "Enemy_Sentinels_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Sentinels_2SH",
+     "scale": 1.04,
+     "mesh": "Sentinels_2SH_body",
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Warden_Helmet_Detach",
+        "impulse": [
+         0.0,
+         3.4,
+         -1.4
+        ],
+        "spin": 7.0,
+        "variance": 0.5,
+        "mass": 1.5
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Heavy",
+     "base": "henchman_4sh",
+     "prefab_name": "Enemy_Sentinels_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Sentinels_4SH",
+     "scale": 1.1,
+     "mesh": "Sentinels_4SH_body",
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Bulwark_Head_Detach",
+        "impulse": [
+         0.0,
+         2.6,
+         -1.0
+        ],
+        "spin": 5.0,
+        "variance": 0.4,
+        "mass": 2.5
+       },
+       {
+        "bone": "LeftShoulder",
+        "name": "Bulwark_PauldronL_Detach",
+        "impulse": [
+         -2.4,
+         2.2,
+         -0.6
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 3.0
+       },
+       {
+        "bone": "RightShoulder",
+        "name": "Bulwark_PauldronR_Detach",
+        "impulse": [
+         2.4,
+         2.2,
+         -0.6
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 3.0
+       }
+      ],
+      "mass_scale": 1.8
+     }
+    }
+   ],
+   "shots": {
+    "projectile": {
+     "shape": {
+      "kind": "slug",
+      "nose_radius": 0.06,
+      "nose_length": 0.2,
+      "tip_z": 0.08,
+      "trail_length": 1.6,
+      "trail_radius": 0.6,
+      "trail_z": -0.1
+     },
+     "mesh_name": "SentinelsRound",
+     "prefab_name": "EnemyProjectile_Sentinels"
+    },
+    "cheap": {
+     "shape": {
+      "kind": "streak",
+      "radius": 0.9,
+      "length": 1.8,
+      "tip_z": 0.08
+     },
+     "mesh_name": "SentinelsRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Sentinels"
+    },
+    "flash": {
+     "mesh": "Sentinels_flash",
+     "material_name": "MuzzleFlash_Sentinels",
+     "prefab_name": "EnemyMuzzleFlash_Sentinels",
+     "gradient": [
+      [
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       0.62,
+       0.08
+      ],
+      [
+       0.9,
+       0.2,
+       0.0
+      ]
+     ]
+    }
+   }
+  }
+ ]
+}

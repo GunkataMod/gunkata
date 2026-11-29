@@ -70,6 +70,28 @@ class EnemyModelTests(unittest.TestCase):
         self.assertEqual(enemy_models.colour_of('glow', (1, 2, 3)), (1, 2, 3))
         self.assertEqual(enemy_models.edge_light('Black', (0, 0, 0)), (255, 110, 30))
 
+    def test_enemy_bodies_are_drawn_as_the_headset_tints_them(self):
+        # A headset run: the game shows an enemy as a shimmering silhouette, and a paint only tints it.
+        blue = enemy_models.COLOURS['Blue']
+        tinted = enemy_models.shown('Blue', (1, 2, 3))
+        self.assertEqual(tinted, enemy_models.headset_tint(blue))
+        spread = lambda rgb: max(rgb) - min(rgb)
+        self.assertLess(spread(tinted), spread(blue))                    # less saturated than the paint
+        self.assertEqual(max(range(3), key=lambda i: tinted[i]), 2)      # still reads as blue
+        self.assertGreater(tinted[0], blue[0])                           # pulled toward the violet shimmer
+        # Two paints stay apart, but closer than they were: colour alone does not carry a tier.
+        distance = lambda a, b: sum((x - y) ** 2 for x, y in zip(a, b)) ** .5
+        red = enemy_models.COLOURS['Red']
+        self.assertLess(distance(tinted, enemy_models.headset_tint(red)), distance(blue, red))
+        self.assertGreater(distance(tinted, enemy_models.headset_tint(red)), 40)
+        # Glow parts are not tinted: the level's glow colour and the kit's own lights stay as bright as they are.
+        self.assertEqual(enemy_models.shown('glow', (1, 2, 3)), (1, 2, 3))
+        self.assertEqual(enemy_models.shown('GlowOrange', (1, 2, 3)), enemy_models.COLOURS['GlowOrange'])
+        # A body is shaded nearly flat.
+        self.assertLess(enemy_models.body_shade(1) - enemy_models.body_shade(0), .25)
+        self.assertEqual(enemy_models.body_shade(5), enemy_models.body_shade(1))
+        self.assertIn('tinted silhouettes', enemy_models.CAPTION)
+
 
 @unittest.skipUnless(QA, "Desktop QA dependencies are optional.")
 class PreviewSceneTests(unittest.TestCase):

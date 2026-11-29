@@ -6,10 +6,15 @@
   python pw_marine.py build   <original.obb> <out.obb> [--work DIR] [--no-boltgun] [--no-kit]
   python pw_marine.py verify  <original.obb> <out.obb> [--work DIR]
 
-Run with the UnityPy venv (SCRATCH/modprobe/venv/bin/python). Imports pw_modkit.py (same folder) for its helpers
-and pw_meshpatch.py. The combined build is `pw_modkit.py build`, which imports this module and calls add_marine_set
-after its own steps; `pw_modkit.py verify` calls verify_marine_set. The build/verify here are the older Marine-only
-path (no paints, no sound). Geometry comes from the kit's pinned
+SINCE KIT 0.8 A BUILD DOES NOT RUN THE MODEL CODE OR THE TABLES IN THIS FILE. The two sets are asset packs
+(modkit/packs/, written once from this code by modkit/tools/export_packs.py) and pw_packs.py applies them, as it
+applies any pack. What a build still uses from here is the cloning machinery, which is pack-agnostic: resolve,
+clone_tree / clone_model, remap_script and the pinned script layouts, recolour_script, the EnemyDB / RagdollDB
+parsers, read_skeleton. What is kept for other callers: the geometry builders and MODELS (the export tool, the
+desktop previews in tools/enemy_models.py), and add_marine_set / verify_marine_set, the kit's path before packs,
+which `verify` runs on a default build as an independent check that the packs are what this code generates.
+
+Imports pw_modkit.py (same folder) for its helpers and pw_meshpatch.py. Geometry comes from the kit's pinned
 copy of the gunkata model code (pinned_models.imperium.marine(), modelkit shapes).
 
 What add_marine_set(bf) puts into sharedassets1.assets (everything stock keeps its bytes and its index); the table
@@ -715,6 +720,16 @@ def _filters(f, ids, mesh):
     return out
 
 
+def shield_src(m):
+    """the stock shield mesh of model m: named by the model itself (a pack enemy, pw_packs) or looked up in SHIELDS."""
+    return m['shield_src'] if 'shield_src' in m else SHIELDS[m['shield']][0]
+
+
+def is_glow(mats, slot):
+    """is the material slot a glow (unlit) one? A pack material says so itself; the built-in table is ENEMY_GLOWS."""
+    return mats[slot]['glow'] if 'glow' in mats[slot] else slot in dict(ENEMY_GLOWS)
+
+
 def resolve(f, m):
     """-> {'live': .., 'rag': ..} each dict(root, ids, mb, smr, dissolve, gun_filter, muzzle_tr, shield_filter,
     shield_renderer, mount, statics = {part: (MeshFilter, MeshRenderer)}), every id a stock pathID. Asserts there is
@@ -749,7 +764,7 @@ def resolve(f, m):
         if m.get('gun_swap'):
             r['gun_swaps'] = sorted(flt for mesh_ in ARC_SRC for flt, _ in _filters(f, ids, mesh_)); assert r['gun_swaps'], (m['key'], which, 'no stock gun')
         if m.get('shield'):
-            sh = _filters(f, ids, (SA1, SHIELDS[m['shield']][0])); assert len(sh) == 1, (m['key'], which, sh)
+            sh = _filters(f, ids, (SA1, shield_src(m))); assert len(sh) == 1, (m['key'], which, sh)
             r['shield_filter'], r['shield_renderer'] = sh[0]
         if m.get('mount'):
             mt = [i for i in ids if f.objects[i].type.name == 'SkinnedMeshRenderer' and _mesh_of(f, f.objects[i].read_typetree()) == m['mount']['mesh']]
@@ -1083,7 +1098,7 @@ def recolour_script(f, m, src, old, kind, raw, new_of, slots, mats):
                 for j, pp in enumerate(stock):
                     slot = static_slot(f, m, pp); have = U('<iq', b, p + 28 + 12 * j)
                     if slot:
-                        assert have == (0, SRC_GLOW_DIS if slot in dict(ENEMY_GLOWS) else SRC_BODY_DIS), (m['key'], have)
+                        assert have == (0, SRC_GLOW_DIS if is_glow(mats, slot) else SRC_BODY_DIS), (m['key'], have)
                         struct.pack_into('<iq', b, p + 28 + 12 * j, 0, mats[slot]['dis'])
             p += 28 + 12 * c
         assert p == len(b); return bytes(b)
@@ -1100,7 +1115,7 @@ def recolour_script(f, m, src, old, kind, raw, new_of, slots, mats):
                 for j, pp in enumerate(stock):
                     slot = static_slot(f, m, pp, shield=True)
                     if slot:
-                        assert U('<iq', rest, q + 28 + 12 * j) == (0, SRC_GLOW_DIS if slot in dict(ENEMY_GLOWS) else SRC_BODY_DIS)
+                        assert U('<iq', rest, q + 28 + 12 * j) == (0, SRC_GLOW_DIS if is_glow(mats, slot) else SRC_BODY_DIS)
                         struct.pack_into('<iq', rest, q + 28 + 12 * j, 0, mats[slot]['dis']); hit += 1
             q += 28 + 12 * c
         assert q == len(rest) and hit == (len([1 for x in ('main', 'shield_glow') if m.get(x)]) if src['shield_filter'] else 0)
@@ -1108,7 +1123,7 @@ def recolour_script(f, m, src, old, kind, raw, new_of, slots, mats):
     if old == src['mb'] and kind in KILLABLE_KINDS and len(slots) != 2 and not is_skull(m):
         at = 236; assert U('<I', raw, at)[0] == 2
         assert U('<iq', raw, at + 4) == (0, SRC_SHIELDED) and U('<iq', raw, at + 16) == (resf, SRC_GLOW), 'ShieldedMaterials'
-        extra = b''.join(P('<iq', resf, SRC_GLOW) if s in dict(ENEMY_GLOWS) or s == 'glow' else P('<iq', 0, SRC_SHIELDED) for s in slots[2:])
+        extra = b''.join(P('<iq', resf, SRC_GLOW) if s == 'glow' or is_glow(mats, s) else P('<iq', 0, SRC_SHIELDED) for s in slots[2:])
         return raw[:at] + P('<I', len(slots)) + raw[at + 4:at + 28] + extra + raw[at + 28:]
     return raw
 
@@ -1150,7 +1165,7 @@ def clone_model(f, m, which, src, next_id, kinds, mesh_id, info, gun_ids, shield
         if m['gun'] and old == src['gun_filter']:
             d['m_Mesh'] = {'m_FileID': 0, 'm_PathID': gun_ids[m['gun']]}; hit.add('gun')
         if src['muzzle_tr'] and old == src['muzzle_tr']:
-            d['m_LocalPosition'] = dict(zip('xyz', muzzle_of(m['gun']))); hit.add('muzzle')
+            d['m_LocalPosition'] = dict(zip('xyz', m['muzzle'] if 'muzzle' in m else muzzle_of(m['gun']))); hit.add('muzzle')
         if m.get('shield') and old == src['shield_filter']:
             d['m_Mesh'] = {'m_FileID': 0, 'm_PathID': shield_ids[m['shield']]}; hit.add('shield')
         if mats and m.get('shield') and old == src['shield_renderer']:

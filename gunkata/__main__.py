@@ -118,7 +118,7 @@ def _cinematic(args):
                 title += STOCK_SUFFIX
 
         if args.classic_targets:
-            scenery = replace(scenery, enemy_set="Normal")
+            scenery = replace(scenery, enemy_set="Normal", packs=())
         encoded = folder / "song.ogg"
         convert_to_ogg(source, encoded)
         variants = None
@@ -129,7 +129,15 @@ def _cinematic(args):
         if args.output.exists() and not args.overwrite:
             raise ValueError(f"Output already exists: {args.output}. Add --overwrite to replace it.")
         shutil.copyfile(fresh, args.output)
+        # A level's own enemy packs travel beside the ZIP, never in it: "Name.zip" and "Name.packs/<id>/".
+        from . import packkit
+
+        beside = packkit.copy_beside(getattr(scenery, "packs", ()), args.output)
     print(f"Cinematic Remix ZIP created: {args.output}")
+    if beside:
+        print(f"Its enemy packs are beside it, in {beside}: keep the two together. The game on the headset needs "
+              "them added before the level plays (the desktop app does it when it sends the level; "
+              "modkit/README.md has the command).")
 
 
 def _studio(args):
@@ -187,14 +195,29 @@ def _chart(args):
 def _setup(args):
     from .sequences import GAME_VERSION, cache_path, load, setup
 
+    from . import packkit
+
     if args.game_file is None:
         print(f"{len(load())} enemy sequences in {cache_path()}")
+        try:
+            print(f"{len(packkit.load_skeletons())} enemy skeletons in {packkit.skeletons_path()}")
+        except packkit.SkeletonsMissing:
+            print(f"No enemy skeletons yet ({packkit.skeletons_path()}): they are only needed to make your own enemies. "
+                  "Run setup --game-file again with the original game file to read them.")
         return
     print(f"Reading {args.game_file} ({_setup_cost(args.game_file)})...")
     path, count = setup(args.game_file, force=args.force)
     print(f"{count} enemy sequences of Pistol Whip {GAME_VERSION} saved to {path}")
     if not args.force:
         print(f"The file is the {GAME_VERSION} original, or a Gunkata build of it: that was the version check.")
+    # The joints of the game's skeletons, for levels that bring their own enemies (docs/packs.md). They are read
+    # from the original file only; without them everything but `pack build` works.
+    try:
+        path, count = packkit.setup_skeletons(args.game_file)
+        print(f"{count} enemy skeletons saved to {path} (for making your own enemies: docs/packs.md)")
+    except (packkit.PackKitError, AssertionError, KeyError) as error:
+        print(f"The enemy skeletons were not read ({error}). They are only needed to make your own enemies; "
+              "run this again with the original game file to read them.")
 
 
 def _setup_cost(game_file):
@@ -227,6 +250,104 @@ def _new_level(args):
     print("Test it:")
     print(f"  python3 -m unittest discover -s tests -p test_level_{args.key}.py")
     print("It has a default cover until gunkata/covers/" + args.key + ".png exists (tools/make_cover.py).")
+
+
+def _pack_targets(target):
+    """The pack folders a command line names: a level key (every pack under gunkata/levels/KEY/packs/) or a path."""
+    from . import packkit
+
+    path = Path(target)
+    if path.exists():
+        return [path]
+    folder = packkit.LEVELS / target / "packs"
+    found = sorted(entry for entry in folder.iterdir() if (entry / "pack.json").is_file()) if folder.is_dir() else []
+    if not found:
+        raise ValueError(f"{target} is neither a pack (a folder or a zip) nor a level with packs in {folder}. "
+                         f"Build the level's pack first: python3 -m gunkata pack build {target}")
+    return found
+
+
+def _pack_report(path):
+    from . import packkit
+
+    pack = packkit.load_pack(path)
+    print(f"{pack.id} {pack.version}  \"{pack.name}\" by {pack.author}  sha256 {pack.sha256}")
+    print(f"  {pack.bytes} bytes, {pack.triangles} triangles; provides "
+          + ", ".join(pack.provides["enemy_sets"] + pack.provides["prop_materials"]))
+    for name, slot, base, triangles, death in packkit.stats(pack):
+        print(f"  {name} / {slot}: {base}, {triangles} triangles" + (f", death: {death}" if death else ""))
+    warnings = packkit.readability(path)
+    for warning in warnings:
+        print(f"  ? {warning}")
+    return pack, warnings
+
+
+def _pack(args):
+    from . import packkit
+
+    try:
+        if args.action == "new":
+            from .levels.scaffold import scaffold_enemies
+
+            module = scaffold_enemies(args.key, args.id, args.set, name=args.name, author=args.author, based_on=args.based_on)
+            print(f"{module}: three enemy tiers that build as they stand (enemy_pack()).")
+            print(f"Build and look at them:\n  python3 -m gunkata pack build {args.key}\n"
+                  f"  python3 -m gunkata pack preview {args.key} local-scenes/{args.key}-enemies.png")
+            print(f"Then give LEVEL in gunkata/levels/{args.key}.py:\n"
+                  f"  modkit_enemy_set='{args.set}', packs=('{args.key}/packs/{args.id}',)")
+        elif args.action == "build":
+            from importlib import import_module
+
+            build = None
+            for name in (f"{args.key}_enemies", args.key):
+                try:
+                    build = getattr(import_module(f"gunkata.levels.{name}"), "enemy_pack", None)
+                except ModuleNotFoundError as error:
+                    if error.name != f"gunkata.levels.{name}":
+                        raise
+                if build:
+                    break
+            if build is None:
+                raise ValueError(f"No enemy_pack() in gunkata/levels/{args.key}_enemies.py or {args.key}.py. "
+                                 f"Start one: python3 -m gunkata pack new {args.key} --id yourname.packname --set SetName")
+            made = build()
+            folder = packkit.level_pack_folder(args.key, made.id)
+            made.write(folder)
+            print(f"Pack written to {folder} and accepted by the mod kit's reader.")
+            _pack_report(folder)
+            if args.preview:
+                print("\n".join("  " + note for note in packkit.preview(folder, args.preview)))
+                print(f"Preview: {args.preview}")
+        elif args.action == "validate":
+            for target in args.targets:
+                for path in _pack_targets(target):
+                    _pack_report(path)
+                    print(f"  valid: {path}")
+        elif args.action == "preview":
+            paths = _pack_targets(args.target)
+            for index, path in enumerate(paths):
+                output = args.output if len(paths) == 1 else args.output.with_name(f"{args.output.stem}-{index + 1}{args.output.suffix}")
+                print("\n".join(packkit.preview(path, output)))
+                print(f"Preview: {output}")
+        else:
+            _, bases = packkit.reader()
+            try:
+                skeletons = packkit.load_skeletons()
+            except packkit.SkeletonsMissing:
+                skeletons = {}
+                print("(Run `setup --game-file` to read the skeletons: then this lists each base's height.)")
+            for name, base in bases.BASES.items():
+                bounds = skeletons.get(name, {}).get("bounds")
+                extras = [f"guns: {'/'.join(base['guns'])}" if base["guns"] else "", "shield" if "shield" in base else "",
+                          f"parts: {', '.join(base['parts'])}" if base.get("parts") else "", "mount" if "mount" in base else "",
+                          f"ragdoll: {base['ragdoll']}", f"death: {'/'.join(base['death'])}" if base["death"] else ""]
+                print(f"{name:16} slot {base['slot']:14} " + (f"{len(base['bones'])} bones" if base["bones"] else "static parts")
+                      + (f", stock model {bounds[1][1] - bounds[0][1]:.2f} m tall" if bounds else "")
+                      + "; " + "; ".join(extra for extra in extras if extra))
+                if args.bones and base["bones"]:
+                    print("    " + " ".join(base["bones"]))
+    except packkit.PackKitError as error:
+        raise ValueError(str(error)) from error
 
 
 def _parser():
@@ -303,6 +424,28 @@ def _parser():
     setup.add_argument("--force", action="store_true", help="Try a game file that is not the supported version.")
     setup.set_defaults(run=_setup)
 
+    pack = commands.add_parser("pack", help="Make, check and draw a level's own enemies (docs/packs.md).")
+    actions = pack.add_subparsers(dest="action", required=True)
+    made = actions.add_parser("new", help="Scaffold gunkata/levels/KEY_enemies.py: three enemy tiers that build.")
+    made.add_argument("key", help="The level's key.")
+    made.add_argument("--id", required=True, help="The pack's id: yourname.packname, lower case.")
+    made.add_argument("--set", required=True, help="The enemy set's name, CamelCase: what the level names.")
+    made.add_argument("--name", help="The pack's name for people (default: the set's name).")
+    made.add_argument("--author", default="Unknown")
+    made.add_argument("--based-on", choices=("Normal", "Robots"), default="Normal",
+                      help="The stock set the new one copies: its unfilled slots, sounds and skeletons.")
+    built = actions.add_parser("build", help="Run the level's enemy_pack() and write gunkata/levels/KEY/packs/<id>/.")
+    built.add_argument("key")
+    built.add_argument("--preview", type=Path, help="Also draw every enemy to this PNG.")
+    checked = actions.add_parser("validate", help="Check packs with the mod kit's own reader and for readability.")
+    checked.add_argument("targets", nargs="+", metavar="KEY_OR_PATH")
+    drawn = actions.add_parser("preview", help="Draw every enemy of a pack: front, three-quarter, back.")
+    drawn.add_argument("target", metavar="KEY_OR_PATH")
+    drawn.add_argument("output", type=Path)
+    listed = actions.add_parser("bases", help="List the stock prefabs an enemy can be built on.")
+    listed.add_argument("--bones", action="store_true", help="Also print each base's bone names.")
+    pack.set_defaults(run=_pack)
+
     new = commands.add_parser("new-level", help="Scaffold a minimal level that builds, registered under a new key.")
     new.add_argument("key", help="Short name for --track: lower-case letters, digits and underscores.")
     new.add_argument("--title", required=True, help="The song's title.")
@@ -319,7 +462,7 @@ def main(argv=None):
     arguments = list(sys.argv[1:] if argv is None else argv)
     # Keep the first prototype's direct ZIP invocation working.
     if arguments and arguments[0] not in ("studio", "inspect", "generate", "cinematic", "rhythm", "chart", "setup",
-                                              "new-level", "-h", "--help"):
+                                              "new-level", "pack", "-h", "--help"):
         arguments.insert(0, "inspect")
     args = _parser().parse_args(arguments)
     from .sequences import ExtractionError, SequencesMissing
