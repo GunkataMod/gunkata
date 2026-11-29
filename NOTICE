@@ -15,6 +15,20 @@ and charts written for this project. Gunkata is not affiliated with or endorsed 
 any artist, label, publisher, studio or other rights holder of the songs those
 levels were charted to or of the worlds they evoke.
 
+WHO THIS IS FOR
+
+Gunkata is for owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a
+Meta Quest headset. The released desktop app checks that the headset is a Quest, that
+the game was installed by the Meta Quest Store, that it carries the official signature
+and that it is that version, and it does not work with other platforms or with other
+copies of the game (sideloaded, repackaged or modified). The project gives no help
+obtaining the game any other way. The check reads identifiers and checksums over adb;
+it copies nothing off the headset and sends nothing anywhere. Because this is open
+source, the check states what the project supports; it is not copy protection. The
+command-line tools do not talk to a headset themselves, and people who run the source
+are trusted to keep to the same rule. Contributions that add other legitimate
+platforms, such as the Steam version, are welcome.
+
 NO GAME FILES, NO MUSIC
 
 This repository contains no files from Pistol Whip, no data copied out of it, and
@@ -57,6 +71,15 @@ game version 1.6.0.2 and refuses any other file. It is unofficial and unsupporte
 the game's developer; modifying the game may be against the terms you accepted for
 it. You use it at your own risk. Keep the copy of the original file it asks you to
 keep; restoring that file, or reinstalling the game, undoes the patch.
+
+UPDATES AND ADDRESSES
+
+The desktop app looks for a newer version of itself at start and once a day (this can
+be switched off in its settings) by reading one small file from this project's releases
+page, and it reads one small settings file from this repository so that the addresses
+it uses can change. It sends nothing about you or your headset with either request.
+An update is downloaded only when you choose to install it, and is installed only if
+it carries this project's signature.
 
 THIRD-PARTY SOFTWARE
 

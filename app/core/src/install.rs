@@ -117,7 +117,7 @@ fn get_level(env: &Env, request: &Request) -> Result<(LevelEntry, PathBuf)> {
         let item = crate::review::read(review)?;
         return Ok((item.level, item.pack));
     }
-    let source = library::parse_source(env.settings.library_source())?;
+    let source = library::parse_source(env.library_source())?;
     let (index, _) = library::load_index_cached(&source, Some(&cache(env)))?;
     let entry = library::find(&index, &request.slug)?.clone();
     let folder = library::prepare_level(&source, &entry, &env.data.join("levels"))?;
@@ -312,6 +312,8 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
     let folder_name = remote_name.trim_end_matches(".zip").to_string();
     job.step(|_| {
         let game = device::require_game(adb)?;
+        // A Quest, the store's copy of the game in the supported version, and a game file the app knows.
+        crate::ownership::require(env, adb, crate::ownership::Purpose::Install)?;
         if !entry.requires.is_empty() && !request.ignore_requirements {
             let file = modkit::game_file(adb, &env.data)?;
             let missing = modkit::missing_features(&entry.requires, &file);

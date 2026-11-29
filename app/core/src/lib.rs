@@ -9,14 +9,18 @@ pub mod hashing;
 pub mod install;
 pub mod jobs;
 pub mod library;
+pub mod log;
 pub mod modkit;
+pub mod ownership;
 pub mod platform;
 pub mod proc;
+pub mod remote;
 pub mod review;
 pub mod sequences;
 pub mod settings;
 pub mod submit;
 pub mod tools;
+pub mod update;
 pub mod welcome;
 
 use std::path::PathBuf;
@@ -26,12 +30,26 @@ use std::path::PathBuf;
 pub struct Env {
     pub data: PathBuf,
     pub settings: settings::Settings,
+    /// The addresses in use: the remote config kept from the last fetch, or the compiled values.
+    pub remote: remote::Remote,
 }
 
 impl Env {
     pub fn load() -> Self {
         let data = platform::data_dir();
         let settings = settings::load(&data);
-        Env { data, settings }
+        let remote = remote::cached(&data);
+        Env { data, settings, remote }
+    }
+
+    /// The library to open: the user's choice, or the public one when they have made none.
+    pub fn library_source(&self) -> &str {
+        let chosen = self.settings.index_source.trim();
+        if chosen.is_empty() { self.remote.index_url.trim() } else { chosen }
+    }
+
+    /// A public library address is known. False: only a folder or address the user sets works.
+    pub fn public_library(&self) -> bool {
+        !self.remote.index_url.trim().is_empty()
     }
 }

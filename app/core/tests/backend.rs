@@ -48,7 +48,7 @@ impl World {
         // No test may ever start a real yt-dlp: the song helper is a file that does not exist unless a test makes a fake one.
         let settings = Settings { adb_path: adb.to_string_lossy().into(), modkit_helper: helper.to_string_lossy().into(),
                                   ytdlp_path: dir.path().join("no-yt-dlp").to_string_lossy().into(), ..Settings::default() };
-        let world = World { dir, env: Env { data, settings } };
+        let world = World { dir, env: Env { data, settings, remote: gunkata_core::remote::Remote::none() } };
         world.set_devices(serde_json::json!([{ "serial": SERIAL, "state": "device", "model": "Quest_3", "product": "eureka", "version": version }]));
         fs::write(world.obb(), ORIGINAL).unwrap();
         world
@@ -537,11 +537,16 @@ fn library_paths_cannot_leave_the_library() {
                library::Source::Url { index: "https://example.org/levels/index.json".into(), base: "https://example.org/levels/".into() });
     assert_eq!(library::parse_source("").unwrap_err().code, "no_library");
     assert_eq!(library::parse_source("ftp://example.org/x").unwrap_err().code, "bad_library");
-    // No public library is compiled in yet: an empty setting means "none", not an error to hide.
-    assert!(!gunkata_core::settings::default_library_configured());
-    assert_eq!(Settings::default().library_source(), "");
-    let own = Settings { index_source: " /some/folder ".into(), ..Settings::default() };
-    assert_eq!(own.library_source(), "/some/folder");
+    // An empty setting means the public library; the user's own choice comes first. With no address at all there is none.
+    let dir = tempfile::tempdir().unwrap();
+    let mut env = Env { data: dir.path().into(), settings: Settings::default(), remote: gunkata_core::remote::Remote::default() };
+    assert!(env.public_library());
+    assert_eq!(env.library_source(), "https://mikecerisano.github.io/gunkata-levels/index.json");
+    env.settings.index_source = " /some/folder ".into();
+    assert_eq!(env.library_source(), "/some/folder");
+    env.settings.index_source.clear();
+    env.remote = gunkata_core::remote::Remote::none();
+    assert!(!env.public_library() && env.library_source().is_empty());
 }
 
 /// A small library and two audio files, made with the repository's Python tools (the app itself needs neither
@@ -846,8 +851,11 @@ fn sequences_are_read_only_from_the_original_game_file() {
     let world = install_world(fixture);
     fs::write(world.obb(), b"SOME OTHER GAME FILE").unwrap();
     let (result, progress) = run_install(&world, &request);
-    assert_eq!(result.unwrap_err().code, "no_original_for_sequences");
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    // The ownership check stops it at the headset step; were it to pass, the sequence step refuses the file as well.
+    assert_eq!(result.unwrap_err().code, "ownership");
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    assert_eq!(gunkata_core::sequences::ensure(&world.env, Some(&world.adb()), &["A".to_string()], &Job::new(&["x"], &AtomicBool::new(false), &|_| {})).unwrap_err().code,
+               "no_original_for_sequences");
     assert_eq!(pulls(&world), 0);
     assert!(!world.calls().contains("push"));
 
@@ -1104,7 +1112,7 @@ fn a_song_is_fetched_once_into_a_cache_the_user_can_clear() {
 }
 
 fn plan(world: &World, slug: &str) -> install::SongPlan {
-    let source = library::parse_source(world.env.settings.library_source()).unwrap();
+    let source = library::parse_source(world.env.library_source()).unwrap();
     let index = library::load_index(&source).unwrap();
     install::song_plan(&world.env, library::find(&index, slug).unwrap())
 }
@@ -1384,7 +1392,7 @@ fn the_welcome_note_is_for_the_very_first_launch_only() {
     // Both addresses come from one file; with no tip page the app shows no tip button.
     assert_eq!(library::link_problem(config::REPOSITORY_URL), None);
     assert!(config::TIP_URL.is_empty() || library::link_problem(config::TIP_URL).is_none());
-    assert!(config::licences_url().starts_with(config::REPOSITORY_URL));
+    assert!(config::licences_url(config::REPOSITORY_URL).starts_with(config::REPOSITORY_URL));
 }
 
 /// The frozen share helper on a real built level, when the machine has both:
@@ -1421,4 +1429,375 @@ fn the_real_share_helper_packs_and_checks_a_real_level() {
     let hosted = install::check_audio(&world.env, Path::new(&made.folder), &Path::new(&made.folder).join("audio.ogg")).unwrap();
     println!("hosted audio: rhythm {} tone {} offset {}", hosted.onset_score, hosted.band_score, hosted.offset_seconds);
     assert!(hosted.ok);
+}
+
+// ---------------------------------------------------------------- ownership and platform
+
+use gunkata_core::ownership::{self, Purpose, Reference};
+
+/// The fake headset with some of its answers changed (keys as in fake_adb.py).
+fn headset_with(world: &World, changes: serde_json::Value) {
+    let mut device = serde_json::json!({ "serial": SERIAL, "state": "device", "model": "Quest_3", "product": "eureka", "version": "1.6.0.2" });
+    for (key, value) in changes.as_object().unwrap() {
+        device[key] = value.clone();
+    }
+    world.set_devices(serde_json::json!([device]));
+}
+
+fn owned(world: &World) -> ownership::Report {
+    ownership::check(&world.env, &world.adb(), Purpose::Install).unwrap()
+}
+
+fn log(world: &World) -> String {
+    fs::read_to_string(gunkata_core::log::file(&world.env.data)).unwrap_or_default()
+}
+
+#[test]
+fn a_store_copy_on_a_quest_passes_every_check() {
+    // The fake headset's defaults are the values read from a purchased copy on a Quest 3.
+    let world = World::new(Some("1.6.0.2"));
+    let report = owned(&world);
+    assert!(report.ok && report.configured && !report.overridden, "{report:?}");
+    assert!(report.message.is_empty() && report.reason.is_empty());
+    assert_eq!(report.checks.iter().map(|check| format!("{}:{}", check.id, check.state)).collect::<Vec<_>>(),
+               ["device:pass", "game:pass", "installer:pass", "certificate:pass", "game_file:pass"]);
+    // The normal path is the cheap queries only: the APK is not looked at, let alone pulled.
+    let calls = world.calls();
+    assert!(!calls.contains("pm path") && !calls.contains("pull") && !calls.contains("base.apk"), "{calls}");
+    assert!(!log(&world).contains("not configured"));
+    // The reference file holds exactly what was read, and digests only.
+    let reference = Reference::bundled();
+    assert_eq!((reference.package.as_str(), reference.version_name.as_str(), reference.version_code), (PACKAGE, "1.6.0.2", Some(2105)));
+    assert_eq!(reference.store_installers, ["com.oculus.ocms"]);
+    assert_eq!(reference.signature_hashes, ["e1f8fb05"]);
+    assert_eq!(reference.signing_certificate_sha256, ["1fd6901e3b8b4a78636a0ca3429808202fbf09e13467eff49eac5cfa2072b5af"]);
+
+    // Other Quest models pass; an older system that prints only installerPackageName, or none of the fields, still does.
+    for (manufacturer, model) in [("Oculus", "Quest 2"), ("Meta", "Quest 3S"), ("Oculus", "Quest Pro"), ("Meta", "Quest 4")] {
+        headset_with(&world, serde_json::json!({ "manufacturer": manufacturer, "model_name": model }));
+        assert!(owned(&world).ok, "{manufacturer} {model}");
+    }
+    for style in ["legacy", "none"] {
+        headset_with(&world, serde_json::json!({ "dump_style": style }));
+        assert!(owned(&world).ok, "{style}");
+    }
+}
+
+#[test]
+fn a_sideloaded_copy_is_refused_with_one_plain_message() {
+    let world = World::new(Some("1.6.0.2"));
+    let sideloaded = [
+        serde_json::json!({ "installer": null }),                                             // adb install, SideQuest
+        serde_json::json!({ "installer": "com.android.shell" }),
+        serde_json::json!({ "installer": "adb" }),
+        serde_json::json!({ "installer": "com.android.packageinstaller" }),
+        serde_json::json!({ "installer": "com.example.otherstore" }),
+        serde_json::json!({ "installer": null, "dump_style": "legacy" }),
+        serde_json::json!({ "installer": null, "dump_style": "none" }),                       // only `pm list packages -i` says so
+        serde_json::json!({ "installer": "com.oculus.ocms", "initiating": "com.android.shell" }),  // `adb install -i com.oculus.ocms`
+        serde_json::json!({ "installer": "com.oculus.ocms", "listed_installer": null }),       // the two queries disagree
+    ];
+    for changes in sideloaded {
+        headset_with(&world, changes.clone());
+        let report = owned(&world);
+        assert!(!report.ok && report.state("installer") == "fail", "{changes}: {report:?}");
+        assert_eq!(report.message, "Gunkata works only with a copy of the game bought from the Meta Quest Store (version 1.6.0.2).");
+        assert!(report.reason.contains("Meta Quest Store"), "{}", report.reason);
+        assert_eq!(report.state("certificate"), "pass");
+    }
+    assert!(log(&world).contains("ownership check failed"));
+}
+
+#[test]
+fn a_blocked_headset_gets_no_install_and_no_patch() {
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    headset_with(&world, serde_json::json!({ "installer": null }));
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+    let (result, progress) = run_install(&world, &request);
+    let error = result.unwrap_err();
+    assert_eq!((error.code.as_str(), error.message.as_str()), ("ownership", ownership::MESSAGE));
+    assert!(error.hint.contains("sideloaded"), "the reason for this headset: {}", error.hint);
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    let (result, progress) = patch(&world, None);
+    assert_eq!(result.unwrap_err().code, "ownership");
+    assert_eq!(states(&progress), ["1:failed"]);
+    let (result, _) = restore(&world);
+    assert_eq!(result.unwrap_err().code, "ownership");
+    assert!(world.patcher_calls().is_empty() && pulls(&world) == 0 && !world.calls().contains("push"), "nothing was read from or written to the headset");
+
+    // "Re-check" after the store copy is back: the same request goes through.
+    headset_with(&world, serde_json::json!({}));
+    run_install(&world, &request).0.unwrap();
+}
+
+#[test]
+fn a_wrong_certificate_version_or_device_is_refused() {
+    let world = World::new(Some("1.6.0.2"));
+    headset_with(&world, serde_json::json!({ "signature": "deadbeef" }));
+    let report = owned(&world);
+    assert!(!report.ok && report.state("certificate") == "fail" && report.state("installer") == "pass" && report.reason.contains("certificate"), "{report:?}");
+
+    for (version, code) in [("1.5.2", 2105), ("1.6.0.3", 2110), ("1.6.0.2", 9999)] {
+        headset_with(&world, serde_json::json!({ "version": version, "version_code": code }));
+        let report = owned(&world);
+        assert!(!report.ok && report.state("game") == "fail" && report.reason.contains("1.6.0.2"), "{version} {code}: {report:?}");
+    }
+    headset_with(&world, serde_json::json!({ "version": null }));
+    let report = owned(&world);
+    assert!(!report.ok && report.reason.contains("not installed") && report.state("installer") == "skipped");
+
+    for (manufacturer, model, product) in [("samsung", "SM-A525F", "a52q"), ("Google", "Quest 3", "eureka"), ("Oculus", "Go", "pacific"), ("", "", "")] {
+        headset_with(&world, serde_json::json!({ "manufacturer": manufacturer, "model_name": model, "product": product }));
+        let report = owned(&world);
+        assert!(!report.ok && report.state("device") == "fail" && report.reason.contains("not a Meta Quest"), "{manufacturer} {model}: {report:?}");
+    }
+}
+
+#[test]
+fn the_game_file_must_be_the_original_or_a_mod_kit_build() {
+    let world = World::new(Some("1.6.0.2"));
+    assert_eq!(owned(&world).state("game_file"), "pass", "the original");
+    // A build the mod kit made on this computer is known by its hash.
+    let (result, _) = patch(&world, None);
+    result.unwrap();
+    assert_ne!(sha256_file(&world.obb()).unwrap(), sha256_bytes(ORIGINAL));
+    assert!(owned(&world).ok, "a known patched build");
+    // Anything else is refused, and so is a missing file.
+    fs::write(world.obb(), b"A GAME FILE FROM SOMEWHERE ELSE").unwrap();
+    let report = owned(&world);
+    assert!(!report.ok && report.state("game_file") == "fail" && report.reason.contains("neither the original"), "{report:?}");
+    // The mod kit page can still repair it: a patch or restore decides about the file itself, from the checked backup.
+    assert_eq!(ownership::check(&world.env, &world.adb(), Purpose::Patch).unwrap().state("game_file"), "skipped");
+    restore(&world).0.unwrap();
+    assert!(owned(&world).ok);
+    fs::remove_file(world.obb()).unwrap();
+    let report = owned(&world);
+    assert!(!report.ok && report.reason.contains("Start Pistol Whip once"), "{report:?}");
+}
+
+#[test]
+fn with_no_reference_values_the_store_checks_are_skipped_and_nobody_is_blocked() {
+    let world = World::new(Some("1.6.0.2"));
+    let empty = Reference::bundled().without_store_values();
+    headset_with(&world, serde_json::json!({ "installer": null, "signature": "deadbeef" }));
+    let report = ownership::check_with(&world.env, &world.adb(), Purpose::Install, &empty).unwrap();
+    assert!(report.ok && !report.configured, "{report:?}");
+    assert_eq!((report.state("installer"), report.state("certificate")), ("skipped", "skipped"));
+    assert!(report.message.is_empty() && report.reason.is_empty(), "nothing is said to the user");
+    assert!(log(&world).contains("ownership check not configured"), "it is said in the log");
+    // Checks 1, 2 and 5 still run.
+    headset_with(&world, serde_json::json!({ "version": "1.5.2" }));
+    assert!(!ownership::check_with(&world.env, &world.adb(), Purpose::Install, &empty).unwrap().ok);
+}
+
+/// A file laid out like an APK as far as its signature goes: content, a signing block with one v2 signer
+/// whose certificate is `certificate`, a central directory and its end record.
+fn fake_apk(certificate: &[u8]) -> Vec<u8> {
+    let prefixed = |bytes: &[u8]| [&(bytes.len() as u32).to_le_bytes()[..], bytes].concat();
+    let signed_data = [prefixed(&prefixed(b"digest")), prefixed(&prefixed(certificate)), prefixed(b"")].concat();
+    let signer = [prefixed(&signed_data), prefixed(b"signatures"), prefixed(b"public key")].concat();
+    let value = prefixed(&prefixed(&signer));
+    let pair = |id: u32, value: &[u8]| [&((value.len() + 4) as u64).to_le_bytes()[..], &id.to_le_bytes()[..], value].concat();
+    let pairs = [pair(0x4272_6577, &[0u8; 300]), pair(0x7109_871a, &value)].concat();     // padding, then the v2 block
+    let size = (pairs.len() + 24) as u64;
+    let content = vec![7u8; 5000];
+    let directory = b"PK\x01\x02 central directory".to_vec();
+    let mut apk = content.clone();
+    apk.extend(size.to_le_bytes());
+    apk.extend(&pairs);
+    apk.extend(size.to_le_bytes());
+    apk.extend(b"APK Sig Block 42");
+    let offset = apk.len() as u32;
+    apk.extend(&directory);
+    apk.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+    apk.extend((directory.len() as u32).to_le_bytes());
+    apk.extend(offset.to_le_bytes());
+    apk.extend([0, 0]);
+    apk
+}
+
+#[test]
+fn without_the_short_hash_the_certificate_is_read_from_the_package_on_the_headset() {
+    let world = World::new(Some("1.6.0.2"));
+    let certificate = b"0\x82 A STAND-IN FOR THE DER BYTES OF A CERTIFICATE";
+    let folder = world.home().join(SERIAL).join("data/app");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("base.apk"), fake_apk(certificate)).unwrap();
+    headset_with(&world, serde_json::json!({ "signature": null, "apk": true }));
+    assert_eq!(ownership::device_certificates(&world.adb(), PACKAGE).unwrap(), [sha256_bytes(certificate)]);
+
+    // A system that prints no short hash: the digest of the certificate in the package decides.
+    let mut reference = Reference::bundled();
+    reference.signing_certificate_sha256 = vec![sha256_bytes(certificate)];
+    let report = ownership::check_with(&world.env, &world.adb(), Purpose::Install, &reference).unwrap();
+    assert!(report.ok && report.state("certificate") == "pass", "{report:?}");
+    // Against the official digest this stand-in is a wrong certificate.
+    let report = owned(&world);
+    assert!(!report.ok && report.state("certificate") == "fail" && report.reason.contains("official certificate"), "{report:?}");
+    // Only small ranges were read, as text; nothing was pulled and nothing is left on this computer.
+    assert!(!world.calls().contains("pull") && world.calls().contains("od -An"));
+    // No package to read, or no signing block: refused, not waved through.
+    headset_with(&world, serde_json::json!({ "signature": null }));
+    assert!(owned(&world).reason.contains("could not be read"));
+    fs::write(folder.join("base.apk"), b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\x28\0\0\0\0\0 with no signing block at all, just zip").unwrap();
+    headset_with(&world, serde_json::json!({ "signature": null, "apk": true }));
+    assert!(owned(&world).reason.contains("could not be read"));
+}
+
+#[test]
+fn package_dumps_of_different_systems_are_read_by_field_name() {
+    let modern = "Packages:\n  Package [com.cloudheadgames.pistolwhip] (4a1c2d3):\n    userId=10087\n    versionCode=2105 minSdk=29 targetSdk=32\n    versionName=1.6.0.2\n    apkSigningVersion=2\n    signatures=PackageSignatures{9d3b version:2, signatures:[e1f8fb05], past signatures:[]}\n    installerPackageName=com.oculus.ocms\n    installerPackageUid=10033\n    initiatingPackageName=com.oculus.ocms\n    originatingPackageName=null\n    User 0: ceDataInode=5 installed=true\n\nQueries:\n  installerPackageName=com.android.shell\n";
+    let dump = ownership::parse_dump(modern, PACKAGE);
+    assert!(dump.installed && dump.version_name == "1.6.0.2" && dump.version_code == Some(2105) && dump.signing_version == "2");
+    assert_eq!((dump.installer.as_str(), dump.initiating.as_str(), dump.originating.as_str()), ("com.oculus.ocms", "com.oculus.ocms", "null"));
+    assert_eq!(dump.signature_hashes, ["e1f8fb05"]);
+    // Two signers, upper case, another package first, Windows line ends, fields sharing a line.
+    let other = "Packages:\r\n  Package [com.cloudheadgames.pistolwhip.demo] (1):\r\n    versionName=0.1\r\n    installerPackageName=com.android.shell\r\n  Package [com.cloudheadgames.pistolwhip] (2):\r\n    versionName=1.6.0.2 versionCode=2105\r\n    signatures=PackageSignatures{1 version:3, signatures:[E1F8FB05, 0a], past signatures:[77aa flags: 1]}\r\n    installerPackageName=null\r\n";
+    let dump = ownership::parse_dump(other, PACKAGE);
+    assert!(dump.installed && dump.installer == "null" && dump.initiating.is_empty());
+    assert_eq!(dump.signature_hashes, ["e1f8fb05", "0a"]);
+    assert!(!ownership::parse_dump("Unable to find package: com.cloudheadgames.pistolwhip\n", PACKAGE).installed);
+    assert_eq!(ownership::parse_listed_installer("package:com.cloudheadgames.pistolwhip.demo  installer=x\npackage:com.cloudheadgames.pistolwhip  installer=com.oculus.ocms\n", PACKAGE).as_deref(), Some("com.oculus.ocms"));
+    assert_eq!(ownership::parse_listed_installer("package:com.cloudheadgames.pistolwhip installer=null", PACKAGE).as_deref(), Some("null"));
+    assert_eq!(ownership::parse_listed_installer("", PACKAGE), None);
+}
+
+#[test]
+fn the_developer_override_needs_a_build_made_for_it() {
+    assert!(ownership::override_applies(true, Some("1")));
+    assert!(!ownership::override_applies(false, Some("1")), "a release build ignores the variable");
+    assert!(!ownership::override_applies(true, None) && !ownership::override_applies(true, Some("yes")));
+    // This test binary is built like a release in that respect: without the feature the variable changes nothing.
+    #[cfg(not(feature = "dev-override"))]
+    {
+        std::env::set_var(ownership::OVERRIDE_VARIABLE, "1");
+        let world = World::new(Some("1.6.0.2"));
+        headset_with(&world, serde_json::json!({ "installer": null }));
+        let report = owned(&world);
+        assert!(!report.ok && !report.overridden);
+    }
+}
+
+// ---------------------------------------------------------------- the remote config
+
+#[test]
+fn the_config_comes_from_the_first_address_that_answers_then_the_kept_copy_then_the_built_in_values() {
+    use gunkata_core::remote::{self, Remote};
+    let dir = tempfile::tempdir().unwrap();
+    let (first_folder, second_folder, data) = (dir.path().join("first"), dir.path().join("second"), dir.path().join("data"));
+    fs::create_dir_all(&first_folder).unwrap();
+    fs::create_dir_all(&second_folder).unwrap();
+    let document = |index: &str| serde_json::json!({ "schema": 1, "index_url": index, "repository_url": "https://example.org/moved/gunkata", "tip_url": "https://example.org/tip",
+        "api_base": "https://api.example.org/v1", "features": { "ratings": true, "submissions": false, "odd": "yes" }, "min_app_version": "0.3.0", "motd": "Hello.\u{7}" }).to_string();
+    fs::write(first_folder.join("remote-config.json"), document("https://first.example.org/index.json")).unwrap();
+    fs::write(second_folder.join("app-config.json"), document("https://second.example.org/index.json")).unwrap();
+    let (first, first_server) = serve_logged(first_folder.clone());
+    let (second, second_server) = serve_logged(second_folder.clone());
+    let (first, second) = (format!("{first}/remote-config.json"), format!("{second}/app-config.json"));
+    let urls = [first.as_str(), second.as_str()];
+
+    // Nothing fetched yet: the values compiled into the app.
+    let built_in = Remote::default();
+    assert_eq!(remote::cached(&data), built_in);
+    assert_eq!((built_in.repository_url.as_str(), built_in.index_url.as_str(), built_in.tip_url.as_str()),
+               ("https://github.com/mikecerisano/gunkata", "https://mikecerisano.github.io/gunkata-levels/index.json", ""));
+    assert_eq!(built_in.update_manifest(), "https://github.com/mikecerisano/gunkata/releases/latest/download/latest.json");
+    assert!(gunkata_core::config::CONFIG_URL.starts_with("https://raw.githubusercontent.com/mikecerisano/gunkata/main/") && gunkata_core::config::CONFIG_FALLBACK_URL.starts_with("https://"));
+
+    // 1. The first address answers: it wins, the second is not asked, and a copy is kept.
+    let (found, how) = remote::refresh(&data, &urls);
+    assert!(how.starts_with("remote ") && how.ends_with("/remote-config.json"), "{how}");
+    assert_eq!(found.index_url, "https://first.example.org/index.json");
+    assert_eq!((found.repository_url.as_str(), found.tip_url.as_str(), found.api_base.as_str()), ("https://example.org/moved/gunkata", "https://example.org/tip", "https://api.example.org/v1"));
+    assert!(found.feature("ratings") && !found.feature("submissions") && !found.feature("odd") && !found.feature("unnamed"));
+    assert_eq!(found.motd, "Hello.");
+    assert!(found.too_old("0.2.9") && !found.too_old("0.3.0") && !found.too_old("1.0.0"));
+    assert_eq!(found.update_manifest(), "https://example.org/moved/gunkata/releases/latest/download/latest.json");
+    assert!(second_server.log.lock().unwrap().is_empty());
+    assert_eq!(remote::cached(&data), found);
+
+    // 2. The first is gone (or answers with something else): the second address.
+    fs::write(first_folder.join("remote-config.json"), "<html>moved</html>").unwrap();
+    let (found, how) = remote::refresh(&data, &urls);
+    assert!(how.ends_with("/app-config.json"), "{how}");
+    assert_eq!(found.index_url, "https://second.example.org/index.json");
+    first_server.down.store(true, Ordering::SeqCst);
+    assert_eq!(remote::refresh(&data, &urls).0.index_url, "https://second.example.org/index.json");
+
+    // 3. Neither answers: the copy kept from last time.
+    second_server.down.store(true, Ordering::SeqCst);
+    let (found, how) = remote::refresh(&data, &urls);
+    assert_eq!((how.as_str(), found.index_url.as_str()), ("cache", "https://second.example.org/index.json"));
+
+    // 4. No copy either: the built-in values.
+    fs::remove_file(remote::cache_file(&data)).unwrap();
+    assert_eq!(remote::refresh(&data, &urls), (built_in.clone(), "defaults".to_string()));
+
+    // A document is read field by field: an address that is not plain https, or a newer schema, changes nothing.
+    let odd = remote::parse(br#"{"schema":1,"index_url":"http://plain.example.org/index.json","repository_url":"javascript:alert(1)","tip_url":"","update_url":"ftp://x","min_app_version":"soon","motd":7}"#).unwrap();
+    assert_eq!(odd, built_in);
+    assert!(remote::parse(br#"{"schema":2,"index_url":"https://x.example.org/index.json"}"#).is_none() && remote::parse(b"[]").is_none());
+    // The document in the repository is the built-in values, so publishing it changes nothing until it is edited.
+    let shipped = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../remote-config.json")).unwrap();
+    assert_eq!(remote::parse(&shipped).unwrap(), built_in);
+}
+
+// ---------------------------------------------------------------- updates: when to look, and never during a job
+
+#[test]
+fn versions_are_ordered_and_a_look_is_due_once_a_day() {
+    use gunkata_core::update;
+    assert!(update::is_newer("0.1.0", "0.2.0") && update::is_newer("0.9.9", "0.10.0") && update::is_newer("1.0.0", "v1.0.1"));
+    assert!(!update::is_newer("0.2.0", "0.2.0") && !update::is_newer("0.2.0", "0.1.9") && !update::is_newer("0.2.0", "newest") && !update::is_newer("0.2.0", ""));
+    assert_eq!((update::short_version("0.2.0"), update::short_version("0.2.1"), update::short_version("1.0")), ("0.2".to_string(), "0.2.1".to_string(), "1.0".to_string()));
+    let day = update::PERIOD.as_secs();
+    assert_eq!(day, 24 * 3600);
+    assert!(update::due(true, 0, 1_000_000) && update::due(true, 1_000_000, 1_000_000 + day) && !update::due(true, 1_000_000, 1_000_000 + day - 1));
+    assert!(!update::due(false, 0, 1_000_000), "automatic checks switched off");
+    assert!(Settings::default().auto_update, "on unless the user switches it off");
+
+    // A failure is remembered for the Settings page and written to the log; it does not forget a version already found.
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(update::load_status(dir.path()), update::Status::default());
+    assert_eq!(update::record(dir.path(), Ok(Some("0.2.0"))).available, "0.2.0");
+    let failed = update::record(dir.path(), Err("the update server could not be reached"));
+    assert_eq!((failed.available.as_str(), failed.last_error.as_str()), ("0.2.0", "the update server could not be reached"));
+    assert_eq!(update::load_status(dir.path()), failed);
+    assert!(update::record(dir.path(), Ok(None)).available.is_empty());
+    let log = fs::read_to_string(gunkata_core::log::file(dir.path())).unwrap();
+    assert!(log.contains("update: version 0.2.0 is available") && log.contains("update: failed: the update server could not be reached") && log.contains("update: up to date"));
+}
+
+#[test]
+fn an_update_waits_for_a_running_job_and_no_job_starts_during_an_install() {
+    use gunkata_core::jobs::Gate;
+    let gate = std::sync::Arc::new(Gate::default());
+    gate.begin_job().unwrap();
+    assert_eq!(gate.begin_job().unwrap_err().code, "busy");
+    assert!(!gate.begin_update(), "a transfer or a patch is running: not now");
+
+    let (installed, deferred) = (std::sync::Arc::new(AtomicBool::new(false)), std::sync::Arc::new(AtomicBool::new(false)));
+    let waiter = {
+        let (gate, installed, deferred) = (gate.clone(), installed.clone(), deferred.clone());
+        std::thread::spawn(move || {
+            let claimed = gate.begin_update_when_idle(std::time::Duration::from_millis(5), &AtomicBool::new(false), &|| deferred.store(true, Ordering::SeqCst));
+            installed.store(claimed, Ordering::SeqCst);
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    assert!(deferred.load(Ordering::SeqCst) && !installed.load(Ordering::SeqCst), "deferred while the job runs");
+    assert!(gate.job_running());
+    gate.end_job();
+    waiter.join().unwrap();
+    assert!(installed.load(Ordering::SeqCst), "installed once the job has ended");
+    assert_eq!(gate.begin_job().unwrap_err().code, "updating", "nothing starts while the app is being replaced");
+    gate.end_update();
+    gate.begin_job().unwrap();
+
+    // Calling it off while it waits claims nothing.
+    let give_up = AtomicBool::new(true);
+    assert!(!gate.begin_update_when_idle(std::time::Duration::from_millis(1), &give_up, &|| {}));
+    gate.end_job();
+    assert!(gate.begin_update());
 }

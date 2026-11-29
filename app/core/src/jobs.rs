@@ -2,6 +2,8 @@
 use crate::error::{err, Result};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Progress {
@@ -80,4 +82,86 @@ pub fn done<T>(value: T, detail: impl Into<String>) -> Result<StepResult<T>> {
 
 pub fn skipped<T>(value: T, detail: impl Into<String>) -> Result<StepResult<T>> {
     Ok(StepResult::Skipped(value, detail.into()))
+}
+
+/// What the app is in the middle of. One long operation at a time; an update is installed only when there is none.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+enum Busy {
+    #[default]
+    Idle,
+    /// A transfer to the headset, a game-file patch or a restore.
+    Job,
+    /// An update is replacing the app. Nothing else may start.
+    Updating,
+}
+
+/// The one switch every long operation and the updater pass through, so an update never interrupts a
+/// transfer to the headset or a patch, and neither starts while the app is being replaced.
+#[derive(Default)]
+pub struct Gate {
+    state: Mutex<Busy>,
+}
+
+impl Gate {
+    /// Claim the app for a job. Refused while another job runs or an update is being installed.
+    pub fn begin_job(&self) -> Result<()> {
+        let mut state = self.state.lock().unwrap();
+        match *state {
+            Busy::Idle => {
+                *state = Busy::Job;
+                Ok(())
+            }
+            Busy::Job => Err(err("busy", "Another operation is still running.", "Wait for it to finish, or cancel it.")),
+            Busy::Updating => Err(err("updating", "Gunkata is installing an update and will restart in a moment.", "Try again after it has restarted.")),
+        }
+    }
+
+    pub fn end_job(&self) {
+        let mut state = self.state.lock().unwrap();
+        if *state == Busy::Job {
+            *state = Busy::Idle;
+        }
+    }
+
+    pub fn job_running(&self) -> bool {
+        *self.state.lock().unwrap() == Busy::Job
+    }
+
+    /// Claim the app for installing an update. False while a job runs: the install must wait.
+    pub fn begin_update(&self) -> bool {
+        let mut state = self.state.lock().unwrap();
+        if *state == Busy::Idle {
+            *state = Busy::Updating;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The install failed or was called off: jobs may run again.
+    pub fn end_update(&self) {
+        let mut state = self.state.lock().unwrap();
+        if *state == Busy::Updating {
+            *state = Busy::Idle;
+        }
+    }
+
+    /// Wait until no job runs, then claim the app for the update. `deferred` is called once if it has to
+    /// wait. Returns false, without claiming, when `give_up` becomes true first.
+    pub fn begin_update_when_idle(&self, poll: Duration, give_up: &AtomicBool, deferred: &dyn Fn()) -> bool {
+        let mut told = false;
+        loop {
+            if give_up.load(Ordering::SeqCst) {
+                return false;
+            }
+            if self.begin_update() {
+                return true;
+            }
+            if !told {
+                deferred();
+                told = true;
+            }
+            std::thread::sleep(poll);
+        }
+    }
 }

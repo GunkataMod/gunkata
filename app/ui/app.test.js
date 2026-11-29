@@ -38,6 +38,12 @@ async function boot(options) {
     // The app's data folder as far as the welcome note goes: the backend shows the note only when there is
     // no "seen" flag and no other data, and sets the flag at once (core/src/welcome.rs, tested in Rust).
     disk: { seen: false, otherData: false },
+    // Updates as the backend reports them, and what "Check now" will find.
+    update: { current: '0.1.0', automatic: true, supported: true, phase: 'idle', available: null, last_check: 0, last_error: '', downloaded: 0, total: null },
+    nextUpdate: null,
+    ownership: { ok: true, configured: true, message: '', reason: '', checks: [], overridden: false },
+    motd: '',
+    updateRequired: false,
   }, options || {});
   const firstLaunch = !world.disk.seen && !world.disk.otherData;
   world.disk.seen = true;
@@ -49,9 +55,14 @@ async function boot(options) {
     overview: () => ({ welcome: firstLaunch && !welcomeGiven && (welcomeGiven = true), repository_url: 'https://github.com/owner/gunkata', tip_url: world.tipUrl,
       licences_url: 'https://github.com/owner/gunkata/blob/main/app/THIRD_PARTY.md',
       settings: world.settings, data_dir: '/data', adb: { found: true, help: [] }, public_library: true, version: world.version,
-      song_helper: world.helper, song_cache_bytes: 0, song_cache_files: 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'] }),
+      song_helper: world.helper, song_cache_bytes: 0, song_cache_files: 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'],
+      motd: world.motd, update_required: world.updateRequired, api_base: '', features: {} }),
     devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '1' }, help: [], supported_modkit_version: '1.6.0.2',
-      devices: [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' } }] }),
+      devices: [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' }, ownership: world.ownership }] }),
+    update_status: () => world.update,
+    update_check: () => { if (world.nextUpdate) world.update = Object.assign({}, world.update, world.nextUpdate); return world.update; },
+    update_install: () => { world.update = Object.assign({}, world.update, { phase: 'downloading', downloaded: 0, total: 1000 }); },
+    modkit_status: () => world.modkit,
     load_library: () => ({ format: 3, title: 'Test library', levels: world.levels, ratings: { levels: world.ratings }, how: 'fresh', has_pages: true }),
     library_image: () => 'data:image/png;base64,',
     save_settings: (args) => { world.settings = Object.assign({}, args.settings); },
@@ -504,10 +515,11 @@ test('the welcome note is shown on the first launch, with the author\'s words an
   assert.ok(welcome.classList.contains('open'));
   assert.equal(welcome.querySelector('#welcome-title').textContent, 'Welcome to Gunkata');
   const paragraphs = welcome.querySelectorAll('p').map((node) => node.textContent);
-  assert.equal(paragraphs.length, Note.paragraphs.length + 1, 'each paragraph of the file, then the sign-off');
+  assert.equal(paragraphs.length, Note.paragraphs.length + 2, 'each paragraph of the file, the sign-off, then who it is for');
   assert.equal(paragraphs[0], Note.paragraphs[0]);
   assert.match(paragraphs[0], /weighted vest/);
-  assert.equal(paragraphs[paragraphs.length - 1], 'Thanks for trying it. Mike');
+  assert.equal(paragraphs[paragraphs.length - 2], 'Thanks for trying it. Mike');
+  assert.match(paragraphs[paragraphs.length - 1], /^Who this is for: owners of the Meta Quest Store version/);
   assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(welcome.textContent), 'no emoji');
   await app.press('Star on GitHub', welcome);
   assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/owner/gunkata' }]);
@@ -561,4 +573,180 @@ test('About Gunkata shows the same note and buttons at any time, with the versio
   assert.match(root.querySelector('#about-notice').textContent, /unofficial fan project.*not affiliated with.*Cloudhead Games/);
   await app.press('Licences', root);
   assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/owner/gunkata/blob/main/app/THIRD_PARTY.md' }]);
+});
+
+// ---------------------------------------------------------------- updates
+
+const OFFER = { version: '0.2.0', name: '0.2', notes: 'Faster installs.\nA new level filter.', date: '2026-12-01' };
+const banner = (app) => app.document.getElementById('update-banner');
+
+test('with no newer version there is no banner; a newer one shows a small banner with three buttons and no dialog', async () => {
+  const none = await boot();
+  assert.ok(banner(none).classList.contains('hidden'));
+  assert.equal(banner(none).textContent, '');
+
+  const app = await boot({ update: { current: '0.1.0', automatic: true, supported: true, phase: 'idle', available: OFFER, last_check: 1, last_error: '' } });
+  const bar = banner(app);
+  assert.ok(!bar.classList.contains('hidden'));
+  assert.match(bar.textContent, /^Gunkata 0\.2 is available/);
+  assert.deepEqual(bar.querySelectorAll('button').map((node) => node.textContent), ['Install and restart', 'Later', 'What’s new']);
+  assert.ok(!app.overlay().classList.contains('open') && !app.document.getElementById('welcome').classList.contains('open'), 'nothing is blocked');
+  assert.ok(app.page('library').classList.contains('current') && app.page('library').querySelectorAll('.card').length > 0, 'the app is usable behind it');
+  // "What's new" opens and closes the release notes from the manifest.
+  assert.equal(bar.querySelector('#update-notes'), null);
+  await app.press('What’s new', bar);
+  assert.equal(bar.querySelector('#update-notes').textContent, OFFER.notes);
+  await app.press('What’s new', bar);
+  assert.equal(bar.querySelector('#update-notes'), null);
+  // "Later" puts it away; nothing was downloaded or installed.
+  await app.press('Later', bar);
+  assert.ok(bar.classList.contains('hidden'));
+  assert.deepEqual(app.commands('update_install'), []);
+  // The daily look finds the same version: it stays away. A newer one brings it back.
+  await app.emit('update', app.world.update);
+  assert.ok(bar.classList.contains('hidden'));
+  await app.emit('update', Object.assign({}, app.world.update, { available: Object.assign({}, OFFER, { version: '0.3.0', name: '0.3' }) }));
+  assert.match(bar.textContent, /Gunkata 0\.3 is available/);
+});
+
+test('"Install and restart" downloads in the background, waits for a running transfer, then installs', async () => {
+  const app = await boot({ update: { current: '0.1.0', automatic: true, supported: true, phase: 'idle', available: OFFER, last_check: 1, last_error: '' } });
+  const bar = banner(app);
+  await app.press('Install and restart', bar);
+  assert.equal(app.commands('update_install').length, 1);
+  assert.match(bar.textContent, /Downloading Gunkata 0\.2… 0%\. You can keep using the app\./);
+  assert.equal(bar.querySelectorAll('button').length, 0);
+  await app.emit('update', Object.assign({}, app.world.update, { downloaded: 500, total: 1000 }));
+  assert.match(bar.textContent, /50%/);
+  // A level is being sent: the backend holds the install back and says so.
+  await app.emit('update', Object.assign({}, app.world.update, { phase: 'waiting' }));
+  assert.match(bar.textContent, /will be installed as soon as the current transfer or patch has finished; nothing is interrupted/);
+  await app.emit('update', Object.assign({}, app.world.update, { phase: 'installing' }));
+  assert.match(bar.textContent, /Installing Gunkata 0\.2\. The app will restart/);
+  // It failed (say the disk was full): the banner goes back to the offer, and the reason is only on the Settings page.
+  await app.emit('update', Object.assign({}, app.world.update, { phase: 'idle', last_error: 'The update could not be installed: disk full' }));
+  assert.match(bar.textContent, /^Gunkata 0\.2 is available/);
+  assert.ok(!/disk full/.test(bar.textContent) && !/disk full/.test(app.page('library').textContent));
+});
+
+test('Settings has the automatic-check switch and "Check now"; a failed look is said only there', async () => {
+  const app = await boot({ update: { current: '0.1.0', automatic: true, supported: true, phase: 'idle', available: null, last_check: 1764500000, last_error: 'The update server could not be read: timed out' } });
+  assert.ok(banner(app).classList.contains('hidden'), 'a failure shows no banner');
+  for (const name of PAGES.filter((name) => name !== 'settings' && name !== 'maintainer')) {
+    await app.document.getElementById('tab-' + name).click();
+    await flush();
+    assert.ok(!/timed out/.test(app.page(name).textContent), name);
+  }
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  let root = app.page('settings');
+  assert.match(root.querySelector('#update-error').textContent, /The last look did not work: The update server could not be read: timed out/);
+  assert.match(root.querySelector('#update-last').textContent, /^Last looked: /);
+  const automatic = root.querySelector('#setting-auto-update');
+  assert.equal(automatic.checked, true, 'on unless switched off');
+  automatic.checked = false;
+  await automatic.dispatch('change');
+  await app.press('Save', root);
+  assert.equal(app.world.settings.auto_update, false);
+  // "Check now" looks at once, whatever the switch says, and brings the banner up when there is something.
+  app.world.nextUpdate = { available: OFFER, last_error: '', last_check: 1764600000 };
+  await app.press('Check now', root);
+  assert.equal(app.commands('update_check').length, 1);
+  root = app.page('settings');
+  assert.match(root.querySelector('#update-panel').textContent, /Version 0\.2 is available/);
+  assert.equal(root.querySelector('#update-error'), null);
+  assert.match(banner(app).textContent, /Gunkata 0\.2 is available/);
+  await app.press('Install and restart', root.querySelector('#update-panel'));
+  assert.equal(app.commands('update_install').length, 1);
+});
+
+test('a message of the day and a too-old version from the remote config are shown as lines, and a moved library is reloaded', async () => {
+  const app = await boot({ motd: 'The library is moving this weekend.', updateRequired: true });
+  assert.equal(banner(app).querySelector('#motd').textContent, 'The library is moving this weekend.');
+  assert.match(banner(app).querySelector('#update-required').textContent, /too old for the library’s online features/);
+  const before = app.commands('load_library').length;
+  app.world.motd = '';
+  app.world.updateRequired = false;
+  await app.emit('config', null);
+  assert.ok(banner(app).classList.contains('hidden'));
+  assert.equal(app.commands('load_library').length, before + 1);
+});
+
+// ---------------------------------------------------------------- the ownership check
+
+const BLOCKED = { ok: false, configured: true, overridden: false,
+  message: 'Gunkata works only with a copy of the game bought from the Meta Quest Store (version 1.6.0.2).',
+  reason: 'This copy of the game was not installed by the Meta Quest Store (it was sideloaded).',
+  checks: [{ id: 'device', state: 'pass', detail: '' }, { id: 'game', state: 'pass', detail: '' }, { id: 'installer', state: 'fail', detail: '' }] };
+const MODKIT = { game: { installed: true, version: '1.6.0.2' }, supported_version: '1.6.0.2', version_supported: true,
+  file: { kind: 'stock', sha256: 'aa', label: 'Original game file', features: [] }, backup_present: true, backup_path: '/data/modkit/backup/x.obb', built_present: false,
+  patcher_found: true, patcher_version: '1', patcher_problem: '', gun_entry: false, kit_features: [] };
+
+test('a headset that fails the ownership check gets one plain message, the reason, "Re-check", and no install or patch', async () => {
+  const app = await boot({ ownership: BLOCKED, modkit: MODKIT });
+  await app.openLevel('one');
+  const page = app.page('library');
+  const block = page.querySelector('#ownership-block');
+  assert.equal(block.querySelector('strong').textContent, BLOCKED.message);
+  assert.equal(block.querySelector('.reason').textContent, BLOCKED.reason);
+  assert.equal(page.querySelectorAll('strong').filter((node) => node.textContent === BLOCKED.message).length, 1, 'said once');
+  assert.ok(app.button('Send to headset', page).disabled && app.button('Use my own file', page).disabled);
+  await app.press('Send to headset', page);
+  await app.emit('tauri://drag-drop', { paths: ['/music/song.mp3'] });
+  assert.deepEqual(app.commands('start_job'), []);
+  assert.ok(!app.button('Save as ZIP', page).disabled, 'a ZIP for yourself does not touch the headset');
+  // The setup guide and the Device page say it too; the Mod kit page blocks patching.
+  await app.press('Show the setup guide', (await app.document.getElementById('tab-device').click(), await flush(), app.page('device')));
+  assert.equal(app.page('setup').querySelector('#ownership-block').querySelector('strong').textContent, BLOCKED.message);
+  await app.document.getElementById('tab-device').click();
+  await flush();
+  assert.match(app.page('device').textContent, /bought from the Meta Quest Store \(version 1\.6\.0\.2\)\..*sideloaded/);
+  await app.document.getElementById('tab-modkit').click();
+  await flush();
+  assert.ok(app.button('Patch my game', app.page('modkit')).disabled && app.button('Restore original', app.page('modkit')).disabled);
+  assert.ok(app.page('modkit').querySelector('#ownership-block'));
+
+  // "Re-check" asks the headset again; once it passes, the block is gone and sending works.
+  const asked = app.commands('devices').length;
+  app.world.ownership = { ok: true, configured: true, message: '', reason: '', checks: [], overridden: false };
+  await app.press('Re-check', app.page('modkit'));
+  assert.equal(app.commands('devices').length, asked + 1);
+  assert.equal(app.page('modkit').querySelector('#ownership-block'), null);
+  assert.ok(!app.button('Patch my game', app.page('modkit')).disabled);
+  await app.document.getElementById('tab-library').click();
+  await flush();
+  assert.equal(app.page('library').querySelector('#ownership-block'), null);
+  assert.ok(!app.button('Send to headset', app.page('library')).disabled);
+});
+
+test('a refusal from the backend at install time is shown the same way; an unknown game file can still be repaired', async () => {
+  const app = await boot({ remembered: { one: '/music/one.mp3' } });
+  await app.openLevel('one');
+  await app.press('Send to headset', app.page('library'));
+  await app.fail({ code: 'ownership', message: BLOCKED.message, hint: 'This headset has Pistol Whip 1.5.2; Gunkata supports version 1.6.0.2 only.' });
+  const panel = app.page('library').querySelector('#send-panel');
+  assert.equal(panel.querySelector('strong').textContent, BLOCKED.message);
+  assert.match(panel.querySelector('.reason').textContent, /1\.5\.2/);
+  await app.press('Re-check', panel);
+  assert.equal(app.page('library').querySelector('#send-panel'), null, 'the headset passes now: the refusal is cleared');
+
+  // Blocked only because the game file is not one the app knows: "Restore original" is how that is fixed.
+  const damaged = await boot({ modkit: MODKIT, ownership: Object.assign({}, BLOCKED, { reason: 'The game’s data file on this headset is neither the original nor a file Gunkata’s mod kit built.',
+    checks: [{ id: 'installer', state: 'pass', detail: '' }, { id: 'game_file', state: 'fail', detail: '' }] }) });
+  await damaged.document.getElementById('tab-modkit').click();
+  await flush();
+  assert.ok(damaged.page('modkit').querySelector('#ownership-block'));
+  assert.ok(!damaged.button('Restore original', damaged.page('modkit')).disabled && !damaged.button('Patch my game', damaged.page('modkit')).disabled);
+});
+
+test('who the app is for is said on the welcome note and on the About page', async () => {
+  const app = await boot({ disk: { seen: false, otherData: false } });
+  const text = app.document.getElementById('welcome').querySelector('.audience').textContent;
+  assert.match(text, /owners of the Meta Quest Store version/);
+  assert.match(text, /Other platforms and other copies of the game are not supported/);
+  assert.match(text, /no help obtaining the game any other way/);
+  assert.match(text, /Steam, are welcome/);
+  await app.document.getElementById('tab-about').click();
+  await flush();
+  assert.equal(app.page('about').querySelector('.audience').textContent, text);
 });

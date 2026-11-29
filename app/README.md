@@ -6,7 +6,7 @@ Built with Tauri 2: a Rust backend and a plain HTML/JS window. No framework and 
 
 ## One download
 
-The player installs nothing besides the app. They need their own copy of Pistol Whip on a Quest, and developer mode on the headset; the first start walks through that (developer mode, USB cable, allowing this computer, game version) and then opens the library.
+The player installs nothing besides the app. They need their own copy of Pistol Whip 1.6.0.2, bought from the Meta Quest Store, on a Quest, and developer mode on the headset ("Who this is for" in the repository's README: the released app works with nothing else); the first start walks through that (developer mode, USB cable, allowing this computer, game version) and then opens the library.
 
 | Inside the app | Used for | Notes |
 |---|---|---|
@@ -19,7 +19,7 @@ The player installs nothing besides the app. They need their own copy of Pistol 
 
 Every bundled component and its licence is in `THIRD_PARTY.md`.
 
-What the app contacts: the level library (`index.json`, `ratings.json`, covers, levels and any audio a level hosts); and, only after the user presses "Install" or "Update helper", the yt-dlp project's release files on GitHub. The helper, once installed, contacts the links levels were built with. Links the user presses (a level's source, its rating thread, the submission form, the repository) open in the browser. No public library exists yet, so `DEFAULT_INDEX_SOURCE` in `core/src/settings.rs` is an empty, clearly marked placeholder; until it is set the Library page says so and works with a folder (or an address) chosen in Settings. There is no telemetry and no update check. The app holds no account and no token of any kind.
+What the app contacts: the level library (`index.json`, `ratings.json`, covers, levels and any audio a level hosts); and, only after the user presses "Install" or "Update helper", the yt-dlp project's release files on GitHub. The helper, once installed, contacts the links levels were built with. Links the user presses (a level's source, its rating thread, the submission form, the repository) open in the browser. At start it also reads two small files from the project's own pages: the remote config (`app/remote-config.json` on the repository's default branch, with a second address to fall back on) and, unless switched off in Settings, the update manifest of the newest release. An update is downloaded only when the user chooses "Install and restart". The public library's address is compiled in but its repository is not public yet; until it is, the Library page says the library could not be reached and works with a folder (or an address) chosen in Settings. There is no telemetry: none of these requests carries anything about the user or the headset. The app holds no account and no token of any kind.
 
 ## Build and run
 
@@ -32,6 +32,7 @@ sh helper/build.sh               # once: freeze the mod-kit helper into helper/d
 sh vendor/fetch-adb.sh           # once: copy adb from the Android SDK on this computer into vendor/
 npm run dev                      # run from source
 sh release-macos.sh              # macOS: build, sign with your Developer ID, verify, make the DMG
+sh release.sh                    # a release for this system: the above, the signed update file and the update manifest (publishes nothing)
 npx tauri build                  # Windows, Linux: installers in target/release/bundle/
 ```
 
@@ -42,6 +43,7 @@ The two "once" steps fill folders the bundle needs; they are not in the reposito
 ```sh
 cd app
 cargo test -p gunkata-core       # backend against a fake adb and a fake mod-kit helper; the audio code against generated songs
+cargo test -p gunkata-app        # the updater plugin against a local update server and a throwaway signing key
 node --test ui/                  # the window's pure helpers
 ```
 
@@ -51,7 +53,9 @@ node --test ui/                  # the window's pure helpers
 
 `tests/audio.rs` covers the audio code. Nine tests need nothing but Rust. Four more use `tools/share_level.py` with numpy and ffmpeg, when the test machine has them, as an independent check: the same files must give the same offsets and scores in both, and a level built by the app must check as aligned in the Python tool. They print `SKIPPED` otherwise. The backend tests run on macOS and Linux only (`#![cfg(unix)]`).
 
-These prove the app's logic against the fakes. Nothing here has been run against a real headset.
+Also covered: the ownership check against the fake adb (a store install with the right certificate passes; a copy with no installer, `com.android.shell`, `adb`, another installer, a claimed installer started from the shell, or disagreeing queries is refused; so are a wrong certificate, a wrong version, a device that is not a Quest and an unknown game file; a known patched build passes; with the reference values emptied nobody is blocked and the log says "ownership check not configured"; the certificate read from an APK's signing block when the system prints no short hash); the remote config's order (first address, second address, kept copy, built-in values) against two local servers; when an update check is due; and an install waiting for a running job. `src-tauri/src/updates.rs` runs Tauri's updater plugin itself against a local server: a newer release offered, the same or an older one not offered, and a changed file, a foreign key, a missing signature and an old release under a new version number all rejected. `tests/test_read_game_identity.py` in the repository's Python suite runs `tools/read_game_identity.py` against the same fake adb.
+
+These prove the app's logic against the fakes. Nothing here has been run against a real headset, and no update has been installed from a real release.
 
 ## Layout
 
@@ -66,17 +70,24 @@ core/                 Rust library with no window: all logic and all tests
   src/submit.rs         pack, check and wrap a built level for submission; the filled-in issue form address
   src/review.rs         submissions fetched for review (the Maintainer page)
   src/welcome.rs        the welcome note's once-ever rule
-  src/config.rs         the repository and tip addresses the app shows
+  src/config.rs         the addresses compiled into the app
+  src/remote.rs         the remote config: addresses read at start, a kept copy, the compiled values
+  src/update.rs         when to look for an update and what to remember; src-tauri/src/updates.rs drives the updater plugin
+  src/ownership.rs      the ownership and platform check
+  data/                 ownership.json (the store copy's reference values, with its schema) and quest_models.json
+  src/log.rs            gunkata.log in the data folder
   src/audio/            decode, resample, fingerprint, Vorbis encode, level ZIP: the native port of share_level.py install/check
   src/install.rs        check_audio / assemble and the install job
   src/modkit.rs         game-file status, patch and restore jobs, driving the helper
                         (the hashes it recognises are ../modkit/known_builds.json, shared with the helper)
-  src/jobs.rs           steps, progress, cancel between steps
+  src/jobs.rs           steps, progress, cancel between steps; the gate that keeps an update from interrupting a job
 src-tauri/            the window: thin commands over core, one event stream for job progress
 ui/                   index.html, style.css, view.js (pure helpers), app.js, welcome.js (the welcome note's text: edit it there)
 helper/               freezes ../modkit into the helper program (PyInstaller spec and build scripts)
 vendor/               fetch-adb.sh copies adb from this computer's Android SDK
 release-macos.sh      build, sign and verify the macOS app
+release.sh            everything for a release except publishing it: build, signed update file, update manifest
+remote-config.json    the remote config the app reads from the repository's default branch
 ```
 
 ## How it behaves
@@ -104,13 +115,21 @@ release-macos.sh      build, sign and verify the macOS app
 
 **Maintainer.** Off unless switched on in Settings, where the `review` folder of the index repository's clone is chosen. The page lists what `tools/review.py fetch` put there and sends one to the headset through the ordinary install, named `REVIEW – <title>` in the game and `REVIEW _ <title>.zip` on the headset. Sending it again replaces it without asking.
 
-**Welcome and About.** The author's note is shown once, on the very first launch: `core/src/welcome.rs` shows it only when the data folder has no `welcome-seen` file and nothing else in it, and writes that file at once. The file names no version, so an update never shows the note again; an installation with data but no file counts as having seen it. "About Gunkata" shows the same note at any time, with the version, the licences link and the not-affiliated notice. The text is `ui/welcome.js`; the repository and tip addresses are `core/src/config.rs` (with no tip address there is no tip button and no tip sentence).
+**Ownership and platform check.** `core/src/ownership.rs`, run when a headset with the game is found and again before every install, patch and restore. Five checks: (1) the device reports manufacturer Oculus or Meta and a Quest model (`core/data/quest_models.json`); (2) Pistol Whip is installed as version 1.6.0.2 (versionCode 2105); (3) the system recorded the Quest Store's installer, `com.oculus.ocms`, as the install source, in both `dumpsys package` (`installerPackageName`) and `pm list packages -i`, and the install was not started from the shell (`initiatingPackageName`), which is what `adb install -i` cannot fake; (4) the short hash of the signing certificate that `dumpsys package` prints is the official one, `e1f8fb05`; (5) the game data file's sha256 is the original's or a build the mod kit made (a patch or restore leaves this one to the mod kit, which is how an unknown file is repaired from the saved original). The reference values are in `core/data/ownership.json`, read with `tools/read_game_identity.py` from a purchased copy; an empty list there switches its check off and the log says "ownership check not configured". The normal path is four quick adb queries and the game-file hash the app already keeps. Only if a system prints no short hash does the app read the certificate from the APK itself: about 70 KB from the end of `base.apk` and its signing block, as hex text through the shell, compared by SHA-256; nothing is written to the computer and the APK is never pulled. When a check fails, installs and patches are blocked with one sentence, "Gunkata works only with a copy of the game bought from the Meta Quest Store (version 1.6.0.2).", the reason for this headset in smaller text, and "Re-check". "Save as ZIP" is not blocked: it does not touch a headset.
+
+This is not copy protection: the source is open and the check can be built out. The short hash is 32 bits, so a deliberately crafted certificate could match it; the deep check does not have that weakness but is not the normal path. A source build made with `--features dev-override` skips the check when `GUNKATA_SKIP_OWNERSHIP_CHECK=1`; without that feature, which no release script enables, the variable is ignored. The Python command-line tools never talk to a headset (they print the adb commands), so there is nothing to mirror there: people running the source are trusted.
+
+**Updates and the remote config.** `RELEASING.md` describes both. In short: the app reads `app/remote-config.json` from the repository at start (addresses, a message of the day, a minimum version), looks for a newer release at start and daily, shows a banner with "Install and restart", "Later" and "What's new", verifies the download's signature, and installs only when no job is running.
+
+**Welcome and About.** The author's note is shown once, on the very first launch: `core/src/welcome.rs` shows it only when the data folder has no `welcome-seen` file and nothing else in it, and writes that file at once. The file names no version, so an update never shows the note again; an installation with data but no file counts as having seen it. "About Gunkata" shows the same note at any time, with the version, the licences link and the not-affiliated notice. The text is `ui/welcome.js`, including the "Who this is for" paragraph under it; the repository and tip addresses are `core/src/config.rs` or the remote config (with no tip address there is no tip button and no tip sentence).
 
 **Data folder.** `~/Library/Application Support/Gunkata` on macOS, `%APPDATA%\Gunkata` on Windows, `~/.local/share/gunkata` on Linux. `GUNKATA_APP_DATA` overrides it.
 
 ## Not done yet
 
 - **The song helper has never been downloaded or run for real.** Tests use a stand-in release page and a stand-in program. Unconfirmed: that the project's release file names and `SHA2-256SUMS` format are still as written here; that the macOS program starts when launched by a signed, hardened app (its first start unpacks itself and is slow); that the audio-only formats it saves from a real site (fragmented MP4 in particular) are read by the app's decoder; that current sites work without the JavaScript runtime newer yt-dlp versions ask for; how its real error messages map onto the app's five reasons.
+- **No update has ever been installed.** No release exists. The updater plugin is tested against a local server; downloading from GitHub, replacing the installed app, the restart, and all of it on Windows and Linux are unproven. `docs/release-workflow.yml` has never run.
+- **The ownership check has not been run by the app against a real headset.** Its reference values were read from one purchased copy on one Quest 3 (Horizon OS as of late 2026). Unconfirmed: that other Quest models and other system versions print the same fields (the parser reads them by name and falls back to `pm list packages -i`); that every store install records `com.oculus.ocms` (an install through the phone app or a family-shared copy may differ, and would be refused until its installer is added to `ownership.json`); that the signing-block read works on a real 110 MB APK through the headset's `tail`, `head` and `od`. The remote config's two addresses do not exist until the repositories are public.
 - The app's decoder does not read Opus: a level hosting `audio.opus`, or a link that only offers Opus, cannot be used.
 - The issue form, the submission and Pages workflows, `review.py` and `ratings.py` have never run against GitHub. The pre-filled form address follows GitHub's documented query parameters for issue forms and has not been opened.
 - The window has been tested through its code and a stand-in document, not looked at: the new pages, the dialog, the virtualised grid and drag and drop in a real window are unseen.

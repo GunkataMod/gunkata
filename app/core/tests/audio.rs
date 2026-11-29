@@ -122,7 +122,7 @@ impl Bench {
         let dir = tempfile::tempdir().unwrap();
         let charted = song(11, 20);
         packed_level(&dir.path().join("level"), &charted, "20");
-        let env = Env { data: dir.path().join("data"), settings: Settings::default() };
+        let env = Env { data: dir.path().join("data"), settings: Settings::default(), remote: gunkata_core::remote::Remote::none() };
         Bench { dir, env, charted }
     }
 
@@ -234,7 +234,7 @@ fn other_recordings_are_refused_with_the_reason() {
     let far = bench.check(&bench.wav("far.wav", &shifted(&bench.charted, 7.0))).unwrap_err();
     assert_eq!(far.code, "offset_too_large");
     assert_eq!(far.message, "It is the right recording, but the music starts 7.00 s later in your file than in the charted one, beyond the 5 s this tool adjusts without asking. If your copy just has a longer or shorter lead-in, run again with --max-offset 8. Nothing was written.");
-    let mut patient = Env { data: bench.env.data.clone(), settings: Settings::default() };
+    let mut patient = Env { data: bench.env.data.clone(), settings: Settings::default(), remote: gunkata_core::remote::Remote::none() };
     patient.settings.max_offset_seconds = 8.0;
     assert_eq!(install::check_audio(&patient, &bench.level(), &bench.dir.path().join("far.wav")).unwrap().action, "trim_start");
 
@@ -332,7 +332,7 @@ fn a_shorter_file_is_filled_and_a_wrong_song_length_is_corrected() {
     let charted = song(11, 20);
     // level.pw claims 19.5 s, as a string, with its own spacing.
     packed_level(&dir.path().join("level"), &charted, "\"19.5\"");
-    let env = Env { data: dir.path().join("data"), settings: Settings::default() };
+    let env = Env { data: dir.path().join("data"), settings: Settings::default(), remote: gunkata_core::remote::Remote::none() };
     let short = dir.path().join("short.wav");
     write_wav(&short, &charted[..2 * 17 * RATE as usize], 2, RATE);
     let out = dir.path().join("out.zip");
@@ -413,7 +413,7 @@ fn oracle_sequences(out: &Path) -> gunkata_core::sequences::Cache {
 
 fn rust_env() -> (tempfile::TempDir, Env) {
     let dir = tempfile::tempdir().unwrap();
-    let env = Env { data: dir.path().join("data"), settings: Settings::default() };
+    let env = Env { data: dir.path().join("data"), settings: Settings::default(), remote: gunkata_core::remote::Remote::none() };
     (dir, env)
 }
 

@@ -18,5 +18,10 @@ base64 = "0.22"
 vorbis_rs = { version = "0.5", default-features = false }
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
+[features]
+# For source builds only: lets GUNKATA_SKIP_OWNERSHIP_CHECK=1 switch the ownership check off (src/ownership.rs).
+# A release build is made without it, so the released app ignores the variable.
+dev-override = []
+
 [dev-dependencies]
 tempfile = "3"

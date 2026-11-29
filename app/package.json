@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
-    "test": "cargo test -p gunkata-core && node --test ui/"
+    "test": "cargo test -p gunkata-core -p gunkata-app && node --test ui/"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

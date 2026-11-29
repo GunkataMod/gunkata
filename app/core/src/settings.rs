@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 pub struct Settings {
     /// Empty: search for adb. Otherwise the file the user picked.
     pub adb_path: String,
-    /// A folder, or the URL of an index.json. Empty: use `DEFAULT_INDEX_SOURCE`, the public library.
+    /// A folder, or the URL of an index.json. Empty: the public library (`Env::library_source`).
     pub index_source: String,
     /// Empty: the mod-kit helper inside the app. Otherwise a program with the same interface
     /// (modkit/gunkata_modkit.py's), for development and tests.
@@ -35,32 +35,14 @@ pub struct Settings {
     pub index_repository: String,
     /// Empty: `fetcher::RELEASE_BASE`. Where the song helper is downloaded from; set only by tests.
     pub ytdlp_release_base: String,
+    /// Look for a new version of the app at start and once a day. Off: only "Check now" looks.
+    pub auto_update: bool,
 }
-
-// ============================================================================================
-// TODO(owner): THE PUBLIC LEVEL LIBRARY ADDRESS GOES HERE.
-//
-// Set this to the index.json of the GitHub Pages site once the index repository exists, for
-// example "https://OWNER.github.io/REPO/index.json" (layout in docs/sharing.md). While it is
-// empty the app says that no public library is set up yet and works with a folder the user
-// chooses. It is the only address the app ever contacts.
-// ============================================================================================
-pub const DEFAULT_INDEX_SOURCE: &str = "";
 
 /// The GitHub repository of the public level index: submissions are opened there as issues, by the user, in the browser.
 pub const INDEX_REPOSITORY: &str = "mikecerisano/gunkata-levels";
 
-/// True once a public library address has been compiled in.
-pub fn default_library_configured() -> bool {
-    !DEFAULT_INDEX_SOURCE.trim().is_empty()
-}
-
 impl Settings {
-    /// The library to open: the user's choice, or the built-in public one when they have made none.
-    pub fn library_source(&self) -> &str {
-        if self.index_source.trim().is_empty() { DEFAULT_INDEX_SOURCE } else { self.index_source.trim() }
-    }
-
     pub fn repository(&self) -> &str {
         if self.index_repository.trim().is_empty() { INDEX_REPOSITORY } else { self.index_repository.trim() }
     }
@@ -70,7 +52,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings { adb_path: String::new(), index_source: String::new(), modkit_helper: String::new(), modkit_gun_entry: false, setup_done: false,
                    max_offset_seconds: 5.0, serial: String::new(), ytdlp_path: String::new(), song_choice: String::new(), maintainer: false,
-                   review_dir: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new() }
+                   review_dir: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true }
     }
 }
 

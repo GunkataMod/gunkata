@@ -272,7 +272,7 @@ gunkata-levels/
       …
 ```
 
-The published site is the `levels/` folder with `index.json`, `index.html` and `ratings.json` built into it. Its address is not set yet; the app's `DEFAULT_INDEX_SOURCE` (`app/core/src/settings.rs`) stays empty until Pages is switched on, and will be `https://mikecerisano.github.io/gunkata-levels/index.json`. Pages must be set to deploy from GitHub Actions (Settings > Pages > Source).
+The published site is the `levels/` folder with `index.json`, `index.html` and `ratings.json` built into it. The app's built-in library address (`INDEX_URL` in `app/core/src/config.rs`, replaceable through the remote config in `app/remote-config.json`) is `https://mikecerisano.github.io/gunkata-levels/index.json`; it answers once the repository is public and Pages is switched on. Pages must be set to deploy from GitHub Actions (Settings > Pages > Source).
 
 ### How a level gets in
 

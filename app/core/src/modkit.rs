@@ -316,6 +316,7 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
 
     let on_device = job.step(|_| {
         check_headset(adb)?;
+        crate::ownership::require(env, adb, crate::ownership::Purpose::Patch)?;
         helper_version(env)?;
         let file = game_file(adb, data)?;
         done(file.clone(), format!("Pistol Whip {}. Game file on the headset: {}.", supported_version(), file.label))
@@ -443,6 +444,7 @@ pub fn restore(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
     let paths = paths(data);
     let on_device = job.step(|_| {
         check_headset(adb)?;
+        crate::ownership::require(env, adb, crate::ownership::Purpose::Patch)?;
         let file = game_file(adb, data)?;
         done(file.clone(), format!("Game file on the headset: {}.", file.label))
     })?;

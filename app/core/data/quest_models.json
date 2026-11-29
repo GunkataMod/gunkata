@@ -1,0 +1,11 @@
+{
+ "note": "Headsets the app accepts: the manufacturer the device reports (ro.product.manufacturer) must be listed, and its model (ro.product.model) must be listed or start with model_prefix. The device codenames (ro.product.device) are for reference and for adb's device list.",
+ "manufacturers": ["Oculus", "Meta"],
+ "model_prefix": "Quest",
+ "models": [
+  {"model": "Quest 2", "device": "hollywood"},
+  {"model": "Quest Pro", "device": "seacliff"},
+  {"model": "Quest 3", "device": "eureka"},
+  {"model": "Quest 3S", "device": "panther"}
+ ]
+}

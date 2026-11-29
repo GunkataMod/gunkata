@@ -22,6 +22,9 @@
     job: null,            // { kind, steps, running, result, error, context }
     images: new Map(),
     submit: { draft: null, working: false, note: '', result: null, error: null },
+    update: null,         // what the backend knows about updates: { phase, available, last_error, ... }
+    updateLater: '',      // the version the user said "Later" to; the banner stays away until a newer one or the next start
+    updateNotes: false,   // "What's new" is open
   };
   const ROW_HEIGHT = 312;   // one row of cards in the library, in pixels (style.css: .card)
   const CARD_WIDTH = 214;
@@ -47,9 +50,38 @@
 
   function errorBox(error, extra) {
     const known = error && typeof error === 'object' && error.message;
+    // A headset that did not pass the ownership check: the one plain sentence, the reason smaller, and a way to look again.
+    const blocked = known && error.code === 'ownership';
     return h('div', { class: 'panel error', role: 'alert' },
       h('p', null, h('strong', null, known ? error.message : 'Something went wrong: ' + String(error))),
-      known && error.hint ? h('p', null, error.hint) : null, extra || null);
+      known && error.hint ? h('p', blocked ? { class: 'reason' } : null, error.hint) : null,
+      blocked ? h('div', { class: 'row' }, button('Re-check', recheck)) : null, extra || null);
+  }
+
+  // The ownership check of the headset in use, when it did not pass: installs and patches are blocked.
+  function blockedReport() {
+    const device = headset();
+    return device && device.ownership && !device.ownership.ok ? device.ownership : null;
+  }
+
+  function ownershipBox() {
+    const report = blockedReport();
+    return report ? h('div', { id: 'ownership-block' }, errorBox({ code: 'ownership', message: report.message, hint: report.reason })) : null;
+  }
+
+  // "Re-check": ask the headset again. A refusal that no longer applies is cleared.
+  async function recheck() {
+    try {
+      state.devices = await invoke('devices');
+      state.serial = View.pickHeadset(state.devices.devices, state.serial);
+      state.deviceError = null;
+    } catch (error) {
+      state.deviceError = error;
+    }
+    if (state.job && !state.job.running && state.job.error && state.job.error.code === 'ownership' && !blockedReport()) state.job = null;
+    updateChip();
+    if (state.page === 'modkit') return loadModkit();
+    return rerender();
   }
 
   function toolLine(status) {
@@ -207,7 +239,9 @@
             }))
           : h('span', { class: 'status bad' }, device.state)),
       h('p', { class: 'mono muted' }, device.serial),
-      device.usable ? gameLine : h('div', null, h('p', null, device.problem), h('p', null, device.fix)));
+      device.usable ? gameLine : h('div', null, h('p', null, device.problem), h('p', null, device.fix)),
+      device.ownership && !device.ownership.ok
+        ? errorBox({ code: 'ownership', message: device.ownership.message, hint: device.ownership.reason }) : null);
   }
 
   function renderDevices() {
@@ -269,6 +303,7 @@
         h('div', { class: 'row spread' }, h('strong', null, step.title), h('span', { class: 'status ' + (step.state === 'done' ? 'ok' : step.state === 'current' ? 'warn' : '') }, word[step.state])),
         h('div', { class: 'detail-line' }, step.detail),
         step.link ? h('div', { class: 'detail-line mono' }, step.link) : null))),
+      ownershipBox(),
       h('div', { class: 'row' },
         button(data ? 'Look again' : 'Looking…', loadSetup, complete ? 'plain' : 'action', !data && !state.deviceError),
         button(complete ? 'Open the library' : 'Skip for now', finishSetup, complete ? 'action' : 'plain')),
@@ -452,7 +487,7 @@
   // A file dropped on the window: into the open dialog, or onto the level being looked at.
   function droppedFile(paths) {
     const path = (paths || [])[0];
-    if (!path || busy()) return;
+    if (!path || busy() || blockedReport()) return;
     if (state.song) return useFile(path);
     if (state.page === 'library' && state.level) return startSend(contextOf(state.level), { audio: path });
     if (state.page === 'maintainer' && state.review) return startSend(contextOf(state.review.level, state.review), { audio: path });
@@ -510,11 +545,12 @@
           h('p', null, tags(level)),
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
-          h('div', { class: 'row' }, button(review ? 'Send to headset as a test' : 'Send to headset', () => send(context), 'action', busy() || !device),
-            button('Use my own file…', async () => { const picked = await pickFile(); if (picked) startSend(context, { audio: picked }); }, 'plain', busy() || !device),
+          h('div', { class: 'row' }, button(review ? 'Send to headset as a test' : 'Send to headset', () => send(context), 'action', busy() || !device || !!blockedReport()),
+            button('Use my own file…', async () => { const picked = await pickFile(); if (picked) startSend(context, { audio: picked }); }, 'plain', busy() || !device || !!blockedReport()),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
           device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
             : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))))),
+      ownershipBox(),
       sendPanel(context),
       state.linkError ? errorBox(state.linkError) : null,
       h('div', { class: 'frames' }, level.previews.map((path) => image(prefix + path, '', !!review))),
@@ -709,6 +745,10 @@
     const parts = [h('h2', null, 'Mod kit'),
       h('p', { class: 'lead' }, 'Some levels use things the game does not ship: hidden obstacles, extra prop colours, new enemy sets. The mod kit adds them to your own copy of the game. Nothing of the game is downloaded or shared: the patch is built on this computer from the file on your headset.')];
     const status = state.modkit;
+    // A game file the app does not know is what "Patch again" and "Restore original" repair, from the saved original;
+    // any other reason (not the store's copy, not a Quest, another version) blocks them too.
+    const report = blockedReport();
+    const patchBlocked = !!report && report.checks.some((check) => check.state === 'fail' && check.id !== 'game_file');
     if (!state.serial) {
       parts.push(h('div', { class: 'panel' }, h('p', null, 'No headset is selected.'), button('Open the Device page', () => show('device'), 'action')));
     } else if (state.modkitError) {
@@ -737,13 +777,14 @@
             + ', themed shots and deaths for the new enemies, and '
             + (status.gun_entry ? 'the Boltgun as its own gun (experimental, set on the Settings page).' : 'a boltgun look and sound for the default pistol.')),
           h('p', { class: 'small muted' }, 'Needs about 5 GB free on this computer while it runs.')));
+      if (blockedReport()) parts.push(ownershipBox());
       if (!status.version_supported) {
         parts.push(h('div', { class: 'panel error' }, h('p', null, h('strong', null, 'This game version cannot be patched.')),
           h('p', null, 'The mod kit is made for Pistol Whip ' + status.supported_version + ' and refuses any other version. Stock-game levels still work.')));
       }
       parts.push(h('div', { class: 'row' },
-        button(kind === 'patched' ? 'Patch again' : 'Patch my game', confirmPatch, 'action', busy() || !status.version_supported || !status.patcher_found),
-        button('Restore original', confirmRestore, 'plain', busy() || !status.version_supported || !status.backup_present),
+        button(kind === 'patched' ? 'Patch again' : 'Patch my game', confirmPatch, 'action', busy() || !status.version_supported || !status.patcher_found || patchBlocked),
+        button('Restore original', confirmRestore, 'plain', busy() || !status.version_supported || !status.backup_present || patchBlocked),
         button('Check again', loadModkit, 'plain', busy())),
         busy() && state.job.kind === 'install' ? h('p', null, 'A level is still being sent (Library page). Wait for it to finish, or cancel it there.') : null,
         h('p', { class: 'small muted' }, 'Each step is shown as it runs. If one fails or you cancel, run it again: finished steps are not repeated.'));
@@ -913,6 +954,7 @@
     return [
       ...View.welcomeParagraphs(Welcome, hasTip).map((text) => h('p', null, text)),
       h('p', { class: 'signoff' }, Welcome.signoff),
+      Welcome.audience ? h('p', { class: 'small muted audience' }, Welcome.audience) : null,
       h('div', { class: 'row' },
         about.repository_url ? button(Welcome.buttons.star, () => openUrl(about.repository_url)) : null,
         hasTip ? button(Welcome.buttons.tip, () => openUrl(about.tip_url)) : null,
@@ -963,6 +1005,21 @@
     gun.addEventListener('change', () => { settings.modkit_gun_entry = gun.checked; });
     const manual = h('input', { type: 'checkbox', id: 'setting-manual', checked: settings.song_choice === 'manual' });
     manual.addEventListener('change', () => { settings.song_choice = manual.checked ? 'manual' : ''; });
+    const automatic = h('input', { type: 'checkbox', id: 'setting-auto-update', checked: settings.auto_update !== false });
+    automatic.addEventListener('change', () => { settings.auto_update = automatic.checked; });
+    const update = state.update || {};
+    const updateNote = h('div', { id: 'update-note' });
+    const checkNow = async () => {
+      updateNote.replaceChildren(h('p', { 'aria-live': 'polite' }, 'Looking…'));
+      try {
+        state.update = await invoke('update_check');
+        state.updateLater = '';
+        renderBanner();
+        renderSettings();
+      } catch (error) {
+        updateNote.replaceChildren(errorBox(error));
+      }
+    };
     const maintainer = h('input', { type: 'checkbox', id: 'setting-maintainer', checked: !!settings.maintainer });
     maintainer.addEventListener('change', () => { settings.maintainer = maintainer.checked; });
     const refresh = async () => {
@@ -996,7 +1053,7 @@
     };
     root.replaceChildren(
       h('h2', null, 'Settings'),
-      h('p', { class: 'lead' }, 'The app contacts the level library. If you install the song helper, the app downloads it from the yt-dlp project, and the helper then contacts the links levels were built with. Nothing else is sent anywhere.'),
+      h('p', { class: 'lead' }, 'The app contacts the level library and, at start, the project’s page for a small settings file and for news of a new version. If you install the song helper, the app downloads it from the yt-dlp project, and the helper then contacts the links levels were built with. Nothing else is sent anywhere.'),
       ...field('index_source', 'Level library', 'A folder of packed levels on this computer, or the web address of an index.json. Empty: '
         + (state.overview.public_library ? 'the public library.' : 'the public library, once there is one (none yet).'), { directory: true, title: 'Choose the library folder' }),
       ...field('adb_path', 'adb', 'Leave empty to use the adb on this computer, or the copy inside the app.', { multiple: false, title: 'Choose the adb program' }),
@@ -1025,6 +1082,19 @@
         h('p', null, 'Fetched songs kept on this computer: ' + (state.overview.song_cache_files || 0) + ' (' + View.fileSize(state.overview.song_cache_bytes) + '). '),
         h('div', { class: 'row' }, button('Clear fetched songs', () => helperAction('clear'), 'plain', !state.overview.song_cache_files)),
         helperNote),
+      h('h3', null, 'Updates'),
+      h('div', { class: 'panel', id: 'update-panel' },
+        h('div', { class: 'row spread' }, h('strong', null, 'Gunkata ' + state.overview.version),
+          h('span', { class: 'status ' + (update.available ? 'warn' : update.last_check && !update.last_error ? 'ok' : '') },
+            update.available ? 'Version ' + update.available.name + ' is available' : update.last_check && !update.last_error ? 'Up to date' : '')),
+        h('label', { class: 'inline', for: 'setting-auto-update' }, automatic, ' Look for a new version when the app starts and once a day'),
+        h('p', { class: 'small muted' }, 'Looking reads one small file from the project’s releases page. An update is downloaded only when you choose “Install and restart”, its signature is checked, and it is never installed while a level is being sent or the game is being patched. Press Save to keep this choice.'),
+        update.supported === false ? h('p', { class: 'small muted' }, 'This is a development build: it does not update itself.') : null,
+        h('p', { class: 'small muted', id: 'update-last' }, update.last_check ? 'Last looked: ' + new Date(update.last_check * 1000).toLocaleString() + '.' : 'Not looked yet.'),
+        update.last_error ? h('p', { class: 'small', id: 'update-error' }, h('span', { class: 'status warn' }, 'The last look did not work: '), update.last_error) : null,
+        h('div', { class: 'row' }, button('Check now', checkNow, 'plain', update.supported === false || (update.phase && update.phase !== 'idle')),
+          update.available && update.phase === 'idle' ? button('Install and restart', installUpdate, 'action') : null),
+        updateNote),
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
       h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the files made by “Submit a level”, and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
@@ -1035,6 +1105,47 @@
     if (tab) tab.classList.toggle('hidden', !(state.overview && state.overview.settings.maintainer));
   }
 
+  // ---------------------------------------------------------------- updates: one small banner, never a dialog
+
+  async function installUpdate() {
+    try {
+      await invoke('update_install');
+      state.update = await invoke('update_status');
+    } catch (error) {
+      // Quiet: the reason is on the Settings page.
+    }
+    renderBanner();
+  }
+
+  function renderBanner() {
+    const root = document.getElementById('update-banner');
+    if (!root) return;
+    const update = state.update || {};
+    const about = state.overview || {};
+    const offer = update.available;
+    const parts = [];
+    if (about.motd) parts.push(h('p', { class: 'motd', id: 'motd' }, about.motd));
+    if (about.update_required) parts.push(h('p', { id: 'update-required' }, 'This version of Gunkata is too old for the library’s online features. Install the update to get them back.'));
+    if (offer && update.phase === 'downloading') {
+      const percent = update.total ? Math.floor(100 * update.downloaded / update.total) + '%' : View.fileSize(update.downloaded || 0);
+      parts.push(h('p', { id: 'update-progress' }, 'Downloading Gunkata ' + offer.name + '… ' + percent + '. You can keep using the app.'));
+    } else if (offer && update.phase === 'waiting') {
+      parts.push(h('p', { id: 'update-progress' }, 'Gunkata ' + offer.name + ' is ready. It will be installed as soon as the current transfer or patch has finished; nothing is interrupted.'));
+    } else if (offer && update.phase === 'installing') {
+      parts.push(h('p', { id: 'update-progress' }, 'Installing Gunkata ' + offer.name + '. The app will restart in a moment.'));
+    } else if (offer && state.updateLater !== offer.version) {
+      parts.push(h('div', { class: 'row spread', id: 'update-offer' },
+        h('strong', null, 'Gunkata ' + offer.name + ' is available'),
+        h('div', { class: 'row' },
+          button('Install and restart', installUpdate, 'action'),
+          button('Later', () => { state.updateLater = offer.version; state.updateNotes = false; renderBanner(); }),
+          button('What’s new', () => { state.updateNotes = !state.updateNotes; renderBanner(); }))));
+      if (state.updateNotes) parts.push(h('div', { class: 'notes', id: 'update-notes' }, offer.notes || 'No notes came with this version.'));
+    }
+    root.classList.toggle('hidden', parts.length === 0);
+    root.replaceChildren(...parts);
+  }
+
   // ---------------------------------------------------------------- start
 
   async function start() {
@@ -1043,6 +1154,18 @@
     if (scroller) scroller.addEventListener('scroll', drawGrid);
     window.addEventListener('resize', drawGrid);
     tauri.event.listen('tauri://drag-drop', (event) => droppedFile(event.payload && event.payload.paths));
+    tauri.event.listen('update', (event) => {
+      state.update = event.payload;
+      renderBanner();
+      if (state.page === 'settings' && state.overview) renderSettings();
+    });
+    // The remote config was read and differs from the copy the app started with: addresses may have moved.
+    tauri.event.listen('config', async () => {
+      try { state.overview = await invoke('overview'); } catch (error) { return; }
+      state.library = null;
+      renderBanner();
+      if (state.page === 'library') loadLibrary(true);
+    });
     tauri.event.listen('note', (event) => {
       if (event.payload.kind === 'helper' && state.song) { state.song.note = event.payload.text; renderSongDialog(); }
       if (event.payload.kind === 'submit' && state.submit.working) { state.submit.note = event.payload.text; if (state.page === 'submit') renderSubmit(); }
@@ -1054,6 +1177,8 @@
       page('device').replaceChildren(errorBox(error));
     }
     showMaintainerTab();
+    invoke('update_status').then((found) => { state.update = found; renderBanner(); }).catch(() => {});
+    renderBanner();
     if (state.overview && state.overview.welcome) showWelcome();
     const firstRun = !!state.overview && !state.overview.settings.setup_done;
     document.body.classList.toggle('first-run', firstRun);

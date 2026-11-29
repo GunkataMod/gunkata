@@ -16,6 +16,8 @@
     ],
     signoff: 'Thanks for trying it. Mike',
     buttons: { star: 'Star on GitHub', tip: 'Leave a tip', start: 'Get started' },
+    // Who this is for. Shown under the note, on the welcome window and on the About page.
+    audience: 'Who this is for: owners of the Meta Quest Store version of Pistol Whip (1.6.0.2). Other platforms and other copies of the game are not supported by this app, and the project gives no help obtaining the game any other way. Contributions that add other legitimate platforms, such as Steam, are welcome.',
     notice: 'Gunkata is an unofficial fan project. It is not affiliated with, endorsed by or supported by Cloudhead Games, the developer of Pistol Whip, or by Meta.',
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = note;

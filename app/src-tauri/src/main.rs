@@ -9,12 +9,16 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use gunkata_core::error::{err, AppError, Result};
 use gunkata_core::jobs::{Job, Progress};
-use gunkata_core::{config, device, fetcher, install, library, modkit, platform, review, settings, submit, tools, welcome, Env};
+use gunkata_core::jobs::Gate;
+use gunkata_core::{config, device, fetcher, install, library, modkit, ownership, platform, remote, review, settings, submit, tools, update, welcome, Env};
 
-/// At most one long operation runs at a time. `cancel` is read between its steps.
+mod updates;
+
+/// At most one long operation runs at a time, and an update is installed only when none does (`Gate`).
+/// `cancel` is read between a job's steps.
 #[derive(Default)]
 struct Running {
-    busy: Mutex<bool>,
+    gate: Arc<Gate>,
     cancel: Arc<AtomicBool>,
 }
 
@@ -48,9 +52,15 @@ struct Overview {
     /// This is the very first launch on this computer: show the welcome note. True at most once, ever.
     welcome: bool,
     /// The project's repository, the tip page ("" when there is none) and the list of licences (core/src/config.rs).
-    repository_url: &'static str,
-    tip_url: &'static str,
+    repository_url: String,
+    tip_url: String,
     licences_url: String,
+    /// From the remote config: a line to show ("" for none), the backend ("" for none) and its feature switches,
+    /// and whether this version is older than the config allows.
+    motd: String,
+    api_base: String,
+    features: std::collections::BTreeMap<String, bool>,
+    update_required: bool,
 }
 
 /// Whether this start is the first one ever, decided once in `main` before anything writes to the data folder.
@@ -63,10 +73,13 @@ async fn overview(first: State<'_, FirstLaunch>) -> Result<Overview> {
     blocking(move || {
         let env = Env::load();
         let (song_cache_bytes, song_cache_files) = fetcher::cache_size(&env.data);
-        Ok(Overview { adb: tools::adb_status(&env.settings), public_library: settings::default_library_configured(), data_dir: env.data.to_string_lossy().to_string(),
+        let remote = env.remote.clone();
+        Ok(Overview { adb: tools::adb_status(&env.settings), public_library: env.public_library(), data_dir: env.data.to_string_lossy().to_string(),
                       song_helper: fetcher::status(&env), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
-                      licences: submit::LICENCES.to_vec(), welcome, repository_url: config::REPOSITORY_URL, tip_url: config::TIP_URL,
-                      licences_url: config::licences_url(), settings: env.settings, version: env!("CARGO_PKG_VERSION") })
+                      licences: submit::LICENCES.to_vec(), welcome, licences_url: config::licences_url(&remote.repository_url),
+                      update_required: remote.too_old(VERSION), repository_url: remote.repository_url, tip_url: remote.tip_url,
+                      motd: remote.motd, api_base: remote.api_base, features: remote.features,
+                      settings: env.settings, version: VERSION })
     }).await
 }
 
@@ -80,6 +93,8 @@ struct Connected {
     #[serde(flatten)]
     device: device::Device,
     game: Option<device::GameInfo>,
+    /// The ownership and platform check, run as soon as a headset with the game is found. Installs and patches run it again.
+    ownership: Option<ownership::Report>,
     error: Option<AppError>,
 }
 
@@ -101,15 +116,23 @@ async fn devices() -> Result<Devices> {
         if status.found {
             let adb = gunkata_core::adb::Adb::new(&status.path);
             for found in device::list_devices(&adb)? {
-                let (game, error) = if found.usable {
-                    match device::game_info(&adb.device(&found.serial)) {
+                let headset = adb.device(&found.serial);
+                let (game, mut error) = if found.usable {
+                    match device::game_info(&headset) {
                         Ok(game) => (Some(game), None),
                         Err(error) => (None, Some(error)),
                     }
                 } else {
                     (None, None)
                 };
-                connected.push(Connected { device: found, game, error });
+                let mut owned = None;
+                if game.as_ref().is_some_and(|game| game.installed) {
+                    match ownership::check(&env, &headset, ownership::Purpose::Install) {
+                        Ok(report) => owned = Some(report),
+                        Err(problem) => error = Some(problem),
+                    }
+                }
+                connected.push(Connected { device: found, game, ownership: owned, error });
             }
         }
         Ok(Devices { adb: status, devices: connected, help: device::nothing_connected_help(), supported_modkit_version: modkit::supported_version() })
@@ -136,8 +159,16 @@ fn library_cache(env: &Env) -> PathBuf {
 async fn load_library() -> Result<LibraryView> {
     blocking(|| {
         let env = Env::load();
-        let source = library::parse_source(env.settings.library_source())?;
-        let (index, how) = library::load_index_cached(&source, Some(&library_cache(&env)))?;
+        let source = library::parse_source(env.library_source())?;
+        let (index, how) = library::load_index_cached(&source, Some(&library_cache(&env))).map_err(|error| {
+            // The built-in public library not answering is not the user's mistake: say so, and what still works.
+            if env.settings.index_source.trim().is_empty() && ["not_found", "unreachable", "fetch_failed"].contains(&error.code.as_str()) {
+                err("library_unavailable", "The public level library could not be reached.",
+                    "It may not be open yet, or this computer is offline. Try \"Reload\" later; a folder of shared levels chosen in Settings works meanwhile.")
+            } else {
+                error
+            }
+        })?;
         let ratings = library::load_ratings(&source, Some(&library_cache(&env)));
         let mut index = index;
         // Each level's page on the library's site, as a whole address, where the library is on the web.
@@ -157,7 +188,7 @@ async fn library_image(path: String, review: Option<bool>) -> Result<String> {
         let bytes = if review == Some(true) {
             review::read_image(&PathBuf::from(env.settings.review_dir.trim()), &path)?
         } else {
-            library::read_image(&library::parse_source(env.settings.library_source())?, &path)?
+            library::read_image(&library::parse_source(env.library_source())?, &path)?
         };
         let kind = if path.to_lowercase().ends_with(".jpg") || path.to_lowercase().ends_with(".jpeg") { "jpeg" } else { "png" };
         Ok(format!("data:image/{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
@@ -170,7 +201,7 @@ fn level_of(env: &Env, slug: &str, review_folder: Option<&PathBuf>) -> Result<(l
         let item = review::read(folder)?;
         return Ok((item.level, item.pack));
     }
-    let source = library::parse_source(env.settings.library_source())?;
+    let source = library::parse_source(env.library_source())?;
     let (index, _) = library::load_index_cached(&source, Some(&library_cache(env)))?;
     let entry = library::find(&index, slug)?.clone();
     let folder = library::prepare_level(&source, &entry, &env.data.join("levels"))?;
@@ -194,7 +225,7 @@ async fn song_plan(slug: String, review: Option<PathBuf>) -> Result<install::Son
         let entry = match &review {
             Some(folder) => review::read(folder)?.level,
             None => {
-                let source = library::parse_source(env.settings.library_source())?;
+                let source = library::parse_source(env.library_source())?;
                 let (index, _) = library::load_index_cached(&source, Some(&library_cache(&env)))?;
                 library::find(&index, &slug)?.clone()
             }
@@ -333,13 +364,8 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
         "restore" => modkit::RESTORE_STEPS.iter().map(|label| label.to_string()).collect(),
         _ => return Err(err("internal", "Unknown job.", "")),
     };
-    {
-        let mut busy = running.busy.lock().unwrap();
-        if *busy {
-            return Err(err("busy", "Another operation is still running.", "Wait for it to finish, or cancel it."));
-        }
-        *busy = true;
-    }
+    // Refused while another job runs, or while an update is replacing the app.
+    running.gate.begin_job()?;
     running.cancel.store(false, Ordering::SeqCst);
     let cancel = running.cancel.clone();
     let names = labels.clone();
@@ -356,7 +382,7 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
             "patch" => Ok(serde_json::to_value(modkit::patch(&env, &headset(&env, &serial)?, &mut job)?).unwrap()),
             _ => Ok(serde_json::to_value(modkit::restore(&env, &headset(&env, &serial)?, &mut job)?).unwrap()),
         })();
-        *app.state::<Running>().busy.lock().unwrap() = false;
+        app.state::<Running>().gate.end_job();
         let end = match outcome {
             Ok(result) => JobEnd { kind: kind.clone(), ok: true, result, error: None },
             Err(error) => JobEnd { kind: kind.clone(), ok: false, result: serde_json::Value::Null, error: Some(error) },
@@ -372,21 +398,190 @@ fn cancel_job(running: State<'_, Running>) {
     running.cancel.store(true, Ordering::SeqCst);
 }
 
+// ---------------------------------------------------------------- updates and the remote config
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What the window knows about updates: for the banner and the Settings page.
+#[derive(Serialize, Clone, Default)]
+struct UpdateView {
+    current: &'static str,
+    /// The setting: look at start and once a day.
+    automatic: bool,
+    /// False in a development build, which is not installed anywhere an update could replace.
+    supported: bool,
+    /// "idle", "checking", "downloading", "waiting" (for a transfer or patch to finish) or "installing".
+    phase: &'static str,
+    available: Option<updates::Offer>,
+    /// Seconds since 1970 of the last look, 0 for never; and why the last look or install failed, "" if it did not.
+    last_check: u64,
+    last_error: String,
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+#[derive(Default)]
+struct Updates {
+    found: Mutex<Option<tauri_plugin_updater::Update>>,
+    phase: Mutex<&'static str>,
+    progress: Mutex<(u64, Option<u64>)>,
+    /// Set when the app is closing, so a deferred install stops waiting.
+    give_up: AtomicBool,
+}
+
+fn update_view(app: &AppHandle) -> UpdateView {
+    let data = platform::data_dir();
+    let status = update::load_status(&data);
+    let state = app.state::<Updates>();
+    let phase = *state.phase.lock().unwrap();
+    let (downloaded, total) = *state.progress.lock().unwrap();
+    let available = state.found.lock().unwrap().as_ref().map(updates::offer);
+    UpdateView { current: VERSION, automatic: settings::load(&data).auto_update, supported: !cfg!(debug_assertions),
+                 phase: if phase.is_empty() { "idle" } else { phase }, available, last_check: status.last_check, last_error: status.last_error, downloaded, total }
+}
+
+fn set_phase(app: &AppHandle, phase: &'static str) {
+    *app.state::<Updates>().phase.lock().unwrap() = phase;
+    let _ = app.emit("update", update_view(app));
+}
+
+/// Look for a newer version once. Whatever happens is recorded (log, Settings page); nothing is shown elsewhere on failure.
+async fn look_for_update(app: &AppHandle) {
+    let state = app.state::<Updates>();
+    if *state.phase.lock().unwrap() != "" && *state.phase.lock().unwrap() != "idle" {
+        return;
+    }
+    set_phase(app, "checking");
+    let data = platform::data_dir();
+    let endpoint = remote::cached(&data).update_manifest();
+    match updates::check(app, &endpoint, VERSION, None).await {
+        Ok(found) => {
+            update::record(&data, Ok(found.as_ref().map(|update| update.version.as_str())));
+            *state.found.lock().unwrap() = found;
+        }
+        Err(reason) => {
+            update::record(&data, Err(&reason));
+        }
+    }
+    set_phase(app, "idle");
+}
+
+#[tauri::command]
+fn update_status(app: AppHandle) -> UpdateView {
+    update_view(&app)
+}
+
+/// "Check now" on the Settings page.
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<UpdateView> {
+    if cfg!(debug_assertions) {
+        return Err(err("no_updates", "A development build does not update itself.", "Build a release, or pull the newer source."));
+    }
+    look_for_update(&app).await;
+    Ok(update_view(&app))
+}
+
+/// "Install and restart": download in the background, verify the signature, wait until no transfer to the
+/// headset and no patch is running, install, start the new version. Progress arrives as "update" events.
+#[tauri::command]
+fn update_install(app: AppHandle) -> Result<()> {
+    let state = app.state::<Updates>();
+    let Some(found) = state.found.lock().unwrap().clone() else {
+        return Err(err("no_update", "There is no update to install.", "Press \"Check now\" in Settings."));
+    };
+    {
+        let mut phase = state.phase.lock().unwrap();
+        if *phase != "" && *phase != "idle" {
+            return Ok(());                          // already on its way
+        }
+        *phase = "downloading";
+    }
+    *state.progress.lock().unwrap() = (0, None);
+    tauri::async_runtime::spawn(async move {
+        let data = platform::data_dir();
+        let progress_app = app.clone();
+        let mut last = 0u64;
+        let downloaded = updates::download(&found, move |received, total| {
+            *progress_app.state::<Updates>().progress.lock().unwrap() = (received, total);
+            if received - last >= 2_000_000 {
+                last = received;
+                let _ = progress_app.emit("update", update_view(&progress_app));
+            }
+        }).await;
+        let outcome = match downloaded {
+            Err(reason) => Err(reason),
+            Ok(bytes) => {
+                let worker = app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let gate = worker.state::<Running>().gate.clone();
+                    let updates = worker.state::<Updates>();
+                    updates::apply(&gate, &updates.give_up, &|| set_phase(&worker, "waiting"), || {
+                        set_phase(&worker, "installing");
+                        gunkata_core::log::line(&platform::data_dir(), &format!("update: installing version {}", found.version));
+                        found.install(&bytes).map_err(|error| format!("The update could not be installed: {error}"))
+                    })
+                }).await.unwrap_or_else(|error| Err(format!("The update could not be installed: {error}")))
+            }
+        };
+        match outcome {
+            Ok(()) => app.restart(),
+            Err(reason) => {
+                update::record(&data, Err(&reason));
+                set_phase(&app, "idle");
+            }
+        }
+    });
+    Ok(())
+}
+
+/// At start: read the remote config (so a moved server is found), then look for an update, and again every 24 hours.
+fn start_background(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let data = platform::data_dir();
+        let before = remote::cached(&data);
+        let refreshed = {
+            let data = data.clone();
+            tauri::async_runtime::spawn_blocking(move || remote::refresh_default(&data).0).await.unwrap_or_else(|_| before.clone())
+        };
+        if refreshed != before {
+            let _ = app.emit("config", ());
+        }
+        let mut last_look = 0u64;
+        loop {
+            let now = gunkata_core::log::now();
+            if !cfg!(debug_assertions) && update::due(settings::load(&data).auto_update, last_look, now) {
+                last_look = now;
+                look_for_update(&app).await;
+            }
+            tokio_sleep(std::time::Duration::from_secs(600)).await;
+        }
+    });
+}
+
+/// Sleep without a timer dependency: a blocking thread that sleeps.
+async fn tokio_sleep(time: std::time::Duration) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(time)).await;
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Running::default())
+        .manage(Updates::default())
         .manage(FirstLaunch(Mutex::new(welcome::first_launch(&platform::data_dir()))))
         .setup(|app| {
             // Where the bundled adb and mod-kit helper are, on every system.
             if let Ok(dir) = app.path().resource_dir() {
                 platform::set_resource_dir(dir);
             }
+            start_background(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![overview, save_settings, devices, load_library, library_image, check_audio, song_plan, song_helper,
                                                  clear_song_cache, open_url, reveal, submit_describe, submit_prepare, review_list,
-                                                 installed, remove_installed, modkit_status, start_job, cancel_job])
+                                                 installed, remove_installed, modkit_status, start_job, cancel_job,
+                                                 update_status, update_check, update_install])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");
 }

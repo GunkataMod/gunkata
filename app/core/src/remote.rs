@@ -1,0 +1,138 @@
+//! The remote config: one small JSON document the app reads at start, so that the addresses it uses
+//! (the level library, the repository, the tip page, a backend, the update manifest) can change without
+//! a new version of the app.
+//!
+//! Order: the document at the first address that answers with a valid one; else the copy kept from the
+//! last time; else the values compiled in (`crate::config`). A field that is missing or is not a plain
+//! https address falls back to the compiled value on its own, so a damaged document cannot blank the app.
+//! `app/remote-config.json` in the repository is the document itself.
+use crate::config;
+use crate::library::link_problem;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub const SCHEMA: u64 = 1;
+const LIMIT: u64 = 64 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Remote {
+    /// The index.json of the public level library. Empty: there is none.
+    pub index_url: String,
+    pub repository_url: String,
+    /// Empty: no tip button.
+    pub tip_url: String,
+    /// Prefix of the optional backend (ratings, submissions; server/API.md). Empty: no backend.
+    pub api_base: String,
+    /// Switches for online features, by name. A feature that is not named is off.
+    pub features: BTreeMap<String, bool>,
+    /// Versions of the app older than this are asked to update. Empty: none is too old.
+    pub min_app_version: String,
+    /// A line of plain text to show. Empty: nothing.
+    pub motd: String,
+    /// The update manifest. Empty: `latest.json` of the repository's newest release.
+    pub update_url: String,
+}
+
+impl Default for Remote {
+    /// The values compiled into the app.
+    fn default() -> Self {
+        Remote { index_url: config::INDEX_URL.into(), repository_url: config::REPOSITORY_URL.into(), tip_url: config::TIP_URL.into(),
+                 api_base: String::new(), features: BTreeMap::new(), min_app_version: String::new(), motd: String::new(), update_url: String::new() }
+    }
+}
+
+impl Remote {
+    /// No address at all: for tests, which must never reach a real server.
+    pub fn none() -> Self {
+        Remote { index_url: String::new(), repository_url: String::new(), ..Remote::default() }
+    }
+
+    /// Where the update manifest is.
+    pub fn update_manifest(&self) -> String {
+        if self.update_url.is_empty() { format!("{}{}", self.repository_url.trim_end_matches('/'), config::UPDATE_MANIFEST_PATH) } else { self.update_url.clone() }
+    }
+
+    pub fn feature(&self, name: &str) -> bool {
+        self.features.get(name).copied().unwrap_or(false)
+    }
+
+    /// This version of the app is older than the document allows.
+    pub fn too_old(&self, version: &str) -> bool {
+        !self.min_app_version.is_empty() && crate::update::is_newer(version, &self.min_app_version)
+    }
+}
+
+/// Read a document. None when it is not JSON, not an object or of a newer schema: then the next source is tried.
+pub fn parse(bytes: &[u8]) -> Option<Remote> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let object = value.as_object()?;
+    if object.get("schema").and_then(|schema| schema.as_u64()) != Some(SCHEMA) {
+        return None;
+    }
+    let defaults = Remote::default();
+    let text = |key: &str| object.get(key).and_then(|found| found.as_str()).map(str::trim);
+    // An address is taken only when it is a plain https one. `may_be_empty`: "" is a value (no tip page), not a mistake.
+    let address = |key: &str, default: &str, may_be_empty: bool| match text(key) {
+        Some("") if may_be_empty => String::new(),
+        Some(found) if link_problem(found).is_none() => found.to_string(),
+        _ => default.to_string(),
+    };
+    let features = object.get("features").and_then(|found| found.as_object())
+        .map(|found| found.iter().filter_map(|(name, on)| on.as_bool().map(|on| (name.clone(), on))).collect()).unwrap_or_default();
+    let version = text("min_app_version").filter(|found| crate::update::parse_version(found).is_some()).unwrap_or("").to_string();
+    Some(Remote {
+        index_url: address("index_url", &defaults.index_url, false),
+        repository_url: address("repository_url", &defaults.repository_url, false),
+        tip_url: address("tip_url", &defaults.tip_url, true),
+        api_base: address("api_base", "", true),
+        update_url: address("update_url", "", true),
+        features, min_app_version: version,
+        motd: text("motd").unwrap_or("").chars().filter(|c| !c.is_control()).take(300).collect(),
+    })
+}
+
+pub fn cache_file(data: &Path) -> PathBuf {
+    data.join("remote-config.json")
+}
+
+/// The copy kept from the last successful fetch, or the compiled values. Never touches the network.
+pub fn cached(data: &Path) -> Remote {
+    std::fs::read(cache_file(data)).ok().and_then(|bytes| parse(&bytes)).unwrap_or_default()
+}
+
+fn get(url: &str) -> Option<Vec<u8>> {
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(4)).timeout_read(Duration::from_secs(6)).user_agent("gunkata-app").build();
+    let response = agent.get(url).call().ok()?;
+    let mut bytes = Vec::new();
+    response.into_reader().take(LIMIT + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= LIMIT).then_some(bytes)
+}
+
+/// Fetch the document from the first of `urls` that answers with a valid one and keep a copy. Returns the
+/// config to use and where it came from: "remote" (with the address), "cache" or "defaults".
+pub fn refresh(data: &Path, urls: &[&str]) -> (Remote, String) {
+    for url in urls {
+        let Some(bytes) = get(url) else { continue };
+        let Some(found) = parse(&bytes) else {
+            crate::log::line(data, &format!("config: {url} did not answer with a config document"));
+            continue;
+        };
+        let _ = std::fs::create_dir_all(data);
+        let _ = crate::settings::write_atomic(&cache_file(data), &bytes);
+        return (found, format!("remote {url}"));
+    }
+    match std::fs::read(cache_file(data)).ok().and_then(|bytes| parse(&bytes)) {
+        Some(kept) => (kept, "cache".into()),
+        None => (Remote::default(), "defaults".into()),
+    }
+}
+
+/// `refresh` from the two compiled-in addresses.
+pub fn refresh_default(data: &Path) -> (Remote, String) {
+    let found = refresh(data, &[config::CONFIG_URL, config::CONFIG_FALLBACK_URL]);
+    crate::log::line(data, &format!("config: using {}", found.1));
+    found
+}

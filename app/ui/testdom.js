@@ -108,7 +108,10 @@ function makePage(pages) {
   const welcome = document.createElement('div');
   welcome.className = 'overlay';
   welcome.setAttribute('id', 'welcome');
-  document.body.append(nav, main, chip, overlay, welcome);
+  const banner = document.createElement('div');
+  banner.className = 'banner hidden';
+  banner.setAttribute('id', 'update-banner');
+  document.body.append(nav, banner, main, chip, overlay, welcome);
   return document;
 }
 

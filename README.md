@@ -6,6 +6,10 @@ Gunkata is a level builder, a mod kit and a desktop installer for the VR rhythm 
 
 It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
 
+## Who this is for
+
+Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest headset. The released desktop app checks for exactly that and does not work with other platforms or with other copies of the game: sideloaded, repackaged or modified. This project gives no help obtaining the game any other way. Contributions that add other legitimate platforms, such as the Steam version, are welcome.
+
 ## What you get
 
 - **A level builder** (`gunkata/`, `tools/`). Python that writes a level the game imports: enemies and obstacles on the beat, low-polygon scenery, animated set pieces timed to the music, colour cues that follow the drums. It includes tools that stand in for ears and eyes at a desk: a bar-by-bar drum and loudness map of a recording, a simulator that renders what a dodging player sees, and a check for enemies hidden behind scenery.
@@ -49,7 +53,7 @@ Every level can be built two ways: for the unmodified game, or with `--modkit` f
 
 ## The desktop app
 
-`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, pick a level, press Send. It finds the headset, shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. It can also patch and restore the game with the mod kit, and it packs a level you built for submission. It bundles adb and the mod kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
+`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, pick a level, press Send. It finds the headset, shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. It can also patch and restore the game with the mod kit, and it packs a level you built for submission. It works only with a copy of the game bought from the Meta Quest Store ([Who this is for](#who-this-is-for)), and it keeps itself up to date from this repository's releases. It bundles adb and the mod kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
 
 ## Sharing levels
 
@@ -81,7 +85,7 @@ Early, and honest about it:
 
 - **Tested on one Quest 3 with Pistol Whip 1.6.0.2, by one player.** The example levels have been played there through several rounds of feedback. The newest changes to each have desktop checks only.
 - **The mod kit** builds and verifies byte for byte on a desktop. An earlier build (enemy sets and effects) was played in the headset; the latest additions and the separate gun-case entry have not been.
-- **The desktop app** was built on macOS (Apple silicon) and tested against a fake headset. It has not yet driven a real one, and Windows and Linux builds have not been made.
+- **The desktop app** was built on macOS (Apple silicon) and tested against a fake headset. It has not yet driven a real one, and Windows and Linux builds have not been made. Its automatic updates are tested against a local stand-in server only: no release exists yet, so no installed copy has updated itself. Its ownership check uses values read from one purchased copy on one Quest 3 and has not been run by the app against a real headset.
 - **The automatic first draft** has been compared with the built-in charts at a desk and has never been played.
 - A game update will stop the mod kit and the sequence extraction until they are re-derived for the new version. Levels for the unmodified game should keep working.
 

@@ -1,0 +1,25 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Gunkata ownership reference",
+ "description": "Reference values for the ownership and platform check (app/core/src/ownership.rs). Filled from tools/read_game_identity.py run against a copy bought from the Meta Quest Store.",
+ "type": "object",
+ "required": ["schema", "package", "version_name", "store_installers", "sideload_installers", "signature_hashes", "signing_certificate_sha256"],
+ "additionalProperties": false,
+ "properties": {
+  "schema": {"const": 1},
+  "note": {"type": "string"},
+  "package": {"type": "string", "description": "The game's Android package name."},
+  "version_name": {"type": "string", "description": "The one supported versionName."},
+  "version_code": {"type": ["integer", "null"], "description": "Its versionCode. null: not compared."},
+  "store_installers": {"type": "array", "items": {"type": "string"},
+   "description": "Installer package names the system records for a Quest Store install (installerPackageName in `dumpsys package`, `installer=` in `pm list packages -i`). Empty: the install-source check is skipped."},
+  "sideload_installers": {"type": "array", "items": {"type": "string"},
+   "description": "Package names that mean the copy was sideloaded when the system reports one of them as installer, initiating or originating package. Only used while store_installers is not empty."},
+  "signature_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{1,8}$"},
+   "description": "Android's short hash of the signing certificate, as `dumpsys package` prints it in `signatures:[...]`. Read without touching the APK."},
+  "signing_certificate_sha256": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+   "description": "SHA-256 of the signing certificate (DER). Compared only when the system does not print the short hash: then the app reads the APK's signing block from the headset. Both lists empty: the certificate check is skipped."},
+  "apk": {"type": "object", "description": "Size and SHA-256 of base.apk of the reference copy. For the record; the app does not pull the APK.",
+   "properties": {"size": {"type": "integer"}, "sha256": {"type": "string"}}, "additionalProperties": false}
+ }
+}

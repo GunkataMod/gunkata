@@ -1,0 +1,130 @@
+# UNTESTED. NOT ACTIVE. This file has never run.
+#
+# It is kept under docs/ so that GitHub does not pick it up. To use it, copy it to
+# .github/workflows/release.yml, read every step against app/RELEASING.md, and expect to fix things on
+# the first run: the Windows job in particular has never been built on any machine.
+#
+# What it is meant to do: when a tag v<version> is pushed, build the app on macOS (Apple silicon and Intel,
+# one native build each) and on Windows with app/release.sh, sign each update file with the updater key,
+# and attach everything to a DRAFT release. A person then checks the draft and publishes it; installed
+# copies only see a release once it is published.
+#
+# Secrets it expects (Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY            the contents of ~/.gunkata/updater/gunkata-updater.key      (required)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   the contents of ~/.gunkata/updater/gunkata-updater.key.password (required)
+# Optional, for a signed and notarised macOS build. Without them the macOS app is signed ad hoc, which
+# Gatekeeper refuses on other Macs:
+#   APPLE_CERTIFICATE            base64 of a .p12 export of the "Developer ID Application" certificate and key
+#   APPLE_CERTIFICATE_PASSWORD   the password of that .p12
+#   APPLE_SIGNING_IDENTITY       its name, "Developer ID Application: NAME (TEAMID)"
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   for notarytool (an app-specific password)
+#
+# Not solved here: the Windows installer is not Authenticode-signed (RELEASING.md, "Windows"), and the
+# helper frozen on a hosted runner sets the oldest system the app runs on to that runner's.
+name: Release (untested)
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14        # Apple silicon
+          - os: macos-13        # Intel
+          - os: windows-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      GUNKATA_RELEASE_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: android-actions/setup-android@v3       # platform-tools, which vendor/fetch-adb.sh copies adb from
+
+      - name: The tag must be the version in the source
+        shell: bash
+        run: |
+          version="$(node -p 'require("./app/src-tauri/tauri.conf.json").version')"
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, source version $version"; exit 1; }
+
+      - name: Import the Apple certificate (optional)
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$RUNNER_TEMP" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$RUNNER_TEMP" build.keychain
+          security import "$RUNNER_TEMP/certificate.p12" -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$RUNNER_TEMP" build.keychain
+          rm "$RUNNER_TEMP/certificate.p12"
+
+      - name: Build, sign the update file, write the manifest piece
+        shell: bash
+        env:
+          # "-" signs ad hoc when no certificate was given.
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          GUNKATA_HELPER_PYTHON: python
+        run: sh app/release.sh
+
+      - name: Notarise and staple the macOS app, then package again (optional)
+        if: runner.os == 'macOS' && env.APPLE_ID != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          cd app
+          ditto -c -k --keepParent target/release/bundle/macos/Gunkata.app "$RUNNER_TEMP/Gunkata.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/Gunkata.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple target/release/bundle/macos/Gunkata.app
+          # The update file must hold the stapled app, so it is made and signed again. The DMG made earlier
+          # holds the app from before stapling; rebuilding and notarising the DMG is left to do by hand.
+          sh release.sh --package-only
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: |
+            app/target/release/dist/Gunkata-*
+            app/target/release/dist/latest-*.json
+            app/target/release/dist/notes.txt
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          path: app/target/release/dist
+          merge-multiple: true
+      - name: Join the manifest pieces and open a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GUNKATA_RELEASE_REPO: ${{ github.repository }}
+        run: |
+          sh app/release.sh --merge-only
+          cd app/target/release/dist
+          rm -f *.sig
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Gunkata ${GITHUB_REF_NAME#v}" --notes-file notes.txt latest.json Gunkata-*

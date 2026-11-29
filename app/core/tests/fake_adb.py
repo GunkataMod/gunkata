@@ -10,10 +10,23 @@ state.json:
   {"devices": [{"serial": "QUEST1", "state": "device", "model": "Quest_3", "product": "eureka",
                 "version": "1.6.0.2",           # Pistol Whip version, null when not installed
                 "corrupt_push": false}]}        # true: pushed files arrive one byte short
+
+Without more keys the device answers like the reference copy: a Quest 3 with the game installed by the
+Meta Quest Store (tools/read_game_identity.py printed these values for a purchased copy). Optional keys:
+  "manufacturer": "Oculus", "model_name": "Quest 3"    ro.product.manufacturer / ro.product.model
+  "version_code": 2105
+  "installer": "com.oculus.ocms"       null: the system prints installerPackageName=null (sideloaded)
+  "initiating": ...                    default: the installer, or com.android.shell when that is null
+  "originating": null
+  "listed_installer": ...              what `pm list packages -i` prints; default: the installer
+  "signature": "e1f8fb05"              the short hash in signatures:[...]; null: the line is not printed
+  "dump_style": "modern"               "legacy": only installerPackageName (Android 10); "none": no installer fields
+  "apk": true                          <serial>/data/app/base.apk exists and `pm path` names it
 """
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,6 +38,26 @@ sha256sum() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$@"; els
 stat() { if [ "$1" = "-c" ] && [ "$(uname)" = "Darwin" ]; then [ -e "$3" ] && /usr/bin/stat -f '%z %m' "$3"; else command stat "$@"; fi; }
 am() { echo "am $*" >> "$FAKE_LOG"; }
 '''
+
+
+def dump(device, installer):
+    """`dumpsys package` as a Quest prints it, cut down to the game's entry and a neighbour that must not be read."""
+    name = lambda value: 'null' if value is None else value
+    style = device.get('dump_style', 'modern')
+    lines = ['Packages:', f'  Package [{PACKAGE}] (abc1234):', '    userId=10123', '    pkg=Package{abc1234 ' + PACKAGE + '}',
+             f"    versionCode={device.get('version_code', 2105)} minSdk=29 targetSdk=32", f"    versionName={device['version']}"]
+    if device.get('signature', 'e1f8fb05') is not None:
+        lines += ['    apkSigningVersion=2',
+                  '    signatures=PackageSignatures{f00d123 version:2, signatures:[' + device.get('signature', 'e1f8fb05') + '], past signatures:[]}']
+    if style != 'none':
+        lines.append(f'    installerPackageName={name(installer)}')
+    if style == 'modern':
+        lines += [f"    initiatingPackageName={name(device.get('initiating', installer if installer else 'com.android.shell'))}",
+                  f"    originatingPackageName={name(device.get('originating'))}"]
+    lines += ['    User 0: ceDataInode=1 installed=true hidden=false', '  Package [com.other.app] (def5678):', '    versionName=9.9',
+              '    installerPackageName=com.android.shell', '    signatures=PackageSignatures{bad version:2, signatures:[deadbeef], past signatures:[]}',
+              '', 'Queries:', '  system apps queryable: false']
+    return '\n'.join(lines)
 
 
 def main():
@@ -72,13 +105,24 @@ def main():
 
     if args[:1] == ['shell']:
         line = ' '.join(args[1:])
+        installer = device.get('installer', 'com.oculus.ocms')
         if line.startswith('dumpsys package'):
             if line.split()[-1] == PACKAGE and device.get('version'):
-                print(f"Packages:\n  Package [{PACKAGE}] (abc):\n    versionCode=2105 minSdk=29\n    versionName={device['version']}")
+                print(dump(device, installer))
             else:
                 print(f'Unable to find package: {line.split()[-1]}')
             return 0
-        script = PRELUDE + line.replace('/sdcard/', str(sdcard) + '/')
+        listed = device.get('listed_installer', installer)
+        apk = f'/data/app/~~FAKEfake==/{PACKAGE}-FAKE==/base.apk'
+        has_game = bool(device.get('version'))
+        functions = f'''
+getprop() {{ case "$1" in ro.product.manufacturer) echo {shlex.quote(device.get('manufacturer', 'Oculus'))};;
+  ro.product.model) echo {shlex.quote(device.get('model_name', device.get('model', 'X').replace('_', ' ')))};;
+  ro.product.device) echo {shlex.quote(device.get('product', 'x'))};; esac; }}
+pm() {{ if [ "$1 $2 $3" = "list packages -i" ]; then {('echo "package:' + PACKAGE + '  installer=' + str(listed if listed is not None else 'null') + '"; echo "package:' + PACKAGE + '.demo  installer=com.android.shell"') if has_game else 'true'};
+  elif [ "$1" = "path" ]; then {('echo "package:' + apk + '"') if has_game and device.get('apk') else 'return 1'}; fi; }}
+'''
+        script = PRELUDE + functions + line.replace('/sdcard/', str(sdcard) + '/').replace(apk, str(root / 'data/app/base.apk'))
         result = subprocess.run(['/bin/sh', '-c', script], capture_output=True, text=True,
                                 env={**os.environ, 'FAKE_LOG': str(HOME / 'calls.log')})
         sys.stdout.write(result.stdout.replace(str(sdcard) + '/', '/sdcard/'))

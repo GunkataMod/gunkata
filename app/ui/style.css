@@ -104,3 +104,8 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 .note .signoff { margin-top: 14px; font-weight: 600; }
 .dialog.note { width: min(640px, 100%); }
 .dialog.note .row { margin-top: 16px; }
+.banner { background: #1d2b2a; border: 1px solid #2f5a55; border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; max-width: 980px; }
+.banner .row { margin: 0; }
+.banner .notes { white-space: pre-wrap; margin: 10px 0 2px; max-height: 220px; overflow-y: auto; color: var(--muted); font-size: 13px; }
+.banner .motd { color: var(--muted); }
+.reason { font-size: 13px; color: var(--muted); }

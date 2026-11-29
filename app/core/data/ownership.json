@@ -1,0 +1,12 @@
+{
+ "schema": 1,
+ "note": "What a copy of Pistol Whip bought from the Meta Quest Store looks like to adb. Read once, read-only, from the owner's purchased copy on a Quest 3 with tools/read_game_identity.py. Identifiers and digests only: no game data, no names. An empty list switches its check off (core/src/ownership.rs); ownership.schema.json describes each field.",
+ "package": "com.cloudheadgames.pistolwhip",
+ "version_name": "1.6.0.2",
+ "version_code": 2105,
+ "store_installers": ["com.oculus.ocms"],
+ "sideload_installers": ["com.android.shell", "adb", "com.android.packageinstaller", "com.google.android.packageinstaller"],
+ "signature_hashes": ["e1f8fb05"],
+ "signing_certificate_sha256": ["1fd6901e3b8b4a78636a0ca3429808202fbf09e13467eff49eac5cfa2072b5af"],
+ "apk": {"size": 110191151, "sha256": "5d1cfcfc595dd6c9fe6879c8143dfb287aea507e0687da7808035acc2129c302"}
+}

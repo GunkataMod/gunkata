@@ -1,6 +1,6 @@
 # Releasing the Gunkata app
 
-One download per system, with adb and the mod-kit patcher inside. The player installs nothing else; they need their own copy of the game and developer mode on the headset.
+One download per system, with adb and the mod-kit patcher inside. The player installs nothing else; they need their own copy of the game, bought from the Meta Quest Store, and developer mode on the headset.
 
 ## What a release build contains
 
@@ -13,7 +13,69 @@ One download per system, with adb and the mod-kit patcher inside. The player ins
 
 `helper/dist/` and `vendor/platform-tools/` are not in the repository; both scripts must have run before `tauri build`, or the bundle step fails because the folders are missing.
 
-Before any release: set `DEFAULT_INDEX_SOURCE` in `core/src/settings.rs` if the public library exists, bump `version` in `src-tauri/tauri.conf.json` and the two `Cargo.toml` files, and run the tests (`README.md`).
+A release is made with `release.sh` ("Making a release" below), which bumps the version, runs the tests, builds, signs the update file and writes the update manifest. It publishes nothing.
+
+## The updater key
+
+Installed copies update themselves (Tauri's updater plugin). They accept a download only if it was signed with the private half of the public key in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). That key pair was made with `npx tauri signer generate` and lives **outside the repository**:
+
+| File | What it is |
+|---|---|
+| `~/.gunkata/updater/gunkata-updater.key` | The private key, encrypted with a password. Mode 600. |
+| `~/.gunkata/updater/gunkata-updater.key.password` | Its password (random, 48 characters). Mode 600. |
+| `~/.gunkata/updater/gunkata-updater.key.pub` | The public key: the same text as in `tauri.conf.json`. Not secret. |
+
+**Back up the first two files now**, somewhere that survives this computer: a password manager entry holding both, or an encrypted disk kept elsewhere. Keep the key and the password apart from the repository and out of any chat, issue or commit.
+
+- **If the key is lost**, no update can be signed that existing installs will accept. There is no recovery: you would make a new key, put its public half in `tauri.conf.json`, and every user would have to download and install the app by hand once. Updates work again from that version on.
+- **If the key leaks**, whoever has it and can also change what the release page serves can ship code to every install. Make a new key, release with it (again a manual reinstall for everyone), and say so.
+- The key is not the Apple signing identity and not a GitHub credential. It signs update files and nothing else.
+
+## How updates work
+
+- **The manifest.** The app reads `latest.json` from the newest published release of the main repository: `https://github.com/mikecerisano/gunkata/releases/latest/download/latest.json`. The remote config (below) can name another address. The manifest lists the version, the release notes, and for each platform (`darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64`) a download address and its signature.
+- **When.** At start and every 24 hours while the app runs, unless "Look for a new version" is switched off in Settings; "Check now" looks at once. A development build never looks.
+- **What the user sees.** A small banner, not a dialog: "Gunkata X.Y is available", with "Install and restart", "Later" and "What's new" (the notes from the manifest). Nothing is downloaded until they choose to install.
+- **Installing.** The download runs in the background. The plugin verifies the signature against the public key, and (`requireSignedVersion`) that the signature was made for the version the manifest announces, so an old signed release cannot be served as a new one. The install then waits until no level is being sent and no game file is being patched or restored (`gunkata_core::jobs::Gate`); while it installs, no such job can start. Then the app restarts.
+- **Failures are quiet.** A look or an install that fails is written to `gunkata.log` in the data folder and shown on the Settings page ("The last look did not work: ..."). Nothing else changes.
+- **The update file per platform.** macOS: `Gunkata-<version>-macos-<arch>.app.tar.gz`, the signed app bundle, which replaces the installed one. Windows: the NSIS `-setup.exe`, run in passive mode. Linux: the AppImage.
+
+What is tested: against a local update server, with a throwaway key, the real plugin offers a newer version, does not offer the same or an older one, rejects a changed file, a file signed with another key, a missing signature and an old release under a new version number; the install waits for a running job; and `release.sh` takes the file it built through the same verification with the real public key.
+
+**What is not tested: no release exists yet.** No installed copy has ever updated itself from GitHub. The download from a real release, the replacement of the app in `/Applications`, the restart, and everything on Windows and Linux are unproven until the first two real releases (the second is the first one an install can update to). Do that with a throwaway pair of versions before telling anyone updates work.
+
+## The remote config
+
+At start the app also reads a small document, so that addresses can change without a release: `app/remote-config.json` on the default branch, fetched from `https://raw.githubusercontent.com/mikecerisano/gunkata/main/app/remote-config.json`; if that does not answer, `https://mikecerisano.github.io/gunkata-levels/app-config.json` (not published yet: copy the same file there when the levels repository's site exists). Then the copy kept from the last fetch; then the values compiled in (`core/src/config.rs`). Fields: `index_url` (the level library), `repository_url`, `tip_url` (empty: no tip button), `api_base` and `features` (the optional backend, `server/API.md`; nothing in the app uses them yet), `min_app_version` (older apps show a line asking to update), `motd` (a line of plain text), `update_url` (another manifest address). An address is used only if it is plain https; anything else falls back to the compiled value. To move a server, edit that file on the default branch: no release is needed. Both addresses of the document itself are compiled in, so keep at least one of them alive.
+
+The compiled-in library address is `https://mikecerisano.github.io/gunkata-levels/index.json`. Until the `gunkata-levels` repository is public and its Pages site is on, the Library page says the public library could not be reached and works with a folder chosen in Settings.
+
+## Making a release
+
+```sh
+sh app/release.sh --bump 0.2.0 --notes notes.txt      # on each system you release for
+```
+
+1. **Version.** `--bump` writes the version into `src-tauri/tauri.conf.json`, `package.json` and both `Cargo.toml` files. Without it the script only checks that the four agree. Commit the bump and tag it `v<version>` yourself.
+2. **Tests.** The Rust and UI suites (`--skip-tests` leaves them out).
+3. **Build for this system.** macOS: `release-macos.sh` (below), so `APPLE_SIGNING_IDENTITY`, `GUNKATA_TIMESTAMP` and `GUNKATA_HELPER_PYTHON` apply. Windows (in Git Bash) and Linux: the helper, adb, then `tauri build`. Each platform is built on that platform; nothing is cross-compiled.
+4. **The update file.** The script packs it (on macOS a `.tar.gz` of the signed `Gunkata.app`) into `target/release/dist/` and signs it with the updater key: `tauri signer sign --app-version <version>`, reading the key from `~/.gunkata/updater/` (or from `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in CI). It refuses to go on if the public key in `tauri.conf.json` is not the one beside the private key.
+5. **Proof.** It serves that file from a local server and takes it through the app's own check, download and signature verification with the app's public key (`cargo test -p gunkata-app a_release_artifact -- --ignored`). A file an install would refuse stops the script here.
+6. **The manifest.** It writes this platform's piece, `latest-<platform>.json`, and joins every piece of the same version in `target/release/dist/` into `latest.json`. For more than one platform, run the script on each, copy the other systems' `Gunkata-*` files and `latest-*.json` pieces into one `target/release/dist/`, and run `sh app/release.sh --merge-only`. A platform missing from `latest.json` simply gets no update.
+7. **Publishing is yours.** The script creates no release and uploads nothing. It prints the command, of this shape:
+
+```sh
+gh release create v0.2.0 --repo mikecerisano/gunkata --title "Gunkata 0.2.0" --notes-file app/target/release/dist/notes.txt \
+    app/target/release/dist/latest.json app/target/release/dist/Gunkata-0.2.0-macos-aarch64.app.tar.gz app/target/release/dist/Gunkata-0.2.0-macos-aarch64.dmg
+```
+
+The file names in `latest.json` and on the release must match, and the release must be published as the latest one (not a draft, not a pre-release) for `releases/latest/download/latest.json` to resolve to it. The repository must be public: the app sends no credentials.
+
+**macOS and notarisation.** Notarise before publishing (below). Stapling changes the app bundle, and the update file must hold the stapled app, so after `xcrun stapler staple .../Gunkata.app` run `sh app/release.sh --package-only`: it packs, signs and verifies again without building.
+
+**On every platform at once.** `docs/release-workflow.yml` is a GitHub Actions workflow that would build macOS (Apple silicon and Intel) and Windows when a tag is pushed and open a draft release, taking the updater key and, optionally, the Apple certificate from repository secrets. It is **untested and not active** (it is not under `.github/`); its header says what it needs.
+
+A release build never contains the developer override of the ownership check: that is the `dev-override` cargo feature, which neither `release-macos.sh` nor `release.sh` enables.
 
 ## macOS
 

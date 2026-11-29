@@ -37,7 +37,7 @@ Left out on purpose: `fmod_toolkit` and `pyfmodex`, which UnityPy installs for e
 
 ## Compiled into the app (Rust crates)
 
-About 290 crates, all under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, Unlicense, CC0, CDLA-Permissive-2.0 or MPL-2.0. The ones that are not plain "MIT OR Apache-2.0":
+About 300 crates (those the macOS build links; the count differs a little per system), all under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, Unlicense, CC0, CDLA-Permissive-2.0 or MPL-2.0. The ones that are not plain "MIT OR Apache-2.0":
 
 | Crates | Licence | Used for |
 |---|---|---|
@@ -47,6 +47,7 @@ About 290 crates, all under MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, Unlice
 | rustfft, base64, flate2 | MIT OR Apache-2.0 | fingerprint, manifest tables |
 | zlib-rs | Zlib | inflate/deflate |
 | ureq, rustls, webpki-roots | MIT OR Apache-2.0, ISC, CDLA-Permissive-2.0 (the root certificate list) | downloading the level library and, when the user asks for it, the song helper |
+| tauri-plugin-updater, reqwest, hyper, tokio, tar, minisign-verify, rustls-platform-verifier | MIT OR Apache-2.0 (hyper, tokio, minisign-verify: MIT) | automatic updates: reading the update manifest, downloading an update and verifying its signature |
 | ring | Apache-2.0 AND ISC | TLS |
 | cssparser, selectors, dtoa-short, option-ext | MPL-2.0 | used by Tauri; unmodified |
 | icu_* , zerovec, yoke and friends, unicode-ident | Unicode-3.0 | URL and text handling |
