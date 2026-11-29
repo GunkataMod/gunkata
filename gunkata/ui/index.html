@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151626">
+  <title>Gunkata Studio</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/studio.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Gunkata Studio home"><span class="brand-meter" aria-hidden="true"><i></i><i></i><i></i></span>Gunkata<span class="brand-sub">Studio</span></a>
+    <nav aria-label="Studio views">
+      <button id="arrange-tab" type="button" aria-pressed="true">Arrange</button>
+      <button id="inspect-tab" type="button" aria-pressed="false">Inspect a Remix</button>
+    </nav>
+    <span class="local"><span></span> Local workspace</span>
+  </header>
+  <main>
+    <section id="arrange">
+      <header class="view-heading">
+        <div>
+          <h1>Workout arrangement</h1>
+          <p>Put ducks, dodges, and targets on the beat.</p>
+        </div>
+        <div class="heading-actions">
+          <label class="button secondary file-button">
+            <input id="audio-file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.aac">
+            Open track
+          </label>
+          <button id="export" type="button" class="button primary" disabled>Export Remix ZIP</button>
+        </div>
+      </header>
+      <div class="workspace">
+        <section class="editor" aria-labelledby="track-title">
+          <header class="track-header">
+            <div class="track-information">
+              <div class="track-tile" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="track-name">
+                <h2 id="track-title">Practice Circuit</h2>
+                <p id="track-note">Original demo track</p>
+              </div>
+            </div>
+            <span id="track-duration" class="timecode">0:32</span>
+          </header>
+          <div class="transport" aria-label="Track transport">
+            <button id="transport" type="button" class="play" aria-label="Play track"><span aria-hidden="true" class="play-icon"></span></button>
+            <time id="elapsed" class="timecode">0:00</time>
+            <label class="sr-only" for="seek">Seek through track</label>
+            <input id="seek" type="range" value="0" min="0" max="32" step="0.01">
+            <audio id="audio" preload="metadata"></audio>
+          </div>
+          <section class="arrangement" aria-label="Choreography timeline">
+            <div class="timeline-heading">
+              <h3>Choreography</h3>
+              <div class="chart-actions">
+                <label for="zoom">View</label>
+                <select id="zoom" aria-label="Timeline view"><option value="1">Full track</option><option value="20">20 seconds</option></select>
+              </div>
+            </div>
+            <figure>
+              <div class="timeline" id="timeline">
+                <div class="lanes" aria-hidden="true"><span></span><span>Waveform</span><span>Targets</span><span>Ducks</span><span>Step left</span><span>Step right</span><span></span></div>
+                <canvas id="chart" aria-hidden="true"></canvas>
+              </div>
+              <figcaption id="chart-note">The timeline shows when each move is placed in the scene.</figcaption>
+            </figure>
+          </section>
+          <div class="stats" aria-label="Draft totals">
+            <div><i class="target"></i><b id="targets">–</b><span>Targets</span></div>
+            <div><i class="duck"></i><b id="ducks">–</b><span>Ducks</span></div>
+            <div><i class="step"></i><b id="steps">–</b><span>Sidesteps</span></div>
+            <div><i class="rest"></i><b id="recovery">–</b><span>Recovery</span></div>
+          </div>
+        </section>
+        <aside class="settings" aria-labelledby="settings-title">
+          <header><h2 id="settings-title">Workout settings</h2><p>Shape the movement of your draft.</p></header>
+          <form id="settings">
+            <label for="title">Scene title</label>
+            <input id="title" maxlength="72" required value="Practice Circuit">
+            <fieldset>
+              <legend>Workout style</legend>
+              <div class="profiles">
+                <label><input type="radio" name="profile" value="cardio" checked><span>Cardio</span></label>
+                <label><input type="radio" name="profile" value="intervals"><span>Intervals</span></label>
+                <label><input type="radio" name="profile" value="legs"><span>Legs</span></label>
+              </div>
+              <p id="profile-help" class="help">Steady mix of ducks and sidesteps.</p>
+            </fieldset>
+            <div class="paired">
+              <label>Tempo <span>BPM</span><input id="bpm" type="number" min="45" max="240" step="0.01" value="120" required></label>
+              <label>First beat <span>sec</span><input id="offset" type="number" min="0" step="0.001" value="0" required></label>
+            </div>
+            <div class="density-label"><label for="density">Density</label><output id="density-value" for="density">1.00×</output></div>
+            <input id="density" type="range" min="0.6" max="1.35" step="0.05" value="1">
+            <button id="variation" class="button secondary variation" type="button">New variation</button>
+          </form>
+        </aside>
+      </div>
+      <div class="status-bar"><span id="status" role="status">Building practice draft…</span><span>Quest 3 playtest build</span></div>
+    </section>
+    <section id="inspect" hidden>
+      <header class="view-heading">
+        <div><h1>Remix inspector</h1><p>See how a Pistol Mix scene is arranged.</p></div>
+        <label class="button secondary file-button"><input id="scene-file" type="file" accept=".zip,application/zip">Open Remix ZIP</label>
+      </header>
+      <div class="inspector">
+        <h2 id="scene-title">Choose a Remix ZIP</h2>
+        <p id="inspect-status" role="status">Inspect a scene from mod.io or a draft you exported.</p>
+        <div id="report"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

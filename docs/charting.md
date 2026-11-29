@@ -1,0 +1,216 @@
+# Charting a scene that plays like a built-in one
+
+This guide is the working method behind the three song scenes in `gunkata/scenes.py`. It is written so that a person, or an assistant such as Claude pointed at this repository, can chart a new song and get something that flows. The numbers come from decoding every built-in chart on one Quest installation of Pistol Whip 1.6.0.2 (153 charts) and from the game's level loader. [How the game reads a scene](format.md#how-the-game-reads-a-scene) lists the loader rules.
+
+[From the music to the chart](music_to_chart.md) is the measured study behind every statement here about *when* the built-in charts do something: all 43 Hard charts laid on their own recordings. Where this guide gives a percentage with a count, it is from that study and `tools/official_study/rules.json` holds it. Three habits of this project are not what the built-in charts do. They are kept on purpose and listed under [Where this project departs on purpose](#where-this-project-departs-on-purpose).
+
+## What makes a chart flow
+
+A good chart is a sequence of body positions, each of which sets up the next. The built-in charts do this with a small set of habits.
+
+- **Strikes hand over to shots.** The close-quarters passages are groups of two to four shield guards, a beat or half a beat apart and half a metre either side of centre, followed by a run of shots that continues in the direction of the last strike. *Good News* repeats "strike, strike, strike, shot, shot, shot" with the shots stepping out to one side, then mirrors it.
+- **Strikes belong to the body of a loud section, not to its edges.** In the seven melee levels a bar holds a strike 17% of the time, a bar of a level jump 10%, a bar where the music falls away 4%, and the bar before a drop never (0 of 28). No built-in chart has a strike in a quiet bar (0 of 107). Strikes come in short runs (43 singles, 34 pairs, 12 triples) with shots either side. Do not build strikes into a drop.
+- **Leans carry strikes.** *Majesty* puts a guard on the open side of each pillar in a slalom, so the lean and the strike are one motion.
+- **Aim moves a little, not a lot.** From one enemy to the next, the built-in charts stay put 30% of the time, move to a neighbouring column 35%, cross the body 25% and jump further 9%. Sweeps rarely run past four enemies.
+- **Height is part of the sweep.** A fifth of enemies are one row up (4 m) and Far enemies are usually raised. A sweep that ends up and out reads as one gesture.
+- **Phrases are eight beats and they repeat.** A phrase comes back mirrored or with one element changed. Three quarters of obstacle beats carry no enemy. Ducks and leans have no reliable place in the phrase: do not close every phrase on one.
+- **Walls and heavies go on beat 1 or 5 of the eight.** Walls (three or more enemies on one cue): 28% on beat 1 and 17% on beat 5, against 12.5% by chance. Heavies: 23% and 19%. Single enemies are spread evenly. A wall or a heavy is also the usual last cue before a rest (23% and 19% of them). A heavy stands alone near the centre and gets room to be finished.
+- **Rest is phrasing.** One bar in five has no enemy. Most rests are exactly one bar (73%), on bar 2 or bar 4 of a four-bar unit and most often bar 8 of 8, and in 83% of them the music has not changed at all. Write a one-bar breath at the end of most two-bar or four-bar units, end the unit on something heavy, and restart on bar 1. A chart runs a median 40 s at most without a rest bar. Set pieces go in the rests.
+
+## What the music decides
+
+Measured on the built-in Hard charts. "Level" is a bar's loudness in dB below the song's loud level, as `tools/listen.py` prints it. A "jump" is a bar 3.5 dB or more louder than the one before, "big" at 6 dB; a "quiet" bar is under −14 dB.
+
+- **Density follows loudness.** Choose how much shooting from how loud the bar is:
+
+  | Bar level | Enemies per bar | Share of the song's mean | Rest bars |
+  | --- | --- | --- | --- |
+  | under −18 dB | 0.3 | 0.14 | 88% |
+  | −18 to −14 | 0.7 | 0.31 | 63% |
+  | −14 to −10 | 1.0 | 0.48 | 49% |
+  | −10 to −7 | 1.5 | 0.70 | 34% |
+  | −7 to −4 | 1.9 | 0.86 | 26% |
+  | −4 to −2 | 2.4 | 1.07 | 18% |
+  | above −2 | 2.7 | 1.20 | 18% |
+
+  A bar with no kick at all runs at 0.47 of the song's density. Footwork does not follow loudness: dodges and strikes stay at 0.4 to 0.55 a bar at every level, so place them by section and phrase.
+- **The bar before a big jump is empty.** No enemy in 66% of them (52% before any jump; 21% of all bars), and the thinning starts three bars out: 0.74, 0.62, then 0.40 of the song's density, then 1.19 on the drop. This is the strongest response in the data. Obstacles alone are fine there. A strike is not.
+- **The first cue of a jump is on its downbeat** (53%; on beat 2 or 3 in 20%). A wall or a heavy on the drop is a style choice: about half the songs do it.
+- **When the drums drop out, rest about half the time.** The bar is a rest in 49% of drop-outs and 50% of dead stops, and otherwise runs at about half density, for that bar and the next. No duck in a bar where the drums stop (0 of 48). The return of the kick is an ordinary re-entry: no more walls or heavies than any other bar.
+- **No strikes in quiet bars** (0 of 107), and few walls. A quiet passage is sparse enemies that appear in place.
+- **Opposite leans are never under 0.46 s apart** (0 of 295), and never half a beat apart. At 120 to 134 BPM they are one beat apart 29% of the time; at 135 BPM and above never. Same-side pillars repeat at half a beat or a beat.
+- **Peaks arrive at once.** There is no ramp of density into the busiest four bars or out of them, and the peak sits mid-song, usually not on the loudest passage.
+- **Easy and Normal remove the busy parts first.** Normal keeps 82% of Hard's cues and Easy 69%. Half-beat fills, off-beat cues and the extras in a bar of seven or more go first; downbeats, walls' and heavies' positions and every guard stay. What stays is softened: a heavy is still a heavy in 45% of Normal cues and 22% of Easy ones, a Tough stays Tough in 60% and 28%, and wide and far enemies are pulled in.
+
+`tools/official_study/rules.json` has these as rules (when, then, probability, count, baseline), with target numbers by tempo band.
+
+## Where this project departs on purpose
+
+These come from headset playtests of this project's own levels. The built-in charts do otherwise, and the difference is deliberate.
+
+- **A pop-in is cued a beat before the beat it is shot on.** In the built-in charts the appearance is on the beat and the shot comes after it. Here `chartkit` moves every `BeatSpawn_` enemy a beat early (never less than half a second), so the player sees it and then shoots it on the beat. Write the token on the beat it should be shot on.
+- **Dodge, then punch. Never punch, then dodge.** The built-in charts show no order (a dodge follows a strike 13 times and precedes one 10 times; they mostly keep the two apart). Here the order is fixed, because a guard runs the last five metres to the player and so passes straight through any pillar or bar the player reaches in the two seconds after its cue. The report flags it.
+- **A drumless intro is footwork, and the drop lands on a guard for each hand.** The built-in charts place their first dodge at a median 28 s and put a strike on a drop's downbeat only 5% of the time. The player asked for exactly this opening and liked it: a slalom on the pulse with nobody to shoot, an empty bar, then both hands on the drop.
+
+Two smaller habits are also ours and not theirs. They are allowed, not required: a strike on each hit of a snare fill (the built-in charts treat a fill bar like any other: a strike in 5.0% of them against 5.3% of all bars), and a strike on each snare of a half-time passage (weak support: 26% of half-time bars against 17% in the melee levels, from 46 bars). Use either only where the strike has a drum under it and the bar is loud.
+
+## Numbers to aim for
+
+| | Built-in Hard charts |
+| --- | --- |
+| Enemies per minute | 66 on average, 39 to 112 |
+| Busiest 8 seconds | 21 enemies on average, 14 to 37 |
+| Enemy mix | Normal 57%, Tough 20%, Heavy 8%, Mounted 5%, Shield 4%, Flying 3% |
+| Range | Middle 75%, Near 18%, Far 8% |
+| Columns | 0: 42%, ±1: 36%, ±2: 15%, ±3: 6% |
+| Timing | 85% on the beat, 11% on the half beat |
+| Obstacles per minute | pillars 12, shallow bars 2, deep bars 1 |
+
+The scenes here use more shield guards than the average built-in chart (about one enemy in four) because the brief was a punching workout. `Chart.report()` prints density by section and refuses obviously broken combinations.
+
+## Method
+
+0. **Listen first.** `python3 tools/listen.py song.mp3 --bpm 120 --offset 0.17 --stems stems/song --json song.accents.json` prints one line per bar: its loudness and a sixteen-step pattern of kick (K), snare (S), both (B) and melody-only (m) hits, with notes where the kick drops out or returns, fills, dead stops and the biggest jumps in level. Read all of it before writing a phrase. It is the nearest thing to hearing the song, and it corrects what you assume: *Genesis* turned out to have no drums at all for its first 38 seconds, a snare that comes and goes bar by bar in the middle, and closing claps every *two* beats on the half beat, not every beat. Separate the drums first (`python3 -m demucs song.mp3`) if you can; without stems the tool falls back to frequency bands of the full mix. Then build with `--accents song.accents.json`: the report counts the strikes that land on a drum hit and lists the ones that land on nothing. Move those.
+1. **Find the grid.** Confirm tempo and first beat against the recording, then check for drift. A played recording wanders by tens of milliseconds, which is enough to feel wrong at 150 BPM. Track the kick alone when you measure it, so the estimate does not jump between instruments. `Chart(bpm, offset, duration, drift=...)` takes corrections as `(beat, seconds)` pairs.
+2. **Find the real downbeats.** The first sound is often a pickup. In *Derezzed* every entry (the riff, the drop, each return of the kick) falls two beats after the bar line a naive count gives, and phrases written to the wrong bar line start on nothing.
+3. **Map the events, not only the sections.** Separate the drums if you can and list: the level of every bar, each jump in level and how big it is, where the kick enters and leaves, dead stops, the quiet bars. [What the music decides](#what-the-music-decides) says what the chart does with each:
+   - **each bar's level** sets how many enemies it holds
+   - a **jump in level** empties the bar before it, thins the two before that, and takes its first cue on the downbeat
+   - a bar where the **kick drops out** or the **drums stop** is a rest about half the time and thin otherwise; the return of the kick is an ordinary re-entry
+   - a **quiet bar** takes sparse pop-ins, no strike and no wall
+   - a **snare fill**, a **roll** and **half time** get no special treatment in the built-in charts. A roll may take the densest bar of shooting in the song (*Akuma* does this), and the bar after it is a rest
+   - the **biggest hit** needs the silence before it and a cue on its downbeat. A set piece on it is a style choice
+4. **Give each idea two to seven bars.** In the built-in charts a run of bars with dodges lasts a median three bars and seven at the upper quartile; a run with strikes two and four. At 120 BPM seven bars is fourteen seconds, and that is the long end. Between neighbours, change one thing: range (near, middle, far), verb (shoot, dodge, strike), rhythm, enemy weight or height. Range changes on a jump bar 58% of the time. Obstacles belong to particular passages; half the stretches without any are three bars or shorter, and one in ten runs past twenty.
+5. **Bring ideas back with one thing added.** A returning section brings its chart back: mirrored, with Toughs, with a pillar on the last beat, a row higher, or note for note.
+6. **Write the air in.** The bar before a jump in level is empty, and the two bars before it thin out. Three or four beats after a heavy. A one-bar rest at the end of most units. Do not ramp density up into the peak or down out of it: the built-in peaks arrive at once. Open with about five enemies in sixteen beats (three to eleven), the first of them at about three bars in, and stop charting several seconds before the audio ends (a median 7.6 s), often on a lone heavy.
+7. **Write eight-beat phrases** in the notation below. At half-beat pace keep row, range and enemy type fixed and move two or three metres a note. Keep strikes at least 0.3 s apart: at 150 BPM that is one a beat.
+8. **Stage the set pieces in the rests.** Clear the lane for anything the player should watch. If a prop is the thing to dodge, the game's own bar is still what collides, and it stands in the lane from far away. So land the prop on the bar four seconds or more before the player arrives, while the bar is still small in the distance, and build the prop to reach a metre or two out in front of the bar. Keep every other frame, gate or arch out of the lane near it. In the four seconds before it, put nobody on the floor in the middle columns: at Middle range they would be standing inside or beyond the prop. (Bars only rise at the last second in obstacle sets whose prefabs carry the game's rising behaviour; in the Normal set a `dynamicObstacles` entry just stands there.)
+9. **Watch it in the simulator.** `python3 tools/preview_scene.py scene.zip out.png --encounters --times 54 55 56 57` renders what a dodging player sees: the game's own obstacles in red at collider size, enemies from the moment they appear, and fog fitted to playtest reports (about 17 m). Pick times a second *before* each event. Anything red showing outside a shell, a prop wider than the red inside it, an enemy you cannot find, or a set piece that is already grey with fog is a defect to fix before anyone puts a headset on.
+10. **Build, read the report, measure, preview, then play it.** `tools/flow_metrics.py` puts a scene beside the built-in charts on density, rests, height, aim swing and hand-offs. `tools/preview_scene.py` renders frames from the packaged scene. Desktop checks cannot tell you whether it is fun.
+
+## Lighting that follows the music
+
+`gunkata/lighting.py` writes a level's colour cues from the accent map (`--accents song.accents.json`, the file `tools/listen.py --json` saves) and a palette family. A family is the base look of each act (main, fog and glow colour from a time in seconds), one contrasting accent, the enemy colour, and optionally a hot look for the peaks and an enemy colour to go with it. `FAMILIES` in `gunkata/productions.py` holds the three used here; a new level needs only its own entry.
+
+```python
+from gunkata.lighting import Family, Look, accent_cues
+
+family = Family(acts=((0.0, Look('192E4A', '3B607A', '88D8FF')), (33.2, Look('234A59', '347789', 'C7FFF9'))),
+                accent=Look('5A1622', '4A1A2A', 'FF6A4A'), enemy='000000', hot_enemy='FF3B2A', peak=92.17)
+cues = accent_cues('song.accents.json', family, duration)      # (start, end, main, fog, glow, fade, enemy)
+```
+
+- **Kick out:** main and fog drop to about two thirds of their brightness and the glow to half, over one beat. No darker: the player still has to see the pillars of a drumless slalom. A drumless introduction keeps its act's look; only a hush of 4.5 dB or more before the drop dims.
+- **Build:** the last bars of a drop-out of four bars or more (up to four of them) are one cue that fades back to the act's look over its whole length.
+- **Return of the kick and every HIT:** the brightest look with no fade, held one bar, then half a bar back down. `hits` in the family names moments the map cannot hear: the band's entry after a dead stop, the last blow of a boss passage.
+- **The biggest hit:** one bar of the accent with no fade. `peak` names it when the level knows better than the map (the set piece is staged there).
+- **Pulse:** a quarter-bar lift, halfway to the bright look, on the downbeats of bars within 2.5 dB of the loudest: every second bar if the budget allows, else every fourth, eighth or sixteenth.
+- **Enemy colour** is checked against main and fog on every cue and replaced by black or white if it is close to either. A pulse never changes it.
+- **Budget:** at most 44 cues and none under half a second ([format notes](format.md#how-the-game-reads-a-scene) say why).
+
+The accent maps derive from the recordings and are not in the repository, so the cues for the three stock levels are baked into `gunkata/data/lighting.json` and an ordinary build uses those. After changing a family or a map, bake again: `python3 -m gunkata.lighting derezzed=derezzed.json genesis=genesis.json emperor=emperor.json`. A test fails while the file is stale. With no baked cues and no map, a level falls back to its hand-written `PALETTE_CUES`.
+
+## The workout summary and the easier charts
+
+The build report ends with what the chart asks of the body: squats and leans a minute, strikes for each hand, the longest run of squats, shots above head height, spells of work and rests over two seconds, and the left/right balance of leans, strikes and aim. A line starting `?` flags a side that takes more than 60% of ten or more.
+
+`Chart.thinned('Normal')` and `Chart.thinned('Easy')` derive the easier charts by what the built-in ones remove ([the study](music_to_chart.md#easy-normal-and-hard-on-the-same-music)): cues half a beat after another and cues off the beat go first, then the extras of a bar of seven or more, other whole beats, and downbeats last, until 82% or 69% of the cue moments are left. Every guard, every wall's and heavy's moment, the first cue of each section and the last cue of the chart stay. Then one heavy in two (Normal) or three in four (Easy) becomes a Tough, some Toughs become Normals, and cues of two or more lose their widest enemy. Nobody is moved, and in these levels no obstacle is removed, because each has a shell, a prop or a perch in art that all difficulties share. The game loads one chart per scene ([format notes](format.md#how-the-game-reads-a-scene)), so `--difficulty Normal` or `--difficulty Easy` builds a separate scene.
+
+## Phrase notation
+
+Tokens are separated by spaces, one per step. `.` rests and `&` joins things on the same step.
+
+| Token | Meaning |
+| --- | --- |
+| `n-1` | Normal enemy in column −1. `t` is Tough (two hits), `c` Heavy (four hits) |
+| `nF+2^` | Far range, column +2, on a perch 4 m up. `N` is Near; `^^` is 8 m; a trailing `!` leaves the perch out (only where the simulator shows scenery under the feet) |
+| `s0` `s-` `s+` | Shield guard that finishes its run in striking range, centred or half a metre left or right |
+| `s--` `s++` `s-&s+` | A guard 0.8 m out, for beside a pillar so the lean carries the strike; a guard for each hand at once |
+| `b0` `m-` `m+` | Flying bomb down the lane; a rider galloping past on the left or right |
+| `n+1:bsE` | Choose a stock sequence by short name (`SEQUENCES` in `gunkata/chartkit.py`) |
+| `\|L` `\|R` `\|C` `\|G` | Pillar on the left half, right half or centre of the lane; a narrow gate |
+| `_` `-` `~` | Deep duck bar, shallow duck bar, deep bar that rises at the last second |
+
+```python
+from gunkata.chartkit import Chart
+
+c = Chart(120, 0.170, duration)
+c.section('Drop', c.bar(17))
+c.phrase(c.bar(17), 't0 n-1 n-2 nF-2^ s+ s- s+ .')                # shots out to the left and up, then three strikes
+c.phrase(c.bar(19), 't0 n-1 n-2 nF-2^ s+ s- s+ .', mirror=True)   # the answer, mirrored
+c.phrase(c.bar(21), '|R&s- . |L&s+ . |R&s- . _ .')                # lean into each guard, then duck
+c.phrase(c.bar(23), 's0 . s0 . s- s+ s- s+')                      # a run of strikes inside a loud section, never in the bar before a jump
+```
+
+Enemies on a perch appear in place on the beat and the scene adds something for them to stand on (`gunkata/perches.py`). Runners enter from their own side and arrive on the beat.
+
+## Shapes for the parts of a song
+
+- **Intro or build with no drums:** footwork. A slalom of pillars on the pulse, a squat to close each phrase. No one to shoot, or one enemy between leans on the side the lean carried you to. (Ours, on purpose: see [Where this project departs on purpose](#where-this-project-departs-on-purpose).)
+- **The three bars before a jump in level:** thin out, and the last of them holds no enemy and no strike. Obstacles alone are fine.
+- **The drop:** the first cue on the downbeat. Here that cue is a guard for each hand, and then the shooting starts: dodge, dodge, dodge, punch, shoot. (Ours, on purpose.)
+- **A return of the kick inside the song:** an ordinary re-entry. Any enemy on the downbeat will do. A wall or a heavy there is a choice, not a rule.
+- **Loud groove:** two to three enemies a bar on the beats. In a melee level the strikes lean to the snare (61% of them have one underneath, against 46% of whole beats) and to beat 4.
+- **Break with no drums in the middle:** half the usual density or a rest: far enemies or pop-ins two beats apart, no strikes if it is quiet. No duck in the bar where the drums stop.
+- **Final hit:** a heavy (15 of 43 songs), a guard (9), one Normal (7) or a wall (6), several seconds before the audio ends.
+
+## Seeing and reaching what you chart
+
+- **Shoot on the beat, not appear on the beat.** (Ours, on purpose: the built-in charts put the appearance on the beat.) A cue is when the enemy arrives. Runners (the default sequence) are visible for a second and a quarter before it. A pop-in (any `BeatSpawn_` sequence) appears *on* its cue, so the player can only react late. `chartkit` therefore places a pop-in one beat early (two at fast tempos, never less than half a second): you write the token on the beat it should be shot on. Use `bs`, which fires a second after appearing; `bsE` would fire before the beat.
+- **Two hands.** The report flags more than three shooters on one beat, more than five inside a second and a half, a shot due in the quarter second before a strike, a shooter out wide (column ±2 or a rider) within 0.6 s of a strike, and any shot within 0.7 s of a guard for each hand. Hard should be fast, not simultaneous. Sweep in from wide to centre *before* a strike and step out from centre after it.
+- **Platforms hide people.** Run `python3 tools/check_sightlines.py scene.zip` after every build and fix everything it lists. What it has caught: a rail or a box around a platform hides the enemy standing on it from below, so platforms are bare decks; a platform hides the next platform behind it at the same height in the same column; a support column hides the floor enemy who arrives beside it, so supports are thin poles set to the side; a raised enemy can be above a ceiling. Check ceilings before using `^`, and `^^` only outdoors.
+- **Corridors.** Runners enter from five metres out to the side by default. Between walls that is inside the wall, and they seem to appear on arrival. Build the chart with `Chart(..., side_entry=False)` and they run straight down the lane instead.
+
+## Reviewing a chart you cannot play
+
+Dump the chart as a timeline and walk through it beat by beat with the body in mind: where each hand is, which way the head is leaning, what is about to fire. A second reader who has not seen the chart finds more than its author does. The questions that found real problems here:
+
+- Is the bar before each big jump in level empty, do the two before it thin out, and is the first cue after it on the downbeat?
+- Is any bar far busier or emptier than its loudness asks for? Is there a strike in a quiet bar or in the bar before a drop?
+- Do the walls and heavies sit on beat 1 or 5 of their phrase?
+- After each group of strikes, is the next shot on the side of the last strike?
+- Does anything pop in and fire while the player is committed to a duck, a lean or a strike?
+- Is a wide wall arriving straight after strikes? The built-in charts put a tight cluster overhead there instead.
+- Does the densest passage change only one thing per note?
+- Do two charts for different songs use the same phrases in the same order?
+
+## Things that cost a playtest to learn
+
+- A rider on the default sequence fires three quarters of a second before its cue. Beside a strike or a duck, use `m-:rideBeat`, which fires on the cue.
+- Enemies left alive fire again every 1.5 s.
+- A guard for each hand is two punches. The built-in charts leave most of a second clear on either side of one and never pair it with a shot on the same cue.
+- A scene with an empty culling range did not appear in the game's list at all.
+- A set piece with several moving parts needs its event fired once per part. The exporter does this.
+- Custom enemy sequences load without movement. Use the stock names.
+- Columns are 3 m apart. Check that ±2 is inside your scenery before using it, and keep ±3 for open ground.
+- A column under a perch must not stand on the rail. `perches()` bridges the lane instead.
+- The game lists a level by reading `level.pw` alone, as typed JSON. `previewTime` must be a whole number; a fraction makes the level vanish from the list with no error. The exporter rounds it.
+- A lane frame, gate or arch left over from an earlier chart reads as an obstacle and hides what lands behind it. When the chart changes, take the old dressing out.
+- Without `--encounters` the desktop preview does not draw the game's own pillars and bars. With it they are red boxes at collider size; the stone or rock the game draws round them is a little larger (see `docs/format.md`).
+- **Dodge, dodge, punch. Never punch, then dodge.** (Ours, on purpose: the built-in charts show no order.) A guard runs the last five metres to you, so it passes straight through any pillar or bar you reach in the two seconds after its cue. Put obstacles before a strike, or on the other half of the lane from the guard. The report flags it, and also a centre-column enemy standing where an obstacle will be.
+- **The fog is close.** Anything much past fifteen metres is lost in it. A set piece that arrives from the distance is not seen arriving, and a walker thirty metres off is a smudge. Bring things in from behind or beside the player and stage them within about fourteen metres. A vehicle that overtakes at six metres a second relative to the player is in view for five seconds; one that passes head-on is a blink.
+- Small fast repeated motion (a gun recoiling four degrees several times a second) reads as a glitch. One big recoil per shot, a slow return, and stillness between.
+- An enemy standing on a prop that then moves or breaks is left floating. Do not stand anyone on animated scenery.
+- `:drop` (`__RobotLand`) brings an enemy down from four metres up: pair it with something overhead that opens.
+- **A prop the player dodges needs the Rocks obstacle set.** It is the only set whose pillars and bars can stay buried and rise in the last half second (`~`, `Chart.rising`). The prop lands on an empty lane and the obstacle comes up inside it, so build the prop to swallow a pillar 0.84 m wide and 4 m tall or a bar whose top is at 2.4 m. Rocks obstacles are boulders, so `gunkata/obstacle_shells.py` stands a shell in the scene's style around every ordinary one.
+- **A pillar hides what is behind it.** With the game's obstacles drawn (the shells make the sightline check see them), an enemy on the same side as the pillar you are about to pass cannot be seen even with a lean. Put the enemy on the open side of the pillar still ahead. Run `tools/check_sightlines.py --lean 0.4`.
+- Opposite leans are never closer than 0.46 s in the built-in charts, and at 135 BPM and above never one beat apart. At 120 BPM one beat (0.5 s) is therefore the limit: use it for a single pair, and give a run of alternating leans two beats each, which is what played well here. The narrow gate (`|G`) leaves 0.65 m between colliders, which a body does not fit through.
+- Anything drawn around an obstacle must be no wider than its collider, or the player leans further than they need to and still seems to clip it.
+- **A bar hides the floor behind it.** Its beam is at eye height and its posts stand at 1.25 to 2 m either side. For about two and a half seconds before a duck, a floor enemy at Middle range in column 0 or ±1 is behind the beam or a post, and a pillar hides the centre column and its own side the same way. Put that enemy on a perch, out at column ±2, at Near range (if the bar is more than a second and a half away) or after the obstacle. In the last half second before a bar nothing shows, not even a perch. `tools/check_sightlines.py` now counts the game's own obstacles in a scene with no shells, which is how some twenty hidden enemies in the Castle level were found.
+- **A prop on an obstacle that cannot rise is in place early and stays.** In the Castle set the stone bar stands in the lane the whole time. A yoke that swings onto it on the cue leaves the player watching a bare bar for four seconds, so the prop is down while the bar is still thirteen metres off and leaves as the player passes. Centre it on the obstacle: a plate beside a pillar reads as an obstacle twice as wide.
+- **A raised enemy with no perch floats.** Three knights written `n0^^!` to stand "under the Warhound" were in fact twelve metres past it, eight metres up, on nothing. A pop-in stands 12 m ahead of where the player is when it appears, not beside the scenery the comment names. The build now fails if anyone above the floor has no perch, unless the token ends in `!`; use that only after `tools/check_sightlines.py` shows no "no surface at feet" line for it.
+- **A gun that recoils has to fire something.** Give each shot a muzzle flash and a tracer on the same clock as the recoil. Hang them from the body beside the gun, not from the recoiling barrel, or the kick swings the bolt down toward the lane.
+- **An invisible bar still has end posts.** In a mod-kit build a prop that is only a beam gets two piers under it where the bar's posts collide. Warning stripes go on the lip the player ducks under.
+- **A room wider than the fog is an empty room.** Walls more than nine metres from the lane are not seen. Line the route with bays that repeat every six to eight metres (a column, a door, a light: their passing is the sense of speed) and furnish the strips the chart leaves free: beside the lane under a metre high, between columns 1 and 2, and against the wall. `gunkata/hotel_dressing.py` refuses any prop in the lane, in a column an enemy runs down, or between the eye and an enemy.
+- **A moving prop is on stage from the moment its culling range wakes, not from its cue.** One that waits at its start position is seen parked on the road ahead. Rest it far off to the side, jump it to its start in the first step of the tween and send it back in the last. Keep the last frame of a flash or a thrown piece out of the lane too: `tools/preview_scene.py` frames a second after each event show what is left lying there.
+- **An arrival effect stands behind the figure, never around it.** A column of light or a pod around an enemy hides it, and the sightline check says so. For a runner, put the arrival prop where the run starts (five metres out to the side, a second and a quarter before the cue): the chart does not change.
+- **A finale beyond the fog needs its last beat inside it.** The Grid's carrier is 37 m off when it breaks up, so the core blast that ends the fight is a ring and shards 17 m ahead.
+- **A glow beam is opaque.** A searchlight across the floor from a prop that keeps pace with the player hid the columns on its side. Aim a beam along the wall or the ceiling.
+- **A limb that leans leaves air where the collider is.** When a walker's leg is the pillar, put a collider-sized piece on the part that stays upright (a stanchion on the planted foot), and make a duck out of something that lands level (a bar under the hull), not a gun that swings.
+- **A boss is a set piece the chart is written against, not a new enemy.** Give it one action per bar on the same beats every bar (a gun on beat 1, another on beat 3), one dodge per phrase with a real obstacle inside the prop, its crew as ordinary enemies beside it, and its end on a strike that was already in the chart. Nothing can stand on it while it moves.
+- **Lighting changes are cues too.** Forty colour cues a song is the budget, a pulse must not change the enemy colour, and the dim look of a drumless passage must still show its pillars: look at a simulator frame of each look.
+- **An easier difficulty is a separate scene.** The game loads the first chart of a scene for all three difficulties, and art is shared, so `Chart.thinned` removes and softens enemies but moves nobody and keeps every obstacle.
+- **A prop figure becomes an enemy at a stop, on the pop-in's own second.** The hotel's motorbike arrives with a rider built into the prop. The bike is at a standstill and upright on the second the chart's enemy appears on that spot (a beat before the note he is shot on), the prop rider is scaled to nothing in one 0.02 s step on the same second, and the bike slides on and falls without him. Take the spot from one function that both the chart and the prop call, and move the prop's cue to fit the beat, not the enemy onto no note.
+- **A break-up needs a cause the player can see coming.** The Thunderhawk came apart on the biggest hit with nothing hitting it. A missile now leaves the flank on the first snare of the roll and flies three beats, inside the fog and inside the view, to a point on the hull: aim it at where the hull will be on the hit, lay its trail as a ribbon that grows from the launch point at the missile's own speed, and put a flash on the skin where it goes in. An object that only waits for its cue rests underground and jumps to its start.
+- **A lean carries a strike only if nothing follows on the guard's side.** A guard wide on the open side of a pillar is inside the report's margin of the next pillar when that one is on the other half of the lane two beats later. Put the guard beside the last pillar of a run, or keep the next obstacle on the pillar's own side.
+- **Where to find more strikes in a finished chart:** the empty beat of a sweep before its strikes (three become a bar of four), the snare between a pair of pop-ins and the Tough that answers them, the last kick before the drums drop out, and extra hits of a stutter. A raised shooter out wide does not crowd a strike; one on the floor does.

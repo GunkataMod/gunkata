@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Gunkata - Dodge Shot</title>
+  <g>
+    <polygon points="238,512 374,290 478,290 342,512" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="238,512 342,512 478,734 374,734" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="786,512 650,290 546,290 682,512" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="786,512 682,512 546,734 650,734" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="512,450 574,512 512,574 450,512" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+</svg>

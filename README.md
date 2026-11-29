@@ -1,0 +1,81 @@
+![Gunkata](branding/build/readme-banner.png)
+
+# Gunkata
+
+Gunkata is a level builder, a mod kit and a desktop installer for the VR rhythm shooter Pistol Whip on Quest. It is built to be used with an AI coding assistant: point your own Claude, Codex or similar at this repository, give it a song you own and a theme, and it works through listening to the song, charting it, building a world around it and putting the level on your headset. Then it asks you how it played.
+
+It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
+
+## What you get
+
+- **A level builder** (`gunkata/`, `tools/`). Python that writes a level the game imports: enemies and obstacles on the beat, low-polygon scenery, animated set pieces timed to the music, colour cues that follow the drums. It includes tools that stand in for ears and eyes at a desk: a bar-by-bar drum and loudness map of a recording, a simulator that renders what a dodging player sees, and a check for enemies hidden behind scenery.
+- **A charting method** ([docs/charting.md](docs/charting.md), [docs/music_to_chart.md](docs/music_to_chart.md)). How the game's own Hard charts answer their music, measured, and what a handful of headset playtests taught on top of that.
+- **A mod kit** (`modkit/`). Optional. Adds things the game does not ship, to your own copy of it.
+- **A desktop app** (`app/`). Installs shared levels on a headset with your own copy of the song, and runs the mod kit, for people who do not use a terminal.
+
+## The three example levels
+
+Each is a full level built with this code and a worked example for the assistant. You supply the recording; none is included.
+
+- **Grid Pursuit** (`derezzed`). A neon grid chase: a slalom through the drumless intro into a guard for each hand on the drop, light cycles racing past each time the kick returns, a viaduct under two landing ships, and a carrier that breaks apart overhead.
+- **Hotel After Hours** (`genesis`). An action film in a grand hotel: a limousine through the lobby wall on the drop, a falling chandelier, a motorbike through a window, a helicopter that strafes the gallery and then comes through the glass, sprinklers and a corridor blast.
+- **Scrap Basilica** (`emperor`). A gothic far-future trench siege: shellfire on the band's dead stops, a walker that wades across the road in time with the half-time snare, a gunship your shot brings down on the biggest hit of the song.
+
+## Use it with an assistant
+
+You need: a Quest with Pistol Whip **1.6.0.2** and developer mode on, a USB cable, a computer with Python 3.9 or newer, ffmpeg and adb, and an audio file of a song you own.
+
+1. Clone this repository and open it with your assistant.
+2. Say what you want: *"Make me a level for `~/Music/song.mp3`. Theme: a storm at sea, lighthouses, a kraken on the biggest drop."*
+3. The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)): it sets up, reads the enemy sequence definitions out of your own copy of the game, listens to the song, drafts and designs the chart and the world, checks them at the desk, builds the level and pushes it to the headset.
+4. Play it under **Remixes > Local** and tell the assistant what felt great, what felt flat and where. It cannot hear the song or wear the headset. Your feedback is what makes the level good.
+
+To build an example level yourself, after the one-time setup in CLAUDE.md:
+
+```sh
+python3 -m gunkata cinematic "local-scenes/Grid Pursuit.zip" --track derezzed --audio "/path/to/your/recording.mp3"
+```
+
+## The mod kit and what it changes
+
+Some things a level might want are not in the game. The mod kit adds them to the game data file of **your own installed copy**, on your computer, from your file: an obstacle set that collides but draws nothing (so a prop can be the obstacle), flat and painted prop materials, two enemy sets (*Marines* and *Programs*) with their own projectiles and effects, and a bolter that replaces the default pistol's mesh and sound. Nothing a stock level uses is changed, the kit refuses any file but the original 1.6.0.2 one, and putting your saved original back (or reinstalling the game) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
+
+Every level can be built two ways: for the unmodified game, or with `--modkit` for a patched one. A level that needs the kit says so.
+
+## The desktop app
+
+`app/` is a Tauri app (Rust and plain HTML) for players: it finds the headset, shows a level library, fits your own copy of a song into a level shared without audio, pushes it, and can patch and restore the game with the mod kit. It bundles adb and the mod kit so a player installs nothing else. Building it: [app/README.md](app/README.md).
+
+## Sharing levels
+
+A built level contains the song, so levels are shared without it. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. A public index of audio-free levels is planned as a separate repository, `gunkata-levels`; its layout and the checks a submission passes are in [docs/sharing.md](docs/sharing.md).
+
+## Unofficial; no game files, no music
+
+- Gunkata is not affiliated with, endorsed by or supported by Cloudhead Games, the developer of Pistol Whip, or by any rights holder of the songs the example levels were charted to or of the worlds they evoke.
+- This repository contains no game files, no data copied from the game and no music. The game's enemy sequence definitions are read from your own copy at setup. You need to own the game and the songs you use.
+- The mod kit modifies your own installed copy of the game, at your own risk. It is pinned to game version 1.6.0.2.
+
+The full text is in [NOTICE](NOTICE).
+
+## Status
+
+Early, and honest about it:
+
+- **Tested on one Quest 3 with Pistol Whip 1.6.0.2, by one player.** The example levels have been played there through several rounds of feedback. The newest changes to each have desktop checks only.
+- **The mod kit** builds and verifies byte for byte on a desktop. An earlier build (enemy sets and effects) was played in the headset; the latest additions and the separate gun-case entry have not been.
+- **The desktop app** was built on macOS (Apple silicon) and tested against a fake headset. It has not yet driven a real one, and Windows and Linux builds have not been made.
+- **The automatic first draft** has been compared with the built-in charts at a desk and has never been played.
+- A game update will stop the mod kit and the sequence extraction until they are re-derived for the new version. Levels for the unmodified game should keep working.
+
+## Contributing
+
+- Run `python3 -m unittest discover -s tests` (and `python3 -m unittest discover -s modkit -p 'test_*.py'`, `cd app && npm test` if you touched those). The tests need no game file.
+- Never commit game files, data taken from the game, audio, or built levels. `local-scenes/` and `local-data/` are ignored for that reason.
+- Say what you tested and how: at a desk, or in a headset, and on which game version.
+- A lesson learned in a headset belongs in "Things that cost a playtest to learn" in [docs/charting.md](docs/charting.md), so the next assistant does not repeat it.
+- Levels go to the level index, not here: [docs/sharing.md](docs/sharing.md).
+
+## Licence
+
+[MIT](LICENSE). Third-party components the desktop app bundles are listed in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).

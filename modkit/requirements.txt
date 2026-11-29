@@ -1,0 +1,3 @@
+# The mod kit. Pinned: another numpy or UnityPy may write different bytes.
+numpy==2.5.5
+UnityPy==1.25.4

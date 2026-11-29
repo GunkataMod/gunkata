@@ -1,0 +1,50 @@
+Gunkata
+Copyright (c) 2026 Gunkata contributors
+Released under the MIT License (see LICENSE).
+
+UNOFFICIAL FAN PROJECT
+
+Gunkata is an independent, non-commercial fan project. It is not affiliated with,
+endorsed by, sponsored by or supported by Cloudhead Games, the developer of
+Pistol Whip, or by Meta. "Pistol Whip" and all related names and marks belong to
+their owners and are used here only to say what this software works with.
+
+The example levels evoke the look of well-known fictional worlds (a neon grid, a
+grand hotel, a gothic far-future battlefield). They are original low-polygon models
+and charts written for this project. Gunkata is not affiliated with or endorsed by
+any artist, label, publisher, studio or other rights holder of the songs those
+levels were charted to or of the worlds they evoke.
+
+NO GAME FILES, NO MUSIC
+
+This repository contains no files from Pistol Whip, no data copied out of it, and
+no music. In particular:
+
+- The game's enemy sequence definitions are read from your own installed copy by
+  `python3 -m gunkata setup` and kept in a folder git ignores.
+- Every level is built with a recording you supply. Shared levels (docs/sharing.md)
+  travel without audio; the installer puts your own copy of the song in.
+- What the source does contain about the game is identification and measurement:
+  file hashes, object and script ids, names, byte offsets, and numbers measured
+  from play and from the built-in charts.
+
+You need to own Pistol Whip and the songs you use. Do not use this project to obtain
+or share either.
+
+THE MOD KIT
+
+The mod kit (modkit/, and the Mod kit page of the desktop app) modifies the game data
+file of your own installed copy of Pistol Whip on your own headset. It is pinned to
+game version 1.6.0.2 and refuses any other file. It is unofficial and unsupported by
+the game's developer; modifying the game may be against the terms you accepted for
+it. You use it at your own risk. Keep the copy of the original file it asks you to
+keep; restoring that file, or reinstalling the game, undoes the patch.
+
+THIRD-PARTY SOFTWARE
+
+The desktop app bundles or links third-party components (adb, Python, numpy, UnityPy,
+Tauri, symphonia, libvorbis and others) under their own licences. They are listed in
+app/THIRD_PARTY.md. No third-party code is copied into this repository; it is fetched
+or copied in at build time.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. See LICENSE.

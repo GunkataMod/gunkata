@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""A stand-in for the mod-kit helper (modkit/gunkata_modkit.py), with the same interface.
+
+`build IN OUT --work DIR [--gun-entry]` writes IN plus a marker and OUT.json beside it;
+`verify IN OUT --work DIR` checks that. Output is JSON lines like the real helper's.
+FAKE_PATCHER_FAIL=build|verify makes that command fail. Each call is appended to FAKE_PATCHER_LOG.
+"""
+import hashlib
+import json
+import os
+import sys
+
+MARKER = b'\nPATCHED BY THE FAKE KIT\n'
+FEATURES = ['obstacleSet:Hidden', 'materials:Flat', 'materials:Paint', 'enemySet:Marines', 'enemySet:Programs']
+
+
+def say(**record):
+    print(json.dumps(record), flush=True)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+args = [arg for arg in sys.argv[1:] if arg != '--gun-entry']
+gun_entry = '--gun-entry' in sys.argv
+if '--work' in args:
+    at = args.index('--work')
+    os.makedirs(args[at + 1], exist_ok=True)
+    open(os.path.join(args[at + 1], 'scratch'), 'w').close()
+    del args[at:at + 2]
+command = args[0]
+with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
+    log.write(command + (' --gun-entry' if gun_entry else '') + '\n')
+if command == 'version':
+    say(event='result', ok=True, tool='gunkata-modkit', kit_version='0.0.0-fake', game_version=os.environ.get('FAKE_PATCHER_GAME', '1.6.0.2'),
+        source_sha256='0' * 64)
+    sys.exit(0)
+source, out = args[1], args[2]
+if os.environ.get('FAKE_PATCHER_FAIL') == command:
+    print('AssertionError: data.unity3d is not the 1.6.0.2 original', file=sys.stderr)
+    say(event='result', ok=False, code='verify_failed' if command == 'verify' else 'kit_assertion',
+        message='The kit stopped at a check: data.unity3d is not the 1.6.0.2 original')
+    sys.exit(1)
+original = open(source, 'rb').read()
+patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'')
+if command == 'build':
+    say(event='progress', message='extracting data.unity3d')
+    open(out, 'wb').write(patched)
+    record = dict(format=1, tool='gunkata-modkit', kit_version='0.0.0-fake', game_version='1.6.0.2', input_sha256=sha(original),
+                  output_sha256=sha(patched), options={'gun_entry': gun_entry}, features=FEATURES)
+    json.dump(record, open(out + '.json', 'w'))
+    say(event='result', ok=True, **record)
+elif command == 'verify':
+    record = json.load(open(out + '.json'))
+    if open(out, 'rb').read() not in (original + MARKER, original + MARKER + b'GUN ENTRY\n') or record['output_sha256'] != sha(open(out, 'rb').read()):
+        say(event='progress', message='VERIFY FAILED')
+        say(event='result', ok=False, code='verify_failed', message='The kit stopped at a check.')
+        sys.exit(1)
+    say(event='progress', message='VERIFY OK  (0s)')
+    say(event='result', ok=True, verified=True, input_sha256=sha(original), output_sha256=record['output_sha256'], features=FEATURES)

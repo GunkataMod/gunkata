@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Gunkata",
+  "version": "0.1.0",
+  "identifier": "dev.gunkata.desktop",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Gunkata",
+        "width": 1120,
+        "height": 780,
+        "minWidth": 820,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../helper/dist/gunkata-modkit/": "helper/gunkata-modkit/",
+      "../vendor/platform-tools/": "platform-tools/",
+      "../THIRD_PARTY.md": "THIRD_PARTY.md"
+    },
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "hardenedRuntime": true,
+      "entitlements": "entitlements.plist"
+    },
+    "copyright": "Gunkata is not affiliated with Cloudhead Games. Third-party components: see THIRD_PARTY.md."
+  }
+}

@@ -1,0 +1,4 @@
+# What the frozen mod-kit helper is built from. Pinned: another numpy or UnityPy may write different bytes.
+numpy==2.5.5
+UnityPy==1.25.4
+pyinstaller==6.22.3

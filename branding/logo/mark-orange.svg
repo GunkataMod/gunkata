@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 629 640" width="629" height="640">
+  <title>Gunkata</title>
+  <g transform="translate(40 40)">
+    <polygon points="0,150 150,0 496,0 508,120 199.7,120 120,199.7" fill="#FF6A36" stroke="#FF6A36" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="0,150 120,199.7 120,360.3 0,410" fill="#EE4614" stroke="#EE4614" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="0,410 120,360.3 199.7,440 408,440 420,560 150,560" fill="#B92D08" stroke="#B92D08" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="272,232 519.2,232 528.8,328 281.6,328" fill="#F3F7FA" stroke="#F3F7FA" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="362.8,328 528.8,328 549,530 522,560 450,560 433.2,392" fill="#D8CFCA" stroke="#D8CFCA" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="198.4,234 244.4,280 198.4,326 152.4,280" fill="#2BE4FF" stroke="#2BE4FF" stroke-width="1.0" stroke-linejoin="round"/>
+  </g>
+</svg>

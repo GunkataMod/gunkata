@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Gunkata - Waveform Pistol</title>
+  <g>
+    <polygon points="192.5,338 268.5,338 219.1,740 145.8,718" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="292.5,338 368.5,338 322.1,716 248.8,694" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="392.5,338 468.5,338 442.2,552 366.2,552" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="492.5,338 568.5,338 550.1,488 474.1,488" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="592.5,338 668.5,338 653.5,460 577.5,460" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="692.5,338 768.5,338 750.1,488 674.1,488" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="836.3,356 880.2,406 824,456 780.2,406" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+</svg>

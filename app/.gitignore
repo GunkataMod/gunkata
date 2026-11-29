@@ -1,0 +1,7 @@
+node_modules/
+target/
+src-tauri/gen/
+# Built or copied per machine: the frozen mod-kit helper and Google's adb (see helper/build.sh, vendor/fetch-adb.sh).
+helper/build/
+helper/dist/
+vendor/platform-tools/

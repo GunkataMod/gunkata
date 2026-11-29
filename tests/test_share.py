@@ -1,0 +1,601 @@
+"""The audio-free sharing format: pack, install, offset correction, refusals, requirements, validation."""
+import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
+import importlib.util
+import io
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+import zipfile
+import zlib
+
+try:
+    import numpy as np
+except ImportError:                                    # pragma: no cover
+    np = None
+
+TOOL = Path(__file__).resolve().parents[1] / 'tools' / 'share_level.py'
+spec = importlib.util.spec_from_file_location('share_level', TOOL)
+share = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(share)
+
+FFMPEG = shutil.which('ffmpeg')
+RATE = 48000
+SECONDS = 40
+
+
+def song(seed, seconds=SECONDS):
+    """An irregular pattern of clicks and short notes: stereo float32 at 48 kHz, no two seeds alike."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(seconds * RATE, dtype=np.float32)
+    at = 0.8
+    while at < seconds - 1:
+        start = int(at * RATE)
+        length = int(rng.uniform(0.08, 0.35) * RATE)
+        t = np.arange(length) / RATE
+        note = np.sin(2 * np.pi * rng.choice([110, 165, 220, 330, 440, 660, 880, 1320]) * t) * np.exp(-t * 9)
+        out[start:start + length] += 0.5 * note[:len(out) - start].astype(np.float32)
+        click = rng.standard_normal(480).astype(np.float32) * np.linspace(1, 0, 480, dtype=np.float32)
+        out[start:start + 480] += 0.4 * click
+        at += rng.choice([0.23, 0.31, 0.47, 0.62, 0.94])
+    out += 0.002 * rng.standard_normal(len(out)).astype(np.float32)
+    return np.stack([out, out * 0.9], axis=1)
+
+
+def write_wav(path, samples, rate=RATE):
+    import wave
+    with wave.open(str(path), 'wb') as file:
+        file.setnchannels(samples.shape[1])
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes((np.clip(samples, -1, 1) * 32767).astype('<i2').tobytes())
+
+
+def shifted(samples, seconds):
+    """The same recording starting ``seconds`` later (positive) or earlier (negative)."""
+    count = int(round(abs(seconds) * RATE))
+    if seconds >= 0:
+        return np.concatenate([np.zeros((count, 2), dtype=np.float32), samples])
+    return samples[count:]
+
+
+def png(width=64, height=64):
+    """A real, plain grey PNG."""
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    rows = (b'\x00' + b'\x80' * width) * height
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+
+
+def level_zip(path, audio, *, title='Test Song - Test Stage', obstacle_set='Rocks', enemy_set='Normal',
+              material='(DoNotEdit)LiveMat_Props', song_length=None):
+    info = share.ogg_info(audio)
+    level = {'version': '0.4', 'sceneDisplayName': title, 'songDisplayName': title,
+             'songLength': song_length or share._number(info[0]), 'songLocation': 'song.ogg',
+             'description': 'A test.', 'mapper': 'Tester', 'songArtist': 'Nobody', 'tempo': '120',
+             'previewTime': 7, 'art': 'cover.png', 'maps': ['Map'], 'sharedLevelArt': 'Map_SharedArt.pw_art',
+             'obstacleSet': obstacle_set, 'enemySet': enemy_set, 'difficulty': 'Normal'}
+    prop = {'name': 'Box', 'components': [{'type': 'Transform', 'values': '0,0,0,0,0,0,1,1,1,1'}],
+            'children': [{'name': 'Mesh', 'children': [], 'components': [
+                {'type': 'MeshRenderer', 'materials': [material]},
+                {'type': 'MeshFilter', 'verts': ['0,0,0', '1,0,0', '0,1,0', '1,1,0'], 'tris': [0, 1, 2, 1, 3, 2]}]}]}
+    art = {'version': '0.4', 'colors': [], 'staticProps': [], 'dynamicProps': [],
+           'propsDictionary': [{'key': 'Box', 'object': prop}],
+           'staticCullingRanges': [{'range': '0,1', 'members': [{'name': 'Box'}, {'name': 'Box'}]}],
+           'dynamicCullingRanges': []}
+    beats = {'version': '0.4', 'beatData': [
+        {'time': '1', 'targets': [{'enemyType': 'Normal'}], 'obstacles': [], 'dynamicObstacles': []},
+        {'time': '2', 'targets': [{}, {}], 'obstacles': [{}], 'dynamicObstacles': []}]}
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('level.pw', json.dumps(level), compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr('Map.pw_beat', json.dumps(beats), compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr('Map_SharedArt.pw_art', json.dumps(art), compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr('cover.png', png())
+        archive.writestr('song.ogg', audio)
+    return path
+
+
+@unittest.skipUnless(np is not None and FFMPEG, 'needs numpy and ffmpeg')
+class ShareTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = Path(tempfile.mkdtemp(prefix='gunkata-share-test-'))
+        cls.samples = song(1)
+        ogg = cls.scratch / 'charted.ogg'
+        share.encode_ogg(FFMPEG, cls.samples, RATE, ogg)
+        cls.audio = ogg.read_bytes()
+        cls.level = level_zip(cls.scratch / 'level.zip', cls.audio)
+        cls.shared = share.pack(cls.level, cls.scratch / 'shared', previews=False)
+        cls.manifest = json.loads((cls.shared / 'manifest.json').read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    def wav(self, name, samples, rate=RATE):
+        path = self.scratch / name
+        write_wav(path, samples, rate)
+        return path
+
+    def test_pack_strips_the_audio_and_describes_the_level(self):
+        manifest = self.manifest
+        with zipfile.ZipFile(self.shared / 'level.gunkata.zip') as archive:
+            self.assertNotIn('song.ogg', archive.namelist())
+            self.assertIn('level.pw', archive.namelist())
+        self.assertEqual(manifest['format'], 1)
+        self.assertEqual(manifest['title'], 'Test Song - Test Stage')
+        self.assertEqual(manifest['song'], {'title': 'Test Song', 'artist': 'Nobody'})
+        self.assertEqual(manifest['mapper'], 'Tester')
+        self.assertAlmostEqual(manifest['duration_seconds'], SECONDS, delta=0.05)
+        self.assertEqual(manifest['audio']['sample_rate'], RATE)
+        self.assertEqual(manifest['requires'], [])
+        self.assertIsNone(manifest['modkit'])
+        self.assertEqual(manifest['counts']['enemies'], {'Normal': 3})
+        self.assertEqual(manifest['counts']['model_triangles'], 2)
+        self.assertEqual(manifest['counts']['placed_triangles'], 4)
+        self.assertEqual(manifest['files']['level_sha256'], share.sha256_file(self.shared / 'level.gunkata.zip'))
+        self.assertTrue((self.shared / 'cover.png').is_file())
+        self.assertAlmostEqual(manifest['audio']['fingerprint']['first_onset_seconds'], 0.8, delta=0.06)
+        # The manifest is small and holds no audio: two packed byte tables and a few numbers.
+        self.assertLess((self.shared / 'manifest.json').stat().st_size, 40_000)
+
+    def test_packing_twice_gives_the_same_bytes(self):
+        again = share.pack(self.level, self.scratch / 'again', previews=False)
+        self.assertEqual(json.loads((again / 'manifest.json').read_text()), self.manifest)
+
+    def test_round_trip_with_the_same_recording(self):
+        out = self.scratch / 'same.zip'
+        report = share.install(self.shared, self.wav('same.wav', self.samples), out)
+        self.assertTrue(report['ok'])
+        self.assertEqual(report['action'], 'none')
+        self.assertGreater(report['onset_score'], 0.9)
+        self.assertFalse(report['song_length_changed'])
+        with zipfile.ZipFile(self.level) as before, zipfile.ZipFile(out) as after:
+            self.assertEqual(sorted(before.namelist()), sorted(after.namelist()))
+            for name in before.namelist():
+                if name != 'song.ogg':
+                    self.assertEqual(before.read(name), after.read(name), name)
+            seconds, rate, _ = share.ogg_info(after.read('song.ogg'))
+            self.assertEqual(rate, RATE)
+            self.assertAlmostEqual(seconds, float(json.loads(after.read('level.pw'))['songLength']), delta=0.001)
+            self.assertIsInstance(json.loads(after.read('level.pw'))['previewTime'], int)
+        self.assertEqual(report['sha256'], share.sha256_file(out))
+
+    def check_offset(self, name, seconds, **encode):
+        """Install a shifted copy, then measure the audio that was written against the chart."""
+        source = self.wav(name + '.wav', shifted(self.samples, seconds), **encode)
+        out = self.scratch / (name + '.zip')
+        report = share.install(self.shared, source, out)
+        self.assertAlmostEqual(report['offset_seconds'], seconds, delta=0.003)
+        self.assertEqual(report['action'], 'trim_start' if seconds > 0 else 'pad_start')
+        with zipfile.ZipFile(out) as archive:
+            fixed = self.scratch / (name + '.ogg')
+            fixed.write_bytes(archive.read('song.ogg'))
+        again = share.install(self.shared, fixed, None, check_only=True)
+        self.assertLess(abs(again['offset_seconds']), 0.003)
+        self.assertEqual(again['action'], 'none')
+        return report
+
+    def test_late_start_is_trimmed(self):
+        self.check_offset('late', 0.300)
+
+    def test_early_start_is_padded(self):
+        self.check_offset('early', -0.215)
+
+    def test_odd_offset_in_a_resampled_quieter_copy(self):
+        source = self.scratch / 'resampled.wav'
+        write_wav(self.scratch / 'loud.wav', shifted(self.samples, 1.2345) * 0.3)
+        subprocess.run([FFMPEG, '-v', 'error', '-y', '-i', str(self.scratch / 'loud.wav'), '-ar', '22050',
+                        '-ac', '1', str(source)], check=True)
+        report = share.install(self.shared, source, None, check_only=True)
+        self.assertAlmostEqual(report['offset_seconds'], 1.2345, delta=0.003)
+        self.assertGreater(report['band_score'], 0.9)
+
+    def test_lossy_copy_still_matches(self):
+        source = self.scratch / 'lossy.mp3'
+        write_wav(self.scratch / 'lossy.wav', shifted(self.samples, 0.5))
+        made = subprocess.run([FFMPEG, '-v', 'error', '-y', '-i', str(self.scratch / 'lossy.wav'),
+                               '-b:a', '96k', str(source)], capture_output=True)
+        if made.returncode:
+            self.skipTest('this ffmpeg has no MP3 encoder')
+        report = share.install(self.shared, source, None, check_only=True)
+        self.assertTrue(report['match'])
+        self.assertAlmostEqual(report['offset_seconds'], 0.5, delta=0.004)
+
+    def test_a_different_song_is_refused(self):
+        out = self.scratch / 'wrong.zip'
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(self.shared, self.wav('wrong.wav', song(2)), out)
+        self.assertEqual(caught.exception.code, 'different_recording')
+        self.assertIn('Nothing was written', str(caught.exception))
+        self.assertLess(caught.exception.details['onset_score'], share.MIN_ONSET_SCORE)
+        self.assertFalse(out.exists())
+
+    def test_a_much_longer_file_is_refused_by_length(self):
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(self.shared, self.wav('long.wav', song(1, SECONDS + 60)), self.scratch / 'long.zip')
+        self.assertEqual(caught.exception.code, 'different_recording')
+        self.assertIn('runs', str(caught.exception))
+
+    def test_a_large_offset_needs_permission(self):
+        source = self.wav('far.wav', shifted(self.samples, 8.0))
+        out = self.scratch / 'far.zip'
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(self.shared, source, out)
+        self.assertEqual(caught.exception.code, 'offset_too_large')
+        self.assertFalse(out.exists())
+        report = share.install(self.shared, source, out, max_offset=10)
+        self.assertAlmostEqual(report['offset_seconds'], 8.0, delta=0.003)
+
+    def test_song_length_is_corrected_only_when_wrong(self):
+        level = level_zip(self.scratch / 'badlength.zip', self.audio, song_length='39.5')
+        shared = share.pack(level, self.scratch / 'badlength', previews=False)
+        out = self.scratch / 'badlength-out.zip'
+        report = share.install(shared, self.wav('same2.wav', self.samples), out)
+        self.assertTrue(report['song_length_changed'])
+        with zipfile.ZipFile(out) as archive:
+            level = json.loads(archive.read('level.pw'))
+        self.assertAlmostEqual(float(level['songLength']), SECONDS, delta=0.05)
+        self.assertIsInstance(level['songLength'], str)       # still the string the exporter wrote
+        self.assertEqual(level['previewTime'], 7)
+
+    def test_a_damaged_download_is_refused(self):
+        copy = self.scratch / 'damaged'
+        shutil.copytree(self.shared, copy)
+        with open(copy / 'level.gunkata.zip', 'ab') as file:
+            file.write(b'x')
+        with self.assertRaises(share.ShareError) as caught:
+            share.install(copy, self.wav('same3.wav', self.samples), self.scratch / 'damaged.zip')
+        self.assertEqual(caught.exception.code, 'damaged_level')
+
+    def test_requires_lists_the_mod_kit_names_a_level_uses(self):
+        cases = [
+            (dict(), []),
+            (dict(obstacle_set='Hidden'), ['obstacleSet:Hidden']),
+            (dict(enemy_set='Marines'), ['enemySet:Marines']),
+            (dict(enemy_set='Programs', material='(DoNotEdit)LiveMat_Paint_Gold'),
+             ['enemySet:Programs', 'materials:Paint']),
+            (dict(obstacle_set='Hidden', material='(DoNotEdit)LiveMat_Flat_Red'),
+             ['obstacleSet:Hidden', 'materials:Flat']),
+            (dict(material='(DoNotEdit)LiveMat_GlowInvert', enemy_set='Robots'), []),
+        ]
+        for index, (options, expected) in enumerate(cases):
+            buffer = io.BytesIO()
+            level_zip(buffer, self.audio, **options)
+            with zipfile.ZipFile(buffer) as archive:
+                self.assertEqual(share.inspect_level(archive)['requires'], expected, options)
+
+    def test_index_lists_every_packed_level(self):
+        root = self.scratch / 'site'
+        share.pack(self.level, root, previews=False)
+        kit = level_zip(self.scratch / 'kit.zip', self.audio, title='Other - Kit Stage', obstacle_set='Hidden')
+        share.pack(kit, root, previews=False)
+        (root / 'not-a-level').mkdir()
+        index = share.build_index(root)
+        self.assertEqual([entry['slug'] for entry in index['levels']], ['other-kit-stage', 'test-song-test-stage'])
+        self.assertEqual(index['levels'][0]['requires'], ['obstacleSet:Hidden'])
+        self.assertEqual(index['levels'][1]['level'], 'test-song-test-stage/level.gunkata.zip')
+        self.assertEqual(json.loads((root / 'index.json').read_text()), index)
+        page = (root / 'index.html').read_text()
+        self.assertIn('Other - Kit Stage', page)
+        self.assertIn('stock game', page)
+
+    def test_a_share_packed_under_the_former_name_installs_and_is_indexed(self):
+        root = self.scratch / 'old-site'
+        old = Path(shutil.copytree(self.shared, root / self.shared.name))
+        (old / 'level.gunkata.zip').rename(old / 'level.whipfit.zip')
+        manifest = json.loads((old / 'manifest.json').read_text())
+        manifest['files']['level'] = 'level.whipfit.zip'
+        manifest['tool']['name'] = 'whipfit-share'
+        manifest['mapper'] = 'WhipFit'
+        (old / 'manifest.json').write_text(json.dumps(manifest, indent=1) + '\n')
+        out = self.scratch / 'old-share.zip'
+        report = share.install(old, self.wav('old-share.wav', self.samples), out)
+        self.assertTrue(report['ok'])
+        with zipfile.ZipFile(self.level) as before, zipfile.ZipFile(out) as after:
+            self.assertEqual(before.read('Map.pw_beat'), after.read('Map.pw_beat'))
+        index = share.build_index(root)
+        self.assertEqual(index['levels'][0]['level'], 'test-song-test-stage/level.whipfit.zip')
+        self.assertIn('>level.whipfit.zip</a>', (root / 'index.html').read_text())
+        # "pack" writes the new name.
+        self.assertEqual(self.manifest['files']['level'], 'level.gunkata.zip')
+        self.assertEqual(self.manifest['tool']['name'], 'gunkata-share')
+
+    def test_command_line_reports_refusals_as_json(self):
+        wrong = self.wav('wrong-cli.wav', song(3))
+        out = self.scratch / 'cli.zip'
+        result = subprocess.run([sys.executable, str(TOOL), 'install', str(self.shared), '--audio', str(wrong),
+                                 str(out), '--json'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        last = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual((last['ok'], last['code']), (False, 'different_recording'))
+        good = subprocess.run([sys.executable, str(TOOL), 'install', str(self.shared), '--audio',
+                               str(self.wav('cli.wav', shifted(self.samples, 0.1))), str(out), '--json'],
+                              capture_output=True, text=True)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        lines = [json.loads(line) for line in good.stdout.strip().splitlines()]
+        self.assertTrue(all('progress' in line for line in lines[:-1]))
+        self.assertTrue(lines[-1]['ok'])
+        self.assertTrue(out.is_file())
+
+
+@unittest.skipUnless(np is not None and FFMPEG, 'needs numpy and ffmpeg')
+class ValidateTests(unittest.TestCase):
+    """``validate`` passes what ``pack`` writes and names each way a folder can be wrong."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = Path(tempfile.mkdtemp(prefix='gunkata-validate-test-'))
+        ogg = cls.scratch / 'charted.ogg'
+        share.encode_ogg(FFMPEG, song(4), RATE, ogg)
+        cls.audio = ogg.read_bytes()
+        cls.good = share.pack(level_zip(cls.scratch / 'level.zip', cls.audio), cls.scratch / 'site', previews=False)
+        # The synthetic level is too bare for tools/preview_scene.py, so the preview is put in by hand.
+        (cls.good / 'preview-1.png').write_bytes(png(96, 64))
+        cls.edit(cls.good, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    @staticmethod
+    def edit(folder, change):
+        path = folder / 'manifest.json'
+        manifest = json.loads(path.read_text())
+        change(manifest)
+        path.write_text(json.dumps(manifest, indent=1) + '\n')
+
+    def copy(self, name=None):
+        """A fresh copy of the good folder, under its own slug unless ``name`` is given."""
+        parent = Path(tempfile.mkdtemp(dir=self.scratch))
+        return Path(shutil.copytree(self.good, parent / (name or self.good.name)))
+
+    def rezip(self, folder, add):
+        """Add entries to the level ZIP the way pack writes them, and make the manifest agree with the file."""
+        path = folder / 'level.gunkata.zip'
+        with zipfile.ZipFile(path) as archive:
+            entries = [(item.filename, item.compress_type, archive.read(item)) for item in archive.infolist()]
+        with zipfile.ZipFile(path, 'w') as archive:
+            for name, method, body in entries + [(name, zipfile.ZIP_STORED, body) for name, body in add.items()]:
+                entry = zipfile.ZipInfo(name)
+                entry.compress_type = method
+                archive.writestr(entry, body)
+        self.seal(folder)
+
+    def seal(self, folder):
+        path = folder / 'level.gunkata.zip'
+        self.edit(folder, lambda manifest: manifest['files'].update(level_sha256=share.sha256_file(path),
+                                                                    level_bytes=path.stat().st_size))
+
+    def codes(self, folder, **options):
+        report = share.validate_folder(folder, strict=True, **options)
+        self.assertEqual(report['ok'], not report['problems'])
+        return sorted(problem['code'] for problem in report['problems'])
+
+    def test_a_packed_folder_passes(self):
+        report = share.validate_folder(self.good, strict=True)
+        self.assertEqual(report['problems'], [])
+        self.assertEqual(report['skipped'], [])
+        self.assertTrue(report['ok'])
+        whole = share.validate(all_in=self.good.parent, strict=True)
+        self.assertTrue(whole['ok'], whole)
+        self.assertEqual([level['slug'] for level in whole['levels']], ['test-song-test-stage'])
+
+    def test_audio_under_an_innocent_name_is_found(self):
+        folder = self.copy()
+        self.rezip(folder, {'Map_notes.pw_meta': self.audio})
+        self.assertEqual(self.codes(folder), ['audio_in_level'])
+        for body in (b'ID3\x04' + b'\0' * 64, b'RIFF\x24\0\0\0WAVEfmt ', b'fLaC' + b'\0' * 64,
+                     b'\xff\xfb\x90\x64' + b'\0' * 64, b'\0\0\0\x20ftypM4A ' + b'\0' * 64):
+            folder = self.copy()
+            self.rezip(folder, {'cover2.png': body})
+            self.assertEqual(self.codes(folder), ['audio_in_level'], body[:12])
+
+    def test_audio_by_name_or_outside_the_entries_is_found(self):
+        folder = self.copy()
+        self.rezip(folder, {'song.ogg': b'not really audio'})
+        self.assertEqual(self.codes(folder), ['audio_in_level', 'song_in_level'])
+        folder = self.copy()
+        self.rezip(folder, {'bonus.mp3': b'{}'})
+        self.assertEqual(self.codes(folder), ['audio_in_level'])
+        # Bytes a ZIP reader skips: after the directory, and before the first entry.
+        for place in ('after', 'before'):
+            folder = self.copy()
+            path = folder / 'level.gunkata.zip'
+            body = path.read_bytes()
+            path.write_bytes(body + self.audio[:2000] if place == 'after' else self.audio[:2000] + body)
+            self.seal(folder)
+            self.assertIn('zip_hidden_data', self.codes(folder), place)
+        folder = self.copy()
+        (folder / 'cover.png').write_bytes(png() + self.audio[:4096])
+        self.assertEqual(self.codes(folder), ['bad_png'])
+
+    def test_a_wrong_hash_is_found(self):
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest['files'].update(level_sha256='0' * 64))
+        self.assertEqual(self.codes(folder), ['hash_mismatch'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest['files'].update(level_bytes=1))
+        self.assertEqual(self.codes(folder), ['size_mismatch'])
+
+    def test_the_slug_must_be_the_folder_name_and_safe(self):
+        self.assertEqual(self.codes(self.copy('another-name')), ['slug_mismatch'])
+        folder = self.copy('Bad Name')
+        self.edit(folder, lambda manifest: manifest.update(slug='Bad Name'))
+        self.assertEqual(self.codes(folder), ['bad_slug'])
+
+    def test_requires_must_match_the_level_files(self):
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(requires=['obstacleSet:Hidden'],
+                                                           modkit={'game_version': '1.6.0.2'}))
+        self.assertEqual(self.codes(folder), ['requires_mismatch'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(modkit={'game_version': '1.6.0.2'}))
+        self.assertEqual(self.codes(folder), ['modkit_mismatch'])
+        kit = share.pack(level_zip(self.scratch / 'kit.zip', self.audio, title='Kit - Stage', obstacle_set='Hidden'),
+                         self.scratch / 'kit', previews=False)
+        (kit / 'preview-1.png').write_bytes(png())
+        self.edit(kit, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+        self.assertEqual(self.codes(kit), [])
+        self.edit(kit, lambda manifest: manifest.update(requires=[], modkit=None))
+        self.assertEqual(self.codes(kit), ['requires_mismatch'])
+
+    def test_a_missing_preview_is_found(self):
+        folder = self.copy()
+        (folder / 'preview-1.png').unlink()
+        self.assertEqual(self.codes(folder), ['missing_file'])
+        self.edit(folder, lambda manifest: manifest['files'].update(previews=[]))
+        self.assertEqual(self.codes(folder), ['no_preview'])
+        folder = self.copy()
+        (folder / 'preview-1.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 32)
+        self.assertEqual(self.codes(folder), ['bad_png'])
+        (folder / 'preview-1.png').write_bytes(png(8, 8))
+        self.assertEqual(self.codes(folder), ['bad_png'])
+
+    def test_oversize_files_are_found(self):
+        folder = self.copy()
+        with mock.patch.object(share, 'MAX_COVER_BYTES', 50):
+            self.assertEqual(self.codes(folder), ['file_too_large'])
+        with mock.patch.object(share, 'MAX_LEVEL_ZIP_BYTES', 500):
+            self.assertEqual(self.codes(folder), ['file_too_large'])
+        with mock.patch.object(share, 'MAX_FOLDER_BYTES', 500):
+            self.assertEqual(self.codes(folder), ['folder_too_large'])
+        # A small ZIP that unpacks to a great deal is refused from its directory, before anything is read.
+        with zipfile.ZipFile(folder / 'level.gunkata.zip', 'a') as archive:
+            archive.writestr('Map_pad.pw_meta', b' ' * 4_000_000 + b'{}', compress_type=zipfile.ZIP_DEFLATED)
+        self.seal(folder)
+        self.assertLess((folder / 'level.gunkata.zip').stat().st_size, 50_000)
+        with mock.patch.object(share, 'MAX_UNPACKED_BYTES', 1_000_000):
+            self.assertEqual(self.codes(folder), ['zip_too_large'])
+
+    def test_entry_names_that_leave_the_folder_are_found(self):
+        for name in ('../escape.pw_meta', '/abs.pw_meta', 'a/../../b.pw_meta', 'C:\\x.pw_meta'):
+            folder = self.copy()
+            self.rezip(folder, {name: b'{}'})
+            self.assertEqual(self.codes(folder), ['unsafe_entry'], name)
+
+    def test_programs_and_stray_files_are_found(self):
+        folder = self.copy()
+        self.rezip(folder, {'helper.pw_meta': b'MZ\x90\x00' + b'\0' * 64, 'run.sh': b'echo', 'notes.txt': b'hello'})
+        self.assertEqual(self.codes(folder), ['executable_in_level', 'executable_in_level', 'unexpected_entry'])
+        folder = self.copy()
+        (folder / 'song.mp3').write_bytes(b'x')
+        (folder / '.DS_Store').write_bytes(b'x')
+        (folder / 'extra').mkdir()
+        self.assertEqual(self.codes(folder), ['unexpected_file'] * 3)
+
+    def test_a_broken_fingerprint_table_is_found(self):
+        def change(key, value):
+            folder = self.copy()
+            self.edit(folder, lambda manifest: manifest['audio']['fingerprint'].update({key: value}))
+            return self.codes(folder)
+        table = json.loads((self.good / 'manifest.json').read_text())['audio']['fingerprint']['band_table']
+        self.assertEqual(change('band_table', table[:-8]), ['bad_fingerprint'])
+        self.assertEqual(change('band_table', 'not base64!'), ['bad_fingerprint'])
+        self.assertEqual(change('onset_envelope', table), ['bad_fingerprint'])
+        self.assertEqual(change('band_rows', 12), ['bad_fingerprint'])
+        self.assertEqual(change('hop', 240), ['unsupported_fingerprint'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(duration_seconds=95.0))
+        self.assertEqual(self.codes(folder), ['bad_duration'])
+
+    def test_manifest_schema_problems_are_all_reported(self):
+        folder = self.copy()
+
+        def spoil(manifest):
+            del manifest['title']
+            manifest['requires'] = 'none'
+            manifest['files']['level_bytes'] = '12'
+        self.edit(folder, spoil)
+        self.assertEqual(self.codes(folder), ['manifest_missing_key', 'manifest_wrong_type', 'manifest_wrong_type'])
+        self.edit(folder, lambda manifest: manifest.update(format=2, title='T', requires=[]))
+        self.assertIn('manifest_wrong_type', self.codes(folder))
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(format=2))
+        self.assertEqual(self.codes(folder), ['unsupported_format'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest['files'].update(level='../level.gunkata.zip'))
+        self.assertEqual(self.codes(folder), ['bad_file_name'])
+
+    def test_a_folder_with_the_former_archive_name_passes_and_is_still_checked(self):
+        folder = self.copy()
+        (folder / 'level.gunkata.zip').rename(folder / 'level.whipfit.zip')
+        self.edit(folder, lambda manifest: manifest['files'].update(level='level.whipfit.zip'))
+        self.assertEqual(self.codes(folder), [])
+        with open(folder / 'level.whipfit.zip', 'ab') as file:
+            file.write(b'!')
+        self.assertIn('hash_mismatch', self.codes(folder))
+        # One archive only: a second one under the other name is not a file the manifest lists.
+        both = self.copy()
+        shutil.copy(both / 'level.gunkata.zip', both / 'level.whipfit.zip')
+        self.assertEqual(self.codes(both), ['unexpected_file'])
+        missing = self.copy()
+        (missing / 'level.gunkata.zip').unlink()
+        self.assertEqual(self.codes(missing), ['missing_file'])
+
+    def test_the_inspect_check_is_skipped_or_failed_without_the_package(self):
+        with mock.patch.object(share, 'gunkata_command', lambda: None):
+            relaxed = share.validate_folder(self.good)
+            strict = share.validate_folder(self.good, strict=True)
+        self.assertTrue(relaxed['ok'])
+        self.assertEqual([note['code'] for note in relaxed['skipped']], ['inspect_unavailable'])
+        self.assertEqual([problem['code'] for problem in strict['problems']], ['inspect_unavailable'])
+        # A level whose beat file holds no targets is one "gunkata inspect" would not call playable.
+        folder = self.copy()
+        path = folder / 'level.gunkata.zip'
+        with zipfile.ZipFile(path) as archive:
+            entries = {item.filename: archive.read(item) for item in archive.infolist()}
+        entries['Map.pw_beat'] = json.dumps({'version': '0.4', 'beatData': []}).encode()
+        with zipfile.ZipFile(path, 'w') as archive:
+            for name, body in entries.items():
+                archive.writestr(zipfile.ZipInfo(name), body)
+        self.seal(folder)
+        self.edit(folder, lambda manifest: manifest['counts'].update(enemies={'Normal': 0}, obstacles={'Normal': 0}))
+        self.assertEqual(self.codes(folder), ['inspect_failed'])
+
+    def test_command_line_reports_every_folder_and_sets_the_exit_status(self):
+        bad = self.copy('another-name')
+        (bad / 'stray.txt').write_text('x')
+        run = lambda *arguments: subprocess.run([sys.executable, str(TOOL), 'validate', *arguments],
+                                                capture_output=True, text=True)
+        good = run('--strict', str(self.good))
+        self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+        self.assertIn('all passed', good.stdout)
+        both = run('--strict', '--json', str(self.good), str(bad))
+        self.assertEqual(both.returncode, 1)
+        report = json.loads(both.stdout)
+        self.assertFalse(report['ok'])
+        self.assertEqual([level['ok'] for level in report['levels']], [True, False])
+        self.assertEqual(sorted(problem['code'] for problem in report['levels'][1]['problems']),
+                         ['slug_mismatch', 'unexpected_file'])
+        (self.good.parent / 'song.mp3').write_bytes(b'x')
+        try:
+            everything = run('--strict', '--json', '--all', str(self.good.parent))
+        finally:
+            (self.good.parent / 'song.mp3').unlink()
+        self.assertEqual(everything.returncode, 1)
+        self.assertEqual([problem['code'] for problem in json.loads(everything.stdout)['problems']],
+                         ['unexpected_file'])
+        self.assertEqual(run().returncode, 2)
+
+    def test_the_index_is_the_same_bytes_every_time(self):
+        root = self.good.parent
+        try:
+            share.build_index(root)
+            first = (root / 'index.json').read_bytes(), (root / 'index.html').read_bytes()
+            share.build_index(root)
+            self.assertEqual(first, ((root / 'index.json').read_bytes(), (root / 'index.html').read_bytes()))
+            self.assertTrue(share.validate(all_in=root, strict=True)['ok'])
+        finally:
+            (root / 'index.json').unlink()
+            (root / 'index.html').unlink()
+
+
+if __name__ == '__main__':
+    unittest.main()

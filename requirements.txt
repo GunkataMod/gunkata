@@ -1,0 +1,7 @@
+# For the level builder's tools (tools/listen.py, the desktop simulator, the sightline check, sharing).
+# The gunkata package itself needs only Python 3.9 or newer and ffmpeg on the PATH.
+numpy
+scipy
+Pillow
+# Reading the enemy sequences out of your own game file (python3 -m gunkata setup) and the mod kit need
+# UnityPy on Python 3.12, pinned in modkit/requirements.txt. Keep that in its own virtual environment.

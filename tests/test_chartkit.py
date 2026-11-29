@@ -1,0 +1,260 @@
+import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
+import json
+import unittest
+
+from gunkata.chartkit import Chart, SHIELD_PULL, stock_sequences
+from gunkata.export import _receiver_counts
+from gunkata.scenes import ENEMY_SETS, song_scene
+
+DURATIONS = {"derezzed": 105.047, "genesis": 235.009, "emperor": 259.738}
+
+
+def _components(node):
+    yield from node.get("components", ())
+    for child in node.get("children", ()):
+        yield from _components(child)
+
+
+class ChartKitTests(unittest.TestCase):
+    def test_phrase_places_enemies_and_obstacles_on_the_beat(self):
+        chart = Chart(120, 0.17, 60)
+        chart.phrase(8, "n-1 t+2:bsE . |L&nN0 _ s+", mirror=True)
+        rows = {round(float(row["time"]), 3): row for row in chart.beat_data()}
+        first = rows[4.17]["targets"][0]
+        self.assertEqual((first["enemyType"], first["placement"], first["enemySequence"]),
+                         ("Normal", "1,0", "__DefaultEnemySequence"))
+        # A mirrored runner on the right enters from the right.
+        self.assertEqual([v[:6] for v in first["enemyOffset"].split(",")[4::2]], ["0.7071", "-0.707"])
+        # A pop-in is written on the beat it should be shot on and appears a beat earlier.
+        second = rows[4.17]["targets"][1]
+        self.assertEqual((second["enemyType"], second["placement"], second["enemySequence"]),
+                         ("Tough", "-2,0", "BeatSpawn_Stationary_Early"))
+        self.assertEqual(rows[5.67]["obstacles"], [{"type": "Sidestep", "placement": "Right"}])
+        self.assertEqual(rows[5.67]["targets"][0]["distance"], "Near")
+        self.assertEqual(rows[6.17]["obstacles"], [{"type": "LimboShort", "placement": "Center"}])
+
+    def test_shield_guard_uses_the_built_in_recipe(self):
+        chart = Chart(120, 0.17, 60)
+        chart.phrase(8, "s+")
+        guard = chart.beat_data()[0]["targets"][0]
+        offset = [float(v) for v in guard["enemyOffset"].split(",")]
+        self.assertEqual((guard["enemyType"], guard["distance"], guard["placement"], guard["enemySequence"]),
+                         ("Shield", "Middle", "0,0", "__DefaultShieldRun"))
+        # Middle range is 12 m, so the guard finishes its run a metre in front of the rail.
+        self.assertEqual((offset[0], offset[2]), (.5, SHIELD_PULL))
+
+    def test_every_sequence_a_chart_can_name_is_a_stock_sequence(self):
+        from gunkata.chartkit import SEQUENCES
+        names = {sequence["name"] for sequence in stock_sequences()}
+        self.assertLessEqual(set(SEQUENCES.values()), names)
+
+    def test_drift_moves_beats_without_reordering_them(self):
+        chart = Chart(150, 0.07, 120, drift=((0, 0), (100, -.06)))
+        self.assertAlmostEqual(chart.time(50), 0.07 + 50 * .4 - .03)
+        self.assertAlmostEqual(chart.beat_at(chart.time(77.5)), 77.5, places=4)
+
+    def test_receiver_count_multiplies_parts_by_placed_copies(self):
+        part = {"type": "LevelEventReceiver", "EventId": "Go", "ActionType": "ScriptedTweenTrigger"}
+        model = {"key": "Ship", "object": {"name": "Ship", "components": [], "children": [
+            {"name": "A", "components": [part], "children": [{"name": "B", "components": [part], "children": []}]}]}}
+        placed = {"name": "Ship", "point": "0,0,0,0,0,0,1", "scale": "1,1,1"}
+        art = {"propsDictionary": [model], "dynamicProps": [placed],
+               "dynamicCullingRanges": [{"range": "0,1", "members": [placed]}]}
+        self.assertEqual(_receiver_counts(art), {"Go": 4})
+
+
+class SceneTests(unittest.TestCase):
+    def test_song_scenes_build_clean_charts_on_stock_sequences(self):
+        names = {sequence["name"] for sequence in stock_sequences()}
+        for track, duration in DURATIONS.items():
+            with self.subTest(track=track):
+                draft, stage, review = song_scene(track, duration)
+                self.assertNotIn("!", review)
+                self.assertEqual(stage.enemy_set, ENEMY_SETS[track])
+                targets = [t for row in draft["beat_data"] for t in row["targets"]]
+                self.assertGreater(len(targets) * 60 / duration, 52)
+                self.assertLessEqual({t["enemySequence"] for t in targets}, names)
+                for target in targets:
+                    column, row = (int(v) for v in target["placement"].split(","))
+                    self.assertLessEqual(abs(column), 3)
+                    self.assertIn(row, (0, 1, 2))
+                    if row:
+                        # Nobody runs along a perch: raised enemies appear in place.
+                        self.assertIn("Stationary", target["enemySequence"])
+                    if target["enemyType"] == "Shield":
+                        self.assertEqual(column, 0)
+                        self.assertLessEqual(abs(float(target["enemyOffset"].split(",")[0])), .8)
+                raised = sum(int(t["placement"].split(",")[1]) > 0 for t in targets)
+                strikes = sum(t["enemyType"] == "Shield" for t in targets)
+                self.assertGreater(raised, len(targets) * .08)
+                self.assertGreater(strikes, len(targets) * .12)
+                self.assertGreaterEqual(sum(len(row["targets"]) >= 3 for row in draft["beat_data"]), 1)
+                perch_count = sum(member["name"].startswith(("Perch", "Span")) for group in stage.art["staticCullingRanges"]
+                                  for member in group["members"])
+                self.assertGreaterEqual(perch_count, raised * .6)
+                self.assertNotIn("BeatSpawn_Stationary_Early", {t["enemySequence"] for t in targets})
+                self.assertTrue(all(group["members"] for key in ("staticCullingRanges", "dynamicCullingRanges")
+                                    for group in stage.art[key]))
+                times = [float(row["time"]) for row in draft["beat_data"]]
+                self.assertEqual(times, sorted(times))
+                json.dumps(stage.art)
+
+    def test_ships_land_long_before_their_duck_bars(self):
+        from gunkata.grid_chase import FLYOVERS
+
+        draft, stage, _ = song_scene("derezzed", DURATIONS["derezzed"])
+        # The bars under the ships rise at the last moment, which only the Rocks set can do.
+        self.assertEqual(stage.obstacle_set, "Rocks")
+        ducks = {round(float(row["time"]), 2) for row in draft["beat_data"]
+                 if any(o["type"] == "LimboShort" for o in row["dynamicObstacles"])}
+        plain = sum(len(row["obstacles"]) for row in draft["beat_data"])
+        shells = sum(member["name"].startswith("Shell") for group in stage.art["staticCullingRanges"]
+                     for member in group["members"])
+        self.assertEqual(shells, plain)
+        for cue, move, signal, _ in FLYOVERS:
+            self.assertIn(round(move, 2), ducks)
+            self.assertGreaterEqual(move - cue, 4.5)       # down with about three seconds to spare
+            self.assertIn(signal, {name for _, name in stage.events})
+            # Nobody on the floor stands in or beyond the landed ship: they are on pads, or on its wings.
+            for row in draft["beat_data"]:
+                if move - 3.5 < float(row["time"]) <= move:
+                    for target in row["targets"]:
+                        if target["enemyType"] != "Shield":
+                            height = int(target["placement"].split(",")[1]) * 4 + float(target["enemyOffset"].split(",")[1])
+                            self.assertGreater(height, 2)
+
+    def test_a_guard_must_not_run_through_a_later_obstacle(self):
+        chart = Chart(120, 0.0, 60)
+        chart.phrase(8, "|R |L s- . . |L")          # dodge, dodge, punch is fine; the pillar after it is not
+        _, problems = chart.report()
+        self.assertEqual(sum("runs through" in p for p in problems), 1)
+
+    def test_pop_ins_appear_ahead_and_crowding_is_reported(self):
+        chart = Chart(150, 0.0, 60)
+        self.assertEqual(chart.pop_lead, 2)
+        chart.phrase(8, "n0^ . s0&n+2 . n-1&n0&n+1&n+2")
+        self.assertEqual(sorted(round(float(row["time"]), 2) for row in chart.beat_data()), [2.4, 4.0, 4.8])
+        _, problems = chart.report()
+        self.assertTrue(any("strike" in p or "guard" in p for p in problems))
+        self.assertTrue(any("three is a wall" in p for p in problems))
+
+    def test_level_list_fields_are_whole_numbers(self):
+        import io
+        import zipfile
+
+        from gunkata.export import build_scene
+        from test_export import ogg_identification_fixture
+
+        draft, stage, _ = song_scene("emperor", DURATIONS["emperor"])
+        data = build_scene(draft, title="T", stage=stage, audio=ogg_identification_fixture(DURATIONS["emperor"]))
+        level = json.loads(zipfile.ZipFile(io.BytesIO(data)).read("level.pw"))
+        # The game's level list skips a level whose previewTime is not an integer.
+        self.assertIsInstance(level["previewTime"], int)
+
+    def test_a_raised_enemy_must_stand_on_something(self):
+        from gunkata.perches import perches
+
+        chart = Chart(150, 0.07, 60)
+        chart.phrase(8, "n-1^ n0^^ nF+2^ b0^ m-")
+        _, placements = perches("basilica", chart.perches)
+        self.assertEqual(chart.floating(placements), [])
+        # Take one perch away and the enemy that stood on it is reported.
+        self.assertEqual(len(chart.floating(placements[1:])), 1)
+        # A trailing `!` leaves the perch out and is taken as a promise that scenery is there.
+        bare = Chart(150, 0.07, 60)
+        bare.phrase(8, "n0^^!")
+        self.assertEqual((bare.perches, len(bare.on_scenery), bare.floating([])), ([], 1, []))
+        # None of the shipped charts relies on that promise.
+        import inspect
+
+        from gunkata import scenes
+        self.assertNotIn("^!", inspect.getsource(scenes))
+
+    def test_emperor_mod_kit_build_paints_and_hides_while_stock_stays_stock(self):
+        stock_draft, stock, _ = song_scene("emperor", DURATIONS["emperor"])
+        draft, stage, _ = song_scene("emperor", DURATIONS["emperor"], modkit=True)
+        # Stock: the Castle set's own stone, no shells, and no material a stock game lacks.
+        self.assertEqual((stock.obstacle_set, stage.obstacle_set), ("Castle", "Hidden"))
+        self.assertNotIn("LiveMat_Paint", json.dumps(stock.art))
+        self.assertNotIn("LiveMat_Flat", json.dumps(stock.art))
+        self.assertEqual(sum(len(row["dynamicObstacles"]) for row in stock_draft["beat_data"]), 0)
+        self.assertFalse(any(m["name"].startswith("Shell") for g in stock.art["staticCullingRanges"] for m in g["members"]))
+        # Mod kit: the nine obstacles inside dodge props rise unseen (two of them the gate Warhound's foot
+        # and ram bar), every other one has a shell, and the four beam props (three yokes and the lintel)
+        # get the bar's end posts. The ram bar brings its own.
+        painted = json.dumps(stage.art)
+        for name in ("Paint_Blue", "Paint_Red", "Paint_Gold", "Paint_Bone", "Paint_Gunmetal", "Flat_Gold"):
+            self.assertIn("LiveMat_" + name, painted)
+        plain = sum(len(row["obstacles"]) for row in draft["beat_data"])
+        rising = sum(len(row["dynamicObstacles"]) for row in draft["beat_data"])
+        names = [m["name"] for g in stage.art["staticCullingRanges"] for m in g["members"]]
+        self.assertEqual(rising, 9)
+        self.assertEqual(plain + rising, sum(len(row["obstacles"]) for row in stock_draft["beat_data"]))
+        self.assertEqual(sum(n.startswith("ShellBasilicaPiers") for n in names), 4)
+        self.assertEqual(sum(n.startswith("Shell") for n in names), plain + 4)
+        self.assertIn("ImperiumBanner", names)
+
+    def test_warhound_guns_show_a_flash_and_a_tracer_with_each_recoil(self):
+        from gunkata.imperium_stage import GATE_TITAN_SIGNAL, MUZZLES, STRIDER_SIGNAL, gate_titan_prop
+
+        _, stage, _ = song_scene("emperor", DURATIONS["emperor"])
+        counts = _receiver_counts(stage.art)
+        # Torso, head, two arms, and a flash and a tracer for each arm.
+        self.assertEqual(counts[GATE_TITAN_SIGNAL], 8)
+        self.assertEqual(counts[STRIDER_SIGNAL], 12)
+
+        def scripts(node, found):
+            for part in node.get("components", ()):
+                if part["type"] == "ScriptedTween":
+                    found[node["name"]] = part["Script"]
+            for child in node.get("children", ()):
+                scripts(child, found)
+            return found
+
+        found = scripts(gate_titan_prop()["object"], {})
+        for label, wait in (("R", 0), ("L", .8)):
+            recoil, flash, tracer = (found[f"Titan{part}{label}"].rstrip(";").split(";") for part in ("Arm", "Flash", "Tracer"))
+            if wait:
+                self.assertEqual((recoil[0], flash[0], tracer[0]), ("W0.8",) * 3)
+            start = 1 if wait else 0
+            # The tracer leaves from the muzzle and flies straight along the barrel.
+            muzzle = [float(v) for v in tracer[start + 5].split(",")]
+            far = [float(v) for v in tracer[start + 6].split(",")]
+            self.assertEqual(muzzle, list(MUZZLES[label][0]))
+            self.assertEqual(far[:2], muzzle[:2])
+            self.assertGreaterEqual(muzzle[2] - far[2], 40 / 1.3)
+            # Every part's cycle is the same length, so shot seven is still in step.
+            def cycle(fields):
+                total, i = 0.0, start
+                while i < len(fields) and total < 1.6 - 1e-6:
+                    if fields[i][0] == "W":
+                        total += float(fields[i][1:]); i += 1
+                    else:
+                        total += float(fields[i + 3]); i += 4
+                return round(total, 4)
+            self.assertEqual((cycle(recoil), cycle(flash), cycle(tracer)), (1.6, 1.6, 1.6))
+
+    def test_emperor_stages_the_imperial_models(self):
+        _, stage, _ = song_scene("emperor", DURATIONS["emperor"])
+        keys = {model["key"] for model in stage.art["propsDictionary"]}
+        self.assertLessEqual({"ImperiumThunderhawk", "ImperiumWarhoundStrider", "ImperiumWarhoundGate"}, keys)
+        # No Marine statues beside the route: the mod kit's enemies are Marines, and a statue reads as a target.
+        self.assertNotIn("ImperiumMarine", json.dumps(stage.art))
+        self.assertNotIn("FortressFractureCarrier", keys)
+        counts = _receiver_counts(stage.art)
+        # Flight path, bank, five thrown sections, five tumbles, the blast and the missile's flash.
+        self.assertEqual(counts["ImperiumHawkInbound"], 2)
+        self.assertEqual(counts["ImperiumHawkBreaks"], 12)
+        # The missile, its trail and its launch: in the air for a second or so and gone on the hit.
+        from gunkata.imperium_stage import HAWK_BREAKS, MISSILE_FLIGHT
+        self.assertEqual(counts["ImperiumHawkMissile"], 3)
+        launch, = [at for at, name in stage.events if name == "ImperiumHawkMissile"]
+        self.assertTrue(1.0 <= MISSILE_FLIGHT <= 1.5)
+        self.assertAlmostEqual(launch + .01 + MISSILE_FLIGHT, HAWK_BREAKS, places=3)
+        hawk, = [m for m in stage.art["propsDictionary"] if m["key"] == "ImperiumThunderhawk"]
+        script, = [c["Script"] for c in _components(hawk["object"]) if c.get("Name") == "ImperiumHawkMissileHawkMissile"]
+        self.assertEqual(sum(float(v) for v in script.rstrip(";").split(";")[3::4][:2]), .01 + MISSILE_FLIGHT)
+
+
+if __name__ == "__main__":
+    unittest.main()

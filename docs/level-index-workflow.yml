@@ -1,0 +1,130 @@
+# Sample workflow for the level index repository. It does nothing while it sits in docs/ here.
+#
+# To use it:
+#   1. Copy this file to .github/workflows/levels.yml in the index repository.
+#   2. Replace the two placeholders under "env": OWNER/gunkata and GUNKATA_REF.
+#      GUNKATA_REF should be a full commit hash of the gunkata repository, so a change to the
+#      tool cannot change what this workflow accepts until someone edits this line.
+#      The gunkata repository must be public; this workflow uses no secrets.
+#   3. In the index repository: Settings > Pages > Source: "GitHub Actions".
+#   4. Change "main" below if the default branch has another name.
+#
+# docs/sharing.md ("The public index") describes the repository this runs in.
+name: Levels
+
+on:
+  pull_request:          # never pull_request_target: a pull request's files are untrusted
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GUNKATA_REPOSITORY: OWNER/gunkata     # PLACEHOLDER
+  GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
+
+jobs:
+  check:
+    name: Check the changed levels
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the pull request, merged with its base
+        uses: actions/checkout@v4
+        with:
+          path: index
+          fetch-depth: 2                # the merge commit and the base it was merged into
+          persist-credentials: false
+      - name: Get the tool
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GUNKATA_REPOSITORY }}
+          ref: ${{ env.GUNKATA_REF }}
+          path: gunkata
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate the level folders this pull request touches
+        working-directory: index
+        # File names come from the pull request. They are read by Python from git's
+        # NUL-separated output and passed as arguments, never pasted into a shell line.
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          changed = subprocess.run(['git', 'diff', '--name-only', '-z', 'HEAD^1', 'HEAD'],
+                                   check=True, capture_output=True).stdout.split(b'\0')
+          tops = sorted({os.fsdecode(name).split('/')[0] for name in changed if name})
+          folders = [top for top in tops if not top.startswith('.') and os.path.isdir(top)]
+          removed = [top for top in tops if not os.path.lexists(top)]
+          outside = [top for top in tops if top not in folders and os.path.lexists(top)]
+          print('Level folders changed:', len(folders), '- removed:', len(removed), '- other paths:', len(outside))
+          if outside:
+              # Shown on the pull request. A maintainer decides; see docs/sharing.md.
+              print('::warning::This pull request changes files outside level folders. Review them by hand.')
+          if not folders:
+              sys.exit(0)
+          tool = os.path.join('..', 'gunkata', 'tools', 'share_level.py')
+          sys.exit(subprocess.call([sys.executable, tool, 'validate', '--strict',
+                                    *('./' + folder for folder in folders)]))
+          PY
+
+  build:
+    name: Check everything and build the site
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: index
+          persist-credentials: false
+      - name: Get the tool
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GUNKATA_REPOSITORY }}
+          ref: ${{ env.GUNKATA_REF }}
+          path: gunkata
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate every level folder
+        run: python3 gunkata/tools/share_level.py validate --strict --all index
+      - name: Copy the level folders and build the index
+        # Only level folders are published. Their names passed validation as slugs.
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          for folder in index/*/; do
+            if [ -f "${folder}manifest.json" ]; then
+              cp -R "${folder%/}" "$RUNNER_TEMP/site/"
+            fi
+          done
+          python3 gunkata/tools/share_level.py index "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  publish:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

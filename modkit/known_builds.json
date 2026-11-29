@@ -1,0 +1,19 @@
+{
+ "note": "sha256 of main.2105.com.cloudheadgames.pistolwhip.obb for the files the mod kit and the app recognise without being told. Only hashes: no game data. A build made on a player's computer is described by the JSON the patcher writes beside it, so it does not need to be listed here.",
+ "supported_game_version": "1.6.0.2",
+ "reference_builds": {"note": "What this kit's source builds from the original file, and the digest of kit/pinned_models/ they were built from. modkit/test_cli.py checks both.",
+  "pinned_models_sha256": "1807ccdadc9bba68d39f65fe4b8aaa6fc632c1cc250b9037ed3284a221962e21",
+  "default": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
+  "gun_entry": "8f0d0db79edaef1b9f5d6ec483c5005eafa830d5b5c83dba9839a001b6481370"},
+ "kit_features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"],
+ "files": [
+  {"sha256": "a82f1951e17e89929762d781673158a106d26b1436929284a360ebb3c9ea2a46", "kind": "original", "game_version": "1.6.0.2", "label": "Original game file", "features": []},
+  {"sha256": "446756675755d580e6ab05094da234cc371963b7dfc5f65216766909bb29dff7", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit, first build", "features": ["obstacleSet:Hidden", "materials:Flat"]},
+  {"sha256": "9af1f1d99f0fbb717539b2ecf8f69f6348c54c7439afb7248fa2264667e97188", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with paints", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint"]},
+  {"sha256": "89d41fe1e5889c14290c0489f2226ab25389748dabb23b86e533a6b0958fb755", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with enemy sets", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
+  {"sha256": "b209bc75e84a2f528dd10860c592e837aa53d84c6130db00e491a78183e68ab8", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with enemy sets and the Boltgun entry", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
+  {"sha256": "47a8fd023ce79797bd958a9c80137197e8165b4d817614e6b9dd80915d177590", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with enemy sets and effects", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
+  {"sha256": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with complete enemy sets and effects", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
+  {"sha256": "8f0d0db79edaef1b9f5d6ec483c5005eafa830d5b5c83dba9839a001b6481370", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with complete enemy sets, effects and the Boltgun entry", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]}
+ ]
+}

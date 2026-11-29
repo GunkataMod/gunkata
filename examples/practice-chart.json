@@ -1,0 +1,29 @@
+{
+  "title": "After the Signal",
+  "artist": "Gunkata",
+  "bpm": 120,
+  "offset": 0,
+  "sections": [
+    {"name": "Entry", "start": 0, "end": 8},
+    {"name": "Exchange", "start": 8, "end": 20},
+    {"name": "Exit", "start": 20, "end": 32}
+  ],
+  "actions": [
+    {"at": 2, "kind": "shoot", "lane": "center"},
+    {"at": 4, "kind": "shoot", "lane": "left"},
+    {"at": 6, "kind": "sidestep", "lane": "right"},
+    {"at": 8, "kind": "shoot", "lane": "left", "lead": 0.35},
+    {"at": 8.5, "kind": "punch", "lane": "right", "enemy": "shield"},
+    {"at": 9, "kind": "shoot", "lane": "left", "lead": 0.35},
+    {"at": 9.5, "kind": "punch", "lane": "right", "enemy": "shield"},
+    {"at": 12, "kind": "duck", "lane": "center"},
+    {"at": 14, "kind": "shoot", "lane": "right"},
+    {"at": 15, "kind": "shoot", "lane": "center"},
+    {"at": 15.5, "kind": "shoot", "lane": "left"},
+    {"at": 16.5, "kind": "punch", "lane": "left", "enemy": "shield"},
+    {"at": 20, "kind": "sidestep", "lane": "left"},
+    {"at": 23.5, "kind": "shoot", "lane": "center"},
+    {"at": 24.5, "kind": "punch", "lane": "right"},
+    {"at": 28, "kind": "shoot", "lane": "center", "enemy": "armored"}
+  ]
+}

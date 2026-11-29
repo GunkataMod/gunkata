@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Build a small level library and audio files for the Rust tests, with the repository's own tools.
+
+    make_fixture.py OUTDIR   ->  OUTDIR/library/{index.json, stock-song-arena/, kit-song-arena/}
+                                 OUTDIR/right.wav (the charted song, starting 250 ms late), OUTDIR/wrong.wav
+"""
+import importlib.util
+from pathlib import Path
+import shutil
+import sys
+
+repo = Path(__file__).resolve().parents[3]
+spec = importlib.util.spec_from_file_location('test_share', repo / 'tests' / 'test_share.py')
+helpers = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(helpers)
+share = helpers.share
+
+out = Path(sys.argv[1])
+out.mkdir(parents=True, exist_ok=True)
+ffmpeg = shutil.which('ffmpeg')
+samples = helpers.song(11, 20)
+share.encode_ogg(ffmpeg, samples, helpers.RATE, out / 'charted.ogg')
+audio = (out / 'charted.ogg').read_bytes()
+for title, options in (('Stock Song - Arena', {}), ("Kit Song - Arena", {'obstacle_set': 'Hidden', 'enemy_set': 'Marines'})):
+    level = helpers.level_zip(out / 'level.zip', audio, title=title, **options)
+    share.pack(level, out / 'library', previews=False)
+share.build_index(out / 'library')
+helpers.write_wav(out / 'right.wav', helpers.shifted(samples, 0.25))
+helpers.write_wav(out / 'wrong.wav', helpers.song(12, 20))

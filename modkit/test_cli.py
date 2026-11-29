@@ -1,0 +1,144 @@
+"""The kit's command line without the game: python3 -m unittest discover -s modkit -p 'test_*.py'
+
+Building needs the player's game file, so most of these cover what must hold for any file. One test builds:
+set GUNKATA_ORIGINAL_OBB to the original 1.6.0.2 game file (and run with the Python that has UnityPy and numpy)
+to check that the default build still has the recorded hash. Without the file it is skipped.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gunkata_modkit as cli  # noqa: E402
+
+
+def run(*args):
+    """(exit status, progress messages, result) of one command."""
+    out = io.StringIO()
+    real = cli._REAL_STDOUT
+    cli._REAL_STDOUT = out
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            status = cli.main(list(args))
+    finally:
+        cli._REAL_STDOUT = real
+    records = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert all(record['event'] in ('progress', 'result') for record in records)
+    assert [record['event'] for record in records].count('result') == 1 and records[-1]['event'] == 'result'
+    return status, [record['message'] for record in records[:-1]], records[-1]
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.file = os.path.join(self.dir.name, 'game.obb')
+        with open(self.file, 'wb') as file:
+            file.write(b'not the game')
+        self.digest = hashlib.sha256(b'not the game').hexdigest()
+
+    def test_version_names_the_kit_and_the_one_game_version(self):
+        status, _, result = run('version')
+        self.assertEqual((status, result['ok'], result['game_version']), (0, True, '1.6.0.2'))
+        self.assertEqual(len(result['source_sha256']), 64)
+        self.assertEqual(result['source_sha256'], cli.source_digest(), 'the digest does not depend on when it is asked')
+
+    def test_known_builds_holds_hashes_only(self):
+        known = cli.known_builds()
+        originals = [entry for entry in known['files'] if entry['kind'] == 'original']
+        self.assertEqual([entry['game_version'] for entry in originals], ['1.6.0.2'])
+        for entry in known['files']:
+            self.assertEqual(sorted(entry), ['features', 'game_version', 'kind', 'label', 'sha256'])
+            self.assertRegex(entry['sha256'], '^[0-9a-f]{64}$')
+
+    def test_an_unknown_file_is_unknown(self):
+        status, progress, result = run('status', self.file)
+        self.assertEqual((status, result['kind'], result['sha256'], result['features']), (0, 'unknown', self.digest, []))
+        self.assertTrue(progress)
+
+    def test_a_build_is_recognised_from_the_json_beside_it(self):
+        record = {'format': 1, 'tool': cli.TOOL, 'kit_version': '9.9', 'game_version': '1.6.0.2',
+                  'output_sha256': self.digest, 'features': ['obstacleSet:Hidden']}
+        with open(self.file + '.json', 'w') as file:
+            json.dump(record, file)
+        _, _, result = run('status', self.file)
+        self.assertEqual((result['kind'], result['source'], result['features']), ('patched', 'sidecar', ['obstacleSet:Hidden']))
+        # The JSON describes one exact file: after any change to the file it no longer applies.
+        with open(self.file, 'ab') as file:
+            file.write(b'!')
+        self.assertEqual(run('status', self.file)[2]['kind'], 'unknown')
+        # A JSON written before the project was renamed (tool "whipfit-modkit") is still believed.
+        with open(self.file + '.json', 'w') as file:
+            json.dump(dict(record, tool='whipfit-modkit', output_sha256=hashlib.sha256(b'not the game!').hexdigest()), file)
+        self.assertEqual(run('status', self.file)[2]['kind'], 'patched')
+        # And a JSON from some other tool is not believed.
+        with open(self.file + '.json', 'w') as file:
+            json.dump(dict(record, tool='something-else', output_sha256=hashlib.sha256(b'not the game!').hexdigest()), file)
+        self.assertEqual(run('status', self.file)[2]['kind'], 'unknown')
+
+    def test_only_the_original_game_file_is_patched(self):
+        out = os.path.join(self.dir.name, 'out', 'game.obb')
+        status, _, result = run('build', self.file, out, '--work', os.path.join(self.dir.name, 'work'))
+        self.assertEqual((status, result['ok'], result['code']), (2, False, 'not_original'))
+        self.assertIn('Nothing was written', result['message'])
+        self.assertFalse(os.path.exists(out) or os.path.exists(out + '.json') or os.path.exists(out + '.part'))
+        self.assertEqual(run('build', self.file, self.file, '--work', self.dir.name)[2]['code'], 'same_file')
+
+    def test_verify_needs_the_description_and_matching_hashes(self):
+        other = os.path.join(self.dir.name, 'patched.obb')
+        with open(other, 'wb') as file:
+            file.write(b'patched')
+        self.assertEqual(run('verify', self.file, other, '--work', self.dir.name)[2]['code'], 'no_description')
+        with open(other + '.json', 'w') as file:
+            json.dump({'tool': cli.TOOL, 'input_sha256': self.digest, 'output_sha256': '0' * 64}, file)
+        self.assertEqual(run('verify', self.file, other, '--work', self.dir.name)[2]['code'], 'hash_mismatch')
+        self.assertEqual(run('status', os.path.join(self.dir.name, 'missing'))[2]['code'], 'no_file')
+
+    def test_the_kit_source_names_no_machine(self):
+        kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
+        for name in sorted(name for name in os.listdir(kit) if os.path.isfile(os.path.join(kit, name))):
+            with open(os.path.join(kit, name), encoding='utf-8') as file:
+                text = file.read()
+            for word in ('/Users/', '/home/', 'C:\\Users'):
+                self.assertNotIn(word, text, name)
+
+
+class PinnedModels(unittest.TestCase):
+    """The meshes the kit writes come from kit/pinned_models/, so the patch hashes do not move with level art."""
+
+    def test_the_pinned_model_code_is_the_recorded_one(self):
+        self.assertEqual(cli.pinned_models_digest(), cli.known_builds()['reference_builds']['pinned_models_sha256'],
+                         'kit/pinned_models/ changed: every patch hash changes with it. See kit/pinned_models/__init__.py.')
+
+    def test_the_kit_does_not_import_the_level_package(self):
+        kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
+        for folder, names in ((kit, cli.KIT_SOURCES), (os.path.join(kit, 'pinned_models'), cli.PINNED_MODELS)):
+            for name in names:
+                if name.endswith('.py'):
+                    with open(os.path.join(folder, name), encoding='utf-8') as file:
+                        text = file.read()
+                    self.assertNotRegex(text, r'(?m)^\s*(from|import) gunkata\b', name)
+
+    def test_the_default_build_has_the_recorded_hash(self):
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if not os.path.isfile(original):
+            self.skipTest('set GUNKATA_ORIGINAL_OBB to the original game file to build')
+        try:
+            import numpy, UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('building needs numpy and UnityPy (modkit/requirements.txt)')
+        with tempfile.TemporaryDirectory(dir=os.environ.get('GUNKATA_BUILD_SCRATCH') or None) as scratch:
+            out = os.path.join(scratch, 'out', 'game.obb')
+            status, _, result = run('build', original, out, '--work', os.path.join(scratch, 'work'))
+            self.assertEqual((status, result['ok']), (0, True), result)
+            self.assertEqual(result['output_sha256'], cli.known_builds()['reference_builds']['default'])
+            self.assertEqual(cli.sha256_file(out), result['output_sha256'])
+
+
+if __name__ == '__main__':
+    unittest.main()

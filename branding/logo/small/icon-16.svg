@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <title>Gunkata</title>
+  <rect x="0" y="0" width="16" height="16" rx="3.5" fill="#12161F"/>
+  <polygon points="5,2 13,2 13,5 6,5 5,6 5,10 6,11 10,11 10,14 5,14 2,11 2,5" fill="#2BE4FF"/>
+  <polygon points="9,7 14,7 14,14 11,14 11,9 9,9" fill="#F3F7FA"/>
+  <polygon points="6,7 8,7 8,9 6,9" fill="#FF5A24"/>
+</svg>

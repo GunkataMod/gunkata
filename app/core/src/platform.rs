@@ -1,0 +1,171 @@
+//! Everything that differs between macOS, Windows and Linux lives in this file.
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub const HOME_VARS: [&str; 2] = ["HOME", "USERPROFILE"];
+
+pub fn home() -> Option<PathBuf> {
+    HOME_VARS.iter().find_map(|name| env::var_os(name)).map(PathBuf::from)
+}
+
+/// `adb` on Unix, `adb.exe` on Windows.
+pub fn exe(name: &str) -> String {
+    if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
+}
+
+/// A command that does not flash a console window on Windows.
+pub fn command(program: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
+/// Where the app keeps settings, downloads, the game-file backup and patcher output.
+pub fn data_dir() -> PathBuf {
+    if let Some(custom) = env::var_os("GUNKATA_APP_DATA") {
+        return PathBuf::from(custom);
+    }
+    let home = home().unwrap_or_else(|| PathBuf::from("."));
+    let (base, name, legacy) = if cfg!(target_os = "macos") {
+        (home.join("Library/Application Support"), "Gunkata", "WhipFit")
+    } else if cfg!(windows) {
+        (env::var_os("APPDATA").map(PathBuf::from).unwrap_or(home), "Gunkata", "WhipFit")
+    } else {
+        (env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share")), "gunkata", "whipfit")
+    };
+    pick_data_dir(&base, name, legacy)
+}
+
+/// The data folder under `base`: `name`, unless only the folder the app used under its former
+/// name (`legacy`) exists. That one holds the saved original game file, so it stays in use where it is.
+pub fn pick_data_dir(base: &Path, name: &str, legacy: &str) -> PathBuf {
+    let (current, old) = (base.join(name), base.join(legacy));
+    if !current.exists() && old.is_dir() { old } else { current }
+}
+
+/// Folders searched in addition to PATH. A desktop app started from the Dock or the Start
+/// menu does not see the PATH a terminal has, so the usual install locations are listed.
+fn common_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let home = home();
+    if cfg!(windows) {
+        for (variable, tail) in [("LOCALAPPDATA", "Android\\Sdk\\platform-tools"), ("APPDATA", "SideQuest\\platform-tools"),
+                                 ("USERPROFILE", "platform-tools"), ("USERPROFILE", "scoop\\shims"),
+                                 ("ProgramData", "chocolatey\\bin"), ("LOCALAPPDATA", "Microsoft\\WinGet\\Links")] {
+            if let Some(base) = env::var_os(variable) {
+                dirs.push(PathBuf::from(base).join(tail));
+            }
+        }
+        dirs.push(PathBuf::from("C:\\platform-tools"));
+    } else {
+        if let Some(home) = &home {
+            if cfg!(target_os = "macos") {
+                dirs.push(home.join("Library/Android/sdk/platform-tools"));
+                dirs.push(home.join("Library/Application Support/SideQuest/platform-tools"));
+            } else {
+                dirs.push(home.join("Android/Sdk/platform-tools"));
+                dirs.push(home.join(".config/SideQuest/platform-tools"));
+            }
+            dirs.push(home.join("platform-tools"));
+            dirs.push(home.join(".local/bin"));
+        }
+        for fixed in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/opt/local/bin"] {
+            dirs.push(PathBuf::from(fixed));
+        }
+    }
+    dirs
+}
+
+/// Every folder a tool may be in: the Android SDK variables, PATH, then the usual places.
+pub fn search_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for variable in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Some(root) = env::var_os(variable) {
+            dirs.push(PathBuf::from(root).join("platform-tools"));
+        }
+    }
+    if let Some(path) = env::var_os("PATH") {
+        dirs.extend(env::split_paths(&path));
+    }
+    dirs.extend(common_dirs());
+    dirs
+}
+
+static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Tell the core where the app's bundled files are. The window calls this once at start with Tauri's resource folder.
+pub fn set_resource_dir(dir: PathBuf) {
+    let _ = RESOURCES.set(dir);
+}
+
+/// Folders the files shipped inside the app may be in: `GUNKATA_RESOURCES`, what the window reported,
+/// then where each system's package puts them relative to the program.
+fn resource_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(custom) = env::var_os("GUNKATA_RESOURCES") {
+        dirs.push(PathBuf::from(custom));
+    }
+    if let Some(dir) = RESOURCES.get() {
+        dirs.push(dir.clone());
+    }
+    if let Some(folder) = env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
+        dirs.push(folder.join("../Resources"));            // macOS: Gunkata.app/Contents/MacOS/gunkata-app
+        dirs.push(folder.join("../lib/Gunkata"));          // Linux packages: /usr/bin/gunkata-app
+        dirs.push(folder.clone());                         // Windows: beside the program
+    }
+    dirs
+}
+
+/// First existing file at `relative` (`/` separated) under one of `dirs`.
+pub fn find_resource(dirs: &[PathBuf], relative: &str) -> Option<PathBuf> {
+    dirs.iter().map(|dir| dir.join(relative)).find(|candidate| candidate.is_file())
+}
+
+/// A file shipped inside the app, by its path under the resource folder.
+pub fn resource(relative: &str) -> Option<PathBuf> {
+    find_resource(&resource_dirs(), relative)
+}
+
+/// The adb that ships inside the app (Android platform-tools, Apache 2.0).
+pub fn bundled_adb() -> Option<PathBuf> {
+    resource(&format!("platform-tools/{}", exe("adb")))
+}
+
+/// The frozen mod-kit patcher that ships inside the app.
+pub fn bundled_modkit_helper() -> Option<PathBuf> {
+    resource(&format!("helper/gunkata-modkit/{}", exe("gunkata-modkit")))
+}
+
+/// First existing file called `name` (with `.exe` on Windows) in `dirs`.
+pub fn find_in(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+    let file = exe(name);
+    dirs.iter().map(|dir| dir.join(&file)).find(|candidate| candidate.is_file())
+}
+
+pub fn find_tool(name: &str) -> Option<PathBuf> {
+    find_in(name, &search_dirs())
+}
+
+pub const PLATFORM_TOOLS_URL: &str = "https://developer.android.com/tools/releases/platform-tools";
+
+/// How to get adb on this system, as steps for a person. Only needed when the copy inside the app is
+/// missing (a build made without it): the app never downloads anything.
+pub fn adb_install_help() -> Vec<String> {
+    let mut steps = vec![format!("Download \"SDK Platform-Tools\" for your system from Google: {PLATFORM_TOOLS_URL}")];
+    if cfg!(target_os = "macos") {
+        steps.push("Unzip it, for example into your home folder, so that ~/platform-tools/adb exists. With Homebrew you can instead run: brew install android-platform-tools".into());
+    } else if cfg!(windows) {
+        steps.push("Unzip it, for example to C:\\platform-tools, so that C:\\platform-tools\\adb.exe exists.".into());
+        steps.push("If the headset is not listed afterwards, install Meta's \"Oculus ADB Drivers\" from developers.meta.com.".into());
+    } else {
+        steps.push("Unzip it into your home folder, or install your distribution's package (android-tools, adb or android-sdk-platform-tools).".into());
+    }
+    steps.push("Press \"Look again\", or use \"Choose adb...\" and pick the file yourself.".into());
+    steps
+}

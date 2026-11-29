@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Gunkata - Muzzle G</title>
+  <g>
+    <polygon points="382,232 724,232 740.5,356 433.4,356" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="382,232 433.4,356 356,433.4 232,382" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="232,382 356,433.4 356,590.6 232,642" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="232,642 356,590.6 433.4,668 382,792" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="382,792 433.4,668 625.5,668 642,792" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="518,457 747.3,457 762,567 532.7,567" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="582,567 762,567 792,792 672,792 650.7,632" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="439,464 487,512 439,560 391,512" fill="#000000" stroke="#000000" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+</svg>

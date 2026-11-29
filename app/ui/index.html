@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gunkata</title>
+  <link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav>
+    <h1><img src="brand/lockup.svg" alt="Gunkata"></h1>
+    <button data-page="device" class="tab">Device</button>
+    <button data-page="library" class="tab">Library</button>
+    <button data-page="installed" class="tab">Installed</button>
+    <button data-page="modkit" class="tab">Mod kit</button>
+    <button data-page="settings" class="tab">Settings</button>
+    <div id="headset-chip" class="chip">No headset</div>
+  </nav>
+  <main>
+    <section id="page-setup" class="page"></section>
+    <section id="page-device" class="page"></section>
+    <section id="page-library" class="page"></section>
+    <section id="page-installed" class="page"></section>
+    <section id="page-modkit" class="page"></section>
+    <section id="page-settings" class="page"></section>
+  </main>
+  <script src="view.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

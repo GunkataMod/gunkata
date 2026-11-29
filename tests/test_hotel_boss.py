@@ -1,0 +1,147 @@
+import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
+import unittest
+
+from gunkata.hotel_boss import AHEAD, GUN, REACH_X, SIDE_X, burst
+from gunkata.hotel_dressing import NARROW, WALL, Palette
+from gunkata.hotel_stunts import hotel_plan, stunt_pieces
+from gunkata.scenes import GENESIS_BLAST, GENESIS_DROP, genesis_chart
+
+DURATION = 235.0
+
+
+def _tweens(node, found):
+    for component in node.get('components', ()):
+        if component['type'] == 'ScriptedTween':
+            found[node['name']] = component['Script']
+    for child in node.get('children', ()):
+        _tweens(child, found)
+    return found
+
+
+def _seconds(script):
+    total = 0.0
+    parts = script.strip(';').split(';')
+    index = 0
+    while index < len(parts):
+        if parts[index].startswith('W'):
+            total += float(parts[index][1:])
+            index += 1
+        else:
+            total += float(parts[index + 3])
+            index += 4
+    return total
+
+
+class HotelBossTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.chart = genesis_chart(DURATION)
+        cls.plan, cls.stunts = hotel_plan(cls.chart, GENESIS_DROP, GENESIS_BLAST, DURATION)
+        cls.models, cls.active, cls.events = stunt_pieces(cls.stunts)
+
+    def test_bursts_walk_toward_the_player_and_stay_out_of_the_lane(self):
+        boss = self.stunts['heli_boss']
+        self.assertLess(REACH_X, -6.45)                      # short of column 2, far from the lane
+        self.assertGreater(REACH_X, SIDE_X + GUN[0])
+        for shots, (lo, hi) in zip(boss['bursts'], boss['glass']):
+            self.assertGreaterEqual(len(shots), 6)
+            lands = [z for _, _, z in shots]
+            self.assertEqual(lands, sorted(lands, reverse=True))
+            for at, _, z in shots:
+                self.assertTrue(lo <= z <= hi)
+                self.assertGreater(z, at * 3 + 3)            # always ahead of the player, where it is seen
+
+    def test_glass_stops_short_of_the_crash_and_is_left_out_of_the_lining(self):
+        boss, (_, crash_z, span) = self.stunts['heli_boss'], self.stunts['heli_crash']
+        self.assertLessEqual(boss['glass'][0][1], boss['glass'][1][0] + 1e-6)
+        self.assertLessEqual(boss['glass'][1][1], crash_z + span[0] + 1e-6)
+        for lo, hi in boss['glass']:
+            self.assertTrue(any(side == -1 and a <= lo + .2 and b >= hi - .2 for side, a, b in self.plan['open']))
+
+    def test_first_burst_ends_before_the_pillar_and_the_flight_is_in_order(self):
+        boss = self.stunts['heli_boss']
+        m = GENESIS_DROP
+        self.assertAlmostEqual(boss['bursts'][0][0][0], self.chart.time(m + 264), places=3)
+        self.assertLess(boss['bursts'][0][-1][0], self.chart.time(m + 266))
+        self.assertLess(boss['bursts'][1][-1][0], self.chart.time(m + 284))      # done before the last strikes
+        times = [key[0] for key in boss['keys']]
+        self.assertEqual(times, sorted(times))
+        self.assertLess(times[-1], self.stunts['heli_crash'][0] - .95)           # gone before the crash prop moves
+        # While it fires it is level with its station outside the wall.
+        for shots in boss['bursts']:
+            for at, _, _ in shots:
+                before = max(key for key in boss['keys'] if key[0] <= at)
+                after = min(key for key in boss['keys'] if key[0] >= at)
+                self.assertEqual((before[1], after[1]), (SIDE_X, SIDE_X))
+        self.assertLess(SIDE_X, -WALL)
+        self.assertGreater(AHEAD, 5)
+
+    def test_gun_tracer_and_flash_share_one_clock(self):
+        model = next(m for m in self.models if m['key'] == 'HotelHeliStrafe')
+        scripts = _tweens(model['object'], {})
+        gun, tracer, muzzle = (_seconds(scripts['HotelHeliStrafe' + part]) for part in ('Gun', 'Tracer', 'Muzzle'))
+        self.assertAlmostEqual(gun, tracer, places=2)
+        self.assertAlmostEqual(gun, muzzle, places=2)
+        shots = sum(len(b) for b in self.stunts['heli_boss']['bursts'])
+        self.assertEqual(scripts['HotelHeliStrafeTracer'].count('SHotelHeliStrafeTracer'), 2 * shots)
+
+    def test_rappel_roof_light_is_over_the_two_who_drop(self):
+        m = GENESIS_DROP
+        lead = self.chart.pop_lead
+        seconds = self.chart.time(m + 276 - lead)
+        self.assertTrue(any(abs(at - (seconds - .28)) < 1e-6 for at, _ in self.chart.skylights))
+        boss = self.stunts['heli_boss']
+        over = [key for key in boss['keys'] if key[2] > 10 and abs(key[1]) < 3]
+        self.assertTrue(over and over[0][0] < seconds < over[-1][0])             # it is over the roof as they drop
+
+    def test_service_doors_open_behind_the_toughs(self):
+        doors = self.chart.service_doors
+        self.assertEqual([side for _, side, _ in doors], [-1, 1])
+        placed = {m[0]['name']: m[0]['point'] for m in self.active if m[0]['name'].startswith('HotelServiceDoor')}
+        self.assertEqual(len(placed), 2)
+        for (at, side, z), point in zip(doors, placed.values()):
+            x, _, pz = (float(v) for v in point.split(',')[:3])
+            self.assertAlmostEqual(x, side * NARROW)
+            self.assertAlmostEqual(pz, z, places=3)
+            self.assertTrue(any(abs(at - .35 - when) < 1e-6 for when, name in self.events if 'ServiceDoor' in name))
+        service, service_end = self.plan['service']
+        for _, _, z in doors:
+            self.assertTrue(service + 2 < z < service_end - 2)
+
+    def test_life_stands_outside_the_room(self):
+        _, dance_z, _ = self.stunts['dance']
+        self.assertTrue(any(side == 1 and a < dance_z < b for side, a, b in self.plan['open']))
+        self.assertTrue(self.plan['drop'] < dance_z < self.plan['corridor'][0])
+        self.assertGreaterEqual(len(self.stunts['traffic']), 4)
+        service_end = self.plan['service'][1]
+        for at, side, _ in self.stunts['traffic']:
+            self.assertGreater(at * 3, service_end)                              # only once the player is in the garage
+        from gunkata.hotel_life import TRAFFIC_X
+
+        self.assertGreater(TRAFFIC_X, 10.5)                                      # beyond the parked cars
+
+    def test_stock_build_uses_only_stock_materials(self):
+        from gunkata.hotel_boss import heli_strafe, strafe_glass
+        from gunkata.hotel_life import dance_room, service_door, traffic_car
+
+        p = Palette(False)
+        boss = self.stunts['heli_boss']
+        models = [heli_strafe('s', boss['keys'][0][0], boss['origin'], boss['keys'], boss['bursts'], p),
+                  strafe_glass('G', 's', (-8, 8), [(0, .1)], p), dance_room('s', .5, p),
+                  service_door('D', 's', 1, p), traffic_car('T', 's', 1, True, 9, p.black, p)]
+
+        def materials(node, found):
+            for component in node.get('components', ()):
+                found.update(component.get('materials', ()))
+            for child in node.get('children', ()):
+                materials(child, found)
+            return found
+
+        for model in models:
+            for material in materials(model['object'], set()):
+                self.assertNotIn('Paint', material)
+                self.assertNotIn('Flat', material)
+
+
+if __name__ == '__main__':
+    unittest.main()

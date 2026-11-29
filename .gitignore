@@ -1,0 +1,29 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+local-scenes/
+*.zip
+
+# Read from the player's own game by `python3 -m gunkata setup`; never committed.
+local-data/
+# Game files, audio and anything built from them stay out of the repository.
+*.obb
+*.apk
+*.unity3d
+*.bnk
+*.wem
+*.mp3
+*.ogg
+*.wav
+*.flac
+*.m4a
+# Build outputs (app/.gitignore covers the app's own).
+node_modules/
+target/
+*.egg-info/
+.pytest_cache/
+
+# A decoder for the game's own music files, used once for the study in docs/music_to_chart.md.
+# Kept out of the public repository: this project does not help anyone extract the game's songs.
+tools/official_study/wem2ogg.py

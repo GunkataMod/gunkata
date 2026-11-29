@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1134.3 320" width="1134.3" height="320">
+  <title>Gunkata - Kata Stance</title>
+  <g transform="translate(42 42) scale(0.39104) translate(-194.6 -210.2)">
+    <polygon points="535.5,624.2 646.3,717.5 685,678.1 589.7,569.1" fill="#A32604" stroke="#A32604" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="635.1,706.3 750.1,808.4 776.2,782.3 674.1,667.3" fill="#A32604" stroke="#A32604" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="748.4,780.6 829.4,813.8 754,813.8" fill="#A32604" stroke="#A32604" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="469.1,564.9 367.9,651.4 404,700.1 516.2,628.4" fill="#CC3206" stroke="#CC3206" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="358.4,642.6 426.4,688.6 394.2,795.4 355.6,795.4 351,688.6" fill="#A32604" stroke="#A32604" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="316,813.8 389.6,782.5 397,813.8" fill="#A32604" stroke="#A32604" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="441.2,374 610.4,374 525.8,469.7" fill="#F0420C" stroke="#F0420C" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="441.2,374 525.8,469.7 479.8,569" fill="#CC3206" stroke="#CC3206" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="610.4,374 575.5,569 525.8,469.7" fill="#A32604" stroke="#A32604" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="479.8,569 525.8,469.7 575.5,569 599.4,616.9 452.2,616.9" fill="#CC3206" stroke="#CC3206" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="525.8,245.2 568.1,271 562.6,328 525.8,350.1 490.8,328 483.5,271" fill="#F0420C" stroke="#F0420C" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="452.2,366.6 294,374 294,407.1 452.2,414.5" fill="#CC3206" stroke="#CC3206" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="593,413 690.3,443.7 703.6,407.4 609.4,368.1" fill="#CC3206" stroke="#CC3206" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="715.2,427.2 721.7,323.9 690.5,321.1 678.6,423.9" fill="#F0420C" stroke="#F0420C" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="194.6,370.3 303.2,370.3 303.2,399.8 194.6,399.8" fill="#0B0D12" stroke="#0B0D12" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="266.4,399.8 303.2,399.8 308.7,440.2 277.4,440.2" fill="#0B0D12" stroke="#0B0D12" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="691.4,210.2 720.8,210.2 720.8,326.2 691.4,326.2" fill="#0B0D12" stroke="#0B0D12" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="720.8,289.4 761.3,294.9 757.6,324.3 720.8,324.3" fill="#0B0D12" stroke="#0B0D12" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(354.2 104) scale(1.12000)" fill="#0B0D12" fill-rule="evenodd">
+    <path d="M14,0 L80,0 L80,18 L21.5,18 L18,21.5 L18,78.5 L21.5,82 L62,82 L62,59 L40,59 L40,41 L80,41 L80,86 L66,100 L14,100 L0,86 L0,14Z"/>
+    <path d="M102,0 L120,0 L120,78.5 L123.5,82 L158.5,82 L162,78.5 L162,0 L180,0 L180,86 L166,100 L116,100 L102,86Z"/>
+    <path d="M201,100 L201,0 L222,0 L263,69.5 L263,0 L281,0 L281,100 L260,100 L219,30.5 L219,100Z"/>
+    <path d="M303,0 L321,0 L321,38.5 L356,0 L381,0 L341.9,43 L383,100 L360.5,100 L329.4,56.8 L321,66 L321,100 L303,100Z"/>
+    <path d="M395,100 L434,0 L444,0 L483,100 L463,100 L456,82 L422,82 L415,100Z M428.3,66 L449.7,66 L439,38.5Z"/>
+    <path d="M489,0 L565,0 L565,18 L536,18 L536,100 L518,100 L518,18 L489,18Z"/>
+    <path d="M571,100 L610,0 L620,0 L659,100 L639,100 L632,82 L598,82 L591,100Z M604.3,66 L625.7,66 L615,38.5Z"/>
+  </g>
+</svg>

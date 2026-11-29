@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1122.1 320" width="1122.1" height="320">
+  <title>Gunkata - Muzzle G</title>
+  <g transform="translate(42 42) scale(0.42143) translate(-232 -232)">
+    <polygon points="382,232 724,232 740.5,356 433.4,356" fill="#2BE4FF" stroke="#2BE4FF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="382,232 433.4,356 356,433.4 232,382" fill="#14B4DA" stroke="#14B4DA" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="232,382 356,433.4 356,590.6 232,642" fill="#14B4DA" stroke="#14B4DA" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="232,642 356,590.6 433.4,668 382,792" fill="#0C86AA" stroke="#0C86AA" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="382,792 433.4,668 625.5,668 642,792" fill="#0C86AA" stroke="#0C86AA" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="518,457 747.3,457 762,567 532.7,567" fill="#F3F7FA" stroke="#F3F7FA" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="582,567 762,567 792,792 672,792 650.7,632" fill="#C5D0DA" stroke="#C5D0DA" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="439,464 487,512 439,560 391,512" fill="#FF5A24" stroke="#FF5A24" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(342 104) scale(1.12000)" fill="#F3F7FA" fill-rule="evenodd">
+    <path d="M14,0 L80,0 L80,18 L21.5,18 L18,21.5 L18,78.5 L21.5,82 L62,82 L62,59 L40,59 L40,41 L80,41 L80,86 L66,100 L14,100 L0,86 L0,14Z"/>
+    <path d="M102,0 L120,0 L120,78.5 L123.5,82 L158.5,82 L162,78.5 L162,0 L180,0 L180,86 L166,100 L116,100 L102,86Z"/>
+    <path d="M201,100 L201,0 L222,0 L263,69.5 L263,0 L281,0 L281,100 L260,100 L219,30.5 L219,100Z"/>
+    <path d="M303,0 L321,0 L321,38.5 L356,0 L381,0 L341.9,43 L383,100 L360.5,100 L329.4,56.8 L321,66 L321,100 L303,100Z"/>
+    <path d="M395,100 L434,0 L444,0 L483,100 L463,100 L456,82 L422,82 L415,100Z M428.3,66 L449.7,66 L439,38.5Z"/>
+    <path d="M489,0 L565,0 L565,18 L536,18 L536,100 L518,100 L518,18 L489,18Z"/>
+    <path d="M571,100 L610,0 L620,0 L659,100 L639,100 L632,82 L598,82 L591,100Z M604.3,66 L625.7,66 L615,38.5Z"/>
+  </g>
+</svg>

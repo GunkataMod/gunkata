@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1317.2 320" width="1317.2" height="320">
+  <title>Gunkata - Waveform Pistol</title>
+  <g transform="translate(42 42) scale(0.58706) translate(-145.8 -338)">
+    <polygon points="192.5,338 268.5,338 219.1,740 145.8,718" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="292.5,338 368.5,338 322.1,716 248.8,694" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="392.5,338 468.5,338 442.2,552 366.2,552" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="492.5,338 568.5,338 550.1,488 474.1,488" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="592.5,338 668.5,338 653.5,460 577.5,460" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="692.5,338 768.5,338 750.1,488 674.1,488" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="836.3,356 880.2,406 824,456 780.2,406" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(537.1 104) scale(1.12000)" fill="#FFFFFF" fill-rule="evenodd">
+    <path d="M14,0 L80,0 L80,18 L21.5,18 L18,21.5 L18,78.5 L21.5,82 L62,82 L62,59 L40,59 L40,41 L80,41 L80,86 L66,100 L14,100 L0,86 L0,14Z"/>
+    <path d="M102,0 L120,0 L120,78.5 L123.5,82 L158.5,82 L162,78.5 L162,0 L180,0 L180,86 L166,100 L116,100 L102,86Z"/>
+    <path d="M201,100 L201,0 L222,0 L263,69.5 L263,0 L281,0 L281,100 L260,100 L219,30.5 L219,100Z"/>
+    <path d="M303,0 L321,0 L321,38.5 L356,0 L381,0 L341.9,43 L383,100 L360.5,100 L329.4,56.8 L321,66 L321,100 L303,100Z"/>
+    <path d="M395,100 L434,0 L444,0 L483,100 L463,100 L456,82 L422,82 L415,100Z M428.3,66 L449.7,66 L439,38.5Z"/>
+    <path d="M489,0 L565,0 L565,18 L536,18 L536,100 L518,100 L518,18 L489,18Z"/>
+    <path d="M571,100 L610,0 L620,0 L659,100 L639,100 L632,82 L598,82 L591,100Z M604.3,66 L625.7,66 L615,38.5Z"/>
+  </g>
+</svg>
