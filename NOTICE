@@ -65,12 +65,15 @@ verify it.
 
 THE MOD KIT
 
-The mod kit (modkit/, and the Mod kit page of the desktop app) modifies the game data
+The mod kit (modkit/, and the setup step "Patch my game" of the desktop app) modifies the game data
 file of your own installed copy of Pistol Whip on your own headset. It is pinned to
 game version 1.6.0.2 and refuses any other file. It is unofficial and unsupported by
 the game's developer; modifying the game may be against the terms you accepted for
 it. You use it at your own risk. Keep the copy of the original file it asks you to
-keep; restoring that file, or reinstalling the game, undoes the patch.
+keep; restoring that file ("Restore original game" in the app's settings), or
+reinstalling the game, undoes the patch. The desktop app and the public level index carry
+only levels made for a game patched this way; the level builder can also make versions
+for the unmodified game (--stock).
 
 UPDATES AND ADDRESSES
 

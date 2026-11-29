@@ -327,7 +327,7 @@ pub fn check_with(env: &Env, adb: &Adb, purpose: Purpose, reference: &Reference)
             "stock" | "patched" => checks.add("game_file", "pass", file.label),
             "missing" => checks.add("game_file", "fail", "The game's data file is not on the headset. Start Pistol Whip once so it finishes installing."),
             _ => checks.add("game_file", "fail", "The game's data file on this headset is neither the original nor a file Gunkata's mod kit built. \
-                                                  Use \"Restore original\" on the Mod kit page, or reinstall Pistol Whip from the Meta Quest Store."),
+                                                  Use \"Restore original game\" in Settings, or reinstall Pistol Whip from the Meta Quest Store."),
         }
     }
     Ok(finish(env, reference, checks))

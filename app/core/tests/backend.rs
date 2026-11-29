@@ -38,7 +38,7 @@ impl World {
         script(&adb, &format!("#!/bin/sh\nFAKE_ADB_HOME='{}' exec python3 '{}' \"$@\"\n", home.display(), tests.join("fake_adb.py").display()));
         // A stand-in for the frozen mod-kit helper, with the same interface.
         let helper = dir.path().join("gunkata-modkit");
-        script(&helper, &format!("#!/bin/sh\nexport FAKE_PATCHER_LOG='{0}/patcher.log'\nexport FAKE_PATCHER_FAIL=\"$(cat '{0}/patcher-fail' 2>/dev/null)\"\nexport FAKE_PATCHER_GAME=\"$(cat '{0}/patcher-game' 2>/dev/null || echo 1.6.0.2)\"\nexport FAKE_PATCHER_SEQUENCES=\"$(cat '{0}/patcher-sequences' 2>/dev/null)\"\nexec python3 '{1}' \"$@\"\n",
+        script(&helper, &format!("#!/bin/sh\nexport FAKE_PATCHER_LOG='{0}/patcher.log'\nexport FAKE_PATCHER_FAIL=\"$(cat '{0}/patcher-fail' 2>/dev/null)\"\nexport FAKE_PATCHER_GAME=\"$(cat '{0}/patcher-game' 2>/dev/null || echo 1.6.0.2)\"\nexport FAKE_PATCHER_KIT=\"$(cat '{0}/patcher-kit' 2>/dev/null)\"\nexport FAKE_PATCHER_SEQUENCES=\"$(cat '{0}/patcher-sequences' 2>/dev/null)\"\nexec python3 '{1}' \"$@\"\n",
                                  dir.path().display(), tests.join("fake_patcher.py").display()));
         let data = dir.path().join("data");
         fs::create_dir_all(data.join("modkit")).unwrap();
@@ -796,10 +796,27 @@ fn a_mod_kit_level_needs_the_patched_game() {
     let request = install::Request { slug: "kit-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
     let (result, _) = run_install(&world, &request);
     let error = result.unwrap_err();
-    assert_eq!(error.code, "needs_modkit");
-    assert!(error.message.contains("obstacleSet:Hidden") && error.message.contains("enemySet:Marines"));
-    assert!(error.hint.contains("Patch my game"));
+    // Not set up: the window leads into the setup step.
+    assert_eq!(error.code, "needs_setup");
+    assert!(error.hint.contains("Set up Gunkata on your game") && error.hint.contains("original game file"), "{}", error.hint);
     assert!(!world.calls().contains("push"));
+
+    // An older kit on the game: the level names exactly what is missing, and the update is a re-patch from the backup.
+    fs::write(world.dir.path().join("patcher-kit"), "old").unwrap();
+    patch(&world, None).0.unwrap();
+    let error = run_install(&world, &request).0.unwrap_err();
+    assert_eq!(error.code, "needs_kit_update");
+    assert_eq!(error.message, "This level needs a newer Gunkata than the one on your game. Missing: Marine enemies.");
+    assert!(error.hint.contains("Update Gunkata on your game") && error.hint.contains("0.0.0-old"), "{}", error.hint);
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert_eq!(status.file.features, ["obstacleSet:Hidden", "materials:Flat"]);
+    assert!(status.kit_features.contains(&"enemySet:Marines".to_string()));
+    fs::remove_file(world.dir.path().join("patcher-kit")).unwrap();
+    let backup_before = fs::read(modkit::paths(&world.env.data).backup).unwrap();
+    let (updated, progress) = patch(&world, None);
+    assert!(updated.unwrap().file.features.contains(&"enemySet:Marines".to_string()));
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done", "5:done", "6:done"], "built again by the newer kit, from the backup");
+    assert_eq!(fs::read(modkit::paths(&world.env.data).backup).unwrap(), backup_before);
 
     patch(&world, None).0.unwrap();
     let before = pulls(&world);
@@ -811,9 +828,9 @@ fn a_mod_kit_level_needs_the_patched_game() {
     assert!(modkit::paths(&world.env.data).backup.is_file(), "the backup is never removed");
     assert_eq!(dictionary(&world.levels().join("zip/Kit Song - Arena.zip")), fs::read(fixture.join("built.pw_seq")).unwrap());
 
-    // The player may also insist.
     restore(&world).0.unwrap();
-    assert_eq!(run_install(&world, &install::Request { replace_existing: true, ..request.clone() }).0.unwrap_err().code, "needs_modkit");
+    // The game went back to its original file (a restore, a reinstall, an update): setup is asked for again.
+    assert_eq!(run_install(&world, &install::Request { replace_existing: true, ..request.clone() }).0.unwrap_err().code, "needs_setup");
     run_install(&world, &install::Request { replace_existing: true, ignore_requirements: true, ..request.clone() }).0.unwrap();
 }
 
@@ -1234,11 +1251,11 @@ fn a_built_level_becomes_one_checked_submission_file() {
     let Some(fixture) = fixture() else { return };
     let mut world = World::new(Some("1.6.0.2"));
     world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
-    let draft = submit::Draft { level_zip: fixture.join("built-stock.zip"), source_url: "https://www.youtube.com/watch?v=abc123".into(),
-                                song_title: "Stock Song".into(), artist: "Nobody & Co".into(), mapper: "Tester".into(), description: "Two lines.\nOf text.".into(),
+    let draft = submit::Draft { level_zip: fixture.join("built-kit.zip"), source_url: "https://www.youtube.com/watch?v=abc123".into(),
+                                song_title: "Kit Song".into(), artist: "Nobody & Co".into(), mapper: "Tester".into(), description: "Two lines.\nOf text.".into(),
                                 tags: vec!["Neon Grid".into()], ..Default::default() };
     let described = submit::describe(&draft.level_zip).unwrap();
-    assert_eq!((described.title.as_str(), described.song_title.as_str(), described.artist.as_str()), ("Stock Song - Arena", "Stock Song", "Nobody"));
+    assert_eq!((described.title.as_str(), described.song_title.as_str(), described.artist.as_str()), ("Kit Song - Arena", "Kit Song", "Nobody"));
     assert!((described.seconds - 20.0).abs() < 0.1);
 
     // The app checks that the level uses only the game's own enemy movements, so it needs to have read them.
@@ -1249,11 +1266,11 @@ fn a_built_level_becomes_one_checked_submission_file() {
     let stages = Mutex::new(Vec::new());
     let made = submit::prepare(&world.env, &draft, None, &|text| stages.lock().unwrap().push(text.to_string())).unwrap();
     assert!(made.ok, "{:?}", made.problems);
-    assert_eq!((made.slug.as_str(), made.title.as_str()), ("stock-song-arena", "Stock Song - Arena"));
+    assert_eq!((made.slug.as_str(), made.title.as_str()), ("kit-song-arena", "Kit Song - Arena"));
     let file = Path::new(&made.file);
-    assert_eq!(file.file_name().unwrap(), "stock-song-arena.gunkata-submission.zip");
+    assert_eq!(file.file_name().unwrap(), "kit-song-arena.gunkata-submission.zip");
     let names = zip_names(file);
-    assert_eq!(names, ["stock-song-arena/cover.png", "stock-song-arena/level.gunkata.zip", "stock-song-arena/manifest.json", "stock-song-arena/preview-1.png"]);
+    assert_eq!(names, ["kit-song-arena/cover.png", "kit-song-arena/level.gunkata.zip", "kit-song-arena/manifest.json", "kit-song-arena/preview-1.png"]);
     let manifest: serde_json::Value = serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap();
     assert_eq!(manifest["source"], serde_json::json!({"kind": "link", "url": "https://www.youtube.com/watch?v=abc123"}));
     assert_eq!((manifest["format"].as_u64(), manifest["tags"][0].as_str(), manifest["audio"]["included"].as_bool()), (Some(3), Some("neon-grid"), Some(false)));
@@ -1264,13 +1281,13 @@ fn a_built_level_becomes_one_checked_submission_file() {
         "import importlib.util,sys;s=importlib.util.spec_from_file_location('r',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);slug,files=m.read_submission(open(sys.argv[2],'rb').read());print(slug,' '.join(sorted(files)))")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/index-repo/tools/review.py")).arg(file).output().unwrap();
     assert!(read.status.success(), "{}", String::from_utf8_lossy(&read.stderr));
-    assert_eq!(String::from_utf8_lossy(&read.stdout).trim(), "stock-song-arena cover.png level.gunkata.zip manifest.json preview-1.png");
+    assert_eq!(String::from_utf8_lossy(&read.stdout).trim(), "kit-song-arena cover.png level.gunkata.zip manifest.json preview-1.png");
     // The fingerprint the app computed is one the Python tool accepts: the real song matches the packed level.
     assert!(install::check_audio(&world.env, Path::new(&made.folder), &fixture.join("right.wav")).unwrap().ok);
 
     // The form on the index repository is filled in; the person attaches the file and presses the button.
     let url = &made.issue_url;
-    assert!(url.starts_with("https://github.com/mikecerisano/gunkata-levels/issues/new?template=level-submission.yml&title=Submission%3A%20Stock%20Song%20-%20Arena"), "{url}");
+    assert!(url.starts_with("https://github.com/mikecerisano/gunkata-levels/issues/new?template=level-submission.yml&title=Submission%3A%20Kit%20Song%20-%20Arena"), "{url}");
     for part in ["&source_url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123", "&artist=Nobody%20%26%20Co", "&description=Two%20lines.%0AOf%20text.",
                  "&tags=Neon%20Grid", "&audio_declaration=No%20audio%20in%20the%20file"] {
         assert!(url.contains(part), "{part} in {url}");
@@ -1282,7 +1299,7 @@ fn a_built_level_becomes_one_checked_submission_file() {
     let failed = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
     assert!(!failed.ok && failed.file.is_empty() && failed.issue_url.is_empty());
     assert_eq!(failed.problems.iter().map(|problem| problem.code.as_str()).collect::<Vec<_>>(), ["no_preview"]);
-    assert!(!world.env.data.join("submissions/stock-song-arena.gunkata-submission.zip").exists() || fs::metadata(file).is_ok());
+    assert!(!world.env.data.join("submissions/kit-song-arena.gunkata-submission.zip").exists() || fs::metadata(file).is_ok());
 
     // What is wrong with the form is said before any work is done.
     let bad = |change: &dyn Fn(&mut submit::Draft)| {
@@ -1294,7 +1311,33 @@ fn a_built_level_becomes_one_checked_submission_file() {
     assert_eq!(bad(&|draft| draft.source_url = String::new()), "bad_source");
     assert_eq!(bad(&|draft| draft.include_audio = true), "bad_audio_licence");
     assert_eq!(bad(&|draft| { draft.include_audio = true; draft.licence = "own work".into(); draft.licence_note = "mine".into(); }), "bad_audio_licence");
-    assert_eq!(bad(&|draft| draft.level_zip = fixture.join("library/stock-song-arena/level.gunkata.zip")), "no_audio");
+    assert_eq!(bad(&|draft| draft.level_zip = fixture.join("library/kit-song-arena/level.gunkata.zip")), "no_audio");
+    assert_eq!(bad(&|draft| draft.level_version = "v27".into()), "bad_version");
+}
+
+#[test]
+fn a_stock_game_level_is_refused_for_submission_with_the_reason() {
+    let Some(fixture) = fixture() else { return };
+    let mut world = World::new(Some("1.6.0.2"));
+    world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
+    // Refused as soon as it is chosen, in plain words, with the way to rebuild it.
+    let error = submit::describe(&fixture.join("built-stock.zip")).unwrap_err();
+    assert_eq!(error.code, "stock_level");
+    assert!(error.message.contains("stock-game level") && error.hint.contains("without --stock") && error.hint.contains("game's own tools"), "{} {}", error.message, error.hint);
+    let draft = submit::Draft { level_zip: fixture.join("built-stock.zip"), source_url: "https://example.org/song".into(), ..Default::default() };
+    assert_eq!(submit::prepare(&world.env, &draft, None, &|_| {}).unwrap_err().code, "stock_level");
+    assert!(!world.env.data.join("submissions/kit-song-arena-stock.gunkata-submission.zip").exists());
+    // A level that needs the kit only for its colours is a Gunkata level; the form says what it uses.
+    assert_eq!(submit::describe(&fixture.join("built-paint.zip")).unwrap().requires, ["materials:Paint"]);
+    assert_eq!(submit::describe(&fixture.join("built-kit.zip")).unwrap().requires, ["obstacleSet:Hidden", "enemySet:Marines"]);
+    // The level carries its version into the manifest.
+    fs::create_dir_all(world.env.data.join("sequences")).unwrap();
+    fs::copy(fixture.join("sequences.json"), world.env.data.join("sequences/sequences.json")).unwrap();
+    let draft = submit::Draft { level_zip: fixture.join("built-kit.zip"), source_url: "https://example.org/song".into(), level_version: "1.2.0".into(), ..Default::default() };
+    let made = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
+    assert!(made.ok, "{:?}", made.problems);
+    let manifest: serde_json::Value = serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap();
+    assert_eq!((manifest["version"].as_str(), manifest["requires"][0].as_str()), (Some("1.2.0"), Some("obstacleSet:Hidden")));
 }
 
 #[test]
@@ -1304,17 +1347,17 @@ fn audio_goes_into_a_submission_only_with_the_declaration() {
     world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
     fs::create_dir_all(world.env.data.join("sequences")).unwrap();
     fs::copy(fixture.join("sequences.json"), world.env.data.join("sequences/sequences.json")).unwrap();
-    let draft = submit::Draft { level_zip: fixture.join("built-stock.zip"), source_url: "https://example.org/song".into(), include_audio: true,
+    let draft = submit::Draft { level_zip: fixture.join("built-kit.zip"), source_url: "https://example.org/song".into(), include_audio: true,
                                 licence: "own work".into(), licence_note: "I wrote and recorded this piece myself.".into(), ..Default::default() };
     let made = submit::prepare(&world.env, &draft, None, &|_| {}).unwrap();
     assert!(made.ok, "{:?}", made.problems);
-    assert!(zip_names(Path::new(&made.file)).contains(&"stock-song-arena/audio.ogg".to_string()));
+    assert!(zip_names(Path::new(&made.file)).contains(&"kit-song-arena/audio.ogg".to_string()));
     let hosted = fs::read(Path::new(&made.folder).join("audio.ogg")).unwrap();
     let info = gunkata_core::audio::vorbis::ogg_info(&hosted).unwrap();
     assert!(hosted.len() as f64 * 8.0 / info.seconds <= submit::MAX_AUDIO_BITS_PER_SECOND, "encoded again to fit the index's limit");
     assert!(made.issue_url.contains("&audio_declaration=Audio%20included") && made.issue_url.contains("&licence=own%20work%3A%20I%20wrote"));
     // The submission is a level the app installs with no song from the player.
-    let entry = library::entry_from_manifest("stock-song-arena", &serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap()).unwrap();
+    let entry = library::entry_from_manifest("kit-song-arena", &serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap()).unwrap();
     assert_eq!(install::song_plan(&world.env, &entry).mode, "included");
 }
 

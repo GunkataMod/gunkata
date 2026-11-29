@@ -15,7 +15,7 @@ The easy way is the Gunkata app:
 By hand, with the Gunkata repository:
 
 ```sh
-python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --source-url "https://..." --song-title "Song" --artist "Artist"
+python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --index --source-url "https://..." --song-title "Song" --artist "Artist"
 python3 tools/share_level.py validate --strict out/<slug>
 (cd out && zip -r <slug>.gunkata-submission.zip <slug>)
 ```
@@ -24,6 +24,7 @@ Then open a **Level submission** issue here and attach the ZIP. The ZIP holds on
 
 ## What a level needs
 
+- **It is a Gunkata (mod-kit) level.** It uses something the mod kit adds to the game: its enemies, colours or hidden obstacles. Build it without `--stock`. A stock-game remix is refused (`stock_level`): players can already make and share those with the game's own tools.
 - **It passes every check** of `share_level.py validate --strict`. The checks are listed in docs/sharing.md of the Gunkata repository.
 - **A link to the exact recording.** An https link where the recording the level was charted to can be found. Players' copies are matched against the level's fingerprint, so a different edit or master will not install.
 - **You have played it** in a headset, to the end.
@@ -74,4 +75,4 @@ python3 tools/review.py reject 12 --reason "..."  # prints the closing command; 
 
 `accept` stages the change and prints the commit, push, close and rating-thread commands. It runs none of them. `review.py` needs `gh` signed in and `tools/share_level.py` from the Gunkata repository (`--tool`, or `GUNKATA_SHARE_TOOL`, or a checkout beside this one). `review/` is ignored by git.
 
-Before accepting, also look at what no check can see: that the title, description, cover and previews are fit to publish, that the song and artist are right, and that a level marked as needing the mod kit is meant to.
+Before accepting, also look at what no check can see: that the title, description, cover and previews are fit to publish, that the song and artist are right, and that the level is a deliberate mod-kit level (the checks refuse a stock-game one, `stock_level`).

@@ -49,6 +49,8 @@ pub struct Draft {
     pub include_audio: bool,
     pub licence: String,
     pub licence_note: String,
+    /// The level's own version, three numbers. Empty: 1.0.0.
+    pub level_version: String,
 }
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -82,6 +84,8 @@ pub struct Described {
     pub mapper: String,
     pub description: String,
     pub seconds: f64,
+    /// The kit features the level uses. Never empty: a stock-game level is refused.
+    pub requires: Vec<String>,
 }
 
 fn not_a_level(why: &str) -> AppError {
@@ -92,6 +96,16 @@ struct Opened {
     level: serde_json::Value,
     song: Vec<u8>,
     has_sequences: bool,
+    /// Kit features the level uses, found the way `tools/share_level.py` finds them.
+    requires: Vec<String>,
+}
+
+/// The library and this app carry Gunkata (mod-kit) levels only. A level that uses nothing the kit adds is
+/// refused when it is chosen, with the reason and the way to rebuild it.
+fn stock_level() -> AppError {
+    err("stock_level", "This is a stock-game level, and the library only takes Gunkata levels.",
+        "It uses nothing Gunkata adds to the game (its enemies, colours or hidden obstacles), so it is a plain remix: players can already make and share those with the game's own tools. \
+         To submit it, rebuild it as a Gunkata level: run the builder without --stock (python3 -m gunkata cinematic OUT.zip --track KEY --audio SONG), with the level using at least one kit feature, and choose that ZIP. No file was made.")
 }
 
 fn open(level_zip: &Path) -> Result<Opened> {
@@ -108,7 +122,20 @@ fn open(level_zip: &Path) -> Result<Opened> {
         let parsed: serde_json::Value = serde_json::from_slice(&entry.content()?).unwrap_or_default();
         has_sequences |= parsed["sequences"].as_array().is_some_and(|list| !list.is_empty());
     }
-    Ok(Opened { level, song, has_sequences })
+    let mut requires = crate::device::requires_from_level(&level);
+    for family in ["Flat", "Paint"] {
+        let material = format!("(DoNotEdit)LiveMat_{family}_");
+        for entry in entries.iter().filter(|entry| entry.name.ends_with(".pw_art")) {
+            if String::from_utf8_lossy(&entry.content()?).contains(&material) {
+                requires.push(format!("materials:{family}"));
+                break;
+            }
+        }
+    }
+    if requires.is_empty() {
+        return Err(stock_level());
+    }
+    Ok(Opened { level, song, has_sequences, requires })
 }
 
 /// Read the names a built level carries, for the form.
@@ -118,7 +145,7 @@ pub fn describe(level_zip: &Path) -> Result<Described> {
     let title = if text("sceneDisplayName").is_empty() { level_zip.file_stem().map(|stem| stem.to_string_lossy().to_string()).unwrap_or_default() } else { text("sceneDisplayName") };
     let song_title = title.split_once(" - ").map_or(title.clone(), |(song, _)| song.trim().to_string());
     let seconds = vorbis::ogg_info(&opened.song).map(|info| info.seconds).unwrap_or(0.0);
-    Ok(Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds })
+    Ok(Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds, requires: opened.requires.clone() })
 }
 
 /// The share helper: the one named in Settings (tests, development), else the one inside the app.
@@ -261,7 +288,7 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
         }
         let packs = work.join("packs");
         let mut args: Vec<std::ffi::OsString> = vec!["pack".into(), draft.level_zip.clone().into(), packs.clone().into(), "--json".into(), "--overwrite".into(),
-            "--fingerprint".into(), print_file.into(), "--sequences".into(), cache.into(), "--source-url".into(), draft.source_url.trim().into()];
+            "--index".into(), "--fingerprint".into(), print_file.into(), "--sequences".into(), cache.into(), "--source-url".into(), draft.source_url.trim().into()];
         let mut option = |name: &str, value: &str| {
             if !value.trim().is_empty() {
                 args.push(name.into());
@@ -272,6 +299,7 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
         option("--artist", &draft.artist);
         option("--mapper", &draft.mapper);
         option("--description", &draft.description);
+        option("--level-version", &draft.level_version);
         for tag in &draft.tags {
             option("--tag", tag);
         }
@@ -290,6 +318,9 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
         let borrowed: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_os_str()).collect();
         let (ok, packed) = run_helper(env, &borrowed, cancel)?;
         if !ok || packed["ok"] != true {
+            if packed["code"] == "stock_level" {
+                return Err(stock_level());
+            }
             return Err(err(packed["code"].as_str().unwrap_or("share_helper_failed"), packed["message"].as_str().unwrap_or("The level could not be packed.").to_string(), ""));
         }
         let slug = crate::device::safe_name(packed["slug"].as_str().unwrap_or(""))?.to_string();

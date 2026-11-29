@@ -15,6 +15,7 @@ import pkgutil
 import re
 
 KEY_PATTERN = re.compile(r'[a-z][a-z0-9_]*\Z')
+VERSION_PATTERN = re.compile(r'\d+\.\d+\.\d+\Z')
 NOT_LEVELS = ('scaffold',)
 
 
@@ -25,7 +26,7 @@ class Level:
     `builder(duration, modkit=False)` returns `(chart, phases, stage)` (docs/worlds.md).
     """
     key: str
-    title: str                      # the level's name in the game; put a version number in it
+    title: str                      # the level's name in the game; the version is its own field below
     artist: str
     builder: object
     enemy_set: str = 'Normal'       # docs/worlds.md, "Enemy sets"
@@ -36,9 +37,10 @@ class Level:
     palette_cues: tuple = ()        # hand-written colour cues, the fallback
     family: object = None           # gunkata.lighting.Family: colour cues from the accent map
     districts: tuple = None         # for terrain.street_geometry: one (half width, bank, skyline) per phase
-    modkit_enemy_set: str = None    # what a --modkit build uses instead
+    modkit_enemy_set: str = None    # what the default (Gunkata) build uses instead; --stock keeps enemy_set
     modkit_shell_style: str = None
     modkit_perch_style: str = None
+    version: str = '1.0.0'          # the level's own version, for the share manifest; raise it when you revise
 
 
 def discover():
@@ -70,6 +72,8 @@ def _problem(level, module):
     if not callable(level.builder):
         return 'LEVEL.builder must be a function (duration, modkit=False) -> (chart, phases, stage).'
     preview = level.briefing[0]
+    if not VERSION_PATTERN.match(str(level.version)):
+        return f'the version {level.version!r} must be three numbers, like 1.0.0.'
     if preview != int(preview):
         return 'the preview time in LEVEL.briefing must be a whole number of seconds (docs/format.md, "The level list").'
     return None
@@ -90,6 +94,7 @@ def install():
         if key in scenes.SONGS:
             raise ValueError(f'gunkata/levels: the key {key} belongs to one of the example levels. Choose another.')
         scenes.SONGS[key] = (level.title, level.artist)
+        scenes.VERSIONS[key] = level.version
         scenes.BUILDERS[key] = level.builder
         scenes.ENEMY_SETS[key] = level.enemy_set
         scenes.DOWNBEATS[key] = level.downbeat

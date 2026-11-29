@@ -65,7 +65,7 @@ pub struct Request {
     /// The headset to install to. Empty: only build the ZIP and save it at `save_to`.
     pub serial: String,
     pub save_to: Option<PathBuf>,
-    /// Install even though the game file lacks mod-kit features the level uses.
+    /// Install even though the game file lacks kit features the level uses. The window never sets it.
     pub ignore_requirements: bool,
     /// Replace a level of the same name already on the headset.
     pub replace_existing: bool,
@@ -318,10 +318,7 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
             let file = modkit::game_file(adb, &env.data)?;
             let missing = modkit::missing_features(&entry.requires, &file);
             if !missing.is_empty() {
-                return Err(err("needs_modkit",
-                               format!("This level uses mod-kit features your game does not have: {}. (Game file on the headset: {}.)",
-                                       missing.join(", "), file.label),
-                               "Open the Mod kit page and choose \"Patch my game\", then install the level again. Nothing was copied."));
+                return Err(modkit::not_ready(&file, &missing));
             }
         }
         let existing = device::list_levels(adb)?.into_iter()

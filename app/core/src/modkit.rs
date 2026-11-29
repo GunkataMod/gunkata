@@ -148,6 +148,36 @@ pub fn missing_features(requires: &[String], file: &GameFile) -> Vec<String> {
     requires.iter().filter(|feature| !file.features.contains(feature)).cloned().collect()
 }
 
+/// A kit feature in plain words, as the window names it (`ui/view.js`, `FEATURE_NAMES`).
+pub fn feature_name(feature: &str) -> String {
+    match feature {
+        "obstacleSet:Hidden" => "hidden obstacles",
+        "enemySet:Marines" => "Marine enemies",
+        "enemySet:Programs" => "Program enemies",
+        "materials:Paint" => "painted props",
+        "materials:Flat" => "flat-colour props",
+        other => other,
+    }.to_string()
+}
+
+/// Why a level cannot be sent to this game file: Gunkata is not set up on it (`needs_setup`: never patched,
+/// or the game was reinstalled or updated since), or the kit on it is older than the level needs
+/// (`needs_kit_update`, naming exactly what is missing). The window leads into the setup step from either.
+pub fn not_ready(file: &GameFile, missing: &[String]) -> crate::error::AppError {
+    if file.kind != "patched" {
+        let found = match file.kind.as_str() {
+            "stock" => "The headset has the original game file: Gunkata was never set up on it, or the game was reinstalled or updated since.",
+            "missing" => "The game's data file is not on the headset.",
+            _ => "The game file on the headset is not one this app knows.",
+        };
+        return err("needs_setup", "Gunkata is not set up on this headset's game yet.",
+                   format!("{found} Choose \"Set up Gunkata on your game\": it is needed once per game version, and your original is backed up on this computer first. Nothing was copied."));
+    }
+    let names: Vec<String> = missing.iter().map(|feature| feature_name(feature)).collect();
+    err("needs_kit_update", format!("This level needs a newer Gunkata than the one on your game. Missing: {}.", names.join(", ")),
+        format!("Choose \"Update Gunkata on your game\": it is built again from the backup of your original on this computer. (On the headset now: {}.) Nothing was copied.", file.label))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Status {
     pub game: device::GameInfo,
@@ -261,7 +291,7 @@ fn check_headset(adb: &Adb) -> Result<device::GameInfo> {
     if game.version != wanted {
         return Err(err("unsupported_game_version",
                        format!("The headset has Pistol Whip {}; the mod kit is made for {wanted} only.", game.version),
-                       "Nothing was changed. Use levels marked \"stock game\", or wait for a mod kit for your version."));
+                       "Nothing was changed. Gunkata's levels need the kit, so they cannot be used with this game version until a kit for it is released: look for an update of the app."));
     }
     if !game.game_file {
         return Err(err("no_game_file", "The game's data file is not where it should be on the headset.",
@@ -314,12 +344,13 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
         std::fs::create_dir_all(folder).map_err(|error| io("Could not create the mod kit folder", error))?;
     }
 
-    let on_device = job.step(|_| {
+    let (on_device, kit) = job.step(|_| {
         check_headset(adb)?;
         crate::ownership::require(env, adb, crate::ownership::Purpose::Patch)?;
-        helper_version(env)?;
+        let kit = helper_version(env)?;
         let file = game_file(adb, data)?;
-        done(file.clone(), format!("Pistol Whip {}. Game file on the headset: {}.", supported_version(), file.label))
+        let detail = format!("Pistol Whip {}. Game file on the headset: {}.", supported_version(), file.label);
+        done((file, kit), detail)
     })?;
 
     let original = job.step(|_| {
@@ -351,8 +382,9 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
     let mut state = load_state(data);
     let gun_entry = env.settings.modkit_gun_entry;
     let built = job.step(|job| {
+        // A build kept from an older version of the app is not reused: "Update Gunkata on your game" builds again.
         if !state.built_sha256.is_empty() && state.built_from_sha256 == original && state.built_gun_entry == gun_entry
-            && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
+            && state.kit_version == kit.kit_version && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
             return skipped(state.built_sha256.clone(), "Already built from this backup.");
         }
         for stale in [paths.building.clone(), sidecar(&paths.building)] {
@@ -423,7 +455,7 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
 
     job.step(|_| {
         device::verify_remote(adb, OBB_PATH, &built).map_err(|mut error| {
-            error.hint = "The game may not start until this is fixed. Run \"Patch my game\" again to copy the file again, or \"Restore original\".".into();
+            error.hint = "The game may not start until this is fixed. Run \"Patch my game\" again to copy the file again, or \"Restore original game\" in Settings.".into();
             error
         })?;
         done((), format!("sha256 {built} on the headset."))
@@ -464,7 +496,7 @@ pub fn restore(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
     })?;
     job.step(|_| {
         device::verify_remote(adb, OBB_PATH, &original).map_err(|mut error| {
-            error.hint = "Run \"Restore original\" again. The backup on this computer is untouched.".into();
+            error.hint = "Run \"Restore original game\" again. The backup on this computer is untouched.".into();
             error
         })?;
         done((), format!("sha256 {original} on the headset."))

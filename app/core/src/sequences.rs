@@ -218,7 +218,7 @@ pub fn ensure(env: &Env, adb: Option<&Adb>, names: &[String], job: &Job) -> Resu
                                         "Start Pistol Whip once so it finishes installing, then try again. Nothing was changed.")),
             "patched" => return Err(err("no_original_for_sequences",
                 "The game file on the headset is patched, and this computer has no copy of the original to read the enemy movements from.",
-                "Open the Mod kit page and choose \"Restore original\" if you have a backup elsewhere, or reinstall Pistol Whip from the store, then install the level again. Nothing was changed.")),
+                "Choose \"Restore original game\" in Settings if this computer has a backup, or reinstall Pistol Whip from the store, then install the level again. Nothing was changed.")),
             "stock" => {}
             _ => return Err(err("no_original_for_sequences",
                 format!("The game file on the headset is not the original Pistol Whip {} file, the only one the enemy movements can be read from.", modkit::supported_version()),

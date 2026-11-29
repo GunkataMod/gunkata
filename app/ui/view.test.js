@@ -8,11 +8,29 @@ test('durations read as minutes and seconds', () => {
   assert.equal(View.clock(undefined), '0:00');
 });
 
-test('the library filters stock-game and mod-kit levels', () => {
-  const levels = [{ slug: 'a', requires: [] }, { slug: 'b', requires: ['obstacleSet:Hidden'] }];
-  assert.deepEqual(View.filterLevels(levels, 'all').map((l) => l.slug), ['a', 'b']);
-  assert.deepEqual(View.filterLevels(levels, 'stock').map((l) => l.slug), ['a']);
-  assert.deepEqual(View.filterLevels(levels, 'kit').map((l) => l.slug), ['b']);
+test('the library has no filter for what a level needs of the game: every level is a Gunkata level', () => {
+  const levels = [{ slug: 'a', requires: ['materials:Paint'], tags: ['neon'] }, { slug: 'b', requires: ['obstacleSet:Hidden'], tags: [] }];
+  assert.deepEqual(View.filterLevels(levels, {}).map((l) => l.slug), ['a', 'b']);
+  assert.deepEqual(View.filterLevels(levels, { kit: 'stock' }).map((l) => l.slug), ['a', 'b'], 'an old "kit" filter means nothing');
+  assert.deepEqual(View.filterLevels(levels, { tag: 'neon' }).map((l) => l.slug), ['a']);
+});
+
+test('a level is held back only by what the game on the headset lacks', () => {
+  const kit = ['obstacleSet:Hidden', 'materials:Flat', 'materials:Paint', 'enemySet:Marines'];
+  const status = (kind, features, carried) => ({ file: { kind, features }, kit_features: carried || kit });
+  const level = ['obstacleSet:Hidden', 'enemySet:Marines'];
+  assert.deepEqual(View.kitGate(null, level), { state: 'unknown', missing: [] });
+  assert.equal(View.kitGate(status('stock', []), level).state, 'setup');
+  assert.equal(View.kitGate(status('unknown', []), level).state, 'setup');
+  assert.equal(View.kitGate(status('stock', []), []).state, 'setup', 'the app sends nothing to a game without Gunkata');
+  assert.deepEqual(View.kitGate(status('patched', kit), level), { state: 'ready', missing: [] });
+  // An older kit on the game: exactly what is missing, and whether this app can add it.
+  assert.deepEqual(View.kitGate(status('patched', ['obstacleSet:Hidden', 'materials:Flat']), level), { state: 'update', missing: ['enemySet:Marines'] });
+  assert.deepEqual(View.kitGate(status('patched', kit), ['enemySet:Wraiths']), { state: 'app', missing: ['enemySet:Wraiths'] });
+  assert.equal(View.kitUpdateAvailable(status('patched', ['obstacleSet:Hidden'])), true);
+  assert.equal(View.kitUpdateAvailable(status('patched', kit)), false);
+  assert.equal(View.kitUpdateAvailable(status('stock', [])), false);
+  assert.equal(View.kitUpdateAvailable(null), false);
 });
 
 test('the headset choice survives a refresh and prefers a Quest with the game', () => {
@@ -47,21 +65,25 @@ test('the audio report is put in words', () => {
 });
 
 test('the setup guide walks from nothing connected to a checked game', () => {
-  const states = (data) => View.setupSteps(data, '1.6.0.2').map((step) => step.state);
-  assert.deepEqual(states(null), ['current', 'todo', 'todo', 'todo']);
-  assert.deepEqual(states({ devices: [] }), ['current', 'todo', 'todo', 'todo']);
+  const states = (data, modkit) => View.setupSteps(data, '1.6.0.2', modkit).map((step) => step.state);
+  assert.deepEqual(states(null), ['current', 'todo', 'todo', 'todo', 'todo']);
+  assert.deepEqual(states({ devices: [] }), ['current', 'todo', 'todo', 'todo', 'todo']);
   const waiting = { devices: [{ serial: 'Q', usable: false, state: 'unauthorized', problem: 'Not yet allowed.', fix: 'Choose Allow.' }] };
-  assert.deepEqual(states(waiting), ['done', 'done', 'current', 'todo']);
+  assert.deepEqual(states(waiting), ['done', 'done', 'current', 'todo', 'todo']);
   assert.match(View.setupSteps(waiting, '1.6.0.2')[2].detail, /Choose Allow/);
   const noGame = { devices: [{ serial: 'Q', model: 'Quest 3', usable: true, game: { installed: false } }] };
-  assert.deepEqual(states(noGame), ['done', 'done', 'done', 'current']);
+  assert.deepEqual(states(noGame), ['done', 'done', 'done', 'current', 'todo']);
   assert.match(View.setupSteps(noGame, '1.6.0.2')[3].detail, /not on this headset/);
   const ready = { devices: [{ serial: 'Q', model: 'Quest 3', usable: true, game: { installed: true, version: '1.6.0.2' } }] };
-  assert.deepEqual(states(ready), ['done', 'done', 'done', 'done']);
-  assert.match(View.setupSteps(ready, '1.6.0.2')[3].detail, /Every level works/);
+  // The last step is Gunkata on the game: not done until the game file on the headset is a patched one.
+  assert.deepEqual(states(ready), ['done', 'done', 'done', 'done', 'current']);
+  assert.deepEqual(states(ready, { file: { kind: 'stock', features: [] } }), ['done', 'done', 'done', 'done', 'current']);
+  assert.deepEqual(states(ready, { file: { kind: 'patched', features: [] } }), ['done', 'done', 'done', 'done', 'done']);
+  assert.equal(View.setupSteps(ready, '1.6.0.2')[4].title, 'Set up Gunkata on your game');
+  assert.match(View.setupSteps(ready, '1.6.0.2')[3].detail, /the version Gunkata is made for/);
   const newer = { devices: [{ serial: 'Q', usable: true, game: { installed: true, version: '1.7.0' } }] };
-  assert.deepEqual(states(newer), ['done', 'done', 'done', 'done']);
-  assert.match(View.setupSteps(newer, '1.6.0.2')[3].detail, /made for version 1\.6\.0\.2.*cannot be completed/);
+  assert.deepEqual(states(newer), ['done', 'done', 'done', 'done', 'current']);
+  assert.match(View.setupSteps(newer, '1.6.0.2')[3].detail, /made for version 1\.6\.0\.2.*cannot be completed.*cannot be set up/);
   // The developer-mode step is words only: an address to read, never a link the app opens.
   assert.match(View.setupSteps(null, '1.6.0.2')[0].link, /^developers\.meta\.com/);
 });

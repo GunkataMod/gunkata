@@ -14,7 +14,10 @@
     serial: '',
     library: null,
     libraryError: null,
-    filters: { kit: 'all', tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' },
+    filters: { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' },
+    modkit: null,         // Gunkata on the game of the headset in use: the backend's `modkit_status`, or null while not known
+    modkitError: null,
+    pending: null,        // a send that waits for the setup step: { context, page }
     sort: 'newest',
     level: null,          // the library entry being looked at
     review: null,         // the submission being looked at on the Maintainer page
@@ -80,8 +83,7 @@
     }
     if (state.job && !state.job.running && state.job.error && state.job.error.code === 'ownership' && !blockedReport()) state.job = null;
     updateChip();
-    if (state.page === 'modkit') return loadModkit();
-    return rerender();
+    return loadModkit();
   }
 
   function toolLine(status) {
@@ -113,7 +115,7 @@
     state.page = name;
     for (const tab of document.querySelectorAll('.tab')) tab.classList.toggle('current', tab.dataset.page === name);
     for (const section of document.querySelectorAll('.page')) section.classList.toggle('current', section.id === 'page-' + name);
-    ({ setup: loadSetup, device: loadDevices, library: loadLibrary, installed: loadInstalled, modkit: loadModkit, settings: renderSettings,
+    ({ setup: loadSetup, device: loadDevices, library: loadLibrary, installed: loadInstalled, settings: renderSettings,
       submit: renderSubmit, maintainer: loadMaintainer, about: renderAbout })[name]();
   }
 
@@ -177,6 +179,8 @@
     state.job.result = event.payload.ok ? event.payload.result : null;
     state.job.error = event.payload.error;
     if (state.job.kind !== 'install') return loadModkit();
+    // The game on the headset is not what the app thought (reinstalled, updated, restored): look again.
+    if (state.job.error && ['needs_setup', 'needs_kit_update'].includes(state.job.error.code)) { state.modkit = null; loadModkit(); }
     // A send that failed over its song goes back to the one dialog, with the reason at its top.
     const failure = View.songFailure(state.job.error);
     if (failure && state.job.context) return openSongDialog(state.job.context, failure);
@@ -186,7 +190,7 @@
   const busy = () => !!(state.job && state.job.running);
 
   function rerender() {
-    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, modkit: renderModkit, settings: () => {},
+    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, settings: renderGamePanel,
       submit: renderSubmit, maintainer: renderMaintainer, about: () => {} })[state.page]();
     renderSongDialog();
   }
@@ -221,7 +225,7 @@
       : !game.installed ? h('p', null, h('span', { class: 'status warn' }, 'Pistol Whip is not installed on it.'), ' Install it from the Meta store and start it once.')
       : h('p', null, h('span', { class: 'status ok' }, 'Pistol Whip ' + game.version),
           game.levels_folder ? '' : ' · start the game once so it creates its level folder',
-          game.version === state.devices.supported_modkit_version ? '' : ' · the mod kit needs ' + state.devices.supported_modkit_version + '; stock-game levels work');
+          game.version === state.devices.supported_modkit_version ? '' : ' · Gunkata is made for ' + state.devices.supported_modkit_version + ' and cannot be set up on this version');
     return h('div', { class: 'panel' },
       h('div', { class: 'row spread' },
         h('strong', null, (device.model || 'Android device') + (device.is_quest ? '' : ' (not a Quest)')),
@@ -230,6 +234,7 @@
             : button('Use this headset', () => {
               state.serial = device.serial;
               state.modkit = null;
+              loadModkit();
               if (state.overview) {
                 state.overview.settings.serial = device.serial;
                 invoke('save_settings', { settings: state.overview.settings });
@@ -264,7 +269,7 @@
     root.replaceChildren(...parts);
   }
 
-  // ---------------------------------------------------------------- Setup (first run)
+  // ---------------------------------------------------------------- Setup (first run, and whenever the game needs Gunkata again)
 
   async function loadSetup() {
     if (!state.devices) renderSetup();
@@ -277,37 +282,139 @@
     }
     updateChip();
     if (state.page === 'setup') renderSetup();
+    const device = headset();
+    if (device && device.game && device.game.installed) await loadModkit();
+  }
+
+  // What the app knows about Gunkata on the game of the headset in use. Every page that shows it is drawn again.
+  async function loadModkit() {
+    state.modkitError = null;
+    if (state.serial) {
+      try {
+        state.modkit = await invoke('modkit_status', { serial: state.serial });
+      } catch (error) {
+        state.modkit = null;
+        state.modkitError = error;
+      }
+    } else {
+      state.modkit = null;
+    }
+    rerender();
   }
 
   async function finishSetup() {
-    if (state.overview) {
+    if (state.overview && !state.overview.settings.setup_done) {
       state.overview.settings.setup_done = true;
       if (state.serial) state.overview.settings.serial = state.serial;
       try { await invoke('save_settings', { settings: state.overview.settings }); } catch (error) { /* shown again next start */ }
     }
     document.body.classList.remove('first-run');
-    show('library');
+    const pending = state.pending;
+    state.pending = null;
+    // The send that led here goes on, now that the game is ready for it.
+    if (pending && View.kitGate(state.modkit, pending.context.level.requires).state === 'ready') {
+      show(pending.page);
+      return send(pending.context);
+    }
+    show(pending ? pending.page : 'library');
+  }
+
+  // "Send to headset" on a game that is not ready for the level: remember the send and open the setup step.
+  function leadToSetup(context) {
+    state.pending = { context, page: state.page === 'maintainer' ? 'maintainer' : 'library' };
+    if (!busy()) state.job = null;
+    show('setup');
+  }
+
+  function patchGame() {
+    startJob('patch');
+  }
+
+  async function confirmRestore() {
+    const sure = await dialog.confirm('Copy your original game file back to the headset?\n\nGunkata’s levels will stop working until you set Gunkata up on your game again (Setup page). The backup stays on this computer.',
+      { title: 'Restore original game', kind: 'warning' });
+    if (sure) startJob('restore');
+  }
+
+  // A game file the app does not know is what patching and "Restore original game" repair, from the saved original;
+  // any other reason (not the store's copy, not a Quest, another version) blocks them too.
+  function patchBlocked() {
+    const report = blockedReport();
+    return !!report && report.checks.some((check) => check.state === 'fail' && check.id !== 'game_file');
+  }
+
+  // The last step of the guide: what patching does, in plain words, the one button, and its progress.
+  function patchStep(reachable) {
+    const status = state.modkit;
+    const pending = state.pending;
+    const gate = pending ? View.kitGate(status, pending.context.level.requires) : null;
+    const parts = [
+      h('p', { id: 'patch-explained' }, 'Gunkata’s levels use enemies, colours and obstacles that the game does not ship. This step adds them to your own copy of the game, on your headset. '
+        + 'Your original game file is backed up on this computer first, and you can put it back at any time (Settings, “Restore original game”). '
+        + 'It is needed once per game version: if the game is updated or reinstalled, the app asks you to do it again.'),
+      h('p', { class: 'small muted' }, 'The patched file is built on this computer from your own game file; nothing of the game is downloaded or shared. It takes a few minutes and about 5 GB of free space while it runs. Pistol Whip is closed on the headset during the copy. The patch is unofficial.')];
+    if (!reachable) return parts;
+    if (gate && gate.state === 'update') {
+      parts.push(h('p', { id: 'patch-why' }, h('strong', null, '“' + pending.context.level.title + '” needs a newer Gunkata than the one on your game. '),
+        'Missing: ' + gate.missing.map(View.featureName).join(', ') + '.'));
+    } else if (gate && gate.state === 'setup') {
+      parts.push(h('p', { id: 'patch-why' }, h('strong', null, 'Do this once, then “' + pending.context.level.title + '” is sent to your headset.')));
+    }
+    if (state.modkitError) {
+      parts.push(errorBox(state.modkitError), h('div', { class: 'row' }, button('Check again', loadModkit)));
+    } else if (!status) {
+      parts.push(h('p', { 'aria-live': 'polite' }, 'Checking the game file on the headset. The first check takes a few seconds…'));
+    } else {
+      const kind = status.file.kind;
+      const update = View.kitUpdateAvailable(status);
+      const word = { stock: 'Not set up yet (original game file)', patched: update ? 'Set up, with an older Gunkata' : 'Set up', unknown: 'Unknown game file', missing: 'Game file missing' }[kind];
+      parts.push(h('div', { class: 'panel', id: 'game-state' },
+        h('div', { class: 'row spread' }, h('strong', null, 'Your game'), h('span', { class: 'status ' + (kind === 'patched' && !update ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
+        h('p', { class: 'small muted' }, 'Pistol Whip ' + status.game.version + ' · ' + status.file.label),
+        kind === 'unknown' ? h('p', null, 'The app does not recognise this file, so it will not use it as a backup. If this computer has a backup of your original, patching puts a known file back; otherwise restore the game with the tool that changed it, or reinstall Pistol Whip.') : null,
+        h('p', { class: 'small muted' }, 'Backup of your original: ' + (status.backup_present ? 'on this computer, ' : 'not made yet; it will be saved to ') + status.backup_path + '. The app never deletes or overwrites it.'),
+        status.patcher_found ? null : h('p', null, h('span', { class: 'status bad' }, 'The patcher is not available. '), status.patcher_problem + ' Download the app again.')));
+      if (!status.version_supported) {
+        parts.push(h('div', { class: 'panel error', id: 'version-refused' }, h('p', null, h('strong', null, 'Gunkata cannot be set up on this game version.')),
+          h('p', null, 'It is made for Pistol Whip ' + status.supported_version + ' and refuses any other version; your game is ' + status.game.version + '. Gunkata’s levels need it, so they cannot be sent to this headset until the app supports your version. Look for an update of the app (Settings).')));
+      }
+      const label = kind !== 'patched' ? 'Patch my game' : update ? 'Update Gunkata on your game' : 'Patch again';
+      parts.push(h('div', { class: 'row' },
+        button(label, patchGame, kind !== 'patched' || update ? 'action' : 'plain', busy() || !status.version_supported || !status.patcher_found || patchBlocked()),
+        button('Check again', loadModkit, 'plain', busy())),
+        busy() && state.job.kind === 'install' ? h('p', null, 'A level is still being sent (Library page). Wait for it to finish, or cancel it there.') : null,
+        h('p', { class: 'small muted' }, 'Each step is shown as it runs. If one fails or you cancel, press the button again: finished steps are not repeated.'));
+    }
+    parts.push(jobPanel('patch'));
+    return parts;
   }
 
   function renderSetup() {
     const data = state.devices;
-    const steps = View.setupSteps(data, data ? data.supported_modkit_version : '');
+    const steps = View.setupSteps(data, data ? data.supported_modkit_version : '', state.modkit);
     const complete = steps.every((step) => step.state === 'done');
+    const reachable = steps.slice(0, 4).every((step) => step.state === 'done');
+    const firstRun = !!state.overview && !state.overview.settings.setup_done;
     const word = { done: 'Done', current: 'Do this now', todo: 'Later' };
+    const pending = state.pending;
+    const ready = !!pending && View.kitGate(state.modkit, pending.context.level.requires).state === 'ready';
     page('setup').replaceChildren(
-      h('h2', null, 'Set up your headset'),
-      h('p', { class: 'lead' }, 'Four steps, once. You need your own copy of Pistol Whip on a Quest and a USB cable that carries data. Nothing else has to be installed.'),
+      h('h2', null, 'Set up Gunkata'),
+      h('p', { class: 'lead' }, 'Five steps, once. You need your own copy of Pistol Whip on a Quest and a USB cable that carries data. Nothing else has to be installed.'),
       state.deviceError ? errorBox(state.deviceError) : null,
       data && !data.adb.found ? errorBox({ message: data.adb.problem, hint: 'Download the app again, or install adb yourself:' }, h('ol', null, data.adb.help.map((line) => h('li', null, line)))) : null,
-      h('ol', { class: 'steps setup' }, steps.map((step) => h('li', { class: step.state === 'current' ? 'running' : step.state },
+      h('ol', { class: 'steps setup' }, steps.map((step) => h('li', { class: step.state === 'current' ? 'running' : step.state, id: 'step-' + step.id },
         h('div', { class: 'row spread' }, h('strong', null, step.title), h('span', { class: 'status ' + (step.state === 'done' ? 'ok' : step.state === 'current' ? 'warn' : '') }, word[step.state])),
         h('div', { class: 'detail-line' }, step.detail),
-        step.link ? h('div', { class: 'detail-line mono' }, step.link) : null))),
+        step.link ? h('div', { class: 'detail-line mono' }, step.link) : null,
+        step.id === 'patch' ? h('div', { class: 'step-body' }, patchStep(reachable)) : null))),
       ownershipBox(),
       h('div', { class: 'row' },
-        button(data ? 'Look again' : 'Looking…', loadSetup, complete ? 'plain' : 'action', !data && !state.deviceError),
-        button(complete ? 'Open the library' : 'Skip for now', finishSetup, complete ? 'action' : 'plain')),
-      h('p', { class: 'small muted' }, 'You can come back to this guide from the Device page. The app never changes anything on the headset from this page.'));
+        button(data ? 'Look again' : 'Looking…', loadSetup, 'plain', (!data && !state.deviceError) || busy()),
+        button(ready ? 'Send “' + pending.context.level.title + '” to the headset' : complete ? 'Open the library' : firstRun ? 'Skip for now' : 'Back to the library',
+          finishSetup, complete || ready ? 'action' : 'plain', busy() && state.job.kind !== 'install')),
+      complete ? null : h('p', { class: 'small muted' }, 'You can look at the library without finishing. Sending a level to the headset brings you back here until your game is set up.'),
+      h('p', { class: 'small muted' }, 'This page stays in the list on the left as “Setup”. Nothing on the headset is changed until you press “Patch my game”.'));
   }
 
   // ---------------------------------------------------------------- Library
@@ -325,11 +432,9 @@
     renderLibrary();
   }
 
+  // Every level is a Gunkata level, so a card says nothing about what it needs of the game: only its world and its audio.
   function tags(level) {
-    const kit = level.requires.length
-      ? level.requires.map((feature) => h('span', { class: 'tag kit', title: feature }, View.featureName(feature)))
-      : [h('span', { class: 'tag' }, 'stock game')];
-    return kit.concat((level.tags || []).map((tag) => h('span', { class: 'tag theme' }, tag)),
+    return (level.tags || []).map((tag) => h('span', { class: 'tag theme' }, tag)).concat(
       level.audio_included ? [h('span', { class: 'tag good' }, 'audio included')] : []);
   }
 
@@ -361,9 +466,8 @@
   function startSend(context, extra) {
     state.song = null;
     startJob('install', sendRequest(context, extra), (error) => {
-      if (error.code === 'needs_modkit') {
-        return h('div', { class: 'row' }, button('Open the Mod kit page', () => show('modkit'), 'action'),
-          button('Send anyway', () => startSend(context, Object.assign({}, extra, { ignore_requirements: true }))));
+      if (error.code === 'needs_setup' || error.code === 'needs_kit_update') {
+        return h('div', { class: 'row' }, button(error.code === 'needs_setup' ? 'Set up Gunkata on your game' : 'Update Gunkata on your game', () => leadToSetup(context), 'action'));
       }
       if (error.code === 'already_installed') {
         return h('div', { class: 'row' }, button('Replace', () => startSend(context, Object.assign({}, extra, { replace_existing: true })), 'action'));
@@ -378,9 +482,29 @@
     return dialog.open({ multiple: false, title: 'Choose your copy of the song', filters: AUDIO_FILTERS });
   }
 
-  // "Send to headset". The backend says how the song would be had; only when it cannot be had does the app ask.
+  // Whether the game on the headset is ready for this level. If Gunkata is not on it, or is older than the level
+  // needs, the send waits and the setup step opens. When the app does not know, the backend decides at install time.
+  async function gameReady(context) {
+    if (!state.modkit && !state.modkitError && state.serial) {
+      try { state.modkit = await invoke('modkit_status', { serial: state.serial }); } catch (error) { state.modkitError = error; }
+    }
+    const gate = View.kitGate(state.modkit, context.level.requires);
+    if (gate.state === 'setup' || gate.state === 'update') {
+      leadToSetup(context);
+      return false;
+    }
+    if (gate.state === 'app') {
+      rerender();                      // the level page says that the app itself is too old for it
+      return false;
+    }
+    return true;
+  }
+
+  // "Send to headset". First the game must be ready; then the backend says how the song would be had, and only
+  // when it cannot be had does the app ask. Saving a ZIP does not touch the headset and is not held back.
   async function send(context, extra) {
     state.linkError = null;
+    if (!(extra && extra.saveOnly) && !(await gameReady(context))) return undefined;
     let plan;
     try {
       plan = await invoke('song_plan', { slug: context.slug, review: context.review });
@@ -489,9 +613,34 @@
     const path = (paths || [])[0];
     if (!path || busy() || blockedReport()) return;
     if (state.song) return useFile(path);
-    if (state.page === 'library' && state.level) return startSend(contextOf(state.level), { audio: path });
-    if (state.page === 'maintainer' && state.review) return startSend(contextOf(state.review.level, state.review), { audio: path });
+    if (state.page === 'library' && state.level) return sendFile(contextOf(state.level), path);
+    if (state.page === 'maintainer' && state.review) return sendFile(contextOf(state.review.level, state.review), path);
     return undefined;
+  }
+
+  // A file the person chose or dropped for this level: sent at once, if the game is ready for the level.
+  async function sendFile(context, path) {
+    if (path && await gameReady(context)) startSend(context, { audio: path });
+  }
+
+  // Shown on a level only when the game on the headset cannot play it as it is: exactly which of Gunkata's
+  // features are missing, and the one thing to do about it.
+  function kitNotice(level, context) {
+    const gate = View.kitGate(state.modkit, level.requires);
+    if (gate.state === 'ready' || gate.state === 'unknown') return null;
+    if (gate.state === 'setup') {
+      return h('div', { class: 'panel', id: 'kit-notice' }, h('p', null, h('strong', null, 'Gunkata is not set up on your game yet.'),
+        ' Sending a level starts with that step: it is needed once per game version.'),
+        h('div', { class: 'row' }, button('Set up Gunkata on your game', () => leadToSetup(context), 'action', busy())));
+    }
+    const names = gate.missing.map(View.featureName).join(', ');
+    if (gate.state === 'app') {
+      return h('div', { class: 'panel error', id: 'kit-notice' }, h('p', null, h('strong', null, 'This level needs a newer version of the Gunkata app.')),
+        h('p', null, 'It uses ' + names + ', which this version of the app cannot add to your game. Update the app (Settings, “Updates”), then update Gunkata on your game.'));
+    }
+    return h('div', { class: 'panel', id: 'kit-notice' }, h('p', null, h('strong', null, 'This level needs a newer Gunkata than the one on your game.'),
+      ' It uses ' + names + ', which your game does not have yet. Updating builds the patch again from the backup of your original.'),
+      h('div', { class: 'row' }, button('Update Gunkata on your game', () => leadToSetup(context), 'action', busy())));
   }
 
   // One bar and a plain stage name. The step-by-step details stay out of the way unless something fails.
@@ -546,26 +695,25 @@
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
           h('div', { class: 'row' }, button(review ? 'Send to headset as a test' : 'Send to headset', () => send(context), 'action', busy() || !device || !!blockedReport()),
-            button('Use my own file…', async () => { const picked = await pickFile(); if (picked) startSend(context, { audio: picked }); }, 'plain', busy() || !device || !!blockedReport()),
+            button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !device || !!blockedReport()),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
           device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
             : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))))),
       ownershipBox(),
+      device && !blockedReport() ? kitNotice(level, context) : null,
       sendPanel(context),
       state.linkError ? errorBox(state.linkError) : null,
       h('div', { class: 'frames' }, level.previews.map((path) => image(prefix + path, '', !!review))),
       h('h3', null, 'The song'),
       h('p', null, songNote(level)),
       link ? h('div', { class: 'row' }, h('span', { class: 'mono link' }, link), button('Open link', () => openUrl(link))) : null,
-      h('h3', null, 'What it needs'),
-      level.requires.length
-        ? h('p', null, 'A game patched with the mod kit (Mod kit page): ' + level.requires.map(View.featureName).join(', ') + '.')
-        : h('p', null, 'Nothing extra: it plays on the unmodified game.'),
+      h('h3', null, 'Your game'),
+      h('p', null, 'Like every level here, it needs Gunkata set up on your game (Setup page).'),
       h('p', { class: 'small muted' }, View.sequencesNote(level)),
       h('h3', null, 'The workout'),
       h('p', null, View.workoutLine(level.workout) || 'Not measured for this level.'),
       h('p', { class: 'small muted' }, [(level.difficulties || []).join(', '), enemies && 'Targets: ' + enemies,
-        counts.placed_triangles && counts.placed_triangles.toLocaleString() + ' scenery triangles', level.added && 'Added ' + level.added]
+        counts.placed_triangles && counts.placed_triangles.toLocaleString() + ' scenery triangles', level.version && 'Version ' + level.version, level.added && 'Added ' + level.added]
         .filter(Boolean).join(' · ')),
     ];
   }
@@ -624,7 +772,6 @@
     return h('div', { class: 'controls' }, search,
       h('div', { class: 'row' },
         select('library-sort', 'Sort by', state.sort, View.SORTS, (value) => { state.sort = value; renderLibrary(); }),
-        select('filter-kit', 'Game', f.kit, [['all', 'Any game'], ['stock', 'Stock game'], ['kit', 'Needs mod kit']], (value) => setFilter({ kit: value })),
         select('filter-tag', 'World', f.tag, [['', 'Any world']].concat(found.tags.map((tag) => [tag, tag])), (value) => setFilter({ tag: value })),
         select('filter-difficulty', 'Difficulty', f.difficulty, [['', 'Any difficulty']].concat(found.difficulties.map((name) => [name, name])), (value) => setFilter({ difficulty: value })),
         select('filter-length', 'Length', length, LENGTHS.map((item) => [item[0], item[1]]), (value) => {
@@ -663,7 +810,7 @@
           state.library.how === 'offline' ? ' · shown from the copy kept on this computer (the library could not be reached)' : ''),
         libraryControls(state.library.levels),
         h('p', { class: 'muted hidden', id: 'library-none' }, 'No levels match. ',
-          button('Clear filters', () => { state.filters = { kit: 'all', tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' }; renderLibrary(); })),
+          button('Clear filters', () => { state.filters = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' }; renderLibrary(); })),
         h('div', { class: 'grid virtual', id: 'library-grid' }));
     }
     root.replaceChildren(...parts);
@@ -701,103 +848,17 @@
     const rows = levels.map((level) => h('tr', null,
       h('td', null, h('div', null, h('strong', null, level.title || level.name)), h('div', { class: 'mono muted' }, level.name)),
       h('td', null, level.location === 'mix' ? 'Imported' : 'Waiting for the game’s next start'),
-      h('td', null, level.requires.length ? level.requires.map((feature) => h('span', { class: 'tag kit' }, View.featureName(feature))) : ''),
       h('td', null, button('Remove', () => remove(level), 'danger'))));
     root.replaceChildren(...head, notice, levels.length
-      ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, 'Needs'), h('th', null, ''))), h('tbody', null, rows))
+      ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
       : h('p', { class: 'muted' }, 'No custom levels on this headset yet.'));
-  }
-
-  // ---------------------------------------------------------------- Mod kit
-
-  async function loadModkit() {
-    if (!state.modkit) page('modkit').replaceChildren(h('h2', null, 'Mod kit'), h('p', { class: 'lead' }, 'Checking the game file on the headset. The first check takes a few seconds…'));
-    state.modkitError = null;
-    if (state.serial) {
-      try {
-        state.modkit = await invoke('modkit_status', { serial: state.serial });
-      } catch (error) {
-        state.modkit = null;
-        state.modkitError = error;
-      }
-    } else {
-      state.modkit = null;
-    }
-    if (state.page === 'modkit') renderModkit();
-  }
-
-  async function confirmPatch() {
-    const sure = await dialog.confirm(
-      'This replaces the game’s data file on your headset with a patched copy made on this computer from your own file.\n\n'
-      + 'Your original is saved on this computer first and is never deleted by the app. "Restore original" puts it back.\n\n'
-      + 'The patch is unofficial. Pistol Whip is closed on the headset during the copy (about a minute).', { title: 'Patch my game', kind: 'warning' });
-    if (sure) startJob('patch');
-  }
-
-  async function confirmRestore() {
-    const sure = await dialog.confirm('Copy your original game file back to the headset? Levels that need the mod kit will stop working until you patch again.',
-      { title: 'Restore original', kind: 'warning' });
-    if (sure) startJob('restore');
-  }
-
-  function renderModkit() {
-    const root = page('modkit');
-    const parts = [h('h2', null, 'Mod kit'),
-      h('p', { class: 'lead' }, 'Some levels use things the game does not ship: hidden obstacles, extra prop colours, new enemy sets. The mod kit adds them to your own copy of the game. Nothing of the game is downloaded or shared: the patch is built on this computer from the file on your headset.')];
-    const status = state.modkit;
-    // A game file the app does not know is what "Patch again" and "Restore original" repair, from the saved original;
-    // any other reason (not the store's copy, not a Quest, another version) blocks them too.
-    const report = blockedReport();
-    const patchBlocked = !!report && report.checks.some((check) => check.state === 'fail' && check.id !== 'game_file');
-    if (!state.serial) {
-      parts.push(h('div', { class: 'panel' }, h('p', null, 'No headset is selected.'), button('Open the Device page', () => show('device'), 'action')));
-    } else if (state.modkitError) {
-      parts.push(errorBox(state.modkitError), button('Check again', loadModkit));
-    } else if (status) {
-      const kind = status.file.kind;
-      const word = { stock: 'Stock (original game file)', patched: 'Patched', unknown: 'Unknown file', missing: 'Game file missing' }[kind];
-      parts.push(h('div', { class: 'panel' },
-        h('div', { class: 'row spread' }, h('strong', null, 'Your game'),
-          h('span', { class: 'status ' + (kind === 'patched' ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
-        h('p', null, 'Pistol Whip ' + status.game.version + (status.version_supported ? '' : ' — the mod kit only supports ' + status.supported_version)),
-        h('p', null, status.file.label + (status.file.features.length ? ': ' + status.file.features.map(View.featureName).join(', ') : '')),
-        status.file.sha256 ? h('p', { class: 'mono muted' }, 'sha256 ' + status.file.sha256) : null,
-        kind === 'unknown' ? h('p', null, 'The app does not recognise this file, so it will not use it as a backup. If you patched the game with another tool, restore it with that tool or reinstall Pistol Whip.') : null),
-        h('div', { class: 'panel' },
-          h('div', { class: 'row spread' }, h('strong', null, 'Backup of your original'),
-            h('span', { class: 'status ' + (status.backup_present ? 'ok' : '') }, status.backup_present ? 'On this computer' : 'Not made yet')),
-          h('p', { class: 'mono muted' }, status.backup_path),
-          h('p', { class: 'small muted' }, 'About 1.5 GB. The app never deletes or overwrites it.')),
-        h('div', { class: 'panel' },
-          h('div', { class: 'row spread' }, h('strong', null, 'Patcher'),
-            h('span', { class: 'status ' + (status.patcher_found ? 'ok' : 'bad') }, status.patcher_found ? 'Ready' : 'Not available')),
-          status.patcher_found ? h('p', { class: 'small muted' }, 'Mod kit ' + status.patcher_version + ', built into the app. Nothing else needs installing.')
-            : h('p', null, status.patcher_problem + ' Download the app again.'),
-          h('p', { class: 'small muted' }, 'A build adds: ' + status.kit_features.map(View.featureName).join(', ')
-            + ', themed shots and deaths for the new enemies, and '
-            + (status.gun_entry ? 'the Boltgun as its own gun (experimental, set on the Settings page).' : 'a boltgun look and sound for the default pistol.')),
-          h('p', { class: 'small muted' }, 'Needs about 5 GB free on this computer while it runs.')));
-      if (blockedReport()) parts.push(ownershipBox());
-      if (!status.version_supported) {
-        parts.push(h('div', { class: 'panel error' }, h('p', null, h('strong', null, 'This game version cannot be patched.')),
-          h('p', null, 'The mod kit is made for Pistol Whip ' + status.supported_version + ' and refuses any other version. Stock-game levels still work.')));
-      }
-      parts.push(h('div', { class: 'row' },
-        button(kind === 'patched' ? 'Patch again' : 'Patch my game', confirmPatch, 'action', busy() || !status.version_supported || !status.patcher_found || patchBlocked),
-        button('Restore original', confirmRestore, 'plain', busy() || !status.version_supported || !status.backup_present || patchBlocked),
-        button('Check again', loadModkit, 'plain', busy())),
-        busy() && state.job.kind === 'install' ? h('p', null, 'A level is still being sent (Library page). Wait for it to finish, or cancel it there.') : null,
-        h('p', { class: 'small muted' }, 'Each step is shown as it runs. If one fails or you cancel, run it again: finished steps are not repeated.'));
-    }
-    parts.push(jobPanel('patch'), jobPanel('restore'));
-    root.replaceChildren(...parts.filter(Boolean));
   }
 
   // ---------------------------------------------------------------- Submit a level
 
   function emptyDraft() {
     return { level_zip: '', source_url: '', start_offset_hint: null, song_title: '', artist: '', mapper: '', description: '', tags: '',
-      include_audio: false, licence: '', licence_note: '' };
+      level_version: '1.0.0', include_audio: false, licence: '', licence_note: '' };
   }
 
   async function chooseLevelZip() {
@@ -812,8 +873,12 @@
         mapper: found.mapper, description: found.description });
       form.title = found.title;
       form.seconds = found.seconds;
+      form.requires = found.requires || [];
     } catch (error) {
+      // Not a level the library takes (a stock-game level, for one): the reason is shown and nothing is kept of it.
       form.error = error;
+      form.draft = Object.assign(emptyDraft(), form.draft || {}, { level_zip: '' });
+      form.title = '';
     }
     renderSubmit();
   }
@@ -855,16 +920,18 @@
     licence.addEventListener('change', () => { draft.licence = licence.value; });
     const result = form.result;
     const parts = [h('h2', null, 'Submit a level'),
-      h('p', { class: 'lead' }, 'Offer a level you built to the public library. The app packs it without the song and without anything of the game’s, checks it, and makes one file. You then attach that file to a submission on the library’s page. The maintainer plays every submission on a headset before it is added.'),
+      h('p', { class: 'lead' }, 'Offer a level you built to the public library. The library takes Gunkata levels only: ones that use the enemies, colours or obstacles Gunkata adds to the game. The app packs it without the song and without anything of the game’s, checks it, and makes one file. You then attach that file to a submission on the library’s page. The maintainer plays every submission on a headset before it is added.'),
       h('h3', null, '1. The level'),
       h('div', { class: 'row' }, button(draft.level_zip ? 'Choose another level…' : 'Choose the built level (.zip)…', chooseLevelZip, draft.level_zip ? 'plain' : 'action', form.working),
         h('span', { class: 'mono muted' }, draft.level_zip)),
-      form.title ? h('p', null, h('strong', null, form.title), ' · ' + View.clock(form.seconds)) : null];
+      form.title ? h('p', { id: 'submit-level' }, h('strong', null, form.title), ' · ' + View.clock(form.seconds)
+        + ((form.requires || []).length ? ' · uses ' + form.requires.map(View.featureName).join(', ') : '')) : null];
     if (draft.level_zip) {
       parts.push(h('h3', null, '2. About it'),
         ...input('source_url', 'Link to the recording', 'Where the exact recording you charted to can be found, normally its YouTube page. Players’ copies of the app fetch the song from it. Required.', { placeholder: 'https://' }),
         ...input('start_offset_hint', 'Seconds into that recording where your audio starts (optional)', 'Leave empty when your audio starts where the linked one does.', { type: 'number', step: '0.1' }),
         ...input('song_title', 'Song'), ...input('artist', 'Artist'), ...input('mapper', 'Mapper (you)'),
+        ...input('level_version', 'Version of the level', 'Three numbers. 1.0.0 for a new level; raise it when you submit a revision of one that is already in the library.', { placeholder: '1.0.0' }),
         ...input('description', 'Description', 'A sentence or two about the level.', { rows: '3' }),
         ...input('tags', 'World or theme tags', 'Short words, separated by commas. For example: neon, city, chase.'),
         h('h3', null, '3. The audio'),
@@ -1060,14 +1127,16 @@
       h('label', { for: 'setting-offset' }, 'Largest start difference (seconds)'),
       h('p', { class: 'small muted' }, 'If the music in your file starts earlier or later than in the charted recording by up to this much, the app trims or pads it. Beyond it the app asks you to look first.'),
       offset,
-      h('label', { class: 'inline', for: 'setting-gun' }, gun, ' Mod kit: add the Boltgun as its own gun (experimental)'),
-      h('p', { class: 'small muted' }, 'Off: the default pistol gets the boltgun look and sound. On: the default pistol stays as it is and a Boltgun is added to the gun case. The second way has not been played in a headset yet. Changing this takes effect the next time you patch.'),
+      h('label', { class: 'inline', for: 'setting-gun' }, gun, ' Add the Boltgun as its own gun (experimental)'),
+      h('p', { class: 'small muted' }, 'Off: the default pistol gets the boltgun look and sound. On: the default pistol stays as it is and a Boltgun is added to the gun case. The second way has not been played in a headset yet. Changing this takes effect the next time Gunkata is set up on your game (Setup page, “Patch again”).'),
       h('label', { class: 'inline', for: 'setting-manual' }, manual, ' Always add song files myself (don’t ask about the helper)'),
       h('label', { class: 'inline', for: 'setting-maintainer' }, maintainer, ' Show the Maintainer page'),
       ...field('review_dir', 'Review folder', 'For the Maintainer page: the “review” folder in your clone of the index repository.', { directory: true, title: 'Choose the review folder' }),
       h('p', null, ''),
       h('div', { class: 'row' }, button('Save', save, 'action')),
       notice,
+      h('h3', null, 'Your game'),
+      h('div', { id: 'game-panel' }),
       h('h3', null, 'Song helper'),
       h('div', { class: 'panel', id: 'helper-panel' },
         h('div', { class: 'row spread' }, h('strong', null, 'yt-dlp'),
@@ -1098,6 +1167,33 @@
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
       h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the files made by “Submit a level”, and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
+    renderGamePanel();
+    if (!state.modkit && !state.modkitError && state.serial) loadModkit();
+  }
+
+  // Settings, "Your game": whether Gunkata is on it, where the backup is, and the way back to the original.
+  // Drawn on its own, so a job's progress does not reset what is typed in the fields above it.
+  function renderGamePanel() {
+    const root = document.getElementById('game-panel');
+    if (!root) return;
+    const status = state.modkit;
+    const kind = status && status.file.kind;
+    const word = !status ? '' : { stock: 'Original game file: Gunkata is not set up', patched: 'Gunkata is set up', unknown: 'Unknown game file', missing: 'Game file missing' }[kind];
+    root.replaceChildren(h('div', { class: 'panel' },
+      !state.serial ? h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device')))
+        : state.modkitError ? errorBox(state.modkitError, h('div', { class: 'row' }, button('Check again', loadModkit)))
+        : !status ? h('p', { 'aria-live': 'polite' }, 'Checking the game file on the headset…')
+        : h('div', null,
+          h('div', { class: 'row spread' }, h('strong', null, 'Pistol Whip ' + status.game.version), h('span', { class: 'status ' + (kind === 'patched' ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
+          h('p', { class: 'small muted' }, status.file.label + (status.file.features.length ? ': ' + status.file.features.map(View.featureName).join(', ') : '')),
+          h('p', { class: 'small muted' }, 'Backup of your original game file: ' + (status.backup_present ? 'on this computer, ' + status.backup_path : 'not made yet (it is made when Gunkata is set up)')
+            + '. About 1.5 GB. The app never deletes or overwrites it.')),
+      ownershipBox(),
+      h('div', { class: 'row' },
+        button('Restore original game', confirmRestore, 'danger', busy() || !status || !status.version_supported || !status.backup_present || kind === 'stock' || patchBlocked()),
+        button('Open Setup', () => show('setup'), 'plain')),
+      h('p', { class: 'small muted' }, '“Restore original game” copies your own untouched game file back to the headset. Gunkata’s levels then stop working until you set it up again; the backup stays where it is.'),
+      jobPanel('restore')));
   }
 
   function showMaintainerTab() {
@@ -1190,9 +1286,11 @@
       state.devices = found;
       state.serial = View.pickHeadset(found.devices, state.serial);
       updateChip();
-      if (state.page === 'modkit') loadModkit();
-      else if (state.page === 'installed') loadInstalled();
+      if (state.page === 'installed') loadInstalled();
       else if (state.page === 'library' || state.page === 'maintainer' || state.page === 'device') rerender();
+      // Whether Gunkata is on the game, so a level can say so before anything is sent.
+      const device = headset();
+      if (device && device.game && device.game.installed && !state.modkit) loadModkit();
     }).catch(() => {});
   }
 

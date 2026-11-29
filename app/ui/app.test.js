@@ -7,8 +7,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { makePage } = require('./testdom.js');
 
-const PAGES = ['setup', 'device', 'library', 'installed', 'modkit', 'submit', 'maintainer', 'settings', 'about'];
+const PAGES = ['setup', 'device', 'library', 'installed', 'submit', 'maintainer', 'settings', 'about'];
 const LINK = 'https://www.youtube.com/watch?v=charted';
+const KIT = ['obstacleSet:Hidden', 'materials:Flat', 'materials:Paint', 'enemySet:Marines', 'enemySet:Programs'];
+// The backend's `modkit_status`: the original game file (Gunkata not set up), and a game with Gunkata on it.
+const MODKIT = { game: { installed: true, version: '1.6.0.2' }, supported_version: '1.6.0.2', version_supported: true,
+  file: { kind: 'stock', sha256: 'aa', label: 'Original game file', features: [] }, backup_present: true, backup_path: '/data/modkit/backup/x.obb', built_present: false,
+  patcher_found: true, patcher_version: '1', patcher_problem: '', gun_entry: false, kit_features: KIT };
+const PATCHED = Object.assign({}, MODKIT, { file: { kind: 'patched', sha256: 'bb', label: 'Mod kit 1 built on this computer', features: KIT } });
 
 function level(slug, extra) {
   return Object.assign({ slug, title: 'Song ' + slug + ' - Arena', description: 'A level.', song: { title: 'Song ' + slug, artist: 'Artist' },
@@ -42,6 +48,7 @@ async function boot(options) {
     update: { current: '0.1.0', automatic: true, supported: true, phase: 'idle', available: null, last_check: 0, last_error: '', downloaded: 0, total: null },
     nextUpdate: null,
     ownership: { ok: true, configured: true, message: '', reason: '', checks: [], overridden: false },
+    modkit: PATCHED,         // unless a test is about setup, Gunkata is on the game
     motd: '',
     updateRequired: false,
   }, options || {});
@@ -62,7 +69,7 @@ async function boot(options) {
     update_status: () => world.update,
     update_check: () => { if (world.nextUpdate) world.update = Object.assign({}, world.update, world.nextUpdate); return world.update; },
     update_install: () => { world.update = Object.assign({}, world.update, { phase: 'downloading', downloaded: 0, total: 1000 }); },
-    modkit_status: () => world.modkit,
+    modkit_status: () => { if (world.modkitFails) throw world.modkitFails; return world.modkit; },
     load_library: () => ({ format: 3, title: 'Test library', levels: world.levels, ratings: { levels: world.ratings }, how: 'fresh', has_pages: true }),
     library_image: () => 'data:image/png;base64,',
     save_settings: (args) => { world.settings = Object.assign({}, args.settings); },
@@ -80,14 +87,17 @@ async function boot(options) {
       else world.helper = { found: true, path: '/data/tools/yt-dlp', version: args.action === 'update' ? '2026.12.24' : '2026.11.01', managed: true, installable: true };
       return world.helper;
     },
-    start_job: (args) => (args.serial ? ['Get the level', 'Check the headset', 'Read the enemy movements from your game (once)', 'Get the song',
+    start_job: (args) => (args.kind === 'patch' ? ['Check the headset and the game version', 'Back up your original game file to this computer', 'Build the patched game file on this computer',
+      'Check the patched file', 'Stop the game and copy the patched file to the headset', 'Verify the copy on the headset']
+      : args.kind === 'restore' ? ['Check the headset and the game version', 'Check the backup of your original game file', 'Stop the game and copy the original file to the headset', 'Verify the copy on the headset']
+      : args.serial ? ['Get the level', 'Check the headset', 'Read the enemy movements from your game (once)', 'Get the song',
       'Match the song and build the level', 'Copy the level to the headset', 'Check the copy'] : ['Get the level', 'Save the ZIP']),
     cancel_job: () => {},
     open_url: () => {},
     reveal: () => {},
     clear_song_cache: () => {},
     review_list: () => world.reviews,
-    submit_describe: () => ({ title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100 }),
+    submit_describe: () => { if (world.describeFails) throw world.describeFails; return { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] }; },
     submit_prepare: () => world.submission,
   };
   const tauri = {
@@ -369,15 +379,18 @@ test('a library of 250 levels draws only the cards near the view, and search, fi
   await app.press('Clear filters', root);
   assert.match(root.querySelector('#library-count').textContent, /^250 levels$/);
 
-  await set('filter-kit', 'kit');
-  assert.match(root.querySelector('#library-count').textContent, /^25 of 250/);
+  // Every level is a Gunkata level: no "stock game / needs mod kit" filter, and no such badge on a card.
+  assert.equal(root.querySelector('#filter-kit'), null);
+  assert.equal(root.querySelectorAll('.kit').length, 0);
+  assert.doesNotMatch(root.textContent, /stock game|mod kit/i);
   await set('filter-tag', 'neon');
+  assert.match(root.querySelector('#library-count').textContent, /^50 of 250/);
   await set('filter-audio', 'included');
-  assert.match(root.querySelector('#library-count').textContent, /^5 of 250/);
+  assert.match(root.querySelector('#library-count').textContent, /^10 of 250/);
   await set('filter-length', 'short');
-  assert.deepEqual(slugs().sort(), ['l000', 'l050']);
+  assert.deepEqual(slugs().sort(), ['l000', 'l025', 'l050']);
   await app.press('Clear filters', root) .catch(() => {});
-  await set('filter-length', ''); await set('filter-kit', 'all'); await set('filter-tag', ''); await set('filter-audio', 'all');
+  await set('filter-length', ''); await set('filter-tag', ''); await set('filter-audio', 'all');
 
   await set('library-sort', 'title');
   assert.deepEqual(slugs().slice(0, 2), ['l000', 'l001']);
@@ -396,12 +409,15 @@ test('a library of 250 levels draws only the cards near the view, and search, fi
 });
 
 test('the level page shows the song link, the workout, what it needs, and the rating with a way to rate', async () => {
-  const app = await boot({ levels: [level('one', { requires: ['obstacleSet:Hidden'] }), level('two', { source: null })] });
+  const app = await boot({ levels: [level('one', { requires: ['obstacleSet:Hidden'], version: '1.2.0' }), level('two', { source: null })] });
   await app.openLevel('one');
   const text = app.page('library').textContent;
-  for (const part of ['Song one - Arena', 'Artist – Song one', 'mapped by Mapper', LINK, '2.0 squats, 3.0 leans and 1.0 strikes a minute', 'hidden obstacles', '★ 4.3 (4 ratings)']) {
+  for (const part of ['Song one - Arena', 'Artist – Song one', 'mapped by Mapper', LINK, '2.0 squats, 3.0 leans and 1.0 strikes a minute', 'Version 1.2.0', '★ 4.3 (4 ratings)']) {
     assert.ok(text.includes(part), part);
   }
+  // The game has everything the level uses, so no feature is listed and nothing is said about stock games.
+  assert.doesNotMatch(text, /hidden obstacles|stock game|mod kit|unmodified game/i);
+  assert.equal(app.page('library').querySelector('#kit-notice'), null);
   await app.press('Rate this level');
   await app.press('Open link');
   assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/o/r/issues/7' }, { url: LINK }]);
@@ -678,10 +694,6 @@ const BLOCKED = { ok: false, configured: true, overridden: false,
   message: 'Gunkata works only with a copy of the game bought from the Meta Quest Store (version 1.6.0.2).',
   reason: 'This copy of the game was not installed by the Meta Quest Store (it was sideloaded).',
   checks: [{ id: 'device', state: 'pass', detail: '' }, { id: 'game', state: 'pass', detail: '' }, { id: 'installer', state: 'fail', detail: '' }] };
-const MODKIT = { game: { installed: true, version: '1.6.0.2' }, supported_version: '1.6.0.2', version_supported: true,
-  file: { kind: 'stock', sha256: 'aa', label: 'Original game file', features: [] }, backup_present: true, backup_path: '/data/modkit/backup/x.obb', built_present: false,
-  patcher_found: true, patcher_version: '1', patcher_problem: '', gun_entry: false, kit_features: [] };
-
 test('a headset that fails the ownership check gets one plain message, the reason, "Re-check", and no install or patch', async () => {
   const app = await boot({ ownership: BLOCKED, modkit: MODKIT });
   await app.openLevel('one');
@@ -695,24 +707,28 @@ test('a headset that fails the ownership check gets one plain message, the reaso
   await app.emit('tauri://drag-drop', { paths: ['/music/song.mp3'] });
   assert.deepEqual(app.commands('start_job'), []);
   assert.ok(!app.button('Save as ZIP', page).disabled, 'a ZIP for yourself does not touch the headset');
-  // The setup guide and the Device page say it too; the Mod kit page blocks patching.
-  await app.press('Show the setup guide', (await app.document.getElementById('tab-device').click(), await flush(), app.page('device')));
-  assert.equal(app.page('setup').querySelector('#ownership-block').querySelector('strong').textContent, BLOCKED.message);
+  // The Device page says it too; the setup guide blocks patching, and Settings blocks restoring.
   await app.document.getElementById('tab-device').click();
   await flush();
   assert.match(app.page('device').textContent, /bought from the Meta Quest Store \(version 1\.6\.0\.2\)\..*sideloaded/);
-  await app.document.getElementById('tab-modkit').click();
+  await app.press('Show the setup guide', app.page('device'));
+  assert.equal(app.page('setup').querySelector('#ownership-block').querySelector('strong').textContent, BLOCKED.message);
+  assert.ok(app.button('Patch my game', app.page('setup')).disabled);
+  await app.document.getElementById('tab-settings').click();
   await flush();
-  assert.ok(app.button('Patch my game', app.page('modkit')).disabled && app.button('Restore original', app.page('modkit')).disabled);
-  assert.ok(app.page('modkit').querySelector('#ownership-block'));
+  assert.ok(app.button('Restore original game', app.page('settings')).disabled);
+  await app.document.getElementById('tab-setup').click();
+  await flush();
 
   // "Re-check" asks the headset again; once it passes, the block is gone and sending works.
   const asked = app.commands('devices').length;
   app.world.ownership = { ok: true, configured: true, message: '', reason: '', checks: [], overridden: false };
-  await app.press('Re-check', app.page('modkit'));
+  await app.press('Re-check', app.page('setup'));
   assert.equal(app.commands('devices').length, asked + 1);
-  assert.equal(app.page('modkit').querySelector('#ownership-block'), null);
-  assert.ok(!app.button('Patch my game', app.page('modkit')).disabled);
+  assert.equal(app.page('setup').querySelector('#ownership-block'), null);
+  assert.ok(!app.button('Patch my game', app.page('setup')).disabled);
+  app.world.modkit = PATCHED;                       // (this test is about the ownership block, not about setup)
+  await app.press('Check again', app.page('setup'));
   await app.document.getElementById('tab-library').click();
   await flush();
   assert.equal(app.page('library').querySelector('#ownership-block'), null);
@@ -730,13 +746,220 @@ test('a refusal from the backend at install time is shown the same way; an unkno
   await app.press('Re-check', panel);
   assert.equal(app.page('library').querySelector('#send-panel'), null, 'the headset passes now: the refusal is cleared');
 
-  // Blocked only because the game file is not one the app knows: "Restore original" is how that is fixed.
-  const damaged = await boot({ modkit: MODKIT, ownership: Object.assign({}, BLOCKED, { reason: 'The game’s data file on this headset is neither the original nor a file Gunkata’s mod kit built.',
+  // Blocked only because the game file is not one the app knows: patching again or "Restore original game" is how that is fixed.
+  const damaged = await boot({ modkit: Object.assign({}, MODKIT, { file: { kind: 'unknown', sha256: 'cc', label: 'Not a game file this app knows', features: [] } }), ownership: Object.assign({}, BLOCKED, { reason: 'The game’s data file on this headset is neither the original nor a file Gunkata’s mod kit built.',
     checks: [{ id: 'installer', state: 'pass', detail: '' }, { id: 'game_file', state: 'fail', detail: '' }] }) });
-  await damaged.document.getElementById('tab-modkit').click();
+  await damaged.document.getElementById('tab-setup').click();
   await flush();
-  assert.ok(damaged.page('modkit').querySelector('#ownership-block'));
-  assert.ok(!damaged.button('Restore original', damaged.page('modkit')).disabled && !damaged.button('Patch my game', damaged.page('modkit')).disabled);
+  assert.ok(damaged.page('setup').querySelector('#ownership-block'));
+  assert.ok(!damaged.button('Patch my game', damaged.page('setup')).disabled);
+  await damaged.document.getElementById('tab-settings').click();
+  await flush();
+  assert.ok(!damaged.button('Restore original game', damaged.page('settings')).disabled);
+});
+
+// ---------------------------------------------------------------- Gunkata on the game: one guided setup
+
+const patched = (app, result) => { app.world.modkit = PATCHED; return app.emit('job-finished', Object.assign({ kind: 'patch', ok: true, result: { message: 'Your game is patched. Start Pistol Whip on the headset.' }, error: null }, result)); };
+const current = (app) => PAGES.filter((name) => app.page(name).classList.contains('current'));
+
+test('the first run is one guide: the welcome note, the headset, the game, then "Patch my game" with its progress, then the library', async () => {
+  const app = await boot({ disk: { seen: false, otherData: false }, modkit: MODKIT,
+    settings: { serial: '', setup_done: false, song_choice: '', maintainer: false, review_dir: '', index_source: '', adb_path: '', max_offset_seconds: 5 } });
+  assert.ok(app.document.getElementById('welcome').classList.contains('open'));
+  await app.press('Get started', app.document.getElementById('welcome'));
+  assert.deepEqual(current(app), ['setup']);
+  const root = app.page('setup');
+  assert.deepEqual(root.querySelectorAll('strong').map((node) => node.textContent).slice(0, 5),
+    ['Turn on developer mode', 'Connect the headset with a USB cable', 'Allow this computer', 'Check the game', 'Set up Gunkata on your game']);
+  assert.ok(root.querySelector('#step-patch').classList.contains('running'), 'the first four are done: this is the step to do now');
+  // What patching does, in plain sentences, before the button.
+  const explained = root.querySelector('#patch-explained').textContent;
+  assert.match(explained, /adds them to your own copy of the game/);
+  assert.match(explained, /original game file is backed up on this computer first/);
+  assert.match(explained, /put it back at any time \(Settings, “Restore original game”\)/);
+  assert.match(explained, /once per game version/);
+  assert.match(root.querySelector('#game-state').textContent, /Not set up yet.*never deletes or overwrites/);
+  assert.ok(app.button('Skip for now', root), 'the library can be looked at first');
+  assert.equal(app.commands('start_job').length, 0, 'nothing on the headset changes until the button is pressed');
+
+  await app.press('Patch my game', root);
+  assert.deepEqual(app.commands('start_job').map((call) => [call.kind, call.serial]), [['patch', 'Q1']]);
+  await app.emit('job-progress', { kind: 'patch', step: 2, state: 'running', detail: '' });
+  assert.equal(root.querySelector('#step-patch').querySelectorAll('li').length, 6, 'the six steps of the patch, as they run');
+  assert.ok(app.button('Patch my game', root).disabled && app.button('Cancel', root));
+  await patched(app);
+  assert.match(root.textContent, /Your game is patched/);
+  assert.ok(root.querySelector('#step-patch').classList.contains('done'));
+  assert.equal(app.button('Patch my game', root), undefined);
+  assert.ok(app.button('Patch again', root));
+  await app.press('Open the library', root);
+  assert.deepEqual(current(app), ['library']);
+  assert.equal(app.world.settings.setup_done, true);
+  assert.equal(app.world.settings.serial, 'Q1');
+});
+
+test('until the game is patched, the library shows its levels and "Send to headset" leads into the setup step, then goes on', async () => {
+  const app = await boot({ modkit: MODKIT, remembered: { one: '/music/one.mp3' } });
+  assert.deepEqual(current(app), ['library']);
+  assert.equal(app.page('library').querySelectorAll('.card').length, 2, 'levels are shown whatever the game is');
+  await app.openLevel('one');
+  assert.match(app.page('library').querySelector('#kit-notice').textContent, /Gunkata is not set up on your game yet/);
+  await app.press('Send to headset', app.page('library'));
+  assert.deepEqual(current(app), ['setup']);
+  assert.equal(app.commands('start_job').length, 0);
+  assert.equal(app.commands('song_plan').length, 0, 'the song is not asked about before the game is ready');
+  const root = app.page('setup');
+  assert.match(root.querySelector('#patch-why').textContent, /Do this once, then “Song one - Arena” is sent to your headset/);
+  await app.press('Patch my game', root);
+  await patched(app);
+  await app.press('Send “Song one - Arena” to the headset', root);
+  assert.deepEqual(current(app), ['library']);
+  assert.deepEqual(app.commands('start_job').map((call) => call.kind), ['patch', 'install']);
+  assert.equal(app.commands('start_job')[1].request.slug, 'one');
+  assert.equal(app.page('library').querySelector('#kit-notice'), null);
+
+  // A file chosen or dropped for a level is held back the same way; a ZIP for yourself is not.
+  const other = await boot({ modkit: MODKIT, picked: '/music/one.mp3' });
+  await other.openLevel('one');
+  await other.press('Use my own file', other.page('library'));
+  assert.deepEqual(current(other), ['setup']);
+  await other.press('Back to the library', other.page('setup'));
+  await other.emit('tauri://drag-drop', { paths: ['/music/one.mp3'] });
+  assert.deepEqual(current(other), ['setup']);
+  assert.equal(other.commands('start_job').length, 0);
+  await other.press('Back to the library', other.page('setup'));
+  other.world.remembered = { one: '/music/one.mp3' };
+  await other.press('Save as ZIP', other.page('library'));
+  assert.deepEqual(other.commands('start_job').map((call) => [call.kind, call.serial]), [['install', '']]);
+});
+
+test('a game found unpatched later (reinstalled, updated) leads back into setup from the refused send', async () => {
+  const app = await boot({ remembered: { one: '/music/one.mp3' } });
+  await app.openLevel('one');
+  await app.press('Send to headset', app.page('library'));
+  assert.equal(app.commands('start_job').length, 1, 'the app thought the game was ready');
+  app.world.modkit = MODKIT;                           // what the headset really has now
+  await app.fail({ code: 'needs_setup', message: 'Gunkata is not set up on this headset’s game yet.', hint: 'The headset has the original game file.' });
+  const panel = app.page('library').querySelector('#send-panel');
+  assert.match(panel.textContent, /not set up on this headset’s game yet/);
+  assert.equal(app.button('Send anyway', panel), undefined);
+  await app.press('Set up Gunkata on your game', panel);
+  assert.deepEqual(current(app), ['setup']);
+  assert.ok(!app.button('Patch my game', app.page('setup')).disabled);
+  assert.match(app.page('setup').querySelector('#game-state').textContent, /Not set up yet/);
+});
+
+test('a level names kit features only when it needs a newer Gunkata than the game has, and offers the update before sending', async () => {
+  const older = Object.assign({}, MODKIT, { file: { kind: 'patched', sha256: 'cc', label: 'Mod kit, first build', features: ['obstacleSet:Hidden', 'materials:Flat'] } });
+  const app = await boot({ modkit: older, remembered: { one: '/m/1.mp3', two: '/m/2.mp3', three: '/m/3.mp3' },
+    levels: [level('one', { requires: ['obstacleSet:Hidden', 'materials:Flat'] }), level('two', { requires: ['obstacleSet:Hidden', 'enemySet:Marines', 'materials:Paint'] }),
+      level('three', { requires: ['enemySet:Wraiths'] })] });
+  // What the game already has is enough for the first level: nothing is listed and it is sent at once.
+  await app.openLevel('one');
+  assert.equal(app.page('library').querySelector('#kit-notice'), null);
+  await app.press('Send to headset', app.page('library'));
+  assert.deepEqual(app.commands('start_job').map((call) => call.kind), ['install']);
+  await app.finish();
+  await app.press('← All levels');
+
+  await app.openLevel('two');
+  const notice = app.page('library').querySelector('#kit-notice').textContent;
+  assert.match(notice, /needs a newer Gunkata than the one on your game/);
+  assert.match(notice, /It uses Marine enemies, painted props, which your game does not have yet/);
+  assert.doesNotMatch(notice, /hidden obstacles/, 'only what is missing is named');
+  await app.press('Send to headset', app.page('library'));
+  assert.deepEqual(current(app), ['setup']);
+  const root = app.page('setup');
+  assert.match(root.querySelector('#patch-why').textContent, /“Song two - Arena” needs a newer Gunkata.*Missing: Marine enemies, painted props\./);
+  assert.match(root.querySelector('#game-state').textContent, /Set up, with an older Gunkata/);
+  await app.press('Update Gunkata on your game', root);
+  assert.deepEqual(app.commands('start_job').map((call) => call.kind), ['install', 'patch'], 'the update is the patch, built again from the backup');
+  await patched(app);
+  await app.press('Send “Song two - Arena” to the headset', root);
+  assert.deepEqual(app.commands('start_job').map((call) => call.kind), ['install', 'patch', 'install']);
+  await app.finish();
+  await app.press('← All levels');
+
+  // A feature this version of the app does not carry either: the app itself has to be updated first.
+  await app.openLevel('three');
+  assert.match(app.page('library').querySelector('#kit-notice').textContent, /needs a newer version of the Gunkata app.*enemySet:Wraiths/);
+  await app.press('Send to headset', app.page('library'));
+  assert.deepEqual(current(app), ['library']);
+  assert.equal(app.commands('start_job').length, 3);
+
+  // The backend finds the same at install time when the app did not know: the same offer.
+  const late = await boot({ remembered: { one: '/m/1.mp3' } });
+  await late.openLevel('one');
+  await late.press('Send to headset', late.page('library'));
+  late.world.modkit = older;
+  await late.fail({ code: 'needs_kit_update', message: 'This level needs a newer Gunkata than the one on your game. Missing: Marine enemies.', hint: '' });
+  await late.press('Update Gunkata on your game', late.page('library').querySelector('#send-panel'));
+  assert.deepEqual(current(late), ['setup']);
+});
+
+test('a game version Gunkata does not know is refused, with the reason', async () => {
+  const app = await boot({ modkit: Object.assign({}, MODKIT, { game: { installed: true, version: '1.7.0' }, version_supported: false }) });
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  const root = app.page('setup');
+  assert.match(root.querySelector('#version-refused').textContent, /cannot be set up on this game version.*made for Pistol Whip 1\.6\.0\.2.*your game is 1\.7\.0/);
+  assert.ok(app.button('Patch my game', root).disabled);
+});
+
+test('Settings keeps "Restore original game" in plain sight, with the backup and a confirmation', async () => {
+  const app = await boot();
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  const panel = app.page('settings').querySelector('#game-panel');
+  assert.match(panel.textContent, /Gunkata is set up/);
+  assert.match(panel.textContent, /Backup of your original game file: on this computer, \/data\/modkit\/backup\/x\.obb.*never deletes or overwrites/);
+  const offset = app.page('settings').querySelector('#setting-offset');
+  offset.value = '7';
+  await offset.dispatch('input');
+  await app.press('Restore original game', panel);
+  assert.deepEqual(app.commands('start_job').map((call) => call.kind), ['restore']);
+  await app.emit('job-progress', { kind: 'restore', step: 1, state: 'running', detail: '' });
+  assert.equal(app.page('settings').querySelector('#game-panel').querySelectorAll('li').length, 4);
+  assert.equal(app.page('settings').querySelector('#setting-offset').value, '7', 'progress does not reset what was typed above');
+  app.world.modkit = MODKIT;
+  await app.emit('job-finished', { kind: 'restore', ok: true, result: { message: 'The original game file is back.' }, error: null });
+  const after = app.page('settings').querySelector('#game-panel');
+  assert.match(after.textContent, /The original game file is back/);
+  assert.match(after.textContent, /Original game file: Gunkata is not set up/);
+  assert.ok(app.button('Restore original game', after).disabled, 'nothing to restore now');
+  await app.press('Open Setup', after);
+  assert.deepEqual(current(app), ['setup']);
+  // With no backup on this computer there is nothing to put back.
+  const none = await boot({ modkit: Object.assign({}, PATCHED, { backup_present: false }) });
+  await none.document.getElementById('tab-settings').click();
+  await flush();
+  assert.ok(none.button('Restore original game', none.page('settings')).disabled);
+});
+
+test('a stock-game level is refused for submission, with why and how to rebuild it', async () => {
+  const app = await boot({ picked: '/levels/mine (stock).zip', describeFails: { code: 'stock_level', message: 'This is a stock-game level, and the library only takes Gunkata levels.',
+    hint: 'It uses nothing Gunkata adds to the game. To submit it, rebuild it as a Gunkata level: run the builder without --stock.' } });
+  await app.document.getElementById('tab-submit').click();
+  await flush();
+  const root = app.page('submit');
+  assert.match(root.textContent, /The library takes Gunkata levels only/);
+  await app.press('Choose the built level', root);
+  assert.match(root.textContent, /stock-game level, and the library only takes Gunkata levels/);
+  assert.match(root.textContent, /rebuild it as a Gunkata level: run the builder without --stock/);
+  assert.equal(root.querySelector('#submit-source_url'), null, 'there is no form to fill in for it');
+  assert.equal(app.button('Check the level and make the submission file', root), undefined);
+  // A Gunkata level: the form says what it uses and carries the level's version.
+  app.world.describeFails = null;
+  app.world.submission = { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/f.zip', problems: [], issue_url: 'https://github.com/o/r/issues/new' };
+  await app.press('Choose the built level', root);
+  assert.match(root.querySelector('#submit-level').textContent, /Mine - Stage.*uses hidden obstacles/);
+  assert.equal(root.querySelector('#submit-level_version').value, '1.0.0');
+  const link = root.querySelector('#submit-source_url');
+  link.value = LINK;
+  await link.dispatch('input');
+  await app.press('Check the level and make the submission file', root);
+  assert.equal(app.commands('submit_prepare')[0].draft.level_version, '1.0.0');
 });
 
 test('who the app is for is said on the welcome note and on the About page', async () => {

@@ -65,6 +65,9 @@ def _generate(args):
     print(f"Remix ZIP created: {args.output}")
 
 
+STOCK_SUFFIX = " (stock)"
+
+
 def _cinematic(args):
     from .audio import analyze_audio, convert_to_ogg
     from .cinematic import TITLE, draft, siege_draft, stage
@@ -75,6 +78,10 @@ def _cinematic(args):
         raise ValueError(f"Output already exists: {args.output}. Add --overwrite to replace it.")
     if (args.track is None) != (args.audio is None):
         raise ValueError("Use --track and --audio together for a private song build.")
+    if args.stock and args.modkit:
+        raise ValueError("--stock and --modkit are opposites. The Gunkata build is the default: leave both out for it.")
+    if args.stock and args.track is None:
+        raise ValueError("--stock goes with --track: Night Run and Iron Siege only have a stock-game build.")
     if args.battlefield and (args.track or args.motion):
         raise ValueError("Use --battlefield alone for the original score, or --track emperor with your audio.")
     with TemporaryDirectory(prefix="gunkata-film-") as directory:
@@ -100,12 +107,15 @@ def _cinematic(args):
                 raise ValueError(f"No level named {args.track}. Registered: {', '.join(SONGS)}.")
             source = args.audio
             arrangement, scenery, review = song_scene(args.track, analyze_audio(source).duration, accents=args.accents,
-                                                      modkit=args.modkit, difficulty=args.difficulty)
+                                                      modkit=not args.stock, difficulty=args.difficulty)
             print(review)
             title, artist = SONGS[args.track]
             if args.difficulty != "Hard":
                 # The game loads one chart per scene (docs/format.md), so an easier chart is its own scene.
                 title += f" ({args.difficulty})"
+            if args.stock:
+                # The Gunkata build carries the plain title; the stock-game one is the marked variant.
+                title += STOCK_SUFFIX
 
         if args.classic_targets:
             scenery = replace(scenery, enemy_set="Normal")
@@ -206,13 +216,13 @@ def _setup_cost(game_file):
 def _new_level(args):
     from .levels.scaffold import scaffold
 
-    title = f"{args.title} - {args.world} v1" if args.world else f"{args.title} v1"
+    title = f"{args.title} - {args.world}" if args.world else args.title
     module, test = scaffold(args.key, title, args.artist, bpm=args.bpm, offset=args.offset,
                             description=args.description)
     print(f"Level {args.key} ({title!r}) written and registered. No other file needs editing.")
     print(f"  {module}: chart stub, lighting family, road and lamp posts, registration (LEVEL)")
     print(f"  {test}: a test that builds it")
-    print("Build it:")
+    print("Build it (the Gunkata build; add --stock and name the file \"... (stock).zip\" for the stock game):")
     print(f'  python3 -m gunkata cinematic "local-scenes/{title}.zip" --track {args.key} --audio "song.mp3"')
     print("Test it:")
     print(f"  python3 -m unittest discover -s tests -p test_level_{args.key}.py")
@@ -250,8 +260,13 @@ def _parser():
                                 "charted to a recording you supply with --audio.")
     cinematic.add_argument("--audio", type=Path, help="Path to your recording of the selected song.")
     cinematic.add_argument("--title")
+    cinematic.add_argument("--stock", action="store_true",
+                           help="Build the stock-game version of --track, for a game without Gunkata's patch: the "
+                                "game's own enemies and obstacles, and \" (stock)\" after the title. Without it the "
+                                "build is the Gunkata one (new enemies, colours, invisible rising obstacles), which "
+                                "is the only kind the desktop app and the public index carry.")
     cinematic.add_argument("--modkit", action="store_true",
-                           help="Build for a game patched with the mod kit: invisible obstacles inside exact-size shells.")
+                           help="Accepted and ignored: the Gunkata (mod-kit) build is the default.")
     cinematic.add_argument("--accents", type=Path,
                            help="Accent map from tools/listen.py: report strikes and shots that land on nothing, "
                                 "and light the scene from it.")
@@ -292,7 +307,7 @@ def _parser():
     new.add_argument("key", help="Short name for --track: lower-case letters, digits and underscores.")
     new.add_argument("--title", required=True, help="The song's title.")
     new.add_argument("--artist", required=True, help='The song\'s artist ("Unknown artist" if nobody knows).')
-    new.add_argument("--world", help='Name of the world, added to the title: "Song - World v1".')
+    new.add_argument("--world", help='Name of the world, added to the title: "Song - World".')
     new.add_argument("--bpm", type=float, default=120.0, help="Tempo from tools/listen.py (default 120).")
     new.add_argument("--offset", type=float, default=0.0, help="Seconds of the first beat (default 0).")
     new.add_argument("--description", help="One sentence shown in the game's menu.")

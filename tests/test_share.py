@@ -116,6 +116,11 @@ def level_zip(path, audio, *, title='Test Song - Test Stage', obstacle_set='Rock
     return path
 
 
+def kit_level_zip(path, audio, **options):
+    """A level the public index takes: one that needs the mod kit (here, its hidden obstacles)."""
+    return level_zip(path, audio, **{'obstacle_set': 'Hidden', **options})
+
+
 @unittest.skipUnless(np is not None and FFMPEG, 'needs numpy and ffmpeg')
 class ShareTests(unittest.TestCase):
     @classmethod
@@ -417,7 +422,7 @@ class ValidateTests(unittest.TestCase):
         ogg = cls.scratch / 'charted.ogg'
         share.encode_ogg(FFMPEG, song(4), RATE, ogg)
         cls.audio = ogg.read_bytes()
-        cls.good = share.pack(level_zip(cls.scratch / 'level.zip', cls.audio), cls.scratch / 'site', previews=False, source_url=SOURCE)
+        cls.good = share.pack(kit_level_zip(cls.scratch / 'level.zip', cls.audio), cls.scratch / 'site', previews=False, source_url=SOURCE)
         # The synthetic level is too bare for tools/preview_scene.py, so the preview is put in by hand.
         (cls.good / 'preview-1.png').write_bytes(png(96, 64))
         cls.edit(cls.good, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
@@ -556,11 +561,10 @@ class ValidateTests(unittest.TestCase):
 
     def test_requires_must_match_the_level_files(self):
         folder = self.copy()
-        self.edit(folder, lambda manifest: manifest.update(requires=['obstacleSet:Hidden'],
-                                                           modkit={'game_version': '1.6.0.2'}))
+        self.edit(folder, lambda manifest: manifest.update(requires=['obstacleSet:Hidden', 'enemySet:Marines']))
         self.assertEqual(self.codes(folder), ['requires_mismatch'])
         folder = self.copy()
-        self.edit(folder, lambda manifest: manifest.update(modkit={'game_version': '1.6.0.2'}))
+        self.edit(folder, lambda manifest: manifest.update(modkit=None))
         self.assertEqual(self.codes(folder), ['modkit_mismatch'])
         kit = share.pack(level_zip(self.scratch / 'kit.zip', self.audio, title='Kit - Stage', obstacle_set='Hidden'),
                          self.scratch / 'kit', previews=False, source_url=SOURCE)
@@ -568,7 +572,42 @@ class ValidateTests(unittest.TestCase):
         self.edit(kit, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
         self.assertEqual(self.codes(kit), [])
         self.edit(kit, lambda manifest: manifest.update(requires=[], modkit=None))
-        self.assertEqual(self.codes(kit), ['requires_mismatch'])
+        self.assertEqual(self.codes(kit), ['requires_mismatch', 'stock_level'])
+
+    def test_a_stock_game_level_is_for_local_use_only(self):
+        """The public index carries mod-kit levels only: --strict and pack --index refuse a stock-game level."""
+        stock = level_zip(self.scratch / 'stock.zip', self.audio, title='Stock - Stage')
+        folder = share.pack(stock, self.scratch / 'stock', previews=False, source_url=SOURCE)
+        (folder / 'preview-1.png').write_bytes(png())
+        self.edit(folder, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+        self.assertEqual(self.codes(folder), ['stock_level'])
+        loose = share.validate_folder(folder)
+        self.assertTrue(loose['ok'], loose)                       # a local pack of a stock level is still a good pack
+        with self.assertRaises(share.ShareError) as refused:
+            share.pack(stock, self.scratch / 'stock-index', previews=False, source_url=SOURCE, for_index=True)
+        self.assertEqual(refused.exception.code, 'stock_level')
+        self.assertIn('without --stock', str(refused.exception))
+        self.assertFalse((self.scratch / 'stock-index').exists())
+        kit = kit_level_zip(self.scratch / 'forindex.zip', self.audio, title='For Index - Stage')
+        packed = share.pack(kit, self.scratch / 'kit-index', previews=False, source_url=SOURCE, for_index=True)
+        self.assertEqual(json.loads((packed / 'manifest.json').read_text())['requires'], ['obstacleSet:Hidden'])
+
+    def test_a_level_carries_its_own_version(self):
+        self.assertEqual(json.loads((self.good / 'manifest.json').read_text())['version'], '1.0.0')
+        level = kit_level_zip(self.scratch / 'versioned.zip', self.audio, title='Versioned - Stage')
+        folder = share.pack(level, self.scratch / 'versioned', previews=False, source_url=SOURCE, level_version='2.3.10')
+        self.assertEqual(folder.name, 'versioned-stage')                    # the slug carries no version
+        self.assertEqual(json.loads((folder / 'manifest.json').read_text())['version'], '2.3.10')
+        self.assertEqual(share.build_index(self.scratch / 'versioned')['levels'][0]['version'], '2.3.10')
+        with self.assertRaises(share.ShareError) as refused:
+            share.pack(level, self.scratch / 'versioned-bad', previews=False, source_url=SOURCE, level_version='v27')
+        self.assertEqual(refused.exception.code, 'bad_version')
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(version='v27'))
+        self.assertEqual(self.codes(folder), ['manifest_value'])
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.pop('version'))        # packed before levels carried one
+        self.assertEqual(self.codes(folder), [])
 
     def test_a_missing_preview_is_found(self):
         folder = self.copy()
@@ -617,7 +656,7 @@ class ValidateTests(unittest.TestCase):
     # ---- the link to the charted recording
 
     def test_a_level_without_a_source_link_passes_only_when_not_strict(self):
-        level = level_zip(self.scratch / 'nosource.zip', self.audio, title='No Link - Stage')
+        level = kit_level_zip(self.scratch / 'nosource.zip', self.audio, title='No Link - Stage')
         with self.assertRaises(share.ShareError) as caught:
             share.pack(level, self.scratch / 'nosource', previews=False)
         self.assertEqual(caught.exception.code, 'no_source')
@@ -670,7 +709,7 @@ class ValidateTests(unittest.TestCase):
     # ---- audio hosted with the level
 
     def included(self, name, **options):
-        level = level_zip(self.scratch / f'{name}.zip', self.audio, title=f'{name} - Stage')
+        level = kit_level_zip(self.scratch / f'{name}.zip', self.audio, title=f'{name} - Stage')
         folder = share.pack(level, Path(tempfile.mkdtemp(dir=self.scratch)), previews=False, source_url=SOURCE,
                             include_audio=True, licence='own work',
                             licence_note='I wrote and recorded this piece myself.', **options)
@@ -679,7 +718,7 @@ class ValidateTests(unittest.TestCase):
         return folder
 
     def test_audio_is_hosted_only_with_a_declaration(self):
-        level = level_zip(self.scratch / 'undeclared.zip', self.audio, title='Undeclared - Stage')
+        level = kit_level_zip(self.scratch / 'undeclared.zip', self.audio, title='Undeclared - Stage')
         for options in ({}, {'licence': 'all rights reserved', 'licence_note': 'I bought the single in a shop.'},
                         {'licence': 'own work', 'licence_note': 'mine'}):
             with self.assertRaises(share.ShareError) as caught:
@@ -776,7 +815,7 @@ class ValidateTests(unittest.TestCase):
 
     def test_the_index_carries_what_the_library_page_sorts_and_filters_by(self):
         root = Path(tempfile.mkdtemp(dir=self.scratch))
-        level = level_zip(self.scratch / 'listed.zip', self.audio, title='Listed - Stage')
+        level = kit_level_zip(self.scratch / 'listed.zip', self.audio, title='Listed - Stage')
         share.pack(level, root, previews=False, source_url=SOURCE, tags=['Neon Grid'], added='2026-11-01',
                    description='From the command line.')
         entry = share.build_index(root)['levels'][0]

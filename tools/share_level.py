@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Share a Pistol Whip level without its song, and put the song back on the player's machine.
 
-    python3 tools/share_level.py pack LEVEL.zip OUTDIR --source-url URL [--song-title T] [--artist A]
+    python3 tools/share_level.py pack LEVEL.zip OUTDIR --source-url URL [--level-version 1.0.0] [--index]
     python3 tools/share_level.py set-source FOLDER --source-url URL
     python3 tools/share_level.py install FOLDER --audio SONG.mp3 OUT.zip [--sequences CACHE.json]
     python3 tools/share_level.py check FOLDER --audio SONG.mp3
@@ -15,6 +15,11 @@ was charted to, lines it up with the chart, puts the sequence definitions back f
 own sequence cache (``python3 -m gunkata setup --game-file ...``) and writes a ZIP the game imports. ``index`` lists every packed level in a folder for static hosting.
 ``validate`` checks packed folders before they are published: schema, hashes, sizes, images,
 and that no audio, no sequence definition and nothing else unexpected is inside.
+
+The public index and the desktop app carry mod-kit levels only: ``pack --index`` and ``validate --strict``
+refuse a stock-game level (one whose ``requires`` is empty). Plain ``pack`` still packs one for local use.
+A level's own version (``pack --level-version``, default 1.0.0) is the manifest's ``version``; titles and
+slugs carry none.
 
 Every level records where the recording it was charted to can be found (``source``, an https link).
 ``pack`` takes it as ``--source-url``; ``--no-source`` leaves it out for local use, and ``set-source``
@@ -87,6 +92,15 @@ SONG_LENGTH_TOLERANCE = 0.0005
 MODKIT_OBSTACLE_SETS = ('Hidden',)
 MODKIT_ENEMY_SETS = ('Marines', 'Programs')
 MODKIT_MATERIAL = re.compile(r'\(DoNotEdit\)LiveMat_(Paint|Flat)_[A-Za-z0-9]+')
+# A level's own version: three numbers. A manifest written before levels carried one has no "version".
+LEVEL_VERSION = re.compile(r'(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})')
+DEFAULT_LEVEL_VERSION = '1.0.0'
+# The public index and the desktop app carry mod-kit levels only (docs/sharing.md, "What the index accepts").
+STOCK_LEVEL_MESSAGE = ('This is a stock-game level: it uses nothing the mod kit adds. The public index and the '
+                       'Gunkata app carry only levels that need the kit (its enemies, colours or hidden obstacles); '
+                       'a plain remix is something players can already make and share with the game\'s own tools. '
+                       'Rebuild it as a Gunkata level: "python3 -m gunkata cinematic OUT.zip --track KEY --audio SONG" '
+                       'without --stock, with the level using at least one kit feature (docs/worlds.md).')
 
 # Audio hosted beside a level, allowed only with a declaration of the right to share it (docs/sharing.md).
 HOSTED_AUDIO_NAMES = {'audio.ogg': ('Ogg Vorbis',), 'audio.opus': ('Ogg Opus',), 'audio.mp3': ('MP3',)}
@@ -793,8 +807,11 @@ def clean_tags(tags):
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
          ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
          description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
-         licence_note=None, fingerprint_data=None):
+         licence_note=None, fingerprint_data=None, level_version=None, for_index=False):
     """Write OUTDIR/<slug>/ for one level. Returns the folder.
+
+    ``level_version`` is the level's own version (``1.0.0`` when not given). ``for_index`` applies the
+    public index's rule that a level must need the mod kit: a stock-game level is refused.
 
     ``fingerprint_data`` is a fingerprint computed elsewhere with the same definition (the desktop app's);
     with it neither ffmpeg nor numpy is needed.
@@ -808,6 +825,9 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                          '--source-url https://... (a level cannot enter the public index without it). '
                          'For a pack that stays on this computer, pass --no-source.')
     tags = clean_tags(tags)
+    level_version = DEFAULT_LEVEL_VERSION if level_version is None else str(level_version).strip()
+    if not LEVEL_VERSION.fullmatch(level_version):
+        raise ShareError('bad_version', f'--level-version takes three numbers like 1.0.0, not {level_version!r}.')
     if added is not None and not DATE.fullmatch(added):
         raise ShareError('bad_date', '--added takes a date as YYYY-MM-DD.')
     if include_audio:
@@ -822,6 +842,8 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
     with zipfile.ZipFile(level_zip) as archive:
         found = inspect_level(archive)
         level = found['level']
+        if for_index and not found['requires']:
+            raise ShareError('stock_level', STOCK_LEVEL_MESSAGE + ' Nothing was written.')
         # Before anything is written: every sequence the level carries must be one the player's cache gives back.
         stubs = {}
         if found['sequences']:
@@ -886,6 +908,7 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         'format': FORMAT,
         'slug': folder.name,
         'title': title,
+        'version': level_version,
         'description': description if description is not None else level.get('description', ''),
         'song': {'title': song_title or guessed_song, 'artist': artist or level.get('songArtist', '')},
         'mapper': mapper or level.get('mapper', ''),
@@ -1232,7 +1255,8 @@ def build_index(directory, title='Gunkata levels'):
         files = manifest['files']
         levels.append({
             'slug': path.name, 'path': path.name + '/', 'manifest': f'{path.name}/{MANIFEST}',
-            'title': manifest['title'], 'description': manifest.get('description', ''),
+            'title': manifest['title'], 'version': manifest.get('version'),
+            'description': manifest.get('description', ''),
             'song': manifest['song'], 'mapper': manifest.get('mapper', ''),
             'source': manifest.get('source'), 'tags': manifest.get('tags', []), 'added': manifest.get('added'),
             'workout': manifest.get('workout'), 'page': f'index.html#{path.name}',
@@ -1476,7 +1500,12 @@ def _check_manifest(manifest, folder_name, bad, strict=False, skip=None):
             or not all(PREVIEW_NAME.fullmatch(name) for name in previews):
         bad('bad_file_name', f'files.previews must be up to {MAX_PREVIEWS} different names like preview-1.png.')
 
+    if 'version' in manifest and not (isinstance(manifest['version'], str)
+                                      and LEVEL_VERSION.fullmatch(manifest['version'])):
+        bad('manifest_value', 'version must be the level\'s version as three numbers, like 1.0.0.')
     requires, kit = manifest['requires'], manifest['modkit']
+    if strict and not requires:
+        bad('stock_level', STOCK_LEVEL_MESSAGE)
     version = kit.get('game_version') if kit else None
     if requires and not (isinstance(version, str) and version.strip()):
         bad('modkit_mismatch', 'requires is not empty, so modkit.game_version must name a game version.')
@@ -1973,6 +2002,9 @@ def main(argv=None):
     p.add_argument('--audio-file', type=Path, help='The file to host instead of the level\'s own audio (Ogg or MP3).')
     p.add_argument('--licence', help=f"Why the audio may be shared: one of {', '.join(AUDIO_LICENCES)}.")
     p.add_argument('--licence-note', help='A sentence saying so in your own words.')
+    p.add_argument('--level-version', help=f"The level's own version, three numbers (default {DEFAULT_LEVEL_VERSION}).")
+    p.add_argument('--index', action='store_true',
+                   help='Pack for the public index: refuse a stock-game level (the index carries mod-kit levels only).')
     p.add_argument('--fingerprint', type=Path,
                    help='A fingerprint already computed with the same definition, as JSON (the desktop app passes it).')
     p.add_argument('--json', action='store_true', help='Print one JSON line instead of sentences.')
@@ -1999,7 +2031,8 @@ def main(argv=None):
     p.add_argument('folders', type=Path, nargs='*', metavar='FOLDER')
     p.add_argument('--all', type=Path, metavar='DIR', help='Check every folder directly inside DIR, and DIR itself.')
     p.add_argument('--strict', action='store_true',
-                   help='Fail when the "gunkata inspect" check cannot run, instead of skipping it.')
+                   help='The public index\'s rules: also fail a level with no source link, a stock-game level '
+                        '(one that needs nothing of the mod kit), and a "gunkata inspect" check that cannot run.')
     p.add_argument('--json', action='store_true', help='Print one JSON report instead of sentences.')
     args = parser.parse_args(argv)
     as_json = getattr(args, 'json', False)
@@ -2027,19 +2060,21 @@ def main(argv=None):
                           source_url=args.source_url, start_offset_hint=args.start_offset_hint,
                           no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
                           include_audio=args.include_audio, audio_file=args.audio_file, licence=args.licence,
-                          licence_note=args.licence_note,
+                          licence_note=args.licence_note, level_version=args.level_version, for_index=args.index,
                           fingerprint_data=json.loads(precomputed.read_text(encoding='utf-8')) if precomputed else None)
             manifest = json.loads((folder / MANIFEST).read_text(encoding='utf-8'))
             if as_json:
                 print(json.dumps({'ok': True, 'folder': str(folder), 'slug': manifest['slug'],
-                                  'title': manifest['title'], 'previews': len(manifest['files']['previews']),
+                                  'title': manifest['title'], 'version': manifest['version'],
+                                  'requires': manifest['requires'], 'previews': len(manifest['files']['previews']),
                                   'source': manifest['source'], 'audio_included': manifest['audio']['included']}))
                 return 0
             print(f'Packed {folder}')
             print(f"  source: {manifest['source']['url'] if manifest['source'] else 'none (TODO: set-source before it is published)'}")
             if manifest['audio']['included']:
                 print(f"  audio: included as {manifest['files']['audio']} ({manifest['audio']['licence']})")
-            print(f"  requires: {', '.join(manifest['requires']) or 'stock game'}")
+            print(f"  version: {manifest['version']}")
+            print(f"  requires: {', '.join(manifest['requires']) or 'nothing (a stock-game level: not for the public index)'}")
             print(f"  previews: {len(manifest['files']['previews'])}")
             print(f"  sequences: {len(manifest['sequences'])} named, none carried")
         elif args.command in ('install', 'check'):

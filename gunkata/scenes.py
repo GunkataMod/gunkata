@@ -10,10 +10,13 @@ from dataclasses import replace
 from .chartkit import Chart, stock_sequences  # noqa: F401
 
 SONGS = {
-    'derezzed': ('Derezzed - Grid Pursuit v27', 'Daft Punk'),
-    'genesis': ('Genesis - Hotel After Hours v23', 'Justice'),
-    'emperor': ('For The Emperor - Scrap Basilica v25', 'Nerdburglars'),
+    'derezzed': ('Derezzed - Grid Pursuit', 'Daft Punk'),
+    'genesis': ('Genesis - Hotel After Hours', 'Justice'),
+    'emperor': ('For The Emperor - Scrap Basilica', 'Nerdburglars'),
 }
+# Each level's own version. It is not part of the title: it goes into the share manifest
+# (`tools/share_level.py pack --level-version`), so a level keeps its name and its slug when it is revised.
+VERSIONS = {'derezzed': '1.0.0', 'genesis': '1.0.0', 'emperor': '1.0.0'}
 # Fantasy is the knights, shield maidens and demons, and is known to load in a custom scene on Quest.
 ENEMY_SETS = {'derezzed': 'Robots', 'genesis': 'Normal', 'emperor': 'Fantasy'}
 # Rocks is the one obstacle set whose pillars and bars can rise at the last moment, which a prop

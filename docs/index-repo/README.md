@@ -8,7 +8,7 @@ A level carries its audio only when its submitter declared the right to share it
 
 **No game files are hosted here.** A level names the game's enemy movements; the installer reads them from your own copy of the game.
 
-Levels marked as needing the mod kit use enemies, colours or obstacles that the unmodified game does not have. Stock-game versions are listed beside them.
+Every level here is a Gunkata level: it uses enemies, colours or obstacles that the unmodified game does not have, so it plays on a game with Gunkata set up on it (the app's first-run step, "Patch my game"; your original is backed up and can be restored). Plain stock-game remixes are not listed: players can already make and share those with the game's own tools.
 
 ## Sending a level
 

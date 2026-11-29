@@ -31,15 +31,15 @@
       (level.tags || []).join(' ')].filter(Boolean).join(' ').toLowerCase();
   }
 
-  const NO_FILTERS = { kit: 'all', tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' };
+  const NO_FILTERS = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' };
 
-  // `filter` is "all", "stock" or "kit", or an object: { kit, tag, difficulty, audio ("all", "included", "link"),
-  // minSeconds, maxSeconds, query }. Every word of the query must be somewhere in the level's text.
+  // `filter` is { tag, difficulty, audio ("all", "included", "link"), minSeconds, maxSeconds, query }.
+  // Every word of the query must be somewhere in the level's text. Every level is a Gunkata level: there is
+  // no filter for what a level needs of the game.
   function filterLevels(levels, filter) {
-    const f = Object.assign({}, NO_FILTERS, typeof filter === 'string' ? { kit: filter } : filter || {});
+    const f = Object.assign({}, NO_FILTERS, filter || {});
     const words = String(f.query || '').toLowerCase().split(/\s+/).filter(Boolean);
     return levels.filter((level) => {
-      if (f.kit !== 'all' && (f.kit === 'kit') !== ((level.requires || []).length > 0)) return false;
       if (f.tag && !(level.tags || []).includes(f.tag)) return false;
       if (f.difficulty && !(level.difficulties || []).includes(f.difficulty)) return false;
       if (f.audio === 'included' && !level.audio_included) return false;
@@ -188,6 +188,7 @@
     custom_sequence: 'The level uses an enemy movement that is not one of the game\'s own.',
     metadata_mismatch: 'What the level says about itself does not match its files.',
     requires_mismatch: 'What the level says it needs does not match its files.',
+    stock_level: 'This is a stock-game level. The library only takes Gunkata levels: rebuild it without --stock, using something Gunkata adds to the game.',
   };
 
   // A validator finding in plain words, with the validator's own sentence kept as the detail.
@@ -236,9 +237,35 @@
       + report.band_score.toFixed(2) + '). ' + shift;
   }
 
-  // The first-run guide: four steps, each "done", "current" (the first one not done) or "todo".
-  // `data` is what the backend's `devices` command returned, or null while it is still looking.
-  function setupSteps(data, supportedVersion) {
+  // ---------------------------------------------------------------- Gunkata on the player's game
+
+  // Whether a level can be sent to the game as it is on the headset. `status` is the backend's `modkit_status`
+  // (null when it is not known: then the backend decides at install time), `requires` the level's kit features.
+  //   ready   the game has Gunkata and every feature the level uses
+  //   setup   Gunkata is not on the game (never set up, or the game was reinstalled or updated since)
+  //   update  the Gunkata on the game is older than the level needs, and this app carries a newer one
+  //   app     the level needs features this version of the app does not carry either
+  // `missing` lists the features the game lacks, for "update" and "app" only.
+  function kitGate(status, requires) {
+    if (!status || !status.file) return { state: 'unknown', missing: [] };
+    if (status.file.kind !== 'patched') return { state: 'setup', missing: [] };
+    const has = status.file.features || [];
+    const missing = (requires || []).filter((feature) => !has.includes(feature));
+    if (!missing.length) return { state: 'ready', missing };
+    const carried = status.kit_features || [];
+    return { state: missing.every((feature) => carried.includes(feature)) ? 'update' : 'app', missing };
+  }
+
+  // The app carries a kit with features the game on the headset does not have yet.
+  function kitUpdateAvailable(status) {
+    if (!status || !status.file || status.file.kind !== 'patched') return false;
+    return (status.kit_features || []).some((feature) => !(status.file.features || []).includes(feature));
+  }
+
+  // The guided setup: five steps, each "done", "current" (the first one not done) or "todo".
+  // `data` is what the backend's `devices` command returned, or null while it is still looking;
+  // `modkit` is the backend's `modkit_status` for the headset in use, or null while it is not known.
+  function setupSteps(data, supportedVersion, modkit) {
     const devices = (data && data.devices) || [];
     const usable = devices.filter((device) => device.usable);
     const withGame = usable.find((device) => device.game && device.game.installed);
@@ -257,10 +284,13 @@
           : 'Put the headset on and choose "Allow" when it asks about USB debugging. Tick "Always allow from this computer".' },
       { id: 'game', done: !!withGame, title: 'Check the game',
         detail: withGame ? 'Pistol Whip ' + version + ' is installed. '
-            + (version === supportedVersion ? 'Every level works, including those that need the mod kit.'
-              : 'This app is made for version ' + supportedVersion + '. Shared levels carry no game data: the app reads the enemy movements from your own game, and it can only read version ' + supportedVersion + '. Levels cannot be completed for this version yet, and the mod kit will not patch it.')
+            + (version === supportedVersion ? 'It is the version Gunkata is made for.'
+              : 'This app is made for version ' + supportedVersion + '. Shared levels carry no game data: the app reads the enemy movements from your own game, and it can only read version ' + supportedVersion + '. Levels cannot be completed for this version yet, and Gunkata cannot be set up on it.')
           : usable.length ? 'Pistol Whip is not on this headset. Install your copy from the Meta store and start it once.'
           : 'The app checks that Pistol Whip is installed and which version it is.' },
+      { id: 'patch', done: !!withGame && !!modkit && !!modkit.file && modkit.file.kind === 'patched', title: 'Set up Gunkata on your game',
+        detail: withGame && modkit && modkit.file && modkit.file.kind === 'patched' ? 'Gunkata is on your game. Its levels can be sent to this headset.'
+          : 'Adds Gunkata\'s enemies, colours and obstacles to your own copy of the game. Needed once per game version.' },
     ];
     let current = false;
     return steps.map((step) => {
@@ -280,7 +310,7 @@
       + 'are kept, on this computer, and later installs skip the step.';
   }
 
-  const api = { clock, featureName, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
+  const api = { clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
     problemText, splitTags, welcomeParagraphs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

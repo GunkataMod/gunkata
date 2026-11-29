@@ -4,7 +4,7 @@
 `build IN OUT --work DIR [--gun-entry]` writes IN plus a marker and OUT.json beside it;
 `verify IN OUT --work DIR` checks that. `sequences IN OUT` writes the synthetic sequence cache
 FAKE_PATCHER_SEQUENCES names, if IN is the stand-in original. Output is JSON lines like the real helper's.
-FAKE_PATCHER_FAIL=build|verify makes that command fail. Each call is appended to FAKE_PATCHER_LOG.
+FAKE_PATCHER_FAIL=build|verify makes that command fail. FAKE_PATCHER_KIT=old makes it an older kit with fewer features. Each call is appended to FAKE_PATCHER_LOG.
 """
 import hashlib
 import json
@@ -13,6 +13,11 @@ import sys
 
 MARKER = b'\nPATCHED BY THE FAKE KIT\n'
 FEATURES = ['obstacleSet:Hidden', 'materials:Flat', 'materials:Paint', 'enemySet:Marines', 'enemySet:Programs']
+# An older kit, for the tests of "Update Gunkata on your game": FAKE_PATCHER_KIT=old.
+OLD = os.environ.get('FAKE_PATCHER_KIT') == 'old'
+KIT_VERSION = '0.0.0-old' if OLD else '0.0.0-fake'
+if OLD:
+    FEATURES = ['obstacleSet:Hidden', 'materials:Flat']
 
 
 def say(**record):
@@ -34,7 +39,7 @@ command = args[0]
 with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
     log.write(command + (' --gun-entry' if gun_entry else '') + '\n')
 if command == 'version':
-    say(event='result', ok=True, tool='gunkata-modkit', kit_version='0.0.0-fake', game_version=os.environ.get('FAKE_PATCHER_GAME', '1.6.0.2'),
+    say(event='result', ok=True, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version=os.environ.get('FAKE_PATCHER_GAME', '1.6.0.2'),
         source_sha256='0' * 64)
     sys.exit(0)
 source, out = args[1], args[2]
@@ -58,17 +63,17 @@ if os.environ.get('FAKE_PATCHER_FAIL') == command:
         message='The kit stopped at a check: data.unity3d is not the 1.6.0.2 original')
     sys.exit(1)
 original = open(source, 'rb').read()
-patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'')
+patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'') + (b'OLD KIT\n' if OLD else b'')
 if command == 'build':
     say(event='progress', message='extracting data.unity3d')
     open(out, 'wb').write(patched)
-    record = dict(format=1, tool='gunkata-modkit', kit_version='0.0.0-fake', game_version='1.6.0.2', input_sha256=sha(original),
+    record = dict(format=1, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version='1.6.0.2', input_sha256=sha(original),
                   output_sha256=sha(patched), options={'gun_entry': gun_entry}, features=FEATURES)
     json.dump(record, open(out + '.json', 'w'))
     say(event='result', ok=True, **record)
 elif command == 'verify':
     record = json.load(open(out + '.json'))
-    if open(out, 'rb').read() not in (original + MARKER, original + MARKER + b'GUN ENTRY\n') or record['output_sha256'] != sha(open(out, 'rb').read()):
+    if open(out, 'rb').read() not in (original + MARKER, original + MARKER + b'GUN ENTRY\n', original + MARKER + b'OLD KIT\n') or record['output_sha256'] != sha(open(out, 'rb').read()):
         say(event='progress', message='VERIFY FAILED')
         say(event='result', ok=False, code='verify_failed', message='The kit stopped at a check.')
         sys.exit(1)

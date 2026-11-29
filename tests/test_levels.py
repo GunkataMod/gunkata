@@ -63,12 +63,12 @@ class ScaffoldTests(unittest.TestCase):
             'import sys; sys.path.insert(0, "tests"); import sequence_fixture\n'
             'from gunkata import productions, scenes, terrain\n'
             'k = "zz_scaffold_check"\n'
-            'print(scenes.SONGS[k], scenes.ENEMY_SETS[k], scenes.DOWNBEATS[k], scenes.PERCH_STYLES[k],'
+            'print(scenes.SONGS[k], scenes.VERSIONS[k], scenes.ENEMY_SETS[k], scenes.DOWNBEATS[k], scenes.PERCH_STYLES[k],'
             ' k in scenes.BUILDERS, productions.BRIEFINGS[k][0], productions.PALETTE_CUES[k],'
             ' k in productions.FAMILIES, len(terrain.DISTRICTS[k]))'))
         self.assertEqual(listed.returncode, 0, listed.stderr)
         self.assertEqual(listed.stdout.strip(),
-                         "('My Song - Night Drive v1', 'Unknown artist') Normal 0 grid True 0 () True 1")
+                         "('My Song - Night Drive', 'Unknown artist') 1.0.0 Normal 0 grid True 0 () True 1")
 
     def test_its_own_test_passes(self):
         result = self.run_in_copy('-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_level_zz_scaffold_check.py')
@@ -101,7 +101,7 @@ class ScaffoldTests(unittest.TestCase):
 
         with ZipFile(self.copy / 'out.zip') as archive:
             level = json.loads(archive.read('level.pw'))
-            self.assertEqual(level['sceneDisplayName'], 'My Song - Night Drive v1')
+            self.assertEqual(level['sceneDisplayName'], 'My Song - Night Drive')        # no version, no suffix
             self.assertEqual(level['songArtist'], 'Unknown artist')
             self.assertEqual(level['enemySet'], 'Normal')
             self.assertEqual(archive.read('cover.png')[:8], PNG)
@@ -110,15 +110,30 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(refused.returncode, 1)
         self.assertIn('--overwrite', refused.stderr)
         before = (self.copy / 'out.zip').read_bytes()
-        replaced = self.run_in_copy(*build, '--overwrite', '--title', 'My Song - Night Drive v2')
+        replaced = self.run_in_copy(*build, '--overwrite', '--title', 'My Song - Night Drive (take two)')
         self.assertEqual(replaced.returncode, 0, replaced.stderr)
         self.assertNotEqual((self.copy / 'out.zip').read_bytes(), before)
+        # --modkit is the default now and still accepted; --stock is the marked variant.
+        same = self.run_in_copy(*build, '--overwrite', '--modkit')
+        self.assertEqual(same.returncode, 0, same.stderr)
+        with ZipFile(self.copy / 'out.zip') as archive:
+            again = json.loads(archive.read('level.pw'))
+            self.assertEqual([again[key] for key in ('sceneDisplayName', 'enemySet', 'obstacleSet')],
+                             [level[key] for key in ('sceneDisplayName', 'enemySet', 'obstacleSet')])
+        stock = self.run_in_copy(*build, '--overwrite', '--stock')
+        self.assertEqual(stock.returncode, 0, stock.stderr)
+        with ZipFile(self.copy / 'out.zip') as archive:
+            self.assertEqual(json.loads(archive.read('level.pw'))['sceneDisplayName'], 'My Song - Night Drive (stock)')
+        both = self.run_in_copy(*build, '--overwrite', '--stock', '--modkit')
+        self.assertEqual(both.returncode, 1)
+        self.assertIn('opposites', both.stderr)
 
 
 class RegistryTests(unittest.TestCase):
     def test_a_level_is_checked_before_it_is_registered(self):
-        good = Level('demo', 'Demo v1', 'Nobody', lambda duration, modkit=False: None)
+        good = Level('demo', 'Demo', 'Nobody', lambda duration, modkit=False: None)
         self.assertIsNone(_problem(good, 'demo'))
+        self.assertIn('three numbers', _problem(Level('demo', 'x', 'y', print, version='v2'), 'demo'))
         self.assertIn('lower-case', _problem(Level('Demo', 'x', 'y', print), 'demo'))
         self.assertIn('whole number', _problem(Level('demo', 'x', 'y', print, briefing=(12.5, '')), 'demo'))
         self.assertIn('function', _problem(Level('demo', 'x', 'y', None), 'demo'))

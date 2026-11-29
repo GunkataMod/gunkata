@@ -13,13 +13,15 @@ A built level ZIP contains two things that are not ours to hand out: the song, a
 The desktop app in `app/` does not run this file. It has its own port of `install` and `check` in Rust, with the same fingerprint definition (version 1), and reads the sequences from the player's game file itself (app/README.md, "Enemy sequences"). The manifests and `index.json` this tool writes are what the app reads, so a change to either format has to be made in both places.
 
 ```sh
-python3 tools/share_level.py pack "local-scenes/Name.zip" site/ --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon
+python3 tools/share_level.py pack "local-scenes/Name.zip" site/ --index --level-version 1.0.0 --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon
 python3 tools/share_level.py set-source site/name --source-url "https://…"     # add or change the link later
 python3 tools/share_level.py validate --strict site/name
 python3 tools/share_level.py index site/
 python3 tools/share_level.py check site/name --audio ~/Music/song.mp3
 python3 tools/share_level.py install site/name --audio ~/Music/song.mp3 "Name.zip"
 ```
+
+**What the index accepts: mod-kit levels only.** The desktop app and the public index carry levels that use something the mod kit adds (its enemies, colours or hidden obstacles: a non-empty `requires`, below). A plain stock-game remix is something players can already make and share with the game's own tools, so it is not what this library is for. `pack --index` refuses a stock-game level before writing anything, and `validate --strict`, which the index's workflows and the app's Submit page run, rejects one (`stock_level`). Plain `pack` and plain `validate` still take a stock-game level (`python3 -m gunkata cinematic … --stock`), for a folder that is passed around by hand; `install` completes it like any other.
 
 `pack` stops unless it is given `--source-url` or `--no-source`. `--no-source` writes `"source": null`: such a pack is for this computer. `validate` passes it with a note, `validate --strict` fails it (`no_source`), and the index's workflow runs `--strict`. `set-source` writes the link into a folder that is already packed: it edits `manifest.json` only, so the level ZIP, its hash and the previews stay as they are and the built level is not needed.
 
@@ -37,7 +39,7 @@ python3 tools/share_level.py install site/name --audio ~/Music/song.mp3 "Name.zi
 
 `pack` refuses a level whose dictionary defines a sequence that is not in the local cache under the same name with the same contents (`custom_sequence`). Such a level uses a sequence of its own or was built against another game version, and the player's cache could not give it back. Levels built by `python3 -m gunkata cinematic` only use stock sequences and always pack.
 
-The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a folder that `pack` wrote earlier and refuses any other folder.
+The slug comes from the level title (`Derezzed - Grid Pursuit` gives `derezzed-grid-pursuit`); `--slug` sets it. Titles carry no version number, so a revised level keeps its slug: its version is `--level-version` (three numbers, `1.0.0` when not given), written to the manifest as `version`. `--overwrite` replaces a folder that `pack` wrote earlier and refuses any other folder.
 
 ### manifest.json
 
@@ -46,6 +48,7 @@ The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a 
  "format": 3,
  "slug": "genesis-hotel-after-hours",
  "title": "Genesis - Hotel After Hours",
+ "version": "1.0.0",
  "description": "…",
  "song": {"title": "Genesis", "artist": "Justice"},
  "mapper": "Gunkata",
@@ -74,7 +77,8 @@ The slug comes from the level title; `--slug` sets it. `--overwrite` replaces a 
 - `workout` is counted from the chart at pack time, per minute: a squat is a moment with a bar to duck under, a lean is a moment with a pillar on one side, a strike is a shield guard. `intensity` is `2 × squats + leans + strikes`, one number to sort by. It is the same counting as the build's workout summary (`Chart.workout` in `gunkata/chartkit.py`), read from the built level so that any level has it. `validate` recomputes it.
 - `song.title` defaults to the part of the level title before ` - `; pass `--song-title` when that is wrong. `song.artist` and `mapper` come from `level.pw` unless given.
 - `audio.sample_rate` matters: the chart's beat data stores sample positions, so the player's audio is encoded at this rate.
-- `requires` is `[]` for a level that plays on the unmodified game. Otherwise it lists the mod-kit names the level uses, found by reading `level.pw` and scanning the art files:
+- `version` is the level's own version, three numbers, from `--level-version`. A manifest packed before levels carried one has no `version`; that is still valid.
+- `requires` lists the mod-kit names the level uses, found by reading `level.pw` and scanning the art files. It is `[]` for a stock-game level, which the public index does not accept. The app compares it with the features of the game file on the headset, and names a feature to the player only when the game lacks it ("Update Gunkata on your game"):
 
   | Entry | Found when |
   |---|---|
@@ -222,6 +226,7 @@ It reports every problem it finds, not only the first, as `code: message`. The e
 | `zip_hidden_data` | The ZIP holds bytes that belong to no entry: before the first entry, between entries, after a compressed stream, after the directory, or in extra fields and comments. `pack` writes none. |
 | `not_a_level`, `bad_level` | There is no `level.pw`, or the level files cannot be read. |
 | `requires_mismatch` | `requires` is not what the level files give (the table under manifest.json). |
+| `stock_level` | With `--strict`: `requires` is empty. The level uses nothing the mod kit adds, and the index carries mod-kit levels only. |
 | `modkit_mismatch` | `modkit.game_version` must be set when `requires` is not empty, and `modkit` must be `null` when it is empty. |
 | `metadata_mismatch` | `counts`, `difficulties`, `sequences`, `workout` or `audio.file` differ from the level files. |
 | `inspect_failed` | `python3 -m gunkata inspect` refused the level, warned about it, or found no scene name or no targets. |
@@ -285,7 +290,7 @@ The submitter:
 3. Presses **Check the level and make the submission file**. The app packs the level without its song and without game data, runs `validate --strict`, and either lists what is wrong in plain words or writes `<slug>.gunkata-submission.zip` (the packed folder, zipped).
 4. Presses **Open submission page**. The browser opens the index repository's "Level submission" issue form with the fields filled in. They drag the file into the form and submit it. The app has no GitHub token and sends nothing itself.
 
-Without the app: `pack --source-url …`, `validate --strict`, zip the folder as `<slug>.gunkata-submission.zip` with the folder as its one top entry, and open the same form by hand.
+Without the app: `pack --index --source-url …`, `validate --strict`, zip the folder as `<slug>.gunkata-submission.zip` with the folder as its one top entry, and open the same form by hand.
 
 The maintainer, in a clone of the index repository (`gh` signed in):
 
@@ -321,7 +326,7 @@ The checks show that a folder is well formed. Before accepting, a person checks:
 - The title, description, mapper name, cover and previews are fit to publish, and are the contributor's to share.
 - An audio declaration is believable. No check can tell whether "own work" or "permission" is true.
 - No game data came in. `validate` rules out audio files under any name and sequence definitions in any level file; it cannot rule out data hidden as text inside a `.pw_art` or as pixels. A level ZIP much larger than its `counts` suggest deserves a look inside. Models and textures taken from the game are not the mapper's to share, and no check finds them.
-- `requires` is what the mapper intends: a level listed as needing the mod kit is one only patched games can play.
+- `requires` is what the mapper intends: every level in the index plays only on a game patched with the kit, and one that uses a kit feature by accident (one painted prop) should be a deliberate mod-kit level, not a stock-game remix let in.
 
 Protect the default branch so that only the maintainer pushes, and set workflows from first-time contributors to wait for approval.
 

@@ -73,7 +73,8 @@ def build(duration, modkit=False):
 
 LEVEL = Level(
     key=KEY,
-    title=@TITLE_REPR@,          # the name in the game's list: raise the version for every build you send
+    title=@TITLE_REPR@,          # the name in the game's list
+    version='1.0.0',                # the level's own version, for the share manifest: raise it when you revise
     artist=@ARTIST_REPR@,
     builder=build,
     enemy_set='Normal',             # docs/worlds.md, "Enemy sets": which sets are known to load

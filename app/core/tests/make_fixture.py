@@ -2,7 +2,7 @@
 """Build a small level library and audio files for the Rust tests, with the repository's own tools.
 
     make_fixture.py OUTDIR   ->  OUTDIR/library/{index.json, stock-song-arena/, kit-song-arena/, cleared-song-arena/}
-                                 OUTDIR/built-stock.zip (a built level with its song), OUTDIR/preview.png, OUTDIR/ratings.json
+                                 OUTDIR/built-kit.zip (a built level with its song), built-stock.zip, built-paint.zip, OUTDIR/preview.png, OUTDIR/ratings.json
                                  OUTDIR/right.wav (the charted song, starting 250 ms late), OUTDIR/wrong.wav
                                  OUTDIR/sequences.json (a synthetic sequence cache), OUTDIR/built.pw_seq
 """
@@ -33,7 +33,11 @@ level = helpers.level_zip(out / 'level.zip', audio, title='Cleared Song - Arena'
 share.pack(level, out / 'library', previews=False, source_url=SOURCE, include_audio=True, licence='own work',
            licence_note='I wrote and recorded this piece myself.', added='2026-11-20')
 # A built level, song inside, as the Submit page takes it.
-helpers.level_zip(out / 'built-stock.zip', audio, title='Stock Song - Arena')
+helpers.level_zip(out / 'built-kit.zip', audio, title='Kit Song - Arena', obstacle_set='Hidden', enemy_set='Marines')
+# The stock-game build of the same level: the Submit page refuses it.
+helpers.level_zip(out / 'built-stock.zip', audio, title='Kit Song - Arena (stock)')
+# A level that needs the kit only for its prop colours.
+helpers.level_zip(out / 'built-paint.zip', audio, title='Paint Song - Arena', material='(DoNotEdit)LiveMat_Paint_Red')
 (out / 'preview.png').write_bytes(helpers.png(96, 64))
 (out / 'ratings.json').write_text('{"format": 1, "repository": "o/r", "levels": {"stock-song-arena": {"average": 4.25, "count": 4, '
                                   '"thread": "https://github.com/o/r/issues/7"}, "kit-song-arena": {"average": null, "count": 0, '

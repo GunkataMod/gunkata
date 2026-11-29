@@ -15,18 +15,20 @@ python3 -m gunkata new-level KEY --title "Song" --artist "Artist" [--world "Worl
 | File | Holds |
 | --- | --- |
 | `gunkata/levels/KEY.py` | `KEY_chart(duration)` (a two-phrase stub), `FAMILY` (the lighting family), `lamp_post()` (one model), `build(duration, modkit=False)` (a road and a row of lamp posts), and `LEVEL = Level(...)`, the registration |
-| `tests/test_level_KEY.py` | a test that builds the level at all three difficulties, stock and mod kit |
+| `tests/test_level_KEY.py` | a test that builds the level at all three difficulties, as the Gunkata (mod-kit) build and as the stock-game one |
 
-The title becomes `Song - World name v1` (or `Song v1`). The level builds at once:
+The title becomes `Song - World name` (or `Song`); the level's own version is `version` in its `LEVEL`, `1.0.0` to start with. The level builds at once:
 
 ```sh
-python3 -m gunkata cinematic "local-scenes/Song - World name v1.zip" --track KEY --audio "song.mp3"
+python3 -m gunkata cinematic "local-scenes/Song - World name.zip" --track KEY --audio "song.mp3"
 python3 -m unittest discover -s tests -p test_level_KEY.py
 ```
 
+That command builds the Gunkata (mod-kit) version, which is the default and the only kind the desktop app and the public index carry; `--stock` builds the stock-game version, with ` (stock)` after the title. A scaffolded level uses nothing of the kit yet, so both builds of it are stock-game levels until its world uses a shell style, a kit enemy set or the kit's materials.
+
 Then replace the chart, the colours and the world in that one module. Every module in `gunkata/levels/` that defines `LEVEL` is registered when `gunkata.scenes` or `gunkata.productions` is imported (`install()` in `gunkata/levels/__init__.py`). To remove a level, delete its two files.
 
-Verified on the desktop only: a scaffolded level built from the command line (stock, `--modkit`, with and without `--accents`), its test passed, and the ZIP rendered in `tools/preview_scene.py`. `tests/test_levels.py` repeats the scaffold and the build in a temporary copy of the package. No scaffolded level has been played in a headset.
+Verified on the desktop only: a scaffolded level built from the command line (the default build, `--stock`, with and without `--accents`), its test passed, and the ZIP rendered in `tools/preview_scene.py`. `tests/test_levels.py` repeats the scaffold and the build in a temporary copy of the package. No scaffolded level has been played in a headset.
 
 ### What `LEVEL` registers
 
@@ -44,7 +46,8 @@ Verified on the desktop only: a scaffolded level built from the command line (st
 | `family` | a `Family` for lighting from the music ([Lighting families](#lighting-families)) | none |
 | `palette_cues` | hand-written cues `(start, end, main, fog, glow, fade)`: the fallback | `()` |
 | `districts` | for `terrain.street_geometry`: one `(half width of the road, bank height, skyline height)` per phase | none |
-| `modkit_enemy_set`, `modkit_shell_style`, `modkit_perch_style` | what a `--modkit` build uses instead | none |
+| `modkit_enemy_set`, `modkit_shell_style`, `modkit_perch_style` | what the default (Gunkata, mod-kit) build uses instead; a `--stock` build keeps the plain ones | none |
+| `version` | the level's own version, three numbers; raise it when a released level is revised. It is not part of the title | `'1.0.0'` |
 
 `build` returns:
 
@@ -61,6 +64,7 @@ The examples predate `gunkata/levels/` and are written straight into the registr
 | Registry | Entry | `Level` field |
 | --- | --- | --- |
 | `gunkata/scenes.py` `SONGS` | `(title, artist)` | `title`, `artist` |
+| `scenes.py` `VERSIONS` | the level's own version, e.g. `'1.0.0'` | `version` |
 | `scenes.py` `BUILDERS` | the builder function (`_derezzed`, `_genesis`, `_emperor`) | `builder` |
 | `scenes.py` `ENEMY_SETS`, `DOWNBEATS`, `PERCH_STYLES` | | `enemy_set`, `downbeat`, `perch_style` |
 | `scenes.py` `SHELL_STYLES` and `OBSTACLE_SETS` | shell style, and `'Rocks'`; always together | `shell_style` |
@@ -109,7 +113,7 @@ In order, after calling your builder:
 5. **Shells.** If `SHELL_STYLES[KEY]` exists (or `MODKIT_SHELL_STYLES[KEY]` in a mod-kit build): `shells(style, chart.beat_data(), .75 if modkit else .86)`, and the obstacle set becomes `'Hidden'` (mod kit) or `OBSTACLE_SETS[KEY]`.
 6. Drops culling ranges with no members.
 7. **Lighting.** With `--accents` and a `FAMILIES` entry: `accent_cues`. Otherwise the baked cues if they match, otherwise `PALETTE_CUES[KEY]`. Fails on `lighting.check` problems.
-8. Sets description and preview time from `BRIEFINGS`, the cover ([The cover](#the-cover)), the enemy set (`MODKIT_ENEMY_SETS.get(KEY, ENEMY_SETS[KEY])` with `--modkit`), and merges `stage.events` with `chart.events`.
+8. Sets description and preview time from `BRIEFINGS`, the cover ([The cover](#the-cover)), the enemy set (`MODKIT_ENEMY_SETS.get(KEY, ENEMY_SETS[KEY])` unless `--stock`), and merges `stage.events` with `chart.events`.
 
 It returns `(draft, stage, report_text)`; the CLI prints the report and writes the ZIP.
 
@@ -527,10 +531,10 @@ The mod kit adds two sets. A level that names one only plays on a game patched w
 
 | `enemySet` | What it is | Needs |
 | --- | --- | --- |
-| `Marines` | the kit's Marine troopers: a copy of `Normal` with models built from `gunkata/imperium.py` (Scrap Basilica with `--modkit`) | the patched game |
-| `Programs` | the kit's Program figures: a copy of `Robots` with new models (Grid Pursuit with `--modkit`) | the patched game |
+| `Marines` | the kit's Marine troopers: a copy of `Normal` with models built from `gunkata/imperium.py` (Scrap Basilica's default build) | the patched game |
+| `Programs` | the kit's Program figures: a copy of `Robots` with new models (Grid Pursuit's default build) | the patched game |
 
-Set `modkit_enemy_set` in the `Level` (`MODKIT_ENEMY_SETS[KEY]`) and build with `--modkit`. `tools/share_level.py` lists `enemySet:Marines` or `enemySet:Programs` in the level's `requires`, with `obstacleSet:Hidden`, `materials:Paint` and `materials:Flat` when the level uses them ([sharing.md](sharing.md)). An earlier build of the kit's enemy sets was played in a headset; the latest additions were not (modkit/README.md).
+Set `modkit_enemy_set` in the `Level` (`MODKIT_ENEMY_SETS[KEY]`); the default build uses it, and `--stock` keeps `enemy_set`. `tools/share_level.py` lists `enemySet:Marines` or `enemySet:Programs` in the level's `requires`, with `obstacleSet:Hidden`, `materials:Paint` and `materials:Flat` when the level uses them ([sharing.md](sharing.md)). An earlier build of the kit's enemy sets was played in a headset; the latest additions were not (modkit/README.md).
 
 Enemy types the chart can write (`KINDS` in `gunkata/chartkit.py`) map to slots of a set: 0 Normal, 1 Tough, 2 Heavy, 3 FlyingBomb, 4 Minigun Turret, 5 Shield, 6 Boss, 7 Normal Turret, 8 Mounted, 9 Trap.
 
@@ -548,7 +552,7 @@ Enemy types the chart can write (`KINDS` in `gunkata/chartkit.py`) map to slots 
 | the other eight | names not recorded here | no | **untested** |
 | `Hidden` (mod kit) | nothing: `Rocks` with its renderers off. It collides and rises | as `Rocks` | needs the patched game |
 
-So a prop the player dodges needs `Rocks` (set `shell_style`, which selects it) or the mod kit's `Hidden` (`--modkit`): [Obstacle shells](#obstacle-shells). A rising bar on `EarthCracker` or `Train` is in the game data and has not been tried in a level here.
+So a prop the player dodges needs `Rocks` (set `shell_style`, which selects it) or the mod kit's `Hidden` (the default build of a level with a shell style): [Obstacle shells](#obstacle-shells). A rising bar on `EarthCracker` or `Train` is in the game data and has not been tried in a level here.
 
 ## Material sets
 
@@ -601,9 +605,10 @@ Then `python3 -m unittest discover -s tests`, and read the density report the bu
 | --- | --- | --- | --- |
 | Theme modules | `grid_chase.py`, `terrain.py` | `hotel.py`, `hotel_dressing.py`, `terrain.py` | `fortress.py`, `basilica_*.py`, `imperium.py` (models) |
 | Set-piece modules | `grid_setpieces.py`, `grid_craft.py`, `grid_arrivals.py`, `grid_life.py`, `grid_finale.py` | `hotel_setpieces.py`, `hotel_stunts.py`, `hotel_boss.py` | `imperium_stage.py`, `imperium_events.py`, `siege_setpieces.py` |
-| Shell style | `grid` | `hotel` | none in the stock build; `basilica` with `--modkit` |
-| Obstacle set | `Rocks`; `Hidden` with `--modkit` | `Rocks`; `Hidden` with `--modkit` | `Castle`; `Hidden` with `--modkit` |
-| Perch style | `grid` | `hotel` | `basilica`; `reliquary` with `--modkit` |
-| Stock enemy set | `Robots` | `Normal` | `Fantasy` |
-| Mod-kit enemy set | `Programs` | none (stays `Normal`) | `Marines` |
+| Shell style | `grid` | `hotel` | `basilica`; none in the `--stock` build |
+| Obstacle set | `Hidden`; `Rocks` with `--stock` | `Hidden`; `Rocks` with `--stock` | `Hidden`; `Castle` with `--stock` |
+| Perch style | `grid` | `hotel` | `reliquary`; `basilica` with `--stock` |
+| Enemy set | `Programs` | `Normal` | `Marines` |
+| Enemy set with `--stock` | `Robots` | `Normal` | `Fantasy` |
+| Title and version | `Derezzed - Grid Pursuit`, 1.0.0 | `Genesis - Hotel After Hours`, 1.0.0 | `For The Emperor - Scrap Basilica`, 1.0.0 |
 | Lighting family | four acts of cyan and blue; red accent; enemies black, red while bright | six acts: lobby gold, club magenta and violet, cold white-green corridors, sodium orange garage; white accent | four acts of ash grey and bone; a furnace `hot` look; blood-red accent; seven named `hits` |

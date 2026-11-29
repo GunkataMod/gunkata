@@ -14,8 +14,8 @@ Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest
 
 - **A level builder** (`gunkata/`, `tools/`). Python that writes a level the game imports: enemies and obstacles on the beat, low-polygon scenery, animated set pieces timed to the music, colour cues that follow the drums. It includes tools that stand in for ears and eyes at a desk: a bar-by-bar drum and loudness map of a recording, a simulator that renders what a dodging player sees, and a check for enemies hidden behind scenery.
 - **A charting method** ([docs/charting.md](docs/charting.md), [docs/music_to_chart.md](docs/music_to_chart.md)). How the game's own Hard charts answer their music, measured, and what a handful of headset playtests taught on top of that.
-- **A mod kit** (`modkit/`). Optional. Adds things the game does not ship, to your own copy of it.
-- **A desktop app** (`app/`). Installs shared levels on a headset with your own copy of the song, and runs the mod kit, for people who do not use a terminal.
+- **A mod kit** (`modkit/`). The point of Gunkata: it adds things the game does not ship (new enemies, colours, invisible rising obstacles, effects) to your own copy of it. The builder's default build uses it.
+- **A desktop app** (`app/`). Sets the mod kit up on your game in one guided step, then installs shared levels on a headset with your own copy of the song, for people who do not use a terminal. The app and the public level index carry mod-kit levels only.
 
 ## The three example levels
 
@@ -42,18 +42,20 @@ You need:
 To build an example level yourself, after the one-time setup in CLAUDE.md:
 
 ```sh
-python3 -m gunkata cinematic "local-scenes/Grid Pursuit.zip" --track derezzed --audio "/path/to/your/recording.mp3"
+python3 -m gunkata cinematic "local-scenes/Derezzed - Grid Pursuit.zip" --track derezzed --audio "/path/to/your/recording.mp3"
 ```
+
+That is the Gunkata build, the default: it plays on a game patched with the mod kit. Add `--stock` (and name the file `… (stock).zip`) for the version that plays on the unmodified game.
 
 ## The mod kit and what it changes
 
 Some things a level might want are not in the game. The mod kit adds them to the game data file of **your own installed copy**, on your computer, from your file: an obstacle set that collides but draws nothing (so a prop can be the obstacle), flat and painted prop materials, two enemy sets (*Marines* and *Programs*) with their own projectiles and effects, and a bolter that replaces the default pistol's mesh and sound. Nothing a stock level uses is changed, the kit refuses any file but the original 1.6.0.2 one, and putting your saved original back (or reinstalling the game) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
 
-Every level can be built two ways: for the unmodified game, or with `--modkit` for a patched one. A level that needs the kit says so.
+**The app and the public index are for mod-kit levels only.** A plain stock-game remix is something players can already make and share with the game's own tools; what Gunkata adds is the kit. So `python3 -m gunkata cinematic` builds the Gunkata (mod-kit) version by default, with the plain title and file name, and that is the version the app installs and the index lists. The builder can still make a stock-game version of any level for whoever wants one: `--stock`, which keeps the game's own enemies and obstacles and adds ` (stock)` to the title. Those are passed around by hand; the app's Submit page and the index refuse them. (`--modkit` is still accepted and changes nothing.)
 
 ## The desktop app
 
-`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, pick a level, press Send. It finds the headset, shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. It can also patch and restore the game with the mod kit, and it packs a level you built for submission. It works only with a copy of the game bought from the Meta Quest Store ([Who this is for](#who-this-is-for)), and it keeps itself up to date from this repository's releases. It bundles adb and the mod kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
+`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, set Gunkata up on your game once, pick a level, press Send. Its first run is one guide: connect the headset, check the game, then "Patch my game", which adds the mod kit to your own copy with the original backed up on your computer. After that it shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. "Restore original game" in its Settings puts your own file back at any time, and it packs a mod-kit level you built for submission. It works only with a copy of the game bought from the Meta Quest Store ([Who this is for](#who-this-is-for)), and it keeps itself up to date from this repository's releases. It bundles adb and the mod kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
 
 ## Sharing levels
 
@@ -87,7 +89,8 @@ Early, and honest about it:
 - **The mod kit** builds and verifies byte for byte on a desktop. An earlier build (enemy sets and effects) was played in the headset; the latest additions and the separate gun-case entry have not been.
 - **The desktop app** was built on macOS (Apple silicon) and tested against a fake headset. It has not yet driven a real one, and Windows and Linux builds have not been made. Its automatic updates are tested against a local stand-in server only: no release exists yet, so no installed copy has updated itself. Its ownership check uses values read from one purchased copy on one Quest 3 and has not been run by the app against a real headset.
 - **The automatic first draft** has been compared with the built-in charts at a desk and has never been played.
-- A game update will stop the mod kit and the sequence extraction until they are re-derived for the new version. Levels for the unmodified game should keep working.
+- A game update will stop the mod kit and the sequence extraction until they are re-derived for the new version, and with them the app. Stock-game builds (`--stock`) already on a headset should keep working.
+- **The guided setup in the app** (patching as the last step of the first run, and "Send to headset" leading into it) is tested against a fake headset only.
 
 ## Contributing
 

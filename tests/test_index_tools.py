@@ -278,7 +278,7 @@ class ReviewTests(unittest.TestCase):
         share = share_helpers.share
         ogg = cls.scratch / 'charted.ogg'
         share.encode_ogg(share_helpers.FFMPEG, share_helpers.song(21), share_helpers.RATE, ogg)
-        level = share_helpers.level_zip(cls.scratch / 'level.zip', ogg.read_bytes())
+        level = share_helpers.kit_level_zip(cls.scratch / 'level.zip', ogg.read_bytes())
         cls.pack = share.pack(level, cls.scratch / 'packed', previews=False,
                               source_url='https://example.org/watch?v=abc')
         (cls.pack / 'preview-1.png').write_bytes(share_helpers.png(96, 64))

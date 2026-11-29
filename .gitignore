@@ -27,3 +27,6 @@ target/
 # A decoder for the game's own music files, used once for the study in docs/music_to_chart.md.
 # Kept out of the public repository: this project does not help anyone extract the game's songs.
 tools/official_study/wem2ogg.py
+
+# Never commit: local copies of signing keys and other secrets.
+/private/

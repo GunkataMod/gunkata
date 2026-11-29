@@ -73,7 +73,9 @@ pub struct LevelEntry {
     pub duration_seconds: f64,
     pub tempo_bpm: Option<f64>,
     pub difficulties: Vec<String>,
-    /// Mod-kit features the level uses. Empty means it plays on the unmodified game.
+    /// The level's own version, three numbers. None for a level packed before levels carried one.
+    pub version: Option<String>,
+    /// Kit features the level uses. The public library carries no level without any.
     pub requires: Vec<String>,
     /// The game's enemy sequences the level names. The definitions come from the player's own game.
     pub sequences: Vec<String>,
@@ -267,6 +269,7 @@ pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> O
         song: serde_json::from_value(manifest["song"].clone()).unwrap_or_default(), mapper: text(&manifest["mapper"]),
         duration_seconds: manifest["duration_seconds"].as_f64().unwrap_or(0.0), tempo_bpm: manifest["tempo_bpm"].as_f64(),
         difficulties: serde_json::from_value(manifest["difficulties"].clone()).unwrap_or_default(),
+        version: manifest["version"].as_str().map(String::from),
         requires: serde_json::from_value(manifest["requires"].clone()).unwrap_or_default(),
         sequences: serde_json::from_value(manifest["sequences"].clone()).unwrap_or_default(),
         counts: manifest["counts"].clone(), manifest: inside("manifest.json"),

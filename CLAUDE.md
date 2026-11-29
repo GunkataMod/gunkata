@@ -29,7 +29,7 @@ You are here because someone said something like "make me a level for this song 
 | `tools/make_cover.py` | A level's cover image: the default one, or a frame of the built level |
 | `tools/share_level.py` | Packs a level for sharing without its audio and without the game's sequence definitions; validates and installs such packs |
 | `modkit/` | Patches the player's own game file with extra enemy sets, materials and invisible obstacles |
-| `app/` | Desktop app that installs shared levels and runs the mod kit |
+| `app/` | Desktop app that sets the mod kit up on the player's game and installs shared mod-kit levels |
 
 Detailed guides, to read when a step says so:
 
@@ -48,7 +48,7 @@ Detailed guides, to read when a step says so:
 
 ### 0. Ask before you start
 
-Get from the person: the path of their own audio file; **the link to that exact recording** (where it can be found online, normally its YouTube page: step 0a); the song's title and artist; the theme, in a sentence or two; where their game file is, or whether a Quest is connected by USB with developer mode on (step 1); whether they want the mod kit (step 6). If they named moments they care about ("the drop at 1:10"), write them down.
+Get from the person: the path of their own audio file; **the link to that exact recording** (where it can be found online, normally its YouTube page: step 0a); the song's title and artist; the theme, in a sentence or two; where their game file is, or whether a Quest is connected by USB with developer mode on (step 1); whether their game is patched with the mod kit or they are willing to patch it (step 6: the default build needs it). If they named moments they care about ("the drop at 1:10"), write them down.
 
 When you cannot ask, or the person does not know, use these defaults and say in the hand-off which ones you used:
 
@@ -56,7 +56,7 @@ When you cannot ask, or the person does not know, use these defaults and say in 
 |---|---|
 | Link to the recording | Do not guess one and do not search for one. Build the level, pack it with `--no-source` if it is packed at all, and say in the hand-off that the level has no source link and cannot be submitted until the person supplies it. |
 | Song title and artist | Read the file's tags: `ffprobe -v error -show_entries format_tags=title,artist:stream_tags=title,artist -of default=nw=1 "song.mp3"`. With no tags, use the file name as the title and `Unknown artist`. They become the level's name in the game, so say they are a guess. |
-| Mod kit | Do not build the mod-kit version. Build for the unmodified game only. |
+| Mod kit | Build the default (Gunkata, mod-kit) version: it is the one the desktop app and the public index take. It plays only on a game patched with the kit, so never patch the game unasked. If the person may not want their game patched, also build `--stock` and say which is which. |
 | Headset | `adb devices -l` answers it. With no headset, do everything up to step 6 and hand over the ZIP. |
 | Game file | Look for `main.2105.com.cloudheadgames.pistolwhip.obb` where the person keeps game files and in `local-data/`. Without it and without a headset you can listen, draft, design and run the tests, but you cannot build a ZIP: say so. |
 | Theme details | Decide, and write down what you decided. |
@@ -142,7 +142,7 @@ python3 tools/listen.py "song.mp3" --bpm 120 --offset 0.17 --stems local-scenes/
 python3 -m gunkata new-level KEY --title "Song" --artist "Artist" --world "World name" --bpm 120 --offset 0.17
 ```
 
-This writes `gunkata/levels/KEY.py` (a chart stub, a lighting family, a road, the registration) and `tests/test_level_KEY.py`. The level builds at once and no other file needs editing ([docs/worlds.md](docs/worlds.md#adding-a-level-scaffold-it)). `KEY` is a short lower-case name; the title in the game becomes `Song - World name v1`.
+This writes `gunkata/levels/KEY.py` (a chart stub, a lighting family, a road, the registration) and `tests/test_level_KEY.py`. The level builds at once and no other file needs editing ([docs/worlds.md](docs/worlds.md#adding-a-level-scaffold-it)). `KEY` is a short lower-case name; the title in the game becomes `Song - World name`, and the level's own version is the `version` field of its `LEVEL` (`1.0.0`).
 
 ```python
 from gunkata.autochart import draft_chart, explain, to_source
@@ -193,16 +193,18 @@ Look at the rendered frames yourself. Do not report a check as passed because th
 
 A scaffolded level has its own test, `tests/test_level_KEY.py`: put the level's invariants there.
 
-### 6. Build both versions
+### 6. Build
 
 ```sh
-python3 -m gunkata cinematic "local-scenes/Song - World v1.zip" --track KEY --audio "song.mp3" --accents local-scenes/song.accents.json
-python3 -m gunkata cinematic "local-scenes/Song - World v1 (mod kit).zip" --track KEY --audio "song.mp3" --accents local-scenes/song.accents.json --modkit --title "Song - World v1 (mod kit)"
+python3 -m gunkata cinematic "local-scenes/Song - World.zip" --track KEY --audio "song.mp3" --accents local-scenes/song.accents.json
+python3 -m gunkata cinematic "local-scenes/Song - World (stock).zip" --track KEY --audio "song.mp3" --accents local-scenes/song.accents.json --stock
 ```
 
-- The first plays on the unmodified game. The second needs a game patched with the mod kit ([modkit/README.md](modkit/README.md)): invisible obstacles inside exact-size shells, painted materials, and the kit's enemy sets. Build the mod-kit version only if the person wants the kit, and say plainly that it modifies their installed game and how to undo it. If they have not said, do not build it.
-- The command refuses to overwrite a file. While you fix and rebuild the same ZIP (step 5), add `--overwrite`. For every build you send, raise the version number in the title (`title` in the level's `LEVEL`, or `--title`) and in the file name: the game lists levels by title.
-- **An untested enemy set needs a fallback.** If the level names a set other than `Normal`, `Robots` or `Fantasy`, also build it with `--classic-targets --title "Song - World v1 (Normal enemies)"`. That flag writes the enemy set `Normal` and changes nothing else. Send both. If the first does not load and the second does, the set was the cause ([worlds.md, "Enemy sets"](docs/worlds.md#enemy-sets)).
+- **The first is the Gunkata build, and it is the default.** It needs a game patched with the mod kit ([modkit/README.md](modkit/README.md), or the desktop app's setup step): invisible obstacles inside exact-size shells, painted materials, and the kit's enemy sets. Its title and file name carry no suffix. It is the only kind the desktop app and the public index take. Say plainly that it needs the person's installed game modified, and how that is undone ("Restore original game").
+- **`--stock` builds the stock-game version** for the unmodified game: the game's own enemies and obstacles, and ` (stock)` after the title; name the file the same way. Build it when the person does not want their game patched, or wants both. It can be played and passed around by hand, but the app and the index do not carry it. (`--modkit` is still accepted and does nothing: it is the default.)
+- A level counts as a Gunkata level only if it uses something the kit adds: a shell style (hidden obstacles), a kit enemy set, or painted or flat materials ([worlds.md](docs/worlds.md)). A freshly scaffolded level uses none yet, so both builds of it are stock-game levels until its world does.
+- The command refuses to overwrite a file. While you fix and rebuild the same ZIP (step 5), add `--overwrite`. The game lists levels by title, so while a level is being playtested give each build you send its own working title and file name with `--title "Song - World (take 2)"`. The registered title carries no number: when the level is finished, its version is the `version` field of its `LEVEL` (`1.0.0` for a first release; raise it for a revision), and `pack --level-version` puts it in the share manifest.
+- **An untested enemy set needs a fallback.** If the level names a set other than `Normal`, `Robots` or `Fantasy`, also build it with `--classic-targets --title "Song - World (Normal enemies)"`. That flag writes the enemy set `Normal` and changes nothing else. Send both. If the first does not load and the second does, the set was the cause ([worlds.md, "Enemy sets"](docs/worlds.md#enemy-sets)).
 - Finished ZIPs stay in `local-scenes/`, which git ignores: they contain the song. Give the person the full path of each ZIP in the hand-off. Do not copy them into a tracked folder.
 - `--difficulty Normal` or `Easy` builds the thinned chart as a separate level.
 - Run step 5 on each ZIP you intend to send.
@@ -214,11 +216,11 @@ Only when a headset is connected (`adb devices -l` lists it as "device"). Withou
 ```sh
 adb shell am force-stop com.cloudheadgames.pistolwhip
 adb shell mkdir -p /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip
-adb push "local-scenes/Song - World v1.zip" /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip/
+adb push "local-scenes/Song - World.zip" /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip/
 adb shell ls -l /sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip/
 ```
 
-The game imports the ZIP on its next launch; the level appears under **Remixes > Local**. If it is not listed, the game rejected `level.pw` ([docs/format.md](docs/format.md), "The level list"). The desktop app in `app/` does the same for people who do not use a terminal, and installs levels shared without audio ([docs/quest.md](docs/quest.md) has the manual routes). Applying the mod kit to the headset is a separate, explicit step: do it only when asked, with the app's Mod kit page or the commands in modkit/README.md, and keep the original file.
+The game imports the ZIP on its next launch; the level appears under **Remixes > Local**. If it is not listed, the game rejected `level.pw` ([docs/format.md](docs/format.md), "The level list"). The desktop app in `app/` does the same for people who do not use a terminal, and installs levels shared without audio ([docs/quest.md](docs/quest.md) has the manual routes). A Gunkata build plays only on a patched game. Applying the mod kit to the headset is a separate, explicit step: do it only when asked, with the app's setup step ("Patch my game") or the commands in modkit/README.md, and keep the original file.
 
 ### 8. Ask the human
 
@@ -232,27 +234,28 @@ You cannot hear the song or wear the headset. After sending, say exactly what yo
 - How hard did it feel on the body: enough squats and leans, one arm doing all the work, enough rest?
 - Is it fun? What would you want more of?
 
-Turn each answer into a change in the chart or the world, rebuild under the next version number, rerun step 5, and send again. When a lesson would have saved a playtest, add it to "Things that cost a playtest to learn" in docs/charting.md.
+Turn each answer into a change in the chart or the world, rebuild under the next working title, rerun step 5, and send again. When a lesson would have saved a playtest, add it to "Things that cost a playtest to learn" in docs/charting.md.
 
 ## Sharing a finished level
 
 A built ZIP contains the song and the game's enemy sequence definitions (copied from `local-data/`), so it is never shared as it is.
 
 ```sh
-python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon --tag chase
+python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --index --level-version 1.0.0 --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon --tag chase
 python3 tools/share_level.py validate --strict out/<slug>
 ```
 
 - `pack` writes a folder without the song and without the definitions: a fingerprint lets the installer recognise the other player's copy of the recording and line it up, and the level lists the names of the sequences it uses. It also records the link (step 0a), the tags, and a workout summary counted from the chart.
+- **The public index takes Gunkata (mod-kit) levels only.** `--index` makes `pack` refuse a stock-game level, and `validate --strict` rejects one (`stock_level`): pack the default build, not the `--stock` one. Without `--index`, a stock-game level still packs for passing around by hand. The folder's name (the slug) comes from the title and carries no version; `--level-version` records the level's version in the manifest.
 - **`pack` refuses to run without `--source-url`.** If the person has not given the link, ask for it. `--no-source` is only for a pack that stays on this computer; `python3 tools/share_level.py set-source out/<slug> --source-url "https://…"` adds the link later without rebuilding anything.
 - **Do not include the audio** unless the person tells you it is theirs to share (their own work, written permission, or a Creative Commons licence) and gives you a sentence saying so. Then: `--include-audio --licence "own work" --licence-note "…"`. A commercial release is never included.
-- `validate --strict` must pass before the folder goes anywhere. It rejects audio that is not declared, any sequence definition, and a missing or malformed link.
+- `validate --strict` must pass before the folder goes anywhere. It rejects audio that is not declared, any sequence definition, a missing or malformed link, and a stock-game level.
 - `install` (and the desktop app) put the definitions back from the installing player's own game, so `install` needs step 1's `setup` on that computer.
 
 **Submitting to the public index.** Levels are not added by pull request. The person submits, and the maintainer plays each submission on a headset before it is listed.
 
 1. The level has been played to the end in a headset by the person (step 8). Do not suggest submitting a level that has only desktop checks.
-2. Either the person opens the desktop app's **Submit a level** page and chooses the built ZIP (the app packs, checks and makes the file), or you pack and validate as above and zip the folder: `cd out && zip -r <slug>.gunkata-submission.zip <slug>`.
+2. Either the person opens the desktop app's **Submit a level** page and chooses the built ZIP (the app packs, checks and makes the file; it refuses a stock-game build), or you pack and validate as above and zip the folder: `cd out && zip -r <slug>.gunkata-submission.zip <slug>`.
 3. The person opens the "Level submission" form on the index repository (the app's **Open submission page** fills it in), attaches the file and submits it under their own GitHub account. You do not open issues for them.
 
 [docs/sharing.md](docs/sharing.md) has the format, the rules for hosted audio, the public level index and the maintainer's side.

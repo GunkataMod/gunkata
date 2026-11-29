@@ -1,10 +1,10 @@
 # The mod kit
 
-Some Gunkata levels use things Pistol Whip does not ship. The mod kit adds them to **your own copy** of the game's data file. It is for Pistol Whip on Quest, version **1.6.0.2 only**.
+Gunkata levels use things Pistol Whip does not ship. The mod kit adds them to **your own copy** of the game's data file. It is for Pistol Whip on Quest, version **1.6.0.2 only**.
 
 This folder is source code. It contains no game files, no patched files, and no audio or meshes taken from the game. Everything derived from the game is produced on your computer, from your file, when you run it. The models it adds are built from Gunkata's own model code (a pinned copy of `gunkata/imperium.py` and `gunkata/modelkit.py` in `kit/pinned_models/`), and the bolter sound is synthesised.
 
-The desktop app in `app/` carries this kit as a frozen helper and does the whole job (backup, patch, copy, verify, restore) from its Mod kit page. The command line below is the same code.
+The desktop app in `app/` carries this kit as a frozen helper and does the whole job: backup, patch, copy and verify in its setup step ("Patch my game"), restore from its Settings. The command line below is the same code.
 
 ## What it adds
 
@@ -86,11 +86,11 @@ The output does depend on the kit's source (`kit_source_sha256` covers `kit/`, i
 
 The patched file replaces the original on the headset, so going back means putting the original back:
 
-- **With the app:** Mod kit page > "Restore original". The app saved your original on this computer before it patched, and checks its hash before and after copying.
+- **With the app:** Settings > "Restore original game". The app saved your original on this computer before it patched, and checks its hash before and after copying.
 - **By hand:** close the game and copy your saved original over the patched file, then check it: `adb shell sha256sum` on the headset should print `a82f1951e17e89929762d781673158a106d26b1436929284a360ebb3c9ea2a46`.
 - **Without a saved original:** uninstall Pistol Whip and install it again from the store.
 
-Custom levels that need the kit will not load correctly on an unpatched game; levels marked "stock game" are unaffected either way. The patch is unofficial and not supported by the game's makers.
+Gunkata levels need the kit and will not load correctly on an unpatched game; stock-game builds (`python3 -m gunkata cinematic … --stock`) are unaffected either way. The patch is unofficial and not supported by the game's makers.
 
 ## Files
 
