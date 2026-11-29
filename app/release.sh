@@ -6,7 +6,7 @@
 #
 #   sh app/release.sh [--bump X.Y.Z] [--notes FILE] [--skip-tests] [--package-only] [--merge-only]
 #
-#   --bump X.Y.Z     set the version in tauri.conf.json, both Cargo.toml files and package.json first
+#   --bump X.Y.Z     set the version in tauri.conf.json, both Cargo.toml files, package.json and package-lock.json first
 #   --notes FILE     release notes (plain text) for the manifest; the app shows them under "What's new"
 #   --skip-tests     do not run the Rust and UI tests before building
 #   --package-only   do not build: package and sign what is already in target/release/bundle
@@ -49,6 +49,12 @@ if [ -n "$BUMP" ]; then
       const json = JSON.parse(fs.readFileSync(file, "utf8"));
       json.version = process.env.NEW;
       fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
+    }
+    if (fs.existsSync("package-lock.json")) {
+      const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+      lock.version = process.env.NEW;
+      if (lock.packages && lock.packages[""]) lock.packages[""].version = process.env.NEW;
+      fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
     }
     for (const file of ["src-tauri/Cargo.toml", "core/Cargo.toml"]) {
       const text = fs.readFileSync(file, "utf8");
