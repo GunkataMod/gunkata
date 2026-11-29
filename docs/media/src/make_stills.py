@@ -1,6 +1,10 @@
-"""Level stills and the three-worlds strip, drawn by the simulator (tools/preview_scene.py) from built levels.
+"""Level stills and a three-worlds strip, drawn by the simulator (tools/preview_scene.py) from built levels.
 
     python3 docs/media/src/make_stills.py            # needs the three example levels in local-scenes/
+
+Writes sim-<level>-<n>.jpg and sim-three-worlds.jpg. The README and the website show only sim-grid-1, sim-hotel-1
+and sim-basilica-3, as examples of what the simulator draws; their level pictures are headset captures
+(make_captures.py). Delete the rest after a run.
 
 Frames are rendered at twice the size and scaled down. Enemies are the mod kit's own models where the level
 uses a kit enemy set; a level on the stock set gets the simulator's plain grey figure.
@@ -84,9 +88,9 @@ def main():
             raw = render(scene, at, fov, *eye)
             if number == 1:
                 firsts.append((slug, name, render(scene, *STRIP_SHOT[slug]) if slug in STRIP_SHOT else raw))
-            gk.frame_still(raw, name, caption).save(os.path.join(gk.MEDIA, '%s-%d.jpg' % (slug, number)), quality=88, subsampling=0, optimize=True)
+            gk.frame_still(raw, name, caption).save(os.path.join(gk.MEDIA, 'sim-%s-%d.jpg' % (slug, number)), quality=88, subsampling=0, optimize=True)
             print(slug, number, flush=True)
-    strip(firsts).save(os.path.join(gk.MEDIA, 'three-worlds.jpg'), quality=88, subsampling=0, optimize=True)
+    strip(firsts).save(os.path.join(gk.MEDIA, 'sim-three-worlds.jpg'), quality=88, subsampling=0, optimize=True)
 
 
 if __name__ == '__main__':

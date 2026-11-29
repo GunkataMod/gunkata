@@ -1,4 +1,4 @@
-"""The review sheet: the README top, the website at desktop and phone widths, and the best stills, on one page.
+"""The review sheet: the README top, the website at desktop and phone widths, and the best headset captures, on one page.
 
     python3 docs/media/src/make_review.py README.png SITE_DESKTOP.png SITE_PHONE.png
 
@@ -39,12 +39,12 @@ def main():
     wide = Image.open(os.path.join(gk.MEDIA, 'three-worlds.jpg')).resize((1234, 370), Image.LANCZOS)
     page.paste(wide, (x, y))
     y += 370 + 14
-    names = ['grid-1.jpg', 'hotel-1.jpg', 'basilica-1.jpg', 'basilica-4.jpg', 'grid-3.jpg', 'hotel-2.jpg']
+    names = ['capture-basilica-1.jpg', 'capture-grid-1.jpg', 'capture-hotel-1.jpg', 'capture-basilica-2.jpg', 'capture-grid-3.jpg', 'capture-hotel-2.jpg']
     for index, name in enumerate(names):
         still = Image.open(os.path.join(gk.MEDIA, name)).resize((610, 343), Image.LANCZOS)
         page.paste(still, (x + (index % 2) * 624, y + (index // 2) * 357))
     y += 3 * 357 + 4
-    for name, height in (('models-marines.png', 360), ('models-setpieces.png', 0)):
+    for name, height in (('models-marines.png', 360), ('models-programs.png', 0)):
         sheet = Image.open(os.path.join(gk.MEDIA, name)).convert('RGB')
         sheet = sheet.resize((1234, round(sheet.height * 1234 / sheet.width)), Image.LANCZOS)
         if y + sheet.height > 2190:

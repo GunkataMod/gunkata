@@ -26,12 +26,16 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/three-worlds.jpg" alt="Three example levels side by side: a light cycle and its red wall on a neon road with a ship coming in, a helicopter inside a white gallery, the Warhound standing over a grey battlefield" width="1280">
+  <img src="docs/media/gameplay.gif" alt="Sixteen seconds of play captured in the headset, without sound: a hotel lobby, a ship flying in over a neon grid, a limousine through a ballroom wall, light cycles on a red road, a helicopter at the lobby window, and the red Warhound striding overhead" width="560">
 </p>
 
-<sub>Images on this page are renders from the project's own simulator and model viewer, not captures from the headset. In the game, enemies read as darker, flatter coloured silhouettes under the game's own lighting.</sub>
+<p align="center">
+  <img src="docs/media/three-worlds.jpg" alt="Three headset captures side by side: a black ship over a blue neon grid with three enemies running under it, a black helicopter outside the windows of a hotel lobby, and the red Warhound with a skull and eagle banner standing over a grey battlefield" width="1280">
+</p>
 
-Gunkata is a level builder, a mod kit and a desktop installer for the VR rhythm shooter Pistol Whip on Quest. It is built to be used with an AI coding assistant: point your own Claude, Codex or similar at this repository, give it a song you own and a theme, and it works through listening to the song, charting it, building a world around it and putting the level on your headset. Then it asks you how it played.
+<sub>The animation and the level pictures were captured in a Quest 3 headset, with the sound removed. Pictures drawn by the project's own simulator and model viewer are labelled as such.</sub>
+
+Gunkata is a level builder, a mod kit and a desktop installer for the VR rhythm shooter Pistol Whip on Quest. Point your own AI coding assistant (Claude, Codex or similar) at this repository with a song you own and a theme: it listens to the song, charts it, builds a world around it and puts the level on your headset. Then it asks you how it played.
 
 It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
 
@@ -44,8 +48,8 @@ It is free and open source (MIT). It is an unofficial fan project: see [the noti
       <p><b>It listens.</b> A bar-by-bar map of the kick, the snare and the loudness of your recording. Every strike and shot in the chart is checked against something audible.</p>
     </td>
     <td width="33%" valign="top">
-      <img src="docs/media/basilica-3.jpg" alt="A simulator frame: two drop pods open under gothic arches, Marines stepping out">
-      <p><b>It builds a world.</b> Low-polygon scenery, animated set pieces timed to the music and colour cues that follow the drums. A simulator shows what a dodging player sees before you put the headset on.</p>
+      <img src="docs/media/sim-basilica-3.jpg" alt="Drawn by the project's simulator, not the game: two drop pods open under gothic arches, Marines stepping out">
+      <p><b>It builds a world.</b> Low-polygon scenery, animated set pieces timed to the music and colour cues that follow the drums. A simulator shows what a dodging player sees before you put the headset on (this picture is one of its frames).</p>
     </td>
     <td width="33%" valign="top">
       <img src="docs/media/app-send.png" alt="The Gunkata app sending a level to a Quest 3, part way through its list of steps">
@@ -69,18 +73,19 @@ In the repository:
 
 Each is a full level built with this code and a worked example for the assistant. You supply the recording; none is included.
 
-<p align="center">
-  <img src="docs/media/flythrough.gif" alt="Ten seconds of the desktop simulator: a light cycle draws its red wall down a neon road as a ship lands, a helicopter comes through a gallery window, and the Warhound stands over a trench" width="560">
-</p>
-
 ### Grid Pursuit
 
 A neon grid chase (`derezzed`): a slalom through the drumless intro into a guard for each hand on the drop, light cycles racing past each time the kick returns, a viaduct under two landing ships, and a carrier that breaks apart overhead.
 
 <p>
-  <img src="docs/media/grid-1.jpg" width="32%" alt="A light cycle trailing a red wall across a teal neon road, three enemies in the middle distance and a ship coming in over the city">
-  <img src="docs/media/grid-2.jpg" width="32%" alt="The landed ship with enemies standing on its wings">
-  <img src="docs/media/grid-3.jpg" width="32%" alt="Light cycles and a tilted wall under the dark hull of the carrier">
+  <img src="docs/media/capture-grid-1.jpg" width="32%" alt="A black ship over a blue neon grid, three enemies running under it, a score of 1536 and the pistol in the corner">
+  <img src="docs/media/capture-grid-2.jpg" width="32%" alt="Two Programs behind orange shields on a dark road, a three-legged walker beside them">
+  <img src="docs/media/capture-grid-3.jpg" width="32%" alt="A light cycle on a red road, the pistol aimed at it">
+</p>
+<p>
+  <img src="docs/media/capture-grid-4.jpg" width="32%" alt="Enemies standing on the wings of a landed ship">
+  <img src="docs/media/capture-grid-5.jpg" width="32%" alt="A light cycle passing close on the right as the pistol turns to it">
+  <img src="docs/media/capture-grid-6.jpg" width="32%" alt="A ship under the dark carrier deck, debris in the air">
 </p>
 
 ### Hotel After Hours
@@ -88,9 +93,14 @@ A neon grid chase (`derezzed`): a slalom through the drumless intro into a guard
 An action film in a grand hotel (`genesis`): a limousine through the lobby wall on the drop, a falling chandelier, a motorbike through a window, a helicopter that strafes the gallery and then comes through the glass, sprinklers and a corridor blast.
 
 <p>
-  <img src="docs/media/hotel-1.jpg" width="32%" alt="A black helicopter coming through the window of a white gallery lined with rope barriers">
-  <img src="docs/media/hotel-2.jpg" width="32%" alt="A limousine sliding across a purple ballroom, debris in the air">
-  <img src="docs/media/hotel-3.jpg" width="32%" alt="A motorbike bursting through a lobby window over a red carpet">
+  <img src="docs/media/capture-hotel-1.jpg" width="32%" alt="A black helicopter outside the windows of a hotel lobby, red armchairs and a red carpet inside">
+  <img src="docs/media/capture-hotel-2.jpg" width="32%" alt="A black limousine sliding across a purple ballroom, a guard with a red shield beyond it">
+  <img src="docs/media/capture-hotel-3.jpg" width="32%" alt="A guard behind a red shield, a grand piano behind him">
+</p>
+<p>
+  <img src="docs/media/capture-hotel-4.jpg" width="32%" alt="A black helicopter outside a gallery window, a guard on a ledge above it">
+  <img src="docs/media/capture-hotel-5.jpg" width="32%" alt="A guard in white and red armour running up a red carpet towards the pistol">
+  <img src="docs/media/capture-hotel-6.jpg" width="32%" alt="Three guards with red shields in a pink gallery hung with paintings">
 </p>
 
 ### Scrap Basilica
@@ -98,16 +108,32 @@ An action film in a grand hotel (`genesis`): a limousine through the lobby wall 
 A gothic far-future trench siege (`emperor`): shellfire on the band's dead stops, a Warhound that wades across the road in time with the half-time snare, a Thunderhawk your shot brings down on the biggest hit of the song.
 
 <p>
-  <img src="docs/media/basilica-1.jpg" width="32%" alt="The Warhound towering at a gate, a Marine with a shield in front of it and another on a raised platform">
-  <img src="docs/media/basilica-2.jpg" width="32%" alt="A Thunderhawk overhead in red light with a missile trail crossing the sky">
-  <img src="docs/media/basilica-4.jpg" width="32%" alt="Blue armoured Marines on both sides of a barrier marked with hazard stripes">
+  <img src="docs/media/capture-basilica-1.jpg" width="32%" alt="The red Warhound with its skull and eagle banner, two purple Marines at its feet, the score and the pistol in front">
+  <img src="docs/media/capture-basilica-2.jpg" width="32%" alt="Two purple armoured Marines behind tall shields marked with white crosses">
+  <img src="docs/media/capture-basilica-3.jpg" width="32%" alt="Marines on raised platforms, the pistol firing at one">
+</p>
+<p>
+  <img src="docs/media/capture-basilica-4.jpg" width="32%" alt="A Marine standing between the Warhound's red legs">
+  <img src="docs/media/capture-basilica-5.jpg" width="32%" alt="Close under the Warhound: its skull and eagle banner">
+</p>
+
+All of the pictures above were captured in a Quest 3 headset. The Scrap Basilica recording is eleven seconds long, so its Thunderhawk, drop pods and trench are not shown yet.
+
+### What the simulator draws
+
+The builder checks a level at a desk before anyone puts a headset on. These are drawn by the project's desktop simulator (`tools/preview_scene.py`) and model viewer, not by the game: the level's own meshes and movement, flat colours, none of the game's lighting or art. Where a level uses the game's own enemies, which are not in this repository, the simulator draws a plain grey figure.
+
+<p>
+  <img src="docs/media/sim-grid-1.jpg" width="32%" alt="Simulator render: a light cycle trailing a red wall across a teal neon road, a ship coming in over the city">
+  <img src="docs/media/sim-hotel-1.jpg" width="32%" alt="Simulator render: a black helicopter coming through the window of a white gallery">
+  <img src="docs/media/sim-basilica-3.jpg" width="32%" alt="Simulator render: two drop pods open under gothic arches, Marines stepping out">
 </p>
 
 <p align="center">
-  <img src="docs/media/models-setpieces.png" alt="Five low-polygon set pieces: the two-legged Warhound, the blue Thunderhawk, a dark landing ship with red lights, a black helicopter and a stretch limousine" width="900">
+  <img src="docs/media/models-setpieces.png" alt="Model viewer render of five low-polygon set pieces: the two-legged Warhound, the blue Thunderhawk, a dark landing ship with red lights, a black helicopter and a stretch limousine" width="900">
 </p>
 
-These pictures are drawn by the project's desktop simulator (`tools/preview_scene.py`) and model viewer, not by the game: flat colours, the level's own meshes and movement, no game art. Grid Pursuit and Scrap Basilica show the mod kit's own enemy models. Hotel After Hours uses the game's enemies, which are not in this repository, so the simulator draws a plain grey figure in their place. How to regenerate them: the scripts in [docs/media/src/](docs/media/src/).
+How the pictures are made: the scripts in [docs/media/src/](docs/media/src/).
 
 ## Make your own
 
@@ -165,9 +191,16 @@ Some things a level might want are not in the game. The mod kit adds them to the
   <img src="docs/media/modkit.svg" alt="Your game's data file goes through the mod kit on your computer and comes out with two enemy sets, an invisible obstacle set, new materials and a bolter added. Your original file is kept, and Restore puts it back." width="1280">
 </p>
 
+<p>
+  <img src="docs/media/capture-basilica-2.jpg" width="49%" alt="Marines in the headset: purple armour and tall shields marked with white crosses">
+  <img src="docs/media/capture-grid-2.jpg" width="49%" alt="Programs in the headset: two figures behind orange shields on a dark neon road">
+</p>
+
+The two enemy sets in the headset (above), and as model sheets drawn by the project's model viewer, whose colours differ from the game's (below).
+
 <p align="center">
-  <img src="docs/media/models-marines.png" alt="The Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun, all in blue armour" width="1280">
-  <img src="docs/media/models-programs.png" alt="The Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire" width="1280">
+  <img src="docs/media/models-marines.png" alt="Model viewer render of the Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun, all in blue armour" width="1280">
+  <img src="docs/media/models-programs.png" alt="Model viewer render of the Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire" width="1280">
 </p>
 
 **The app and the public index are for mod-kit levels only.** A plain stock-game remix is something players can already make and share with the game's own tools; what Gunkata adds is the kit. So `python3 -m gunkata cinematic` builds the Gunkata (mod-kit) version by default, with the plain title and file name, and that is the version the app installs and the index lists. The builder can still make a stock-game version of any level for whoever wants one: `--stock`, which keeps the game's own enemies and obstacles and adds ` (stock)` to the title. Those are passed around by hand; the app's Submit page and the index refuse them. (`--modkit` is still accepted and changes nothing.)

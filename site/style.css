@@ -50,7 +50,7 @@ h3 { margin: 0 0 10px; color: var(--bone); font-size: 20px; font-weight: 600; li
 .small { font-size: 15px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- hero */
-.hero { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 56px; align-items: center; padding-top: 56px; padding-bottom: 40px; }
+.hero { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr); gap: 48px; align-items: center; padding-top: 56px; padding-bottom: 40px; }
 .hero h1 { margin: 0 0 28px; font-size: 62px; line-height: 1; position: relative; }
 .hero h1 .lt { height: auto; width: min(100%, 520px); }
 .hero h1::before { content: ""; position: absolute; left: calc(var(--lane) - var(--gutter) - 10px); top: 6px; width: 22px; height: 22px;
@@ -72,7 +72,7 @@ figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 
 
 /* ---------------------------------------------------------------- how it works */
 .steps { list-style: none; margin: 0 0 40px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; counter-reset: step; }
-.steps li { counter-increment: step; background: var(--tile); padding: 24px 24px 12px; position: relative;
+.steps li { counter-increment: step; background: var(--tile); padding: 22px 24px 16px; position: relative;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
 .steps li::before { content: counter(step); display: block; font-size: 15px; font-weight: 700; color: var(--ink); background: var(--cyan);
   width: 30px; height: 30px; line-height: 30px; text-align: center; margin-bottom: 16px; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
@@ -95,13 +95,15 @@ figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 
 .level header p { margin: 0; }
 .shots { display: grid; grid-template-columns: 3fr 1fr; grid-template-rows: repeat(3, auto); gap: 10px; }
 .shots a { display: block; background: var(--tile); }
-.shots a:first-child { grid-row: 1 / span 3; }
-.shots img { width: 100%; height: 100%; object-fit: cover; object-position: left bottom; aspect-ratio: 16 / 9; }
+.shots > :first-child { grid-row: 1 / span 3; }
+.shots img, .shots video { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 16 / 9; background: var(--tile); }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 26px; }
+.duo img { width: 100%; }
 .shots a:hover img, .shots a:focus-visible img { filter: brightness(1.12); }
 
 /* ---------------------------------------------------------------- mod kit, sheets */
 .sheet { margin-top: 28px; }
-.sheets { display: grid; gap: 14px; margin-top: 44px; }
+.sheets { display: grid; gap: 14px; margin-top: 30px; max-width: 880px; }
 ul.plain { margin: 0 0 1em; padding: 0; list-style: none; max-width: 68ch; }
 ul.plain li { padding-left: 26px; position: relative; margin-bottom: 8px; }
 ul.plain li::before { content: ""; position: absolute; left: 2px; top: 0.55em; width: 10px; height: 10px; background: var(--cyan);
@@ -146,8 +148,11 @@ footer p { max-width: 54ch; }
 @media (max-width: 980px) {
   :root { --lane: 10px; --gutter: 38px; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 30px; }
-  .reel { margin-right: 0; }
-  .steps { grid-template-columns: minmax(0, 1fr); }
+  .reel { margin-right: 0; order: -1; }
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .steps li { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+  .steps li::before { margin: 0; flex: none; }
+  .steps h3 { margin: 0; }
   .pair, .pair.flip, .pair.app, .level header { grid-template-columns: minmax(0, 1fr) !important; gap: 18px; }
   .pair.app figure { margin: 0 -20px; }
   .pair.flip figure { order: 2; }
@@ -168,7 +173,8 @@ footer p { max-width: 54ch; }
   .note p { font-size: 17px; }
   .level h3 .lt { height: 20px; }
   .shots { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto; }
-  .shots a:first-child { grid-row: auto; grid-column: 1 / -1; }
+  .shots > :first-child { grid-row: auto; grid-column: 1 / -1; }
+  .duo { grid-template-columns: minmax(0, 1fr); }
   .btn { width: 100%; text-align: center; }
   .faq summary { font-size: 17px; }
 }
@@ -176,4 +182,3 @@ footer p { max-width: 54ch; }
   html { scroll-behavior: auto; }
   .faq summary::after { transition: none; }
 }
-.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin: 0 -20px; }

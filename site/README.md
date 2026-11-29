@@ -40,7 +40,7 @@ Then in Settings, under Pages, set the source to "Deploy from a branch", branch 
   ```
 
   and paste the `<svg>` it prints inside the heading. The alphabet is A to Z only.
-- **Pictures** are made in `docs/media/` by the scripts in `docs/media/src/` (each says at its top how to run it) and copied here by `sh site/sync-assets.sh`. The stills, the model sheets and the clip need the three example levels built in `local-scenes/`.
+- **Pictures** are made in `docs/media/` by the scripts in `docs/media/src/` (each says at its top how to run it) and copied here by `sh site/sync-assets.sh`. The videos and level pictures are cut from headset recordings by `make_captures.py` (the recordings are not in the repository, and nothing published has sound). The model sheets need the three example levels built in `local-scenes/`.
 - The colours, the 45-degree corner cuts and the 1-in-10 lean come from `branding/GUIDE.md`. The red-orange is used for the beat diamonds and nothing else.
 
 ## What will not work until the project is public

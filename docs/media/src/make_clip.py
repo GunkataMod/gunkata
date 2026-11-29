@@ -2,7 +2,8 @@
 
     python3 docs/media/src/make_clip.py            # needs the example levels in local-scenes/, and ffmpeg
 
-Writes flythrough.mp4 (1280 by 720, for the website), flythrough.gif (for the README) and flythrough-poster.jpg.
+Writes flythrough.mp4, flythrough.gif and flythrough-poster.jpg. Neither page shows them any more: the moving
+pictures there are headset captures (make_captures.py). Kept for checking a set piece at a desk; do not commit the output.
 Give a folder as the first argument to keep the frames there and reuse them on the next run.
 """
 import os
