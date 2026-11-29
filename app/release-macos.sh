@@ -23,9 +23,15 @@ STAMP="--timestamp"
 [ -x helper/dist/gunkata-modkit/gunkata-modkit ] && [ -z "${GUNKATA_REBUILD_HELPER:-}" ] || sh helper/build.sh
 [ -f vendor/platform-tools/adb ] || sh vendor/fetch-adb.sh
 [ -d node_modules ] || npm install
+# Keep this machine's folders out of the program: rustc writes source paths into panic messages. The most
+# specific prefix goes last (the last match wins). The separator is 0x1f because the paths may hold spaces.
+US="$(printf '\037')"
+REMAP="--remap-path-prefix=$HOME=/build/home${US}--remap-path-prefix=$HOME/.rustup=/build/rustup${US}--remap-path-prefix=$HOME/.cargo=/build/cargo${US}--remap-path-prefix=$(dirname "$APP_DIR")=/build/gunkata"
+export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$US}$REMAP"
 npx tauri build --bundles app --no-sign
 
 APP="target/release/bundle/macos/Gunkata.app"
+! grep -aqF "$HOME" "$APP/Contents/MacOS/gunkata-app" || { echo "The program still contains paths under $HOME (see the path remapping above)." >&2; exit 1; }
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",/\1/p' src-tauri/tauri.conf.json | head -1)"
 # Every program and library inside, deepest first, then the app itself. No --deep: each file is signed by name.
 find "$APP/Contents/Resources" -type f | while read -r file; do

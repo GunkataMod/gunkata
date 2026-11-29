@@ -1,0 +1,39 @@
+# UNTESTED. NOT ACTIVE. This file has never run.
+#
+# It is kept under docs/ so that GitHub does not pick it up. To use it, copy it to
+# .github/workflows/pages.yml and, in the repository's Settings under Pages, set the source to
+# "GitHub Actions". See site/README.md for the other way to publish (a gh-pages branch).
+#
+# What it does: on a push to main that touches site/, upload the site/ folder as it is (there is no
+# build step) and deploy it to GitHub Pages. The page then lives at https://mikecerisano.github.io/gunkata/.
+name: Website (untested)
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

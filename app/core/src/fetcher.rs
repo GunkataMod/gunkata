@@ -120,7 +120,7 @@ pub fn listed_sum(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-fn download(url: &str, limit: u64, on_progress: &dyn Fn(u64, Option<u64>)) -> Result<Vec<u8>> {
+fn download(url: &str, limit: u64, cancel: Option<&AtomicBool>, on_progress: &dyn Fn(u64, Option<u64>)) -> Result<Vec<u8>> {
     let failed = |what: String| err("helper_download_failed", what, "Check your internet connection and try again. Nothing was installed.");
     let response = agent().get(url).call().map_err(|error| match error {
         ureq::Error::Status(code, _) => failed(format!("{url} answered with HTTP {code}.")),
@@ -133,6 +133,9 @@ fn download(url: &str, limit: u64, on_progress: &dyn Fn(u64, Option<u64>)) -> Re
         let count = reader.read(&mut block).map_err(|error| failed(format!("The download of {url} stopped: {error}")))?;
         if count == 0 {
             break;
+        }
+        if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst)) {
+            return Err(err("cancelled", "Cancelled.", "Nothing was installed. Start again whenever you like."));
         }
         bytes.extend_from_slice(&block[..count]);
         on_progress(bytes.len() as u64, total);
@@ -152,17 +155,29 @@ fn release_base(env: &Env) -> String {
 /// project's published SHA-256 sums, and keep it in the data folder. Called only after the user asked.
 /// Run again, it replaces the copy with the current release: that is also how it is updated.
 pub fn install(env: &Env, on_progress: &dyn Fn(&str)) -> Result<HelperStatus> {
+    install_with(env, None, on_progress)
+}
+
+/// The stages `install_with` names through `on_progress`, in order. Other text it says is detail under the running one.
+pub const INSTALL_STAGES: [&str; 3] = ["Getting the list of checksums", "Downloading the helper", "Checking that it runs"];
+
+/// `install`, stoppable: a cancel during the download keeps nothing.
+pub fn install_with(env: &Env, cancel: Option<&AtomicBool>, on_progress: &dyn Fn(&str)) -> Result<HelperStatus> {
     let asset = asset_name().ok_or_else(|| err("helper_unsupported", "The yt-dlp project publishes no program for this kind of computer.",
         "Install yt-dlp yourself and the app will find it, or add each song file yourself."))?;
     let base = release_base(env);
     on_progress("Getting the list of checksums");
-    let sums = String::from_utf8_lossy(&download(&format!("{base}/{SUMS_FILE}"), MAX_SUMS, &|_, _| {})?).to_string();
+    let sums = String::from_utf8_lossy(&download(&format!("{base}/{SUMS_FILE}"), MAX_SUMS, cancel, &|_, _| {})?).to_string();
     let wanted = listed_sum(&sums, asset).ok_or_else(|| err("helper_download_failed",
         format!("The release's checksum list does not name {asset}."), "Try again later. Nothing was installed."))?;
     on_progress("Downloading the helper");
-    let bytes = download(&format!("{base}/{asset}"), MAX_HELPER, &|have, total| {
+    let last = std::cell::Cell::new(u64::MAX);
+    let bytes = download(&format!("{base}/{asset}"), MAX_HELPER, cancel, &|have, total| {
         if let Some(total) = total.filter(|total| *total > 0) {
-            on_progress(&format!("Downloading the helper: {}%", have * 100 / total));
+            let percent = have * 100 / total;
+            if last.replace(percent) != percent {
+                on_progress(&format!("{:.1} of {:.1} MB: {percent}%", have as f64 / 1048576.0, total as f64 / 1048576.0));
+            }
         }
     })?;
     let got = sha256_bytes(&bytes);
@@ -189,12 +204,16 @@ pub fn install(env: &Env, on_progress: &dyn Fn(&str)) -> Result<HelperStatus> {
 
 /// Bring the helper up to date. The app's own copy is fetched again; a copy the user installed is theirs to update.
 pub fn update(env: &Env, on_progress: &dyn Fn(&str)) -> Result<HelperStatus> {
+    update_with(env, None, on_progress)
+}
+
+pub fn update_with(env: &Env, cancel: Option<&AtomicBool>, on_progress: &dyn Fn(&str)) -> Result<HelperStatus> {
     let current = status(env);
     if current.found && !current.managed {
         return Err(err("helper_not_ours", format!("This yt-dlp ({}) was not installed by Gunkata.", current.path),
                        "Update it the way you installed it (for example \"brew upgrade yt-dlp\" or \"yt-dlp -U\"), then try again."));
     }
-    install(env, on_progress)
+    install_with(env, cancel, on_progress)
 }
 
 /// Remove the copy the app installed. A yt-dlp the user installed themselves is never touched.
@@ -327,10 +346,6 @@ pub fn fetch(env: &Env, url: &str, cancel: Option<&AtomicBool>, on_progress: &dy
             on_progress(&format!("Fetching the song: {}", percent.trim()));
         }
     };
-    let output = proc::run(&mut command, Limits { timeout: Some(Duration::from_secs(900)), cancel, on_line: Some(&said) }).map_err(|error| match error.code.as_str() {
-        "timeout" => err("no_network", "Fetching the song took too long and was stopped.", "Check your internet connection and try again, or add the song file yourself."),
-        _ => error,
-    })?;
     let leftovers = || {
         for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
             if entry.file_name().to_string_lossy().starts_with(&key) {
@@ -338,6 +353,14 @@ pub fn fetch(env: &Env, url: &str, cancel: Option<&AtomicBool>, on_progress: &dy
             }
         }
     };
+    let output = proc::run(&mut command, Limits { timeout: Some(Duration::from_secs(900)), cancel, on_line: Some(&said), on_tick: None }).map_err(|error| {
+        // Cancelled or stopped: the part of the song that had arrived is not kept.
+        leftovers();
+        match error.code.as_str() {
+            "timeout" => err("no_network", "Fetching the song took too long and was stopped.", "Check your internet connection and try again, or add the song file yourself."),
+            _ => error,
+        }
+    })?;
     if !output.ok {
         leftovers();
         return Err(classify(&format!("{}\n{}", output.stdout, output.stderr)));

@@ -128,6 +128,88 @@ pub struct InstalledLevel {
     pub mapper: String,
     /// Mod-kit names read from level.pw (prop materials are not scanned on the headset).
     pub requires: Vec<String>,
+    /// Which level this is, whatever it was called when it was copied (`level_stem`).
+    pub stem: String,
+    /// A newer copy of the same level is on the headset too, so this one can be tidied away.
+    pub older: bool,
+}
+
+/// The slug a title or file name comes to: lower-case letters and digits, joined by single dashes.
+pub fn slugify(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_string()
+}
+
+/// What a level is called on the headset, taken apart: the level it is (`stem`, a slug), the build number in a
+/// name like "…-v27" (0 for none), and whether the name is the one this app gives (`Gunkata-<slug>`).
+///
+/// Names seen in the game's folder: `Gunkata-<slug>` (now), the level's title with spaces (the app before),
+/// and `WhipFit-<slug>-vNN`, `Gunkata-<slug>-vNN-MODKIT`, "Title vNN MODKIT" (builds pushed while a level was made).
+pub fn parse_name(name: &str) -> (String, u32, bool) {
+    let base = name.strip_suffix(".zip").unwrap_or(name);
+    let lower = base.to_ascii_lowercase();
+    let prefixed = ["gunkata-", "whipfit-"].iter().find(|prefix| lower.starts_with(**prefix)).map(|prefix| prefix.len());
+    let mut words: Vec<String> = slugify(&base[prefixed.unwrap_or(0)..]).split('-').filter(|word| !word.is_empty()).map(String::from).collect();
+    let mut tagged = false;
+    if words.len() > 1 && words.last().is_some_and(|word| word == "modkit") {
+        words.pop();
+        tagged = true;
+    }
+    let mut version = 0;
+    if words.len() > 1 {
+        if let Some(number) = words.last().and_then(|word| word.strip_prefix('v')).filter(|digits| !digits.is_empty() && digits.len() <= 4 && digits.bytes().all(|b| b.is_ascii_digit())) {
+            version = number.parse().unwrap_or(0);
+            words.pop();
+        }
+    }
+    let stem = words.join("-");
+    let current = lower.starts_with("gunkata-") && version == 0 && !tagged && base == format!("Gunkata-{stem}");
+    (stem, version, current)
+}
+
+pub fn level_stem(name: &str) -> String {
+    parse_name(name).0
+}
+
+/// Newer sorts higher: the name this app gives now, then a plain title (the app before), then numbered builds.
+fn name_rank(name: &str) -> (u8, u32) {
+    let (_, version, current) = parse_name(name);
+    if current { (2, 0) } else if version == 0 { (1, 0) } else { (0, version) }
+}
+
+/// Mark every copy of a level that a newer copy of the same level makes redundant.
+fn mark_older(levels: &mut [InstalledLevel]) {
+    let best: std::collections::BTreeMap<String, (u8, u32)> = levels.iter().fold(Default::default(), |mut best, level| {
+        let rank = name_rank(&level.name);
+        let entry = best.entry(level.stem.clone()).or_insert(rank);
+        if rank > *entry {
+            *entry = rank;
+        }
+        best
+    });
+    for level in levels.iter_mut() {
+        level.older = !level.stem.is_empty() && name_rank(&level.name) < best[&level.stem];
+    }
+}
+
+/// Remove every older copy of the level `stem` (see `InstalledLevel::older`). Returns the names removed.
+pub fn remove_older(adb: &Adb, stem: &str) -> Result<Vec<String>> {
+    let mut removed = Vec::new();
+    for level in list_levels(adb)?.into_iter().filter(|level| level.older && level.stem == stem) {
+        remove_level(adb, &level.name, &level.location)?;
+        removed.push(level.name);
+    }
+    if removed.is_empty() {
+        return Err(err("not_found", "There are no older copies of this level on the headset any more.", "Refresh the list."));
+    }
+    Ok(removed)
 }
 
 pub fn requires_from_level(level: &serde_json::Value) -> Vec<String> {
@@ -154,7 +236,7 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
             let level: serde_json::Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or_default();
             let field = |key: &str| level[key].as_str().unwrap_or("").to_string();
             levels.push(InstalledLevel { title: field("sceneDisplayName"), artist: field("songArtist"), mapper: field("mapper"),
-                                         requires: requires_from_level(&level), name, location: "mix".into() });
+                                         requires: requires_from_level(&level), stem: level_stem(&name), older: false, name, location: "mix".into() });
         }
     };
     for line in output.stdout.lines() {
@@ -167,8 +249,8 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
         } else if in_zips {
             let name = line.trim();
             if !name.is_empty() {
-                levels.push(InstalledLevel { name: name.to_string(), location: "zip".into(), title: String::new(),
-                                             artist: String::new(), mapper: String::new(), requires: Vec::new() });
+                levels.push(InstalledLevel { name: name.to_string(), location: "zip".into(), title: String::new(), stem: level_stem(name),
+                                             older: false, artist: String::new(), mapper: String::new(), requires: Vec::new() });
             }
         } else if let Some((_, text)) = current.as_mut() {
             text.push_str(line);
@@ -177,6 +259,7 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
     }
     // Imported levels first, each group by name: the headset's own order depends on its locale.
     levels.sort_by_key(|level| (level.location != "mix", level.name.to_lowercase()));
+    mark_older(&mut levels);
     Ok(levels)
 }
 
@@ -211,8 +294,16 @@ pub fn remove_level(adb: &Adb, name: &str, location: &str) -> Result<()> {
     Ok(())
 }
 
-/// File name for a level ZIP on the headset: letters, digits, spaces, dashes and dots only.
-pub fn remote_zip_name(title: &str) -> String {
+/// File name for a level ZIP on the headset: `Gunkata-<slug>.zip`, with nothing in it a shell or a file
+/// system could trip over. The game imports it into a folder of the same name without ".zip".
+pub fn remote_zip_name(slug: &str) -> String {
+    let slug = slugify(slug);
+    format!("Gunkata-{}.zip", if slug.is_empty() { "level" } else { &slug })
+}
+
+/// The name the app gave a level's ZIP before `remote_zip_name`: its title, spaces and all. Still recognised,
+/// so sending a level again replaces a copy that was sent under the old name.
+pub fn former_zip_name(title: &str) -> String {
     let cleaned: String = title.chars().map(|c| if c.is_ascii_alphanumeric() || " -_.()".contains(c) { c } else { '_' }).collect();
     let cleaned = cleaned.trim().trim_matches('.').to_string();
     format!("{}.zip", if cleaned.is_empty() { "level".to_string() } else { cleaned })

@@ -3,6 +3,7 @@
 
     python3 tools/share_level.py pack LEVEL.zip OUTDIR --source-url URL [--level-version 1.0.0] [--index]
     python3 tools/share_level.py set-source FOLDER --source-url URL
+    python3 tools/share_level.py previews LEVEL.zip FOLDER [--preview-times S S S] [--stand-ins]
     python3 tools/share_level.py install FOLDER --audio SONG.mp3 OUT.zip [--sequences CACHE.json]
     python3 tools/share_level.py check FOLDER --audio SONG.mp3
     python3 tools/share_level.py index DIR
@@ -13,6 +14,10 @@ sequence definitions (only their names stay), a manifest, the cover and a few pr
 ``install`` takes the player's own copy of the song, checks that it is the recording the level
 was charted to, lines it up with the chart, puts the sequence definitions back from the player's
 own sequence cache (``python3 -m gunkata setup --game-file ...``) and writes a ZIP the game imports. ``index`` lists every packed level in a folder for static hosting.
+The preview frames show the mod kit's own enemy models at the level's best moments (its densest groups of
+enemies and each set piece's peak, chosen from the chart); ``previews`` renders them again for a packed folder
+and changes nothing else. ``--preview-times`` names the moments by hand and ``--stand-ins`` keeps the
+simulator's plain figures.
 ``validate`` checks packed folders before they are published: schema, hashes, sizes, images,
 and that no audio, no sequence definition and nothing else unexpected is inside.
 
@@ -731,8 +736,18 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def preview_frames(level_zip, folder, duration, count=3):
-    """Render frames with tools/preview_scene.py when it and Pillow are available. Returns file names."""
+PREVIEW_SIZE = (960, 540)
+PREVIEW_FOV = 72        # narrower than the simulator's 94 degrees: enemies and set pieces fill more of a small picture
+
+
+def preview_frames(level_zip, folder, duration, count=3, *, times=None, enemy_models=True):
+    """Render frames with tools/preview_scene.py when it and Pillow are available. Returns file names.
+
+    The frames are the level's advertisement in the library, so they differ from design-time renders: enemies
+    are drawn with the mod kit's own models (a plain grey figure for a level on the game's stock enemies), the
+    moments are the ones preview_scene.preview_moments picks from the chart (the densest groups of enemies and
+    each set piece's peak) unless `times` gives them, and the red collider boxes are left out when the level
+    hides the game's obstacles. enemy_models=False keeps the amber stand-ins."""
     script = RESOURCES / 'preview_scene.py'
     if not script.is_file():
         return []
@@ -741,11 +756,14 @@ def preview_frames(level_zip, folder, duration, count=3):
         spec = importlib.util.spec_from_file_location('gunkata_preview_scene', script)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        scene = module.Scene(level_zip, encounters=True)
+        scene = module.Scene(level_zip, encounters=True, enemy_models=enemy_models)
+        scene.show_colliders = scene.level.get('obstacleSet') != 'Hidden'
+        if times is None:
+            times = module.preview_moments(scene, count, fov=PREVIEW_FOV)
         names = []
-        for index in range(count):
-            at = duration * (index + 1) / (count + 1)
-            frame, _ = module.render(scene, at, (960, 540), eye_x=0, eye_y=1.65, speed=3.0, fov=94)
+        for index, at in enumerate(times):
+            frame, _ = module.render(scene, min(max(float(at), 0.0), duration), PREVIEW_SIZE, eye_x=0, eye_y=1.65,
+                                     speed=3.0, fov=PREVIEW_FOV)
             name = f'preview-{index + 1}.png'
             frame.save(folder / name, 'PNG', optimize=True)
             names.append(name)
@@ -756,6 +774,31 @@ def preview_frames(level_zip, folder, duration, count=3):
     finally:
         if sys.path and sys.path[0] == str(script.parent):
             sys.path.pop(0)
+
+
+def repreview(level_zip, folder, *, times=None, enemy_models=True, count=3):
+    """Render a packed level's preview frames again from the level it was packed from, and nothing else:
+    the shared level, its hashes and the rest of the manifest stay as they are. Returns the file names."""
+    folder = Path(folder)
+    manifest = read_manifest(folder)
+    with zipfile.ZipFile(level_zip) as archive:
+        level = json.loads(archive.read('level.pw'))
+    if level.get('sceneDisplayName') != manifest['title']:
+        raise ShareError('wrong_level', f"{Path(level_zip).name} is \"{level.get('sceneDisplayName')}\", "
+                                        f"and {folder.name} holds \"{manifest['title']}\". Choose the level it was packed from.")
+    with tempfile.TemporaryDirectory() as scratch:
+        frames = preview_frames(level_zip, Path(scratch), float(level['songLength']), count,
+                                times=times, enemy_models=enemy_models)
+        if not frames:
+            raise ShareError('no_preview', 'No preview frame could be rendered (the reason is printed above).')
+        for old in folder.glob('preview-*.png'):
+            old.unlink()
+        for name in frames:
+            shutil.copyfile(Path(scratch) / name, folder / name)
+    if manifest['files'].get('previews') != frames:
+        manifest['files']['previews'] = frames
+        write_manifest(folder, manifest)
+    return frames
 
 
 # ---------------------------------------------------------------- pack
@@ -805,6 +848,7 @@ def clean_tags(tags):
 
 
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
+         preview_times=None, preview_models=True,
          ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
          description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
          licence_note=None, fingerprint_data=None, level_version=None, for_index=False):
@@ -898,7 +942,8 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         (folder / 'cover.png').write_bytes(cover)
     if hosted:
         (folder / hosted_name).write_bytes(hosted)
-    frames = preview_frames(level_zip, folder, seconds) if previews else []
+    frames = preview_frames(level_zip, folder, seconds, times=preview_times,
+                            enemy_models=preview_models) if previews else []
     guessed_song = title.split(' - ')[0].strip() if ' - ' in title else title
     audio_record = {'file': song_name, 'sample_rate': rate, 'channels': channels, 'included': bool(hosted)}
     if hosted:
@@ -1985,6 +2030,14 @@ def main(argv=None):
     p.add_argument('--mapper')
     p.add_argument('--slug')
     p.add_argument('--no-previews', action='store_true')
+    preview_options = (
+        (('--preview-times',), dict(type=float, nargs='+', metavar='SECONDS',
+                                    help='Render the preview frames at these times instead of the moments chosen from '
+                                         'the chart (its densest groups of enemies and each set piece\'s peak).')),
+        (('--stand-ins',), dict(action='store_true',
+                                help='Draw enemies as the simulator\'s amber stand-ins instead of the mod kit\'s models.')))
+    for names, options in preview_options:
+        p.add_argument(*names, **options)
     p.add_argument('--overwrite', action='store_true')
     sequences_help = ('The sequence cache "gunkata setup" wrote (default: $GUNKATA_SEQUENCES, '
                       'else local-data/sequences.json).')
@@ -2008,6 +2061,11 @@ def main(argv=None):
     p.add_argument('--fingerprint', type=Path,
                    help='A fingerprint already computed with the same definition, as JSON (the desktop app passes it).')
     p.add_argument('--json', action='store_true', help='Print one JSON line instead of sentences.')
+    p = commands.add_parser('previews', help='Render a packed level\'s preview frames again; nothing else changes.')
+    p.add_argument('level', type=Path, help='The built level the folder was packed from.')
+    p.add_argument('folder', type=Path)
+    for names, options in preview_options:
+        p.add_argument(*names, **options)
     p = commands.add_parser('set-source', help='Record the link to the charted recording in a packed folder.')
     p.add_argument('folder', type=Path)
     p.add_argument('--source-url', required=True)
@@ -2056,6 +2114,7 @@ def main(argv=None):
         if args.command == 'pack':
             folder = pack(args.level, args.outdir, song_title=args.song_title, artist=args.artist,
                           mapper=args.mapper, slug=args.slug, previews=not args.no_previews,
+                          preview_times=args.preview_times, preview_models=not args.stand_ins,
                           ffmpeg=args.ffmpeg, overwrite=args.overwrite, sequences=args.sequences,
                           source_url=args.source_url, start_offset_hint=args.start_offset_hint,
                           no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
@@ -2077,6 +2136,9 @@ def main(argv=None):
             print(f"  requires: {', '.join(manifest['requires']) or 'nothing (a stock-game level: not for the public index)'}")
             print(f"  previews: {len(manifest['files']['previews'])}")
             print(f"  sequences: {len(manifest['sequences'])} named, none carried")
+        elif args.command == 'previews':
+            frames = repreview(args.level, args.folder, times=args.preview_times, enemy_models=not args.stand_ins)
+            print(f"Rendered {len(frames)} preview frame(s) in {args.folder}")
         elif args.command in ('install', 'check'):
             say = (lambda text: print(json.dumps({'progress': text}), flush=True)) if as_json \
                 else (lambda text: print(text + '...', flush=True))

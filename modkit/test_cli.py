@@ -99,7 +99,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(run('verify', self.file, other, '--work', self.dir.name)[2]['code'], 'hash_mismatch')
         self.assertEqual(run('status', os.path.join(self.dir.name, 'missing'))[2]['code'], 'no_file')
 
-    def test_sequences_are_read_only_from_the_original_game_file(self):
+    def test_sequences_are_read_only_from_a_game_file_the_kit_knows(self):
         out = os.path.join(self.dir.name, 'cache', 'sequences.json')
         status, _, result = run('sequences', self.file, out)
         self.assertEqual((status, result['ok'], result['code']), (2, False, 'not_original'))
@@ -125,6 +125,45 @@ class CommandLine(unittest.TestCase):
         self.assertIn('__DefaultEnemySequence', result['names'])
         self.assertTrue(all(entry['enemySequence'] or entry['name'] for entry in cache['sequences']))
         self.assertEqual(cache['source']['game_version'], '1.6.0.2')
+
+    def test_a_patched_game_file_gives_the_sequences_of_the_original(self):
+        """The kit's patches leave the sequence database alone: a known build reads exactly like the original."""
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB') or os.path.expanduser(
+            '~/PistolWhipBolterMod/original/main.2105.com.cloudheadgames.pistolwhip.obb')
+        patched = os.environ.get('GUNKATA_PATCHED_OBB') or os.path.expanduser(
+            '~/PistolWhipBolterMod/modkit/out6/main.2105.com.cloudheadgames.pistolwhip.obb')
+        if not (os.path.isfile(original) and os.path.isfile(patched)):
+            self.skipTest('needs the original game file and a build of the kit (GUNKATA_ORIGINAL_OBB, GUNKATA_PATCHED_OBB)')
+        try:
+            import UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('reading the game file needs UnityPy (modkit/requirements.txt)')
+        read = {}
+        for label, path in (('original', original), ('patched', patched)):
+            before = (os.path.getsize(path), os.path.getmtime(path))
+            out = os.path.join(self.dir.name, label + '.json')
+            status, _, result = run('sequences', path, out)
+            self.assertEqual((status, result['ok'], result['read_from']), (0, True, label), result)
+            self.assertEqual((os.path.getsize(path), os.path.getmtime(path)), before, 'the game file is only read')
+            with open(out, encoding='utf-8') as file:
+                read[label] = json.load(file)['sequences']
+        self.assertGreater(len(read['original']), 100)
+        self.assertEqual(read['patched'], read['original'])
+
+    def test_a_build_the_caller_vouches_for_is_read_and_any_other_file_is_not(self):
+        reader = cli.load_sequence_reader()
+        self.assertIn(cli.known_builds()['reference_builds']['default'], reader.known_patched_builds())
+        self.assertNotIn(cli.known_builds()['files'][0]['sha256'], reader.known_patched_builds(), 'the original is not a build')
+        # A zip with a data file that is not the game's: refused, unless its hash is one the caller names
+        # (then it is read, and fails at the first structure that is not the game's).
+        import zipfile
+        fake = os.path.join(self.dir.name, 'fake.obb')
+        with zipfile.ZipFile(fake, 'w') as archive:
+            archive.writestr(reader.DATA_NAME, b'not unity data')
+        out = os.path.join(self.dir.name, 'out.json')
+        self.assertEqual(run('sequences', fake, out)[2]['code'], 'not_original')
+        self.assertIn('headset', run('sequences', fake, out)[2]['message'])
+        self.assertFalse(os.path.exists(out))
 
     def test_the_kit_source_names_no_machine(self):
         kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')

@@ -145,17 +145,104 @@
     return { reason: error.message, detail: error.hint || '', update: !!known.update, report: !!known.report, retry: !!known.retry };
   }
 
-  // One bar for a send: how far it is, and what it is doing in plain words. Details stay out unless it fails.
+  // The steps of a send and of "Save as ZIP", as the backend names them (core/src/install.rs, HEADSET_STEPS and
+  // SAVE_STEPS; a test there reads this file). They are drawn the moment the button is pressed, before the backend answers.
+  const SEND_STAGES = ['Getting the level', 'Checking the headset', 'Reading the enemy movements from your game (once)', 'Getting the song',
+    'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying'];
+  const SAVE_STAGES = ['Getting the level', 'Reading the enemy movements from your game (once)', 'Getting the song',
+    'Checking it is the right recording', 'Building the level', 'Saving the ZIP'];
+
+  // What a long operation is called while it runs, on the strip that is shown on every page.
+  function jobTitle(kind, context, saveOnly) {
+    const name = context && context.level && context.level.title ? '\u201c' + context.level.title + '\u201d' : 'a level';
+    return ({
+      install: saveOnly ? 'Saving ' + name + ' as a ZIP' : 'Sending ' + name + ' to the headset',
+      patch: 'Setting up Gunkata on your game',
+      restore: 'Restoring your original game',
+      helper_install: 'Installing the song helper',
+      helper_update: 'Updating the song helper',
+      submit: 'Checking your level and making the submission file',
+    })[kind] || 'Working';
+  }
+
+  // The steps a job shows before the backend has named them: the known list for a send, with the first one running.
+  function plannedSteps(kind, saveOnly) {
+    if (kind !== 'install') return [];
+    return (saveOnly ? SAVE_STAGES : SEND_STAGES).map((label, index) => ({ label, state: index ? '' : 'running', detail: '', fraction: null }));
+  }
+
+  // One bar for a job: how far it is, and what it is doing in plain words. `determinate` is true when the running
+  // step knows how far it is (a copy of known size, a download): the bar then moves with it. Otherwise the bar
+  // shows the finished steps and the window draws it as "working".
   function sendProgress(steps) {
     const total = steps.length || 1;
     const finished = steps.filter((step) => step.state === 'done' || step.state === 'skipped').length;
     const running = steps.find((step) => step.state === 'running');
     const failed = steps.find((step) => step.state === 'failed');
-    const fetching = running && /^Fetching the song: /.test(running.detail || '') ? ' (' + running.detail.replace(/^Fetching the song: /, '') + ')' : '';
-    const part = running ? 0.5 : 0;
+    const known = !!running && typeof running.fraction === 'number';
+    const detail = running && running.detail ? running.detail : '';
+    const fetching = /^Fetching the song: /.test(detail) ? ' (' + detail.replace(/^Fetching the song: /, '') + ')' : '';
+    const part = running ? (known ? Math.max(0, Math.min(1, running.fraction)) : 0.5) : 0;
     return { percent: Math.round(((finished + part) / total) * 100),
-      label: failed ? failed.label : running ? running.label + fetching : finished === total ? 'Done' : 'Starting',
+      label: failed ? failed.label : running ? running.label + fetching : finished === total && steps.length ? 'Done' : 'Starting',
+      detail: fetching ? '' : detail,
+      determinate: known,
       state: failed ? 'failed' : finished === total && steps.length ? 'done' : 'running' };
+  }
+
+  // ---------------------------------------------------------------- the original game file
+
+  // What to say about the player's original game file, from the backend's `modkit_status`.
+  //   restore   "Restore original game" can work from this computer
+  //   rebuild   Gunkata can be built (again) from here: the backup is here, or the headset has the original
+  //   lines     plain sentences for the Settings page and the setup step; the last of them says what to do
+  function originalNote(status) {
+    if (!status || !status.file) return { restore: false, rebuild: false, elsewhere: false, lines: [] };
+    const kind = status.file.kind;
+    if (status.backup_present) {
+      return { restore: kind !== 'stock', rebuild: true, elsewhere: false,
+        lines: ['Backup of your original game file: on this computer, ' + status.backup_path + '. About 1.5 GB. The app never deletes or overwrites it.'] };
+    }
+    if (kind === 'patched') {
+      return { restore: false, rebuild: false, elsewhere: true, lines: [
+        'Your game already has Gunkata, set up from another computer or an earlier installation. Everything works: levels can be sent to this headset as it is.',
+        '\u201cRestore original game\u201d is not available on this computer, because the original game file was not backed up here. The same goes for building Gunkata again (an update).',
+        'To get the original back, either use \u201cRestore original game\u201d on the computer that set Gunkata up (its backup is there), or uninstall Pistol Whip on the headset and install it again from the store. The game\u2019s cloud save keeps your scores. After a reinstall, set Gunkata up here and this computer keeps the backup.'] };
+    }
+    if (kind === 'stock') {
+      return { restore: false, rebuild: true, elsewhere: false,
+        lines: ['Backup of your original game file: not made yet. It is saved to ' + status.backup_path + ' when Gunkata is set up. About 1.5 GB. The app never deletes or overwrites it.'] };
+    }
+    return { restore: false, rebuild: false, elsewhere: false, lines: [
+      kind === 'missing' ? 'This computer has no backup of your original game file, and the game\u2019s data file is not on the headset.'
+        : 'This computer has no backup of your original game file, and the file on the headset is not one the app knows.',
+      'Uninstall Pistol Whip on the headset and install it again from the store (the game\u2019s cloud save keeps your scores), start it once, then press \u201cCheck again\u201d.'] };
+  }
+
+  // ---------------------------------------------------------------- levels on the headset
+
+  // For the Installed page: under each level that is the newest copy, how many older copies of it are there too.
+  function olderCopies(levels) {
+    const counts = {};
+    for (const level of levels) if (level.older && level.stem) counts[level.stem] = (counts[level.stem] || 0) + 1;
+    const offered = {};
+    return levels.map((level) => {
+      const offer = !level.older && level.stem && counts[level.stem] && !offered[level.stem];
+      if (offer) offered[level.stem] = true;
+      return { level, older: !!level.older, tidy: offer ? counts[level.stem] : 0 };
+    });
+  }
+
+  // ---------------------------------------------------------------- making a level
+
+  // The text a person pastes into their own coding assistant to start a level. Empty fields stay as placeholders to fill in.
+  function starterPrompt(fields) {
+    const f = fields || {};
+    const fill = (value, placeholder) => (String(value || '').trim() || placeholder);
+    return 'Clone ' + fill(f.repository, '<repository URL>') + ' and read CLAUDE.md. '
+      + 'Make me a Gunkata level for this song: ' + fill(f.song, '<path or link>') + '. '
+      + 'Theme: ' + fill(f.theme, '<describe the world>') + '. '
+      + 'Follow the workflow in the repository; my headset is ' + (f.headset ? 'connected' : 'not connected') + '.';
   }
 
   // ---------------------------------------------------------------- submitting
@@ -221,8 +308,10 @@
     if (!step) return steps;
     if (event.state === 'note') {
       step.detail = event.detail;
+      step.fraction = typeof event.fraction === 'number' ? event.fraction : null;
     } else {
       step.state = event.state;
+      step.fraction = null;
       if (event.detail || event.state !== 'running') step.detail = event.detail;
     }
     return steps;
@@ -305,13 +394,14 @@
     const count = ((level && level.sequences) || []).length;
     if (!count) return 'This level carries nothing of the game\'s.';
     return 'This level carries nothing of the game\'s. It names ' + count + ' of the game\'s enemy movement'
-      + (count === 1 ? '' : 's') + '; the app reads them from your own copy of Pistol Whip. The first time, that means copying the game\'s '
-      + 'data file (1.6 GB) from the headset to this computer, reading it, and deleting the copy. Only the movements read from it '
-      + 'are kept, on this computer, and later installs skip the step.';
+      + (count === 1 ? '' : 's') + '; the app reads them from your own copy of Pistol Whip, whether or not Gunkata is already on it. '
+      + 'The first time, that means copying the game\'s data file (1.6 GB) from the headset to this computer, reading it, and deleting '
+      + 'the copy. Only the movements read from it are kept, on this computer, and later installs skip the step.';
   }
 
   const api = { clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
+    SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     problemText, splitTags, welcomeParagraphs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;

@@ -27,6 +27,8 @@ pub struct Limits<'a> {
     /// When set and it becomes true, the child is killed. Only pass this for work that is safe to abandon.
     pub cancel: Option<&'a AtomicBool>,
     pub on_line: Option<&'a dyn Fn(&str)>,
+    /// Called about ten times a second while the child runs, for progress the child does not print.
+    pub on_tick: Option<&'a dyn Fn()>,
 }
 
 pub fn run(command: &mut Command, limits: Limits) -> Result<Output> {
@@ -66,7 +68,11 @@ pub fn run(command: &mut Command, limits: Limits) -> Result<Output> {
             // The child is gone and nothing more arrived: a background process it started (the adb
             // server, the first time) may hold the pipe open for ever, so stop listening.
             Err(mpsc::RecvTimeoutError::Timeout) if exited.is_some() => break,
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if let Some(tick) = limits.on_tick {
+                    tick();
+                }
+            }
         }
         if let Ok(Some(status)) = child.try_wait() {
             exited = Some(status);

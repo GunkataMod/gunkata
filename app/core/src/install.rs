@@ -89,19 +89,23 @@ pub struct Installed {
 }
 
 /// The step that makes a level whole again: its enemy sequences are named, never shipped.
-pub const SEQUENCES_STEP: &str = "Read the enemy movements from your game (once)";
-pub const SONG_STEP: &str = "Get the song";
-pub const BUILD_STEP: &str = "Match the song and build the level";
-pub const HEADSET_STEPS: [&str; 7] = [
-    "Get the level",
-    "Check the headset",
+pub const SEQUENCES_STEP: &str = "Reading the enemy movements from your game (once)";
+pub const SONG_STEP: &str = "Getting the song";
+pub const MATCH_STEP: &str = "Checking it is the right recording";
+pub const BUILD_STEP: &str = "Building the level";
+pub const SEND_STEP: &str = "Sending to headset";
+pub const VERIFY_STEP: &str = "Verifying";
+pub const HEADSET_STEPS: [&str; 8] = [
+    "Getting the level",
+    "Checking the headset",
     SEQUENCES_STEP,
     SONG_STEP,
+    MATCH_STEP,
     BUILD_STEP,
-    "Copy the level to the headset",
-    "Check the copy",
+    SEND_STEP,
+    VERIFY_STEP,
 ];
-pub const SAVE_STEPS: [&str; 5] = ["Get the level", SEQUENCES_STEP, SONG_STEP, BUILD_STEP, "Save the ZIP"];
+pub const SAVE_STEPS: [&str; 6] = ["Getting the level", SEQUENCES_STEP, SONG_STEP, MATCH_STEP, BUILD_STEP, "Saving the ZIP"];
 
 pub fn steps(request: &Request) -> &'static [&'static str] {
     if request.serial.is_empty() { &SAVE_STEPS } else { &HEADSET_STEPS }
@@ -265,15 +269,27 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         entry.title = format!("{prefix}{unprefixed}");
     }
     let entry = entry;
-    let built = builds.join(format!("{}{}.zip", if prefix.is_empty() { "" } else { "review-" }, device::safe_name(&entry.slug)?));
-    let (_, level_zip) = share::load_manifest(&folder)?;
+    let local_slug = format!("{}{}", if prefix.is_empty() { "" } else { "review-" }, device::safe_name(&entry.slug)?);
+    let built = builds.join(format!("{local_slug}.zip"));
+    let result = run(env, adb, request, job, &entry, &folder, &built, &local_slug);
+    if result.as_ref().is_err_and(|error| error.code == "cancelled") {
+        // A cancelled send leaves no half-made level behind on this computer. (On the headset: `Adb::push_watched`.)
+        let _ = std::fs::remove_file(&built);
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &LevelEntry, folder: &Path, built: &Path, local_slug: &str) -> Result<Installed> {
+    let prefix = if request.review.is_some() { REVIEW_PREFIX } else { "" };
+    let (_, level_zip) = share::load_manifest(folder)?;
     let names = sequences::needed(&level_zip)?;
     let read_sequences = |adb: Option<&Adb>, job: &Job| {
         let (cache, detail, already) = sequences::ensure(env, adb, &names, job)?;
         if already { skipped(cache, detail) } else { done(cache, detail) }
     };
     let song = |job: &Job| {
-        let (file, origin) = get_song(env, &entry, &folder, request, job)?;
+        let (file, origin) = get_song(env, entry, folder, request, job)?;
         let detail = match origin {
             "file" => "Your file.",
             "included" => "It comes with the level.",
@@ -283,33 +299,49 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         };
         if origin == "cache" || origin == "remembered" || origin == "included" { skipped((file, origin), detail) } else { done((file, origin), detail) }
     };
-    let build = |cache: &sequences::Cache, audio: &Path, origin: &str, job: &Job| {
-        // A song fetched from the link may start later than the charted audio by what the submitter said.
-        let hint = entry.source.as_ref().and_then(|source| source.start_offset_hint).filter(|_| origin == "fetched" || origin == "cache").unwrap_or(0.0);
-        let options = share::Options { max_offset: env.settings.max_offset_seconds + hint.abs(), cancel: Some(job.cancel_flag()),
+    // A song fetched from the link may start later than the charted audio by what the submitter said.
+    let max_offset = |origin: &str| env.settings.max_offset_seconds
+        + entry.source.as_ref().and_then(|source| source.start_offset_hint).filter(|_| origin == "fetched" || origin == "cache").unwrap_or(0.0).abs();
+    let compare = |cache: &sequences::Cache, audio: &Path, origin: &str, job: &Job| {
+        let options = share::Options { max_offset: max_offset(origin), cancel: Some(job.cancel_flag()),
                                        on_progress: &|text| job.note(text), sequences: Some(cache), title_prefix: prefix };
-        let report = share::run(&folder, audio, Some(&built), &options).map(report).map_err(|error| found_song_error(env, &entry, origin, error))?;
+        let matched = share::compare(folder, audio, &options).map_err(|error| found_song_error(env, entry, origin, error))?;
+        let detail = describe(&report(matched.report.clone()));
+        done(matched, detail)
+    };
+    let build = |matched: share::Matched, cache: &sequences::Cache, audio: &Path, origin: &str, job: &Job| {
+        let options = share::Options { max_offset: max_offset(origin), cancel: Some(job.cancel_flag()),
+                                       on_progress: &|text| job.note(text), sequences: Some(cache), title_prefix: prefix };
+        let report = share::build(matched, built, &options).map(report)?;
         if origin == "file" {
             remember(&env.data, &entry.slug, audio);
         }
-        let detail = describe(&report);
+        let detail = format!("{}.", size_text(report_bytes(built)));
         done(report, detail)
     };
     let Some(adb) = adb.filter(|_| !request.serial.is_empty()) else {
         let cache = job.step(|job| read_sequences(None, job))?;
         let (file, origin) = job.step(|job| song(job))?;
-        let audio = job.step(|job| build(&cache, &file, origin, job))?;
-        let target = request.save_to.clone().ok_or_else(|| err("no_target", "Choose where to save the ZIP.", ""))?;
+        let matched = job.step(|job| compare(&cache, &file, origin, job))?;
+        let audio = job.step(|job| build(matched, &cache, &file, origin, job))?;
+        let target = request.save_to.clone().ok_or_else(|| err("no_target", "Choose where to save the ZIP.", "Press \"Save as ZIP…\" again and pick a place."))?;
         job.step(|_| {
-            std::fs::copy(&built, &target).map_err(|error| io(&format!("Could not save {}", target.display()), error))?;
+            std::fs::copy(built, &target).map_err(|error| io(&format!("Could not save {}", target.display()), error))?;
             done((), target.display().to_string())
         })?;
         return Ok(Installed { title: entry.title.clone(), audio, remote: String::new(), saved: target.to_string_lossy().to_string(),
                               message: "Saved. Copy it to CustomLevels/zip on the headset yourself.".into(), song_origin: origin.into() });
     };
 
-    let remote_name = device::remote_zip_name(&entry.title);
-    let folder_name = remote_name.trim_end_matches(".zip").to_string();
+    let remote_name = device::remote_zip_name(local_slug);
+    // A copy sent by an earlier version of the app is called by the level's title: it is the same level.
+    let former = device::former_zip_name(&entry.title);
+    // The headset's storage does not tell upper from lower case: "Gunkata-Genesis-Hotel-After-Hours" (a name given
+    // while the level was made) is the very file or folder "Gunkata-genesis-hotel-after-hours" would be written to.
+    let same = |name: &str, location: &str| {
+        let folder_of = |zip: &str| zip.trim_end_matches(".zip").to_string();
+        [&remote_name, &former].iter().any(|zip| (location == "zip" && name.eq_ignore_ascii_case(zip)) || (location == "mix" && name.eq_ignore_ascii_case(&folder_of(zip))))
+    };
     job.step(|_| {
         let game = device::require_game(adb)?;
         // A Quest, the store's copy of the game in the supported version, and a game file the app knows.
@@ -321,9 +353,7 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
                 return Err(modkit::not_ready(&file, &missing));
             }
         }
-        let existing = device::list_levels(adb)?.into_iter()
-            .filter(|level| (level.location == "mix" && level.name == folder_name) || (level.location == "zip" && level.name == remote_name))
-            .collect::<Vec<_>>();
+        let existing = device::list_levels(adb)?.into_iter().filter(|level| same(&level.name, &level.location)).collect::<Vec<_>>();
         // A level under review is replaced without asking: sending it again is how a fixed version is tried.
         if !existing.is_empty() && !request.replace_existing && request.review.is_none() {
             return Err(err("already_installed", format!("\"{}\" is already on the headset.", entry.title),
@@ -336,15 +366,18 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
     })?;
     let cache = job.step(|job| read_sequences(Some(adb), job))?;
     let (file, origin) = job.step(|job| song(job))?;
-    let audio = job.step(|job| build(&cache, &file, origin, job))?;
-    let wanted = crate::hashing::sha256_file(&built)?;
+    let matched = job.step(|job| compare(&cache, &file, origin, job))?;
+    let audio = job.step(|job| build(matched, &cache, &file, origin, job))?;
+    let wanted = crate::hashing::sha256_file(built)?;
     // Push and verify are one call in `device`, shown as two steps so the user sees which one failed.
-    let remote = job.step(|_| {
+    let remote = job.step(|job| {
         adb.shell(&format!("mkdir -p {}", crate::adb::quote(&device::zip_dir())), crate::adb::QUICK)?;
         device::stop_game(adb)?;
         let remote = format!("{}/{}", device::zip_dir(), device::safe_name(&remote_name)?);
-        adb.push(&built, &remote)?;
-        done(remote, "Copied.")
+        // A level is a few megabytes: a cancel stops the copy, and what had arrived is removed from the headset.
+        let watch = crate::adb::Watch { cancel: Some(job.cancel_flag()), on_bytes: Some(&|have, total| job.portion(&format!("{} of {}", size_text(have), size_text(total)), have, total)) };
+        adb.push_watched(built, &remote, &watch)?;
+        done(remote, format!("Copied as {remote_name}."))
     })?;
     job.step(|_| {
         device::verify_remote(adb, &remote, &wanted).map_err(|error| {
@@ -359,6 +392,21 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
         "Installed. Start Pistol Whip on the headset (quit it first if it is open): the level is under Remixes > Local.".to_string()
     };
     Ok(Installed { title: entry.title.clone(), audio, remote, saved: String::new(), message, song_origin: origin.into() })
+}
+
+fn report_bytes(file: &Path) -> u64 {
+    std::fs::metadata(file).map(|meta| meta.len()).unwrap_or(0)
+}
+
+/// A size as a person reads it.
+pub fn size_text(bytes: u64) -> String {
+    if bytes >= 1 << 30 {
+        format!("{:.2} GB", bytes as f64 / (1u64 << 30) as f64)
+    } else if bytes >= 1 << 20 {
+        format!("{:.1} MB", bytes as f64 / (1u64 << 20) as f64)
+    } else {
+        format!("{} KB", bytes.div_ceil(1024).max(1))
+    }
 }
 
 /// One sentence about what was done to the audio.

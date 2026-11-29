@@ -9,6 +9,17 @@ pub const QUICK: Duration = Duration::from_secs(20);
 pub const HASH: Duration = Duration::from_secs(300);
 pub const TRANSFER: Duration = Duration::from_secs(3600);
 
+/// How often a copy in progress is measured.
+const WATCH_EVERY: Duration = Duration::from_millis(700);
+
+/// What a long copy is watched with: a cancel switch (only for copies that are safe to abandon) and
+/// a callback given (bytes arrived, bytes in all).
+#[derive(Default, Clone, Copy)]
+pub struct Watch<'a> {
+    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
+    pub on_bytes: Option<&'a dyn Fn(u64, u64)>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Adb {
     pub path: PathBuf,
@@ -62,22 +73,82 @@ impl Adb {
     }
 
     pub fn push(&self, local: &Path, remote: &str) -> Result<()> {
-        let output = self.run(&["push", &local.to_string_lossy(), remote], TRANSFER)?;
+        self.push_watched(local, remote, &Watch::default())
+    }
+
+    pub fn pull(&self, remote: &str, local: &Path) -> Result<()> {
+        self.pull_watched(remote, local, &Watch::default())
+    }
+
+    /// Size in bytes of a file on the headset, when it is there.
+    pub fn size(&self, remote: &str) -> Option<u64> {
+        let output = self.shell_status(&format!("stat -c %s {}", quote(remote)), QUICK).ok()?;
+        output.ok.then(|| output.stdout.split_whitespace().next()?.parse().ok()).flatten()
+    }
+
+    fn transfer(&self, args: &[&str], watch: &Watch, arrived: &dyn Fn() -> Option<u64>, total: u64) -> Result<Output> {
+        let mut command = platform::command(&self.path);
+        if let Some(serial) = &self.serial {
+            command.args(["-s", serial]);
+        }
+        command.args(args);
+        let last = std::cell::Cell::new(std::time::Instant::now());
+        let tick = || {
+            if last.get().elapsed() >= WATCH_EVERY {
+                last.set(std::time::Instant::now());
+                if let (Some(report), Some(have)) = (watch.on_bytes, arrived()) {
+                    report(have.min(total), total);
+                }
+            }
+        };
+        let watched = watch.on_bytes.is_some() && total > 0;
+        let output = proc::run(&mut command, Limits { timeout: Some(TRANSFER), cancel: watch.cancel, on_line: None,
+                                                      on_tick: if watched { Some(&tick) } else { None } })?;
+        if !output.ok {
+            if let Some(problem) = connection_problem(&output.stderr).or_else(|| connection_problem(&output.stdout)) {
+                return Err(problem);
+            }
+        }
+        Ok(output)
+    }
+
+    /// Copy a file to the headset. With `watch.cancel`, a cancel stops the copy and removes what had arrived.
+    pub fn push_watched(&self, local: &Path, remote: &str, watch: &Watch) -> Result<()> {
+        let total = std::fs::metadata(local).map(|meta| meta.len()).unwrap_or(0);
+        let output = self.transfer(&["push", &local.to_string_lossy(), remote], watch, &|| self.size(remote), total).map_err(|error| {
+            if error.code == "cancelled" {
+                // A part of a file must not stay where the game would read it.
+                let _ = self.shell_status(&format!("rm -f {}", quote(remote)), QUICK);
+            }
+            error
+        })?;
         if output.ok {
             Ok(())
         } else {
-            Err(err("push_failed", format!("Copying to the headset failed: {}", output.last_line()),
+            // adb killed, or a connection that went away without a word, says nothing at all.
+            let said = output.last_line();
+            let reason = if said == "no output" { "the connection to the headset was lost".to_string() } else { said };
+            Err(err("push_failed", format!("Copying to the headset failed: {reason}"),
                     "Check the cable and the free space on the headset, then run the step again."))
         }
     }
 
-    pub fn pull(&self, remote: &str, local: &Path) -> Result<()> {
-        let output = self.run(&["pull", remote, &local.to_string_lossy()], TRANSFER)?;
-        if output.ok {
-            Ok(())
-        } else {
-            Err(err("pull_failed", format!("Copying from the headset failed: {}", output.last_line()),
-                    "Check the cable and the free space on this computer, then run the step again."))
+    /// Copy a file from the headset. A cancelled or failed copy leaves nothing at `local`.
+    pub fn pull_watched(&self, remote: &str, local: &Path, watch: &Watch) -> Result<()> {
+        let total = if watch.on_bytes.is_some() { self.size(remote).unwrap_or(0) } else { 0 };
+        let result = self.transfer(&["pull", remote, &local.to_string_lossy()], watch,
+                                   &|| std::fs::metadata(local).ok().map(|meta| meta.len()), total);
+        match result {
+            Ok(output) if output.ok => Ok(()),
+            Ok(output) => {
+                let _ = std::fs::remove_file(local);
+                Err(err("pull_failed", format!("Copying from the headset failed: {}", output.last_line()),
+                        "Check the cable and the free space on this computer, then run the step again."))
+            }
+            Err(error) => {
+                let _ = std::fs::remove_file(local);
+                Err(error)
+            }
         }
     }
 

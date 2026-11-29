@@ -159,7 +159,7 @@ pub fn helper(env: &Env) -> Result<PathBuf> {
 fn run_helper(env: &Env, args: &[&std::ffi::OsStr], cancel: Option<&AtomicBool>) -> Result<(bool, serde_json::Value)> {
     let mut command = platform::command(&helper(env)?);
     command.args(args);
-    let output = proc::run(&mut command, Limits { timeout: Some(Duration::from_secs(1800)), cancel, on_line: None })?;
+    let output = proc::run(&mut command, Limits { timeout: Some(Duration::from_secs(1800)), cancel, on_line: None, on_tick: None })?;
     let answer = output.stdout.lines().rev().find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok().filter(|value| value.is_object()));
     match answer {
         Some(value) => Ok((output.ok, value)),
@@ -260,6 +260,10 @@ fn zip_folder(folder: &Path, slug: &str) -> Result<Vec<u8>> {
     }
     Ok(levelzip::write(&entries))
 }
+
+/// The stages `prepare` names through `on_progress`, in order ("Preparing the audio" only when audio is included).
+pub const STAGES: [&str; 6] = ["Reading the level", "Listening to the song", "Preparing the audio",
+                               "Packing the level and drawing its preview pictures", "Checking the level", "Writing the submission file"];
 
 /// Pack, check and wrap a level for submission. Writes under `submissions/` in the data folder.
 pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progress: &dyn Fn(&str)) -> Result<Submission> {

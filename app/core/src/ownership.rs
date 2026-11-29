@@ -325,6 +325,9 @@ pub fn check_with(env: &Env, adb: &Adb, purpose: Purpose, reference: &Reference)
         let file = modkit::game_file(adb, &env.data)?;
         match file.kind.as_str() {
             "stock" | "patched" => checks.add("game_file", "pass", file.label),
+            // With the original saved here, the file is missing because a copy to the headset was cut off.
+            "missing" if modkit::paths(&env.data).backup.is_file() => checks.add("game_file", "fail", "The game's data file is not on the headset: a copy to the headset did not finish. \
+                                                  Press \"Patch my game\" on the Setup page to copy it again, or \"Restore original game\" in Settings."),
             "missing" => checks.add("game_file", "fail", "The game's data file is not on the headset. Start Pistol Whip once so it finishes installing."),
             _ => checks.add("game_file", "fail", "The game's data file on this headset is neither the original nor a file Gunkata's mod kit built. \
                                                   Use \"Restore original game\" in Settings, or reinstall Pistol Whip from the Meta Quest Store."),

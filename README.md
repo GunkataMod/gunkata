@@ -1,16 +1,64 @@
-![Gunkata](branding/build/readme-banner.png)
+<p align="center">
+  <img src="branding/build/readme-banner.png" alt="Gunkata: levels choreographed to the beat" width="1280">
+</p>
 
-# Gunkata
+<h1 align="center">Gunkata</h1>
+
+<p align="center">
+  <b>Give your own AI assistant a song and a theme, and get a Pistol Whip level choreographed to the music, with its own enemies, set pieces and lighting, on your Meta Quest.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/mikecerisano/gunkata/releases/latest"><img src="https://img.shields.io/github/v/release/mikecerisano/gunkata?label=release&color=2BE4FF&labelColor=12161F" alt="Latest release"></a>
+  <a href="https://github.com/mikecerisano/gunkata/releases"><img src="https://img.shields.io/github/downloads/mikecerisano/gunkata/total?label=downloads&color=14B4DA&labelColor=12161F" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2BE4FF?labelColor=12161F" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/platform-Meta%20Quest-14B4DA?labelColor=12161F" alt="Platform: Meta Quest">
+  <img src="https://img.shields.io/badge/Pistol%20Whip-1.6.0.2-0C86AA?labelColor=12161F" alt="Game version 1.6.0.2">
+  <img src="https://img.shields.io/badge/unofficial-fan%20project-8A96A6?labelColor=12161F" alt="Unofficial fan project">
+</p>
+
+<p align="center">
+  <a href="https://github.com/mikecerisano/gunkata/releases/latest"><b>Download the app for Mac</b></a> ·
+  <a href="https://mikecerisano.github.io/gunkata/">Website</a> ·
+  <a href="#make-your-own">Make your own level</a> ·
+  <a href="https://github.com/mikecerisano/gunkata-levels">Level library</a> ·
+  <a href="https://github.com/mikecerisano/gunkata/issues">Report a problem</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/three-worlds.jpg" alt="Three example levels side by side: a light cycle and its red wall on a neon road with a ship coming in, a helicopter inside a white gallery, the Warhound standing over a grey battlefield" width="1280">
+</p>
+
+<sub>Images on this page are renders from the project's own simulator and model viewer, not captures from the headset. In the game, enemies read as darker, flatter coloured silhouettes under the game's own lighting.</sub>
 
 Gunkata is a level builder, a mod kit and a desktop installer for the VR rhythm shooter Pistol Whip on Quest. It is built to be used with an AI coding assistant: point your own Claude, Codex or similar at this repository, give it a song you own and a theme, and it works through listening to the song, charting it, building a world around it and putting the level on your headset. Then it asks you how it played.
 
 It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
 
-## Who this is for
+## What it does
 
-Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest headset. The released desktop app checks for exactly that and does not work with other platforms or with other copies of the game: sideloaded, repackaged or modified. This project gives no help obtaining the game any other way. Contributions that add other legitimate platforms, such as the Steam version, are welcome.
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/media/listen.png" alt="Terminal output of the listening tool: one row per bar, with a sixteen-step pattern of kick, snare and melody and notes where the drums drop out and come back">
+      <p><b>It listens.</b> A bar-by-bar map of the kick, the snare and the loudness of your recording. Every strike and shot in the chart is checked against something audible.</p>
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/media/basilica-3.jpg" alt="A simulator frame: two drop pods open under gothic arches, Marines stepping out">
+      <p><b>It builds a world.</b> Low-polygon scenery, animated set pieces timed to the music and colour cues that follow the drums. A simulator shows what a dodging player sees before you put the headset on.</p>
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/media/app-send.png" alt="The Gunkata app sending a level to a Quest 3, part way through its list of steps">
+      <p><b>It lands on your headset.</b> The assistant pushes its build over USB. The desktop app does the same for levels other people have shared, with your own copy of the song.</p>
+    </td>
+  </tr>
+</table>
 
-## What you get
+<p align="center">
+  <img src="docs/media/how-it-works.svg" alt="Six steps in a row: song, listen, chart, world, check, headset. A dotted line runs back from the headset to the chart: your notes go back in and the next build answers them." width="1280">
+</p>
+
+In the repository:
 
 - **A level builder** (`gunkata/`, `tools/`). Python that writes a level the game imports: enemies and obstacles on the beat, low-polygon scenery, animated set pieces timed to the music, colour cues that follow the drums. It includes tools that stand in for ears and eyes at a desk: a bar-by-bar drum and loudness map of a recording, a simulator that renders what a dodging player sees, and a check for enemies hidden behind scenery.
 - **A charting method** ([docs/charting.md](docs/charting.md), [docs/music_to_chart.md](docs/music_to_chart.md)). How the game's own Hard charts answer their music, measured, and what a handful of headset playtests taught on top of that.
@@ -21,11 +69,62 @@ Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest
 
 Each is a full level built with this code and a worked example for the assistant. You supply the recording; none is included.
 
-- **Grid Pursuit** (`derezzed`). A neon grid chase: a slalom through the drumless intro into a guard for each hand on the drop, light cycles racing past each time the kick returns, a viaduct under two landing ships, and a carrier that breaks apart overhead.
-- **Hotel After Hours** (`genesis`). An action film in a grand hotel: a limousine through the lobby wall on the drop, a falling chandelier, a motorbike through a window, a helicopter that strafes the gallery and then comes through the glass, sprinklers and a corridor blast.
-- **Scrap Basilica** (`emperor`). A gothic far-future trench siege: shellfire on the band's dead stops, a walker that wades across the road in time with the half-time snare, a gunship your shot brings down on the biggest hit of the song.
+<p align="center">
+  <img src="docs/media/flythrough.gif" alt="Ten seconds of the desktop simulator: a light cycle draws its red wall down a neon road as a ship lands, a helicopter comes through a gallery window, and the Warhound stands over a trench" width="560">
+</p>
 
-## Use it with an assistant
+### Grid Pursuit
+
+A neon grid chase (`derezzed`): a slalom through the drumless intro into a guard for each hand on the drop, light cycles racing past each time the kick returns, a viaduct under two landing ships, and a carrier that breaks apart overhead.
+
+<p>
+  <img src="docs/media/grid-1.jpg" width="32%" alt="A light cycle trailing a red wall across a teal neon road, three enemies in the middle distance and a ship coming in over the city">
+  <img src="docs/media/grid-2.jpg" width="32%" alt="The landed ship with enemies standing on its wings">
+  <img src="docs/media/grid-3.jpg" width="32%" alt="Light cycles and a tilted wall under the dark hull of the carrier">
+</p>
+
+### Hotel After Hours
+
+An action film in a grand hotel (`genesis`): a limousine through the lobby wall on the drop, a falling chandelier, a motorbike through a window, a helicopter that strafes the gallery and then comes through the glass, sprinklers and a corridor blast.
+
+<p>
+  <img src="docs/media/hotel-1.jpg" width="32%" alt="A black helicopter coming through the window of a white gallery lined with rope barriers">
+  <img src="docs/media/hotel-2.jpg" width="32%" alt="A limousine sliding across a purple ballroom, debris in the air">
+  <img src="docs/media/hotel-3.jpg" width="32%" alt="A motorbike bursting through a lobby window over a red carpet">
+</p>
+
+### Scrap Basilica
+
+A gothic far-future trench siege (`emperor`): shellfire on the band's dead stops, a Warhound that wades across the road in time with the half-time snare, a Thunderhawk your shot brings down on the biggest hit of the song.
+
+<p>
+  <img src="docs/media/basilica-1.jpg" width="32%" alt="The Warhound towering at a gate, a Marine with a shield in front of it and another on a raised platform">
+  <img src="docs/media/basilica-2.jpg" width="32%" alt="A Thunderhawk overhead in red light with a missile trail crossing the sky">
+  <img src="docs/media/basilica-4.jpg" width="32%" alt="Blue armoured Marines on both sides of a barrier marked with hazard stripes">
+</p>
+
+<p align="center">
+  <img src="docs/media/models-setpieces.png" alt="Five low-polygon set pieces: the two-legged Warhound, the blue Thunderhawk, a dark landing ship with red lights, a black helicopter and a stretch limousine" width="900">
+</p>
+
+These pictures are drawn by the project's desktop simulator (`tools/preview_scene.py`) and model viewer, not by the game: flat colours, the level's own meshes and movement, no game art. Grid Pursuit and Scrap Basilica show the mod kit's own enemy models. Hotel After Hours uses the game's enemies, which are not in this repository, so the simulator draws a plain grey figure in their place. How to regenerate them: the scripts in [docs/media/src/](docs/media/src/).
+
+## Make your own
+
+You need: your own AI coding assistant that can run commands (Claude Code, Codex or similar); this repository; a song as a file, and a link to where that exact recording can be found; a Quest with your copy of Pistol Whip to test on.
+
+1. Install the Gunkata app and finish its Setup page, so your game has Gunkata on it.
+2. Open your assistant in an empty folder and paste this, with the three blanks filled in:
+
+   ```text
+   Clone https://github.com/mikecerisano/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <path or link>. Theme: <describe the world>. Follow the workflow in the repository; my headset is <connected / not connected>.
+   ```
+
+3. Play what it sends to your headset and tell it what to change. Repeat until you like it.
+
+What happens next: the assistant listens to the song, drafts a chart and a world, builds the level, runs the repository's checks, sends it to your headset, then asks how it played. When you are happy, offer it to the library from the app's "Submit a level" page. The app's "Make a level" page has the same steps and fills in the prompt for you.
+
+### Use it with an assistant: the details
 
 You need:
 
@@ -47,23 +146,39 @@ python3 -m gunkata cinematic "local-scenes/Derezzed - Grid Pursuit.zip" --track 
 
 That is the Gunkata build, the default: it plays on a game patched with the mod kit. Add `--stock` (and name the file `… (stock).zip`) for the version that plays on the unmodified game.
 
-## The mod kit and what it changes
-
-Some things a level might want are not in the game. The mod kit adds them to the game data file of **your own installed copy**, on your computer, from your file: an obstacle set that collides but draws nothing (so a prop can be the obstacle), flat and painted prop materials, two enemy sets (*Marines* and *Programs*) with their own projectiles and effects, and a bolter that replaces the default pistol's mesh and sound. Nothing a stock level uses is changed, the kit refuses any file but the original 1.6.0.2 one, and putting your saved original back (or reinstalling the game) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
-
-**The app and the public index are for mod-kit levels only.** A plain stock-game remix is something players can already make and share with the game's own tools; what Gunkata adds is the kit. So `python3 -m gunkata cinematic` builds the Gunkata (mod-kit) version by default, with the plain title and file name, and that is the version the app installs and the index lists. The builder can still make a stock-game version of any level for whoever wants one: `--stock`, which keeps the game's own enemies and obstacles and adds ` (stock)` to the title. Those are passed around by hand; the app's Submit page and the index refuse them. (`--modkit` is still accepted and changes nothing.)
-
 ## The desktop app
 
 `app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, set Gunkata up on your game once, pick a level, press Send. Its first run is one guide: connect the headset, check the game, then "Patch my game", which adds the mod kit to your own copy with the original backed up on your computer. After that it shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. "Restore original game" in its Settings puts your own file back at any time, and it packs a mod-kit level you built for submission. It works only with a copy of the game bought from the Meta Quest Store ([Who this is for](#who-this-is-for)), and it keeps itself up to date from this repository's releases. It bundles adb and the mod kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
 
-## Sharing levels
+<p align="center">
+  <img src="docs/media/app-library.png" alt="The app's library page with three levels, a search box and filters" width="49%">
+  <img src="docs/media/app-make.png" alt="The app's Make a level page, with the steps and a starter prompt filled in from two fields" width="49%">
+</p>
+
+**Download:** the Mac build is on the [Releases page](https://github.com/mikecerisano/gunkata/releases/latest). Windows and Linux builds have not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
+
+## The mod kit and what it changes
+
+Some things a level might want are not in the game. The mod kit adds them to the game data file of **your own installed copy**, on your computer, from your file: an obstacle set that collides but draws nothing (so a prop can be the obstacle), flat and painted prop materials, two enemy sets (*Marines* and *Programs*) with their own projectiles and effects, and a bolter that replaces the default pistol's mesh and sound. Nothing a stock level uses is changed, the kit refuses any file but the original 1.6.0.2 one, and putting your saved original back (or reinstalling the game) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
+
+<p align="center">
+  <img src="docs/media/modkit.svg" alt="Your game's data file goes through the mod kit on your computer and comes out with two enemy sets, an invisible obstacle set, new materials and a bolter added. Your original file is kept, and Restore puts it back." width="1280">
+</p>
+
+<p align="center">
+  <img src="docs/media/models-marines.png" alt="The Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun, all in blue armour" width="1280">
+  <img src="docs/media/models-programs.png" alt="The Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire" width="1280">
+</p>
+
+**The app and the public index are for mod-kit levels only.** A plain stock-game remix is something players can already make and share with the game's own tools; what Gunkata adds is the kit. So `python3 -m gunkata cinematic` builds the Gunkata (mod-kit) version by default, with the plain title and file name, and that is the version the app installs and the index lists. The builder can still make a stock-game version of any level for whoever wants one: `--stock`, which keeps the game's own enemies and obstacles and adds ` (stock)` to the title. Those are passed around by hand; the app's Submit page and the index refuse them. (`--modkit` is still accepted and changes nothing.)
+
+## How levels are shared
 
 A built level contains the song and the definitions of the game's enemy sequences it uses, so levels are shared without either. `tools/share_level.py pack` removes the audio and writes a fingerprint (two small tables of numbers; no sound can be rebuilt from them) that lets the installer recognise the other player's own copy of the recording and line it up. It replaces the sequence definitions with their names; the installer puts them back from the installing player's own copy of the game, and `validate` rejects a shared level that carries one. Every shared level also records a link to the exact recording it was charted to. A level carries its audio only when its submitter declares the right to share it.
 
 ## How levels get into the index
 
-The public index is a separate repository, `gunkata-levels`. It is curated: nothing is listed until the maintainer has played it.
+The public index is a separate repository, [gunkata-levels](https://github.com/mikecerisano/gunkata-levels). It is curated: nothing is listed until the maintainer has played it.
 
 1. You build a level and play it to the end in your headset.
 2. In the desktop app, **Submit a level** packs it without the song and without game data, asks for the link to the recording, checks it, and makes one file.
@@ -73,13 +188,28 @@ The public index is a separate repository, `gunkata-levels`. It is curated: noth
 
 The format, the checks, the rules for audio and the maintainer's tools are in [docs/sharing.md](docs/sharing.md); the index repository's own files are kept in [docs/index-repo/](docs/index-repo/).
 
-## Unofficial; no game files, no music
+## Why this exists
 
-- Gunkata is not affiliated with, endorsed by or supported by Cloudhead Games, the developer of Pistol Whip, or by any rights holder of the songs the example levels were charted to or of the worlds they evoke.
-- This repository contains no game files, no data copied from the game and no music. The game's enemy sequence definitions are read from your own copy at setup. You need to own the game and the songs you use.
-- The mod kit modifies your own installed copy of the game, at your own risk. It is pinned to game version 1.6.0.2.
+I made this because I play this game almost every day for my health. On hard, in a weighted vest, it is a brutal workout, and after five years I wanted new levels to sweat through.
 
-The full text is in [NOTICE](NOTICE).
+Making a great level by hand is hard, much harder than in rhythm games built from blocks, so there have never been as many as the game deserves. Gunkata lets you point your own AI assistant at a song and a theme and get a level that moves you: shoot, dodge, punch, all on the beat.
+
+I love this game and I am grateful to the people who made it. I hope this gives it a longer life.
+
+It is free and open source, and it will stay that way. Fork it, change it, contribute. If it gets you moving, a star helps other players find it.
+
+Mike
+
+## Who this is for
+
+Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest headset. The released desktop app checks for exactly that and does not work with other platforms or with other copies of the game: sideloaded, repackaged or modified. This project gives no help obtaining the game any other way. Contributions that add other legitimate platforms, such as the Steam version, are welcome.
+
+## Help wanted
+
+- **Other platforms.** The Steam version first. The mod kit and the app's checks are written for the Quest build only.
+- **The app on Windows and Linux.** It has only ever been built and run on a Mac.
+- **More worlds and enemy sets.** How the worlds are built is in [docs/worlds.md](docs/worlds.md); the enemy sets live in the mod kit ([modkit/README.md](modkit/README.md)).
+- **Playtests.** Headset reports on the example levels, with the game version and what felt off and where.
 
 ## Status
 
@@ -99,6 +229,14 @@ Early, and honest about it:
 - Say what you tested and how: at a desk, or in a headset, and on which game version.
 - A lesson learned in a headset belongs in "Things that cost a playtest to learn" in [docs/charting.md](docs/charting.md), so the next assistant does not repeat it.
 - Levels go to the level index, not here, and by submission, not pull request: see [How levels get into the index](#how-levels-get-into-the-index).
+
+## Unofficial; no game files, no music
+
+- Gunkata is not affiliated with, endorsed by or supported by Cloudhead Games, the developer of Pistol Whip, or by any rights holder of the songs the example levels were charted to or of the worlds they evoke.
+- This repository contains no game files, no data copied from the game and no music. The game's enemy sequence definitions are read from your own copy at setup. You need to own the game and the songs you use.
+- The mod kit modifies your own installed copy of the game, at your own risk. It is pinned to game version 1.6.0.2.
+
+The full text is in [NOTICE](NOTICE).
 
 ## Licence
 

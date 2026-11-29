@@ -2,6 +2,7 @@
 
     python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --times 54 55 56 57
     python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --motion-event EVENT
+    python3 tools/preview_scene.py "local-scenes/Name.zip" out.png --encounters --enemy-models --best 4
 
 It draws the level's own meshes and tweens, not the game's art or shaders."""
 import argparse
@@ -12,6 +13,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 from pathlib import Path
 import zipfile
 
@@ -23,8 +25,10 @@ MAPPERS = ('Gunkata', 'WhipFit')
 
 if __package__:
     from .target_pose import pose, sequence_moves, target_position
+    from . import enemy_models as enemy_kit
 else:
     from target_pose import pose, sequence_moves, target_position
+    import enemy_models as enemy_kit
 
 
 WINDOWS_FONTS = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts'
@@ -126,6 +130,20 @@ def payload_event(payload):
     return ''
 
 
+def script_span(script):
+    """Seconds a tween script runs for, waits included."""
+    fields = script.rstrip(';').split(';')
+    total, index = 0.0, 0
+    while index < len(fields):
+        if fields[index][:1] == 'W':
+            total += float(fields[index][1:]); index += 1
+        elif index + 3 < len(fields):
+            total += float(fields[index + 3]); index += 4
+        else:
+            break
+    return total
+
+
 def tween_values(scripts, signals, at):
     overrides = {}
     for signal, script in scripts:
@@ -194,8 +212,16 @@ def chart_name(level, difficulty=None):
 
 
 class Scene:
-    def __init__(self, package, *, encounters=False, difficulty=None):
+    def __init__(self, package, *, encounters=False, difficulty=None, enemy_models=False):
         self.encounters = encounters
+        # False: every enemy is the same amber stand-in (quick, and the design-time default).
+        # True: mod-kit levels get the kit's own Marine and Program models, other levels a plain grey figure.
+        self.enemy_models = enemy_models
+        if enemy_models and (reason := enemy_kit.unavailable()):
+            # The models are a nicety: without the mod kit's code beside this file the stand-ins are drawn.
+            print(f'Enemy models are not available ({reason}): drawing the stand-ins.', file=sys.stderr)
+            self.enemy_models = False
+        self.show_colliders = True      # the red boxes for the game's pillars and bars
         self.pop_grace = .55        # a pop-in is written a beat ahead of the beat it is shot on (two at fast tempos)
         with zipfile.ZipFile(package) as archive:
             self.level = record(archive, 'level.pw')
@@ -223,6 +249,7 @@ class Scene:
         if not header.startswith(b'OggS') or rate_pos < 12 or rate <= 0:
             raise ValueError('Expected a Gunkata ZIP with an Ogg Vorbis soundtrack.')
         self.colors = art['colors']
+        self.enemy_set = self.level.get('enemySet') or 'Normal'
         self.duration = float(self.level['songLength'])
         self.models = {entry['key']: parse_node(entry['object']) for entry in art['propsDictionary']}
         events = defaultdict(list)
@@ -266,22 +293,10 @@ class Scene:
                             for a in sequence['enemySequence']]
                     self.target_leads[sequence['name']] = float(sequence.get('playerActionLerp', 0)) * max(ends, default=0)
 
-    def target_markers(self, at):
-        """Project unshot target markers until the last authored sequence action ends."""
+    def visible_targets(self, at):
+        """Enemies on stage at a time: (target, where its feet are, 3x3 facing), from spawn to just after its cue."""
         if not self.encounters:
             return
-        # Original marker geometry. Head and shoulders keep the
-        # approximate height readable against the actual architecture.
-        sections = ((0, .14, .11), (.78, .18, .13), (1.34, .27, .14), (1.48, .11, .09),
-                    (1.55, .15, .14), (1.77, .14, .13), (1.82, .07, .08))
-        shape = []
-        rings = [np.array([(w * math.cos(i * math.pi / 3), h, d * math.sin(i * math.pi / 3))
-                           for i in range(6)]) for h, w, d in sections]
-        for low, high in zip(rings, rings[1:]):
-            for i in range(6):
-                j = (i + 1) % 6
-                shape.extend(((low[i], high[i], high[j]), (low[i], high[j], low[j])))
-        proxy = np.asarray(shape)
         for row in self.beat_data:
             cue = float(row['time'])
             if cue > at + 4:
@@ -296,7 +311,32 @@ class Scene:
                 foot, facing = target_position(target, cue)
                 moves = self.target_moves.get(name, ())
                 move = pose(moves, at - (cue - lead)) - pose(moves, lead)
-                yield (proxy + move) @ facing.T + foot, 'target marker', target['enemyType']
+                yield target, foot + facing @ move, facing
+
+    def target_markers(self, at):
+        """Enemies until the last authored sequence action ends: stand-ins, or the models with enemy_models."""
+        if not self.encounters:
+            return
+        if self.enemy_models:
+            for target, foot, facing in self.visible_targets(at):
+                kind = target['enemyType']
+                for triangles, colour, lit in enemy_kit.enemy_model(self.enemy_set, kind):
+                    yield triangles @ facing.T + foot, f'enemy model|{colour}|{int(lit)}', kind
+            return
+        # Original marker geometry. Head and shoulders keep the
+        # approximate height readable against the actual architecture.
+        sections = ((0, .14, .11), (.78, .18, .13), (1.34, .27, .14), (1.48, .11, .09),
+                    (1.55, .15, .14), (1.77, .14, .13), (1.82, .07, .08))
+        shape = []
+        rings = [np.array([(w * math.cos(i * math.pi / 3), h, d * math.sin(i * math.pi / 3))
+                           for i in range(6)]) for h, w, d in sections]
+        for low, high in zip(rings, rings[1:]):
+            for i in range(6):
+                j = (i + 1) % 6
+                shape.extend(((low[i], high[i], high[j]), (low[i], high[j], low[j])))
+        proxy = np.asarray(shape)
+        for target, foot, facing in self.visible_targets(at):
+            yield proxy @ facing.T + foot, 'target marker', target['enemyType']
 
     # -- the game's own obstacles ------------------------------------------
     RISE_KEYS = ((0.0, 0.0), (0.811, 0.322), (1.0, 1.0))      # DynamicObstacleRise curve, from the game data
@@ -353,7 +393,7 @@ class Scene:
         can do) stay buried and come up on the game's own curve over the two seconds
         before their cue.
         """
-        if not self.encounters:
+        if not self.encounters or not self.show_colliders:
             return
         rises = self.level.get('obstacleSet') == 'Rocks'
         for row in self.beat_data:
@@ -415,6 +455,19 @@ class Scene:
             changes = tween_values(scripts, self.events, at)
             for triangles, material in transformed(node, transform, changes):
                 yield triangles, material, name
+
+    def moving_props(self, at, linger=1.0):
+        """Names of props with a tween running at a time (or finished within `linger` seconds): the set pieces in play."""
+        names = set()
+        for name, _, _, _, scripts, _ in self.placements:
+            if name in names:
+                continue
+            for signal, script in scripts:
+                span = script_span(script) + linger
+                if any(start <= at <= start + span for start in self.events.get(signal, ())):
+                    names.add(name)
+                    break
+        return names
 
     def motion_state(self, at, event=None):
         states = {}
@@ -479,7 +532,7 @@ def clip_triangle(points, near):
             for index in range(1, len(polygon) - 1)]
 
 
-def raster(frame, depth, normals, points, focal, color, normal):
+def raster(frame, depth, normals, points, focal, color, normal, kinds=None, kind=0):
     height, width, _ = frame.shape
     p = points[:, :2] / points[:, 2:] * (focal, -focal) + (width / 2, height / 2)
     x0 = max(0, math.floor(np.min(p[:, 0]))); x1 = min(width - 1, math.ceil(np.max(p[:, 0])))
@@ -501,6 +554,8 @@ def raster(frame, depth, normals, points, focal, color, normal):
     drawn = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6) & (inv > samples)
     samples[drawn] = inv[drawn]
     frame[y0:y1 + 1, x0:x1 + 1][drawn] = color
+    if kinds is not None:
+        kinds[y0:y1 + 1, x0:x1 + 1][drawn] = kind
     normals[y0:y1 + 1, x0:x1 + 1][drawn] = normal
 
 
@@ -523,6 +578,9 @@ stdout: one line per frame, a dict with
                            at the frame before calling it a defect.
   frame_geometry_percent   share of the frame's pixels covered by any mesh. Near 100 with the camera
                            inside something; near 0 when nothing is in view.
+  enemy_percent            share of the frame's pixels showing an enemy (0 without --encounters).
+  set_piece_percent        share showing a prop whose tween is running or ended within the last second.
+  close_percent            share nearer than 2.2 m: something is in the player's face (the floor is not that near).
   animated_part_world_positions
                            where each part a tween has moved is at that time, as 'Prop/Part': [x, y, z].
                            Empty until an event has fired.
@@ -539,7 +597,12 @@ are not drawn.
 
 the picture (with --encounters): red boxes are the game's pillars and bars at collider size, amber
 figures are enemies (every kind is the same figure), and the fog is fitted to playtest reports
-(about 17 m), not read from the game. Desktop frames do not show how it looks in the headset."""
+(about 17 m), not read from the game. Desktop frames do not show how it looks in the headset.
+With --enemy-models a level that uses the mod kit's Marines or Programs gets the kit's own model for
+each kind of enemy, in a standing aim pose and the kit's colours; any other level gets a plain grey
+figure, because the game's own enemy art is not in the repository. The models are built on a stand-in
+skeleton, so sizes are close to the game's, not exact. It is slower: leave it off while designing.
+--best N picks the N frames that show the level off (see preview_moments) instead of --times."""
 
 
 def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
@@ -547,6 +610,8 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
     frame = np.zeros((height, width, 3), dtype=np.uint8)
     depth = np.zeros((height, width), dtype=np.float32)
     normals = np.zeros((height, width, 3), dtype=np.float32)
+    kinds = np.zeros((height, width), dtype=np.uint8)       # 1 an enemy, 2 a prop whose tween is running
+    moving = scene.moving_props(at)
     lean, eye_y = scene.player(at, eye_y)
     eye = np.asarray([eye_x + lean, eye_y, speed * at]); palette = scene.color(at)
     focal = width / (2 * math.tan(math.radians(fov / 2)))
@@ -568,7 +633,13 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
         valid &= ~((x < -z * max_relative_x).all(1) | (x > z * max_relative_x).all(1) |
                    (y < -z * max_relative_y).all(1) | (y > z * max_relative_y).all(1))
         material_name = material.casefold()
-        if 'glow' in material_name:
+        model_part = material.startswith('enemy model|')
+        kind = 1 if model_part or material == 'target marker' else 2 if label in moving else 0
+        if model_part:
+            _, colour_name, lit = material.split('|')
+            color = enemy_kit.colour_of(colour_name, hex_rgb(palette['glowColor']))
+            material_name = 'livemat_flat_enemy' if lit == '1' else 'enemy'
+        elif 'glow' in material_name:
             color = hex_rgb(palette['glowColor'])
         elif material_name.endswith('livemat_pedestriansalt'):
             color = hex_rgb(palette.get('enemyColor') or palette['mainColor'])
@@ -603,12 +674,18 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
                     base, shade = (236, 78, 86), .8 + .3 * normal[1] - .15 * normal[0]
                 else:
                     base = color
+                    if model_part and lit != '1':
+                        # The game lights the rim of an enemy: the paint mixed half way to white, orange on black.
+                        centre = triangle.mean(axis=0)
+                        rim = (1 - abs(float(normal @ centre)) / max(1e-9, float(np.linalg.norm(centre)))) ** 2
+                        base = np.asarray(color) + rim * .6 * np.asarray(enemy_kit.edge_light(colour_name, color))
                     shade = 1 if 'glow' in material_name or 'livemat_flat_' in material_name else .72 + .40 * normal[1] - .18 * normal[0]
-                    haze *= .8 if 'glow' in material_name else 1       # lights carry a little further
+                    haze *= .8 if 'glow' in material_name or model_part and shade == 1 else 1   # lights carry a little further
                 face_color = np.clip(np.asarray(base) * shade * (1 - haze) + fog * .48 * haze, 0, 255)
             for inside in clip_triangle(triangle, 0.12):
-                raster(frame, depth, normals, inside, focal, face_color, normal)
+                raster(frame, depth, normals, inside, focal, face_color, normal, kinds, kind)
     covered = int(np.count_nonzero(depth))
+    close = int(np.count_nonzero(depth > 1 / 2.2))          # depth holds 1 / distance
     # Geometry-only overlay. Darken a pixel where the depth or surface normal jumps.
     def edges(left, right, n1, n2):
         return (abs(left - right) > 0.095 * np.maximum(left, right)) | ((n1 * n2).sum(2) < 0.94)
@@ -624,8 +701,140 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
         frame = np.asarray(frame * depth_factor[:, :, None], dtype=np.uint8)
     stats = {'time': at, 'eye': eye.tolist(), 'approximate_camera_envelope_contacts': sorted(set(hits)),
              'frame_geometry_percent': round(100 * covered / depth.size, 1),
+             'enemy_percent': round(100 * float(np.count_nonzero(kinds == 1)) / depth.size, 2),
+             'set_piece_percent': round(100 * float(np.count_nonzero(kinds == 2)) / depth.size, 2),
+             'close_percent': round(100 * close / depth.size, 1),
              'animated_part_world_positions': scene.motion_state(at)}
     return Image.fromarray(frame), stats
+
+
+def _spaced(scored, gap, limit):
+    """The best-scoring times, none within `gap` seconds of a better one. scored = [(score, time)]."""
+    kept = []
+    for score, at in sorted(scored, key=lambda item: (-item[0], item[1])):
+        if score > 0 and all(abs(at - other) >= gap for _, other in kept):
+            kept.append((score, at))
+            if len(kept) == limit:
+                break
+    return kept
+
+
+def crowd_moments(scene, *, speed=3.0, limit=8, near=3.5, far=15.0):
+    """Times when the most enemies stand in clear view: [(score, time)], best first.
+
+    An enemy counts when it is between `near` and `far` metres ahead (nearer than the fog) and inside the
+    frame; a moment with several kinds of enemy scores a little more than the same number of one kind."""
+    scored = []
+    for at in np.arange(1.0, max(1.0, scene.duration - 1.0), .25):
+        eye_z = speed * float(at)
+        kinds, count = set(), 0.0
+        for target, foot, _ in scene.visible_targets(float(at)):
+            ahead = foot[2] - eye_z
+            if near <= ahead <= far and abs(foot[0]) <= ahead * .95 + 1:
+                count += 1.0 if ahead <= 10 else .6
+                kinds.add(target['enemyType'])
+        if count:
+            scored.append((count + .5 * (len(kinds) - 1), float(at)))
+    return _spaced(scored, 3.0, limit)
+
+
+def set_piece_moments(scene, *, speed=3.0, limit=12):
+    """The peak of each set piece: [(score, time)], best first.
+
+    For every firing of a level event, the props that answer it are followed through their tweens; the peak
+    is the moment they fill most of the view (size over distance, counted only while ahead of the camera and
+    nearer than about 40 m)."""
+    listeners = defaultdict(list)
+    for name, centre, transform, node, scripts, windows in scene.placements:
+        if not scripts:
+            continue
+        corners = np.concatenate([triangles.reshape(-1, 3) for triangles, _ in transformed(node, transform, {})]
+                                 or [centre[None]])
+        radius = float(np.linalg.norm(corners.max(0) - corners.min(0))) / 2
+        for signal in {signal for signal, _ in scripts}:
+            mine = tuple(item for item in scripts if item[0] == signal)
+            listeners[signal].append((centre, transform, mine, radius, max(script_span(text) for _, text in mine)))
+    scored = []
+    for signal, starts in scene.events.items():
+        for start in starts:
+            best = (0.0, start)
+            span = min(max((item[4] for item in listeners.get(signal, ())), default=0.0), 8.0)
+            for fraction in (.25, .45, .65, .85):
+                at = min(start + span * fraction, scene.duration - .5)
+                eye = np.array((0, 1.65, speed * at))
+                score = 0.0
+                for centre, transform, mine, radius, _ in listeners.get(signal, ()):
+                    moved = [transform[:3, :3] @ local + transform[:3, 3]
+                             for (action, _), local in tween_values(mine, {signal: [start]}, at).items() if action == 'T']
+                    where = (np.mean(moved, axis=0) if moved else centre) - eye
+                    if 3 <= where[2] <= 40 and abs(where[0]) <= where[2] * 1.1 + radius:
+                        score += min(1.5, radius / where[2]) * (1 if where[2] <= 20 else .5)
+                if score > best[0]:
+                    best = (score, float(at))
+            if best[0] > 0:
+                scored.append(best)
+    return _spaced(scored, 2.0, limit)
+
+
+def frame_appeal(stats):
+    """How well a rendered frame advertises a level, from its stats: enemies and set pieces in view,
+    nothing against the camera, not an empty lane and not the inside of a wall."""
+    enemies = min(stats['enemy_percent'], 8.0)
+    pieces = min(stats['set_piece_percent'], 24.0)
+    score = 3.0 * enemies + pieces
+    if enemies > .5 and pieces > 2:
+        score *= 1.3                                        # both in one picture is the best advertisement
+    if stats['approximate_camera_envelope_contacts'] or stats['frame_geometry_percent'] > 98.5:
+        return 0.0                                          # the camera is inside something
+    if stats['close_percent'] > 6:
+        score *= max(0.0, 1 - (stats['close_percent'] - 6) / 14)    # a wall or a ribbon across the lens
+    if stats['enemy_percent'] > 25 or stats['set_piece_percent'] > 45:
+        score *= .15                                        # one thing filling the lens hides the level
+    return score
+
+
+def preview_moments(scene, count=3, *, speed=3.0, fov=94, eye_y=1.65, size=(192, 108)):
+    """The times of the `count` frames that show a level off, in order.
+
+    Candidates come from the chart: the densest moments (crowd_moments) and each set piece's peak
+    (set_piece_moments). Each is rendered small and scored (frame_appeal). The best set piece and the best
+    crowd are kept first, then the best of the rest (a moment with a pillar or bar about to arrive counts for
+    less: it stands in the middle of the picture), never two within a twelfth of the song (8 s at least)
+    of each other. A level with no enemies and no events falls back to evenly spaced times."""
+    crowds = [at for _, at in crowd_moments(scene, speed=speed)]
+    pieces = [at for _, at in set_piece_moments(scene, speed=speed)]
+    graded = {}
+    for at in crowds + pieces:
+        if at not in graded:
+            frame, stats = render(scene, at, size, eye_x=0, eye_y=eye_y, speed=speed, fov=fov)
+            # A frame of one flat colour sells nothing: weigh in how much the colours in it differ.
+            spread = float(np.asarray(frame, dtype=float).reshape(-1, 3).std(axis=0).sum()) / 255
+            graded[at] = frame_appeal(stats) * (.6 + min(spread, .6))
+            # A pillar or bar due in the next two seconds stands in the middle of the picture.
+            if any(at - .3 <= float(row['time']) <= at + 2.0 and (row['obstacles'] or row.get('dynamicObstacles'))
+                   for row in scene.beat_data):
+                graded[at] *= .4
+    gap = max(8.0, scene.duration / 12)
+    chosen = []
+
+    def take(times):
+        for at in sorted(times, key=lambda value: (-graded[value], value)):
+            if graded[at] > 0 and all(abs(at - other) >= gap for other in chosen):
+                chosen.append(at)
+                return
+    if count >= 2:
+        take(pieces)
+        take(crowds)
+    for gap in (gap, gap / 2):
+        while len(chosen) < count:
+            before = len(chosen)
+            take(graded)
+            if len(chosen) == before:
+                break
+    spare = [scene.duration * (index + 1) / (count + 1) for index in range(count)]
+    while len(chosen) < count:
+        chosen.append(spare[len(chosen)])
+    return sorted(chosen)
 
 
 def contact_sheet(scene, views, output, fov, speed, eye_y, motion_event, overwrite):
@@ -640,7 +849,9 @@ def contact_sheet(scene, views, output, fov, speed, eye_y, motion_event, overwri
     heading = (225, 234, 246); muted = (157, 174, 193); accent = (135, 206, 192)
     draw.text((outer, 22), scene.level['sceneDisplayName'], fill=heading, font=h1)
     draw.text((outer, 78), HEADER, fill=accent, font=small)
-    mode_label = ('Illustrative shading and fog. Amber figures mark estimated target positions.'
+    mode_label = ('Illustrative shading and fog. Enemy models stand at estimated target positions.'
+                  if scene.encounters and scene.enemy_models else
+                  'Illustrative shading and fog. Amber figures mark estimated target positions.'
                   if scene.encounters else 'Flat colors with mesh edges. Black shows empty space.')
     draw.text((outer, 101), f'Camera forward +Z at {speed:.2f} units/s, Y {eye_y:.2f}, horizontal FOV {fov:g}°. '
                            + mode_label, fill=muted, font=small)
@@ -703,6 +914,11 @@ def main():
                         help='Frame times in seconds. Not needed with --motion-event, --stereo or --depth-times.')
     parser.add_argument('--stereo', type=float)
     parser.add_argument('--encounters', action='store_true', help='Show estimated enemy markers and illustrative shading.')
+    parser.add_argument('--enemy-models', action='store_true',
+                        help='Draw the mod kit\'s Marine and Program models (a grey figure for other enemy sets) '
+                             'instead of the amber stand-ins. Slower. Needs --encounters.')
+    parser.add_argument('--best', type=int, metavar='N',
+                        help='Add the N frames that show the level off: its densest moments and set-piece peaks.')
     parser.add_argument('--difficulty', choices=('Easy', 'Normal', 'Hard'), help='Choose the chart to preview.')
     parser.add_argument('--eye-y', type=float, default=1.65)
     parser.add_argument('--fov', type=float, default=94)
@@ -730,10 +946,18 @@ def main():
         if existing is not None:
             parser.error(f'{existing} already exists. Choose another file or pass --overwrite.')
     try:
-        scene = Scene(args.package, encounters=args.encounters, difficulty=args.difficulty)
+        scene = Scene(args.package, encounters=args.encounters, difficulty=args.difficulty,
+                      enemy_models=args.enemy_models)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         parser.error(str(error))
+    if args.enemy_models and not args.encounters:
+        parser.error('--enemy-models draws enemies: use it with --encounters.')
+    if args.best is not None and (not args.encounters or not 1 <= args.best <= 12):
+        parser.error('Use --best 1 to 12, with --encounters.')
     views = [(at, 0, 'CENTER EYE', False) for at in args.times]
+    if args.best:
+        views += [(at, 0, 'CHOSEN MOMENT', False) for at in preview_moments(scene, args.best, speed=args.speed,
+                                                                             fov=args.fov, eye_y=args.eye_y)]
     if args.stereo is not None:
         views += [(args.stereo, -0.032, 'LEFT EYE  /  −0.032', False),
                   (args.stereo, 0.032, 'RIGHT EYE  /  +0.032', False)]
@@ -746,7 +970,7 @@ def main():
         views += [(min(max(at + delta, 0), scene.duration), 0, f'MOTION EVENT  /  {delta:+.2f}s', False)
                   for delta in (-1, 0.5, 1.5, 3)]
     if not views:
-        parser.error('Give --times, or --motion-event EVENT, --stereo or --depth-times.')
+        parser.error('Give --times, or --motion-event EVENT, --stereo, --depth-times or --best N.')
     if any(not 0 <= at <= scene.duration for at, *_ in views):
         parser.error('View time falls outside the scene.')
     if args.clip and not 0 <= args.clip_range[0] < args.clip_range[1] <= scene.duration:

@@ -22,7 +22,11 @@
     level: null,          // the library entry being looked at
     review: null,         // the submission being looked at on the Maintainer page
     song: null,           // the song dialog, when it is open: { context, plan, failure, installing, note, error, never }
-    job: null,            // { kind, steps, running, result, error, context }
+    job: null,            // the long operation in hand: { kind, title, steps, running, preparing, cancelling, result, error, note, context }
+    modkitChecking: false,
+    libraryLoading: null, // a token while the library is being read; "Cancel" there stops waiting
+    make: { song: '', theme: '', copied: false },
+    removing: '',         // the level being removed on the Installed page
     images: new Map(),
     submit: { draft: null, working: false, note: '', result: null, error: null },
     update: null,         // what the backend knows about updates: { phase, available, last_error, ... }
@@ -58,7 +62,7 @@
     return h('div', { class: 'panel error', role: 'alert' },
       h('p', null, h('strong', null, known ? error.message : 'Something went wrong: ' + String(error))),
       known && error.hint ? h('p', blocked ? { class: 'reason' } : null, error.hint) : null,
-      blocked ? h('div', { class: 'row' }, button('Re-check', recheck)) : null, extra || null);
+      blocked ? h('div', { class: 'row' }, button(state.looking ? 'Checking…' : 'Re-check', recheck, 'plain', state.looking)) : null, extra || null);
   }
 
   // The ownership check of the headset in use, when it did not pass: installs and patches are blocked.
@@ -74,6 +78,9 @@
 
   // "Re-check": ask the headset again. A refusal that no longer applies is cleared.
   async function recheck() {
+    if (state.looking) return undefined;
+    state.looking = true;
+    rerender();
     try {
       state.devices = await invoke('devices');
       state.serial = View.pickHeadset(state.devices.devices, state.serial);
@@ -81,6 +88,7 @@
     } catch (error) {
       state.deviceError = error;
     }
+    state.looking = false;
     if (state.job && !state.job.running && state.job.error && state.job.error.code === 'ownership' && !blockedReport()) state.job = null;
     updateChip();
     return loadModkit();
@@ -116,7 +124,8 @@
     for (const tab of document.querySelectorAll('.tab')) tab.classList.toggle('current', tab.dataset.page === name);
     for (const section of document.querySelectorAll('.page')) section.classList.toggle('current', section.id === 'page-' + name);
     ({ setup: loadSetup, device: loadDevices, library: loadLibrary, installed: loadInstalled, settings: renderSettings,
-      submit: renderSubmit, maintainer: loadMaintainer, about: renderAbout })[name]();
+      make: renderMake, submit: renderSubmit, maintainer: loadMaintainer, about: renderAbout })[name]();
+    renderActivity();
   }
 
   function headset() {
@@ -131,68 +140,223 @@
   }
 
   // ---------------------------------------------------------------- jobs (long operations)
+  //
+  // Everything that takes longer than a moment is one job. A click makes it at once (`begin`), before anything is
+  // asked of the backend, so the button that started it is disabled and its progress is on screen within the same
+  // frame. While a job is in hand nothing else starts, and a Cancel button is on screen: in the job's own panel
+  // on the page it belongs to, or on the strip at the top of every other page.
 
-  function jobPanel(kind) {
-    const job = state.job;
-    if (!job || job.kind !== kind) return null;
-    return h('div', { class: 'panel', 'aria-live': 'polite' },
-      h('ol', { class: 'steps' }, job.steps.map((step) => h('li', { class: step.state },
-        h('div', null, step.label + (step.state === 'skipped' ? ' (already done)' : '')),
-        step.detail ? h('div', { class: 'detail-line' }, step.detail) : null))),
-      job.running ? h('div', { class: 'row' },
-        button(job.cancelling ? 'Stopping after this step…' : 'Cancel', cancelJob, 'plain', job.cancelling),
-        h('span', { class: 'muted small' }, 'Cancelling stops before the next step. A copy to the headset that has started is finished first.')) : null,
-      job.result ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message)),
-        job.result.audio ? h('p', { class: 'small muted' }, 'sha256 ' + job.result.audio.sha256) : null) : null,
-      job.error ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null);
+  const busy = () => !!(state.job && state.job.running);
+
+  // Take the app for a job. Null when one is already in hand: a second click starts nothing.
+  function begin(kind, context, extra) {
+    if (busy()) return null;
+    const saveOnly = !!(extra && extra.saveOnly);
+    state.job = Object.assign({ kind, title: View.jobTitle(kind, context, saveOnly), steps: View.plannedSteps(kind, saveOnly), running: true,
+      preparing: true, starting: false, cancelling: false, cancelled: false, result: null, error: null, note: '', errorActions: null,
+      context: context || null }, extra || {});
+    rerender();
+    return state.job;
   }
 
-  async function startJob(kind, request, errorActions) {
-    state.job = { kind, steps: [], running: true, result: null, error: null, errorActions, context: request && request.context };
-    if (request && request.context) request = Object.assign({}, request, { context: undefined });
+  // The job is still the one in hand and was not cancelled: an await may go on with it.
+  const current = (job) => !!job && state.job === job && !job.cancelled;
+
+  // A job that ends without the backend: it failed while getting ready, or was cancelled before anything started.
+  function endJob(job, change) {
+    if (state.job !== job) return;
+    Object.assign(job, { running: false, preparing: false, starting: false, cancelling: false }, change || {});
+    rerender();
+  }
+
+  // A job that turned out not to be needed (the song dialog asks first, the file picker was closed).
+  function dropJob(job) {
+    if (state.job === job) state.job = null;
+    rerender();
+  }
+
+  // Hand the job to the backend. `job` is the one `begin` made at the click; without it, one is made here.
+  async function startJob(kind, args, job) {
+    job = job || begin(kind, args && args.context);
+    if (!job) return null;
+    job.starting = true;
     try {
-      const labels = await invoke('start_job', { kind, serial: request && request.saveOnly ? '' : state.serial, request: request || null });
-      state.job.steps = labels.map((label) => ({ label, state: '', detail: '' }));
+      const labels = await invoke('start_job', { kind, serial: args && args.saveOnly ? '' : state.serial, request: (args && args.request) || null,
+        draft: (args && args.draft) || null });
+      job.starting = false;
+      job.preparing = false;
+      job.steps = labels.map((label) => ({ label, state: '', detail: '', fraction: null }));
+      // Cancel was pressed while the backend was being asked: pass it on now.
+      if (job.cancelled) invoke('cancel_job');
     } catch (error) {
-      state.job.running = false;
-      state.job.error = error;
+      // The backend is busy with something this window lost track of: show that, with its Cancel.
+      if (error && error.code === 'busy') return adoptRunning();
+      endJob(job, { error });
+      return null;
     }
     rerender();
+    return job;
+  }
+
+  // Draw whatever the backend is running, when this window does not know about it (it was reloaded).
+  async function adoptRunning() {
+    try {
+      const view = await invoke('job_status');
+      if (view && view.running) {
+        state.job = { kind: view.kind, title: View.jobTitle(view.kind), steps: view.steps.map((step) => Object.assign({}, step)), running: true, preparing: false,
+          starting: false, cancelling: false, cancelled: false, result: null, error: null, note: '', errorActions: null, context: null };
+      }
+    } catch (error) { /* an older backend: nothing to adopt */ }
+    rerender();
+    return null;
   }
 
   function cancelJob() {
-    if (state.job) state.job.cancelling = true;
-    invoke('cancel_job');
+    const job = state.job;
+    if (!job || !job.running || job.cancelling) return;
+    job.cancelled = true;
+    job.cancelling = true;
+    // Nothing has reached the backend yet: there is nothing to stop, and nothing was started.
+    if (job.preparing && !job.starting) return endJob(job, { note: 'Cancelled. Nothing was started.' });
+    if (!job.preparing) invoke('cancel_job');
     rerender();
   }
 
+  function dismissJob() {
+    if (state.job && !state.job.running) state.job = null;
+    rerender();
+  }
+
+  // The bar, the stage in words and Cancel: the part every job's panel and the strip share.
+  function progressParts(job, ids) {
+    const progress = View.sendProgress(job.steps);
+    const fill = h('div', { class: 'fill ' + progress.state + (job.running && !progress.determinate ? ' working' : '') });
+    fill.style.width = (job.running && !job.steps.length ? 8 : progress.percent) + '%';
+    const stage = job.cancelling ? 'Stopping' : job.steps.length ? progress.label : 'Starting';
+    return [
+      job.running || job.result ? h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(progress.percent), 'aria-valuemin': '0', 'aria-valuemax': '100',
+        'aria-busy': job.running && !progress.determinate ? 'true' : 'false' }, fill) : null,
+      job.running ? h('p', { id: ids.stage }, stage + '…', progress.detail && !job.cancelling ? h('span', { class: 'muted small' }, ' ' + progress.detail) : null) : null,
+      job.running ? h('div', { class: 'row' },
+        button(job.cancelling ? 'Stopping…' : 'Cancel', cancelJob, 'plain', job.cancelling),
+        h('span', { class: 'muted small' }, job.cancelling ? 'It stops as soon as the step in hand allows.'
+          : job.kind === 'patch' || job.kind === 'restore' ? 'Cancelling stops before the next step. A copy of the game file to the headset that has started is finished first.'
+          : 'Cancelling stops it and removes anything half-made.')) : null];
+  }
+
+  // What a finished job leaves on screen: its result, a plain note (cancelled), or its error with what can be done.
+  function outcomeParts(job) {
+    return [
+      job.result && job.result.message ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message)),
+        job.result.audio && job.result.audio.sha256 ? h('p', { class: 'small muted' }, 'sha256 ' + job.result.audio.sha256) : null) : null,
+      job.note ? h('p', { class: 'muted', id: 'job-note' }, job.note) : null,
+      job.error ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null];
+  }
+
+  function stepList(job) {
+    return h('ol', { class: 'steps' }, job.steps.map((step) => h('li', { class: step.state },
+      h('div', null, step.label + (step.state === 'skipped' ? ' (already done)' : '')),
+      step.detail ? h('div', { class: 'detail-line' }, step.detail) : null)));
+  }
+
+  function jobPanel(kind) {
+    const job = state.job;
+    const kinds = Array.isArray(kind) ? kind : [kind];
+    if (!job || !kinds.includes(job.kind)) return null;
+    return h('div', { class: 'panel', 'aria-live': 'polite', id: 'job-panel' },
+      job.steps.length ? stepList(job) : null, ...progressParts(job, { stage: 'job-stage' }), ...outcomeParts(job));
+  }
+
+  // The page a job's own panel is on, and whether that page is the one in view.
+  function jobPage(job) {
+    if (job.kind === 'install') return job.context && job.context.review ? 'maintainer' : 'library';
+    return { patch: 'setup', restore: 'settings', helper_install: 'settings', helper_update: 'settings', submit: 'submit' }[job.kind] || 'library';
+  }
+
+  function sameContext(a, b) {
+    return !!a && !!b && a.slug === b.slug && (a.review || null) === (b.review || null);
+  }
+
+  function panelOnPage(job) {
+    if (state.song && (job.kind === 'helper_install' || job.kind === 'helper_update')) return true;      // the song dialog shows it
+    if (state.page !== jobPage(job)) return false;
+    if (job.kind !== 'install') return true;
+    if (!job.context) return false;
+    return state.page === 'library' ? !!state.level && sameContext(job.context, contextOf(state.level))
+      : !!state.review && sameContext(job.context, contextOf(state.review.level, state.review));
+  }
+
+  function showJob() {
+    const job = state.job;
+    if (!job) return;
+    if (job.kind === 'install' && job.context) {
+      if (job.context.review) state.review = (state.reviews || []).find((item) => item.folder === job.context.review) || state.review;
+      else state.level = job.context.level;
+    }
+    show(jobPage(job));
+  }
+
+  // The strip at the top of every page: what is running, how far it is, and Cancel. It is drawn whenever the
+  // job's own panel is not in view, so there is never a job on its way without a visible way to stop it.
+  function renderActivity() {
+    const root = document.getElementById('activity');
+    if (!root) return;
+    const job = state.job;
+    const live = !!job && (job.running || job.result || job.error || job.note);
+    if (!live || panelOnPage(job)) {
+      root.classList.add('hidden');
+      return root.replaceChildren();
+    }
+    root.classList.remove('hidden');
+    const known = job.error && typeof job.error === 'object' && job.error.message;
+    const reachable = job.kind !== 'install' || !!job.context;
+    root.replaceChildren(
+      h('div', { class: 'row spread' }, h('strong', { id: 'activity-title' }, job.title),
+        h('div', { class: 'row' }, reachable ? button('Show', showJob) : null, job.running ? null : button('Dismiss', dismissJob))),
+      ...progressParts(job, { stage: 'activity-stage' }),
+      job.result && job.result.message ? h('p', { id: 'activity-result' }, job.result.message) : null,
+      job.note ? h('p', { class: 'muted' }, job.note) : null,
+      job.error ? h('p', { id: 'activity-error' }, h('span', { class: 'status bad' }, known ? job.error.message : 'Something went wrong: ' + String(job.error)),
+        known && job.error.hint ? ' ' + job.error.hint : '') : null);
+  }
+
   tauri.event.listen('job-progress', (event) => {
-    if (!state.job || state.job.kind !== event.payload.kind) return;
+    if (!state.job || state.job.kind !== event.payload.kind || state.job.preparing) return;
     View.applyProgress(state.job.steps, event.payload);
     rerender();
   });
 
-  tauri.event.listen('job-finished', (event) => {
-    if (!state.job || state.job.kind !== event.payload.kind) return;
-    state.job.running = false;
-    state.job.cancelling = false;
-    state.job.result = event.payload.ok ? event.payload.result : null;
-    state.job.error = event.payload.error;
-    if (state.job.kind !== 'install') return loadModkit();
+  tauri.event.listen('job-finished', async (event) => {
+    const job = state.job;
+    if (!job || job.kind !== event.payload.kind) return undefined;
+    job.running = false;
+    job.cancelling = false;
+    job.preparing = false;
+    job.result = event.payload.ok ? event.payload.result : null;
+    job.error = event.payload.error || null;
+    // Cancelling is not a failure: say what happened in a plain line.
+    if (job.error && job.error.code === 'cancelled') {
+      job.note = 'Cancelled. ' + (job.kind === 'patch' || job.kind === 'restore' ? 'Press the button again whenever you like: finished steps are not repeated.' : 'Nothing half-made was kept.');
+      job.error = null;
+    }
+    if (job.error && job.onFail) job.onFail(job.error);
+    if (job.result && job.onDone) await job.onDone(job.result);
+    if (state.job !== job) return undefined;       // what followed it has taken over (the send after the helper)
+    if (job.kind === 'patch' || job.kind === 'restore') return loadModkit();
+    if (job.kind !== 'install') return rerender();
     // The game on the headset is not what the app thought (reinstalled, updated, restored): look again.
-    if (state.job.error && ['needs_setup', 'needs_kit_update'].includes(state.job.error.code)) { state.modkit = null; loadModkit(); }
+    if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { state.modkit = null; loadModkit(); }
     // A send that failed over its song goes back to the one dialog, with the reason at its top.
-    const failure = View.songFailure(state.job.error);
-    if (failure && state.job.context) return openSongDialog(state.job.context, failure);
-    rerender();
+    const failure = View.songFailure(job.error);
+    if (failure && job.context) return openSongDialog(job.context, failure);
+    return rerender();
   });
 
-  const busy = () => !!(state.job && state.job.running);
-
   function rerender() {
-    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, settings: renderGamePanel,
-      submit: renderSubmit, maintainer: renderMaintainer, about: () => {} })[state.page]();
+    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, settings: () => { renderGamePanel(); renderHelperPanel(); },
+      make: () => {}, submit: renderSubmit, maintainer: renderMaintainer, about: () => {} })[state.page]();
     renderSongDialog();
+    renderActivity();
   }
 
   // ---------------------------------------------------------------- Device
@@ -272,7 +436,9 @@
   // ---------------------------------------------------------------- Setup (first run, and whenever the game needs Gunkata again)
 
   async function loadSetup() {
-    if (!state.devices) renderSetup();
+    // "Look again" says it is looking from the click on, and cannot be pressed twice.
+    state.looking = true;
+    renderSetup();
     try {
       state.devices = await invoke('devices');
       state.serial = View.pickHeadset(state.devices.devices, state.serial);
@@ -280,6 +446,7 @@
     } catch (error) {
       state.deviceError = error;
     }
+    state.looking = false;
     updateChip();
     if (state.page === 'setup') renderSetup();
     const device = headset();
@@ -290,12 +457,16 @@
   async function loadModkit() {
     state.modkitError = null;
     if (state.serial) {
+      // Reading the game file on the headset takes a few seconds: say so at once.
+      state.modkitChecking = true;
+      rerender();
       try {
         state.modkit = await invoke('modkit_status', { serial: state.serial });
       } catch (error) {
         state.modkit = null;
         state.modkitError = error;
       }
+      state.modkitChecking = false;
     } else {
       state.modkit = null;
     }
@@ -322,7 +493,8 @@
   // "Send to headset" on a game that is not ready for the level: remember the send and open the setup step.
   function leadToSetup(context) {
     state.pending = { context, page: state.page === 'maintainer' ? 'maintainer' : 'library' };
-    if (!busy()) state.job = null;
+    // The send that led here is not in hand any more; it starts again when setup is done.
+    if (state.job && (!state.job.running || (state.job.kind === 'install' && state.job.preparing))) state.job = null;
     show('setup');
   }
 
@@ -334,6 +506,7 @@
     const sure = await dialog.confirm('Copy your original game file back to the headset?\n\nGunkata’s levels will stop working until you set Gunkata up on your game again (Setup page). The backup stays on this computer.',
       { title: 'Restore original game', kind: 'warning' });
     if (sure) startJob('restore');
+    else rerender();
   }
 
   // A game file the app does not know is what patching and "Restore original game" repair, from the saved original;
@@ -361,9 +534,9 @@
       parts.push(h('p', { id: 'patch-why' }, h('strong', null, 'Do this once, then “' + pending.context.level.title + '” is sent to your headset.')));
     }
     if (state.modkitError) {
-      parts.push(errorBox(state.modkitError), h('div', { class: 'row' }, button('Check again', loadModkit)));
+      parts.push(errorBox(state.modkitError), h('div', { class: 'row' }, button(state.modkitChecking ? 'Checking…' : 'Check again', loadModkit, 'plain', state.modkitChecking)));
     } else if (!status) {
-      parts.push(h('p', { 'aria-live': 'polite' }, 'Checking the game file on the headset. The first check takes a few seconds…'));
+      parts.push(h('p', { 'aria-live': 'polite', id: 'game-checking' }, 'Checking the game file on the headset. The first check takes a few seconds…'));
     } else {
       const kind = status.file.kind;
       const update = View.kitUpdateAvailable(status);
@@ -372,18 +545,21 @@
         h('div', { class: 'row spread' }, h('strong', null, 'Your game'), h('span', { class: 'status ' + (kind === 'patched' && !update ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
         h('p', { class: 'small muted' }, 'Pistol Whip ' + status.game.version + ' · ' + status.file.label),
         kind === 'unknown' ? h('p', null, 'The app does not recognise this file, so it will not use it as a backup. If this computer has a backup of your original, patching puts a known file back; otherwise restore the game with the tool that changed it, or reinstall Pistol Whip.') : null,
-        h('p', { class: 'small muted' }, 'Backup of your original: ' + (status.backup_present ? 'on this computer, ' : 'not made yet; it will be saved to ') + status.backup_path + '. The app never deletes or overwrites it.'),
+        kind === 'missing' && status.backup_present ? h('p', { id: 'game-missing' }, 'The game’s data file is not on the headset: a copy to the headset did not finish (a cable that came out, a headset that switched off). Pistol Whip will not start until it has. Press “Patch my game” to copy it again; nothing that was already done is repeated. “Restore original game” in Settings puts the original back instead.') : null,
+        h('div', { class: 'small muted', id: 'original-note' }, View.originalNote(status).lines.map((line) => h('p', null, line))),
         status.patcher_found ? null : h('p', null, h('span', { class: 'status bad' }, 'The patcher is not available. '), status.patcher_problem + ' Download the app again.')));
       if (!status.version_supported) {
         parts.push(h('div', { class: 'panel error', id: 'version-refused' }, h('p', null, h('strong', null, 'Gunkata cannot be set up on this game version.')),
           h('p', null, 'It is made for Pistol Whip ' + status.supported_version + ' and refuses any other version; your game is ' + status.game.version + '. Gunkata’s levels need it, so they cannot be sent to this headset until the app supports your version. Look for an update of the app (Settings).')));
       }
-      const label = kind !== 'patched' ? 'Patch my game' : update ? 'Update Gunkata on your game' : 'Patch again';
+      const label = busy() && state.job.kind === 'patch' ? 'Working…' : kind !== 'patched' ? 'Patch my game' : update ? 'Update Gunkata on your game' : 'Patch again';
+      const original = View.originalNote(status);
       parts.push(h('div', { class: 'row' },
-        button(label, patchGame, kind !== 'patched' || update ? 'action' : 'plain', busy() || !status.version_supported || !status.patcher_found || patchBlocked()),
-        button('Check again', loadModkit, 'plain', busy())),
-        busy() && state.job.kind === 'install' ? h('p', null, 'A level is still being sent (Library page). Wait for it to finish, or cancel it there.') : null,
-        h('p', { class: 'small muted' }, 'Each step is shown as it runs. If one fails or you cancel, press the button again: finished steps are not repeated.'));
+        button(label, patchGame, kind !== 'patched' || update ? 'action' : 'plain', busy() || state.modkitChecking || !status.version_supported || !status.patcher_found || patchBlocked() || !original.rebuild),
+        button(state.modkitChecking ? 'Checking…' : 'Check again', loadModkit, 'plain', busy() || state.modkitChecking)),
+        h('p', { class: 'small muted' }, original.rebuild ? 'Each step is shown as it runs. If one fails or you cancel, press the button again: finished steps are not repeated.'
+          : original.elsewhere ? 'There is nothing to do here: Gunkata is on your game. Building it again needs the original game file (see above).'
+          : 'Patching needs the original game file (see above).'));
     }
     parts.push(jobPanel('patch'));
     return parts;
@@ -410,26 +586,72 @@
         step.id === 'patch' ? h('div', { class: 'step-body' }, patchStep(reachable)) : null))),
       ownershipBox(),
       h('div', { class: 'row' },
-        button(data ? 'Look again' : 'Looking…', loadSetup, 'plain', (!data && !state.deviceError) || busy()),
+        button(state.looking || (!data && !state.deviceError) ? 'Looking…' : 'Look again', loadSetup, 'plain', state.looking || (!data && !state.deviceError) || busy()),
+        button('Make a level', () => show('make')),
         button(ready ? 'Send “' + pending.context.level.title + '” to the headset' : complete ? 'Open the library' : firstRun ? 'Skip for now' : 'Back to the library',
-          finishSetup, complete || ready ? 'action' : 'plain', busy() && state.job.kind !== 'install')),
+          finishSetup, complete || ready ? 'action' : 'plain', busy())),
       complete ? null : h('p', { class: 'small muted' }, 'You can look at the library without finishing. Sending a level to the headset brings you back here until your game is set up.'),
       h('p', { class: 'small muted' }, 'This page stays in the list on the left as “Setup”. Nothing on the headset is changed until you press “Patch my game”.'));
+    renderActivity();
   }
 
   // ---------------------------------------------------------------- Library
 
   async function loadLibrary(force) {
     if (state.library && !force) return renderLibrary();
-    page('library').replaceChildren(h('h2', null, 'Library'), h('p', { class: 'lead' }, 'Loading…'));
-    try {
-      state.library = await invoke('load_library');
-      state.libraryError = null;
-    } catch (error) {
-      state.library = null;
-      state.libraryError = error;
-    }
+    if (state.libraryLoading) return undefined;            // a second press of Reload does not ask twice
+    const token = {};
+    state.libraryLoading = token;
     renderLibrary();
+    let found = null;
+    let failed = null;
+    try {
+      found = await invoke('load_library');
+    } catch (error) {
+      failed = error;
+    }
+    if (state.libraryLoading !== token) return undefined;   // "Cancel" was pressed: what is on screen stays
+    state.libraryLoading = null;
+    // A library that could not be read does not take away the one already on screen.
+    if (found || !state.library) state.library = found;
+    state.libraryError = failed;
+    return renderLibrary();
+  }
+
+  function stopLoadingLibrary() {
+    state.libraryLoading = null;
+    renderLibrary();
+  }
+
+  // "Use a folder on this computer": pick it, make it the library, and read it. No trip through Settings.
+  async function useLibraryFolder() {
+    const picked = await dialog.open({ directory: true, multiple: false, title: 'Choose a folder of shared levels' });
+    if (!picked) return undefined;
+    return setLibrary(picked);
+  }
+
+  async function setLibrary(source) {
+    state.overview.settings.index_source = source;
+    try {
+      await invoke('save_settings', { settings: state.overview.settings });
+    } catch (error) {
+      state.libraryError = error;
+      return renderLibrary();
+    }
+    state.library = null;
+    state.level = null;
+    state.images.clear();
+    return loadLibrary(true);
+  }
+
+  // What can be done when the library is not there: the same three or four buttons wherever that is said.
+  function libraryActions(retry) {
+    const own = !!(state.overview && state.overview.settings.index_source);
+    return h('div', { class: 'row', id: 'library-actions' },
+      retry ? button('Try again', () => loadLibrary(true), 'action', !!state.libraryLoading) : null,
+      button('Use a folder on this computer…', useLibraryFolder, retry ? 'plain' : 'action'),
+      own && state.overview.public_library ? button('Use the public library', () => setLibrary('')) : null,
+      button('Make a level', () => show('make')));
   }
 
   // Every level is a Gunkata level, so a card says nothing about what it needs of the game: only its world and its audio.
@@ -447,6 +669,7 @@
     state.linkError = null;
     if (!busy()) state.job = null;
     renderLibrary();
+    renderActivity();
     const scroller = document.querySelector('main');
     if (scroller) scroller.scrollTop = 0;
   }
@@ -459,13 +682,19 @@
   }
 
   function sendRequest(context, extra) {
-    return Object.assign({ slug: context.slug, audio: '', serial: state.serial, ignore_requirements: false, replace_existing: false,
-      review: context.review, context }, extra || {});
+    const request = Object.assign({ slug: context.slug, audio: '', serial: state.serial, ignore_requirements: false, replace_existing: false,
+      review: context.review }, extra || {});
+    delete request.saveOnly;
+    return request;
   }
 
-  function startSend(context, extra) {
+  // Hand a send to the backend. `job` is the one made at the click; a send that follows something else makes its own.
+  function startSend(context, extra, job) {
     state.song = null;
-    startJob('install', sendRequest(context, extra), (error) => {
+    const saveOnly = !!(extra && extra.saveOnly);
+    job = job || begin('install', context, { saveOnly });
+    if (!job) return null;
+    job.errorActions = (error) => {
       if (error.code === 'needs_setup' || error.code === 'needs_kit_update') {
         return h('div', { class: 'row' }, button(error.code === 'needs_setup' ? 'Set up Gunkata on your game' : 'Update Gunkata on your game', () => leadToSetup(context), 'action'));
       }
@@ -473,7 +702,8 @@
         return h('div', { class: 'row' }, button('Replace', () => startSend(context, Object.assign({}, extra, { replace_existing: true })), 'action'));
       }
       return null;
-    });
+    };
+    return startJob('install', { request: sendRequest(context, extra), saveOnly }, job);
   }
 
   const AUDIO_FILTERS = [{ name: 'Audio', extensions: ['mp3', 'ogg', 'flac', 'wav', 'm4a', 'aac', 'aiff'] }];
@@ -484,42 +714,51 @@
 
   // Whether the game on the headset is ready for this level. If Gunkata is not on it, or is older than the level
   // needs, the send waits and the setup step opens. When the app does not know, the backend decides at install time.
-  async function gameReady(context) {
+  async function gameReady(context, job) {
     if (!state.modkit && !state.modkitError && state.serial) {
       try { state.modkit = await invoke('modkit_status', { serial: state.serial }); } catch (error) { state.modkitError = error; }
     }
+    if (job && !current(job)) return false;
     const gate = View.kitGate(state.modkit, context.level.requires);
     if (gate.state === 'setup' || gate.state === 'update') {
       leadToSetup(context);
       return false;
     }
     if (gate.state === 'app') {
-      rerender();                      // the level page says that the app itself is too old for it
+      if (job) dropJob(job);           // the level page says that the app itself is too old for it
+      else rerender();
       return false;
     }
     return true;
   }
 
-  // "Send to headset". First the game must be ready; then the backend says how the song would be had, and only
-  // when it cannot be had does the app ask. Saving a ZIP does not touch the headset and is not held back.
+  // "Send to headset". The click is answered at once (`begin`): the button is disabled, the stages are on screen.
+  // Then the game must be ready; then the backend says how the song would be had, and only when it cannot be had
+  // does the app ask. Saving a ZIP does not touch the headset and is not held back.
   async function send(context, extra) {
     state.linkError = null;
-    if (!(extra && extra.saveOnly) && !(await gameReady(context))) return undefined;
+    const saveOnly = !!(extra && extra.saveOnly);
+    const job = begin('install', context, { saveOnly });
+    if (!job) return undefined;
+    if (!saveOnly && !(await gameReady(context, job))) return undefined;
+    if (!current(job)) return undefined;
     let plan;
     try {
       plan = await invoke('song_plan', { slug: context.slug, review: context.review });
     } catch (error) {
-      state.job = { kind: 'install', steps: [], running: false, result: null, error, context };
-      return rerender();
+      return endJob(job, { error });
     }
+    if (!current(job)) return undefined;
     const decision = View.songDecision(plan, state.overview.settings);
-    if (decision === 'go') return startSend(context, extra);
+    if (decision === 'go') return startSend(context, extra, job);
     if (decision === 'pick') {
       const picked = await pickFile();
-      return picked ? startSend(context, Object.assign({}, extra, { audio: picked })) : undefined;
+      if (!current(job)) return undefined;
+      return picked ? startSend(context, Object.assign({}, extra, { audio: picked }), job) : dropJob(job);
     }
+    // The dialog asks how the song is to be had; nothing runs while it is open.
     state.song = { context, plan, extra: extra || {}, failure: null, never: false };
-    renderSongDialog();
+    return dropJob(job);
   }
 
   async function openSongDialog(context, failure) {
@@ -537,31 +776,40 @@
   // The dialog's file half: a chosen or dropped file is used at once; the tick makes that the standing answer.
   async function useFile(path) {
     const song = state.song;
-    if (!song || !path) return;
+    if (!song || !path || busy()) return;
     if (song.never) await saveChoice('manual');
     startSend(song.context, Object.assign({}, song.extra, { audio: path }));
   }
 
-  async function installHelper(action) {
+  // Install or update the song helper: a job like any other, with its stages, a bar that follows the download, and
+  // Cancel. `then` runs once it is there (the send that was waiting for it).
+  function helperJob(action, then, failed) {
+    const job = begin(action === 'update' ? 'helper_update' : 'helper_install', null, {
+      onDone: async (status) => {
+        state.overview.song_helper = status;
+        if (then) await then(status);
+      },
+      onFail: failed || null,
+    });
+    if (job) startJob(job.kind, {}, job);
+    return job;
+  }
+
+  function installHelper(action) {
     const song = state.song;
-    song.installing = true;
+    if (!song) return;
     song.error = null;
-    song.note = 'Starting';
-    renderSongDialog();
-    try {
-      state.overview.song_helper = await invoke('song_helper', { action: action || 'install' });
+    helperJob(action, async () => {
       await saveChoice('helper');
-      startSend(song.context, song.extra);
-    } catch (error) {
-      song.installing = false;
-      song.error = error;
-      renderSongDialog();
-    }
+      if (state.song === song) startSend(song.context, song.extra);
+    }, (error) => { song.error = error; });
   }
 
   function closeSongDialog() {
+    // A helper that is being installed for this dialog is called off with it.
+    if (busy() && (state.job.kind === 'helper_install' || state.job.kind === 'helper_update')) cancelJob();
     state.song = null;
-    renderSongDialog();
+    rerender();
   }
 
   function renderSongDialog() {
@@ -574,38 +822,41 @@
     const link = song.plan.source_url;
     const failure = song.failure;
     const helper = state.overview.song_helper || {};
+    const working = busy() && (state.job.kind === 'helper_install' || state.job.kind === 'helper_update') ? state.job : null;
     const never = h('input', { type: 'checkbox', id: 'song-never', checked: !!song.never });
     never.addEventListener('change', () => { song.never = never.checked; });
     const pageUrl = level.page;
+    const progress = working ? h('div', { id: 'helper-progress', 'aria-live': 'polite' }, ...progressParts(working, { stage: 'helper-stage' })) : null;
     const helperHalf = failure ? null : h('div', { class: 'half', id: 'song-helper-half' },
       h('h3', null, 'Install the helper'),
       link ? h('p', null, 'Gunkata fetches each song from the link its level was built with. That needs a small free helper (yt-dlp). Gunkata will fetch songs for you from now on.')
         : h('p', null, 'This level has no link to its recording yet, so there is nothing to fetch. Add the file yourself.'),
       link && helper.installable === false ? h('p', { class: 'small muted' }, 'There is no helper for this kind of computer. If you install yt-dlp yourself, the app will find it.') : null,
-      song.installing ? h('p', { 'aria-live': 'polite' }, (song.note || 'Working') + '…') : null,
+      progress,
       song.error ? errorBox(song.error) : null,
-      link ? h('div', { class: 'row' }, button('Install', () => installHelper('install'), 'action', song.installing || helper.installable === false)) : null,
-      link ? h('p', { class: 'small muted' }, 'It is downloaded from the yt-dlp project, checked, and kept outside the app. You can remove it in Settings. You are responsible for having the right to the audio you fetch.') : null);
+      link ? h('div', { class: 'row' }, button(working ? 'Working…' : 'Install', () => installHelper('install'), 'action', busy() || helper.installable === false)) : null,
+      link ? h('p', { class: 'small muted' }, 'It is downloaded from the yt-dlp project, checked, and kept outside the app. You can update or remove it in Settings. You are responsible for having the right to the audio you fetch.') : null);
     const manualHalf = h('div', { class: 'half', id: 'song-manual-half' },
       h('h3', null, 'Get it yourself'),
       link ? h('p', null, 'The level was built with this recording:') : h('p', null, 'Use your own file of ' + (View.songLine(level) || 'the song') + ' (' + View.clock(level.duration_seconds) + ').'),
       link ? h('p', { class: 'mono link' }, link) : null,
       link ? h('div', { class: 'row' }, button('Open link', () => openUrl(link))) : null,
-      h('div', { class: 'drop', id: 'song-drop' }, h('p', null, 'Drop the song file here'), button('Choose file…', async () => useFile(await pickFile()), failure || !link ? 'action' : 'plain')),
+      h('div', { class: 'drop', id: 'song-drop' }, h('p', null, 'Drop the song file here'), button('Choose file…', async () => useFile(await pickFile()), failure || !link ? 'action' : 'plain', busy())),
       h('p', { class: 'small muted' }, 'The app checks it is the same recording and lines it up. Your file is not changed.'));
     root.replaceChildren(h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'song-title' },
       h('h2', { id: 'song-title' }, failure ? 'The song could not be fetched' : 'This level needs its song'),
       failure ? h('div', { class: 'panel error', role: 'alert', id: 'song-reason' }, h('p', null, h('strong', null, failure.reason)),
         failure.detail ? h('p', { class: 'small' }, failure.detail) : null,
         h('div', { class: 'row' },
-          failure.update ? button(song.installing ? 'Updating…' : 'Update the helper and try again', () => installHelper('update'), 'plain', song.installing) : null,
-          failure.retry ? button('Try again', () => startSend(song.context, song.extra)) : null,
+          failure.update ? button(working ? 'Working…' : 'Update the helper and try again', () => installHelper('update'), 'plain', busy()) : null,
+          failure.retry ? button('Try again', () => startSend(song.context, song.extra), 'plain', busy()) : null,
           failure.report && pageUrl ? button('Report this level’s link as broken', () => openUrl(pageUrl)) : null),
+        progress,
         song.error ? errorBox(song.error) : null) : null,
       h('div', { class: 'halves' + (failure ? ' one' : '') }, helperHalf, manualHalf),
       h('div', { class: 'row spread' },
         failure ? h('span') : h('label', { class: 'inline', for: 'song-never' }, never, ' Don’t ask again — I’ll always add files myself'),
-        button('Cancel', closeSongDialog))));
+        button(working ? 'Cancel and close' : 'Close', closeSongDialog))));
   }
 
   // A file dropped on the window: into the open dialog, or onto the level being looked at.
@@ -620,7 +871,11 @@
 
   // A file the person chose or dropped for this level: sent at once, if the game is ready for the level.
   async function sendFile(context, path) {
-    if (path && await gameReady(context)) startSend(context, { audio: path });
+    if (!path) return undefined;
+    const job = begin('install', context);
+    if (!job) return undefined;
+    if (!(await gameReady(context, job)) || !current(job)) return undefined;
+    return startSend(context, { audio: path }, job);
   }
 
   // Shown on a level only when the game on the headset cannot play it as it is: exactly which of Gunkata's
@@ -643,24 +898,24 @@
       h('div', { class: 'row' }, button('Update Gunkata on your game', () => leadToSetup(context), 'action', busy())));
   }
 
-  // One bar and a plain stage name. The step-by-step details stay out of the way unless something fails.
+  // The progress of a send, on the level's own page: every stage by name, one bar, the stage in words, and Cancel.
+  // It is there from the click on, before the backend has answered.
   function sendPanel(context) {
     const job = state.job;
-    if (!job || job.kind !== 'install' || !job.context || job.context.slug !== context.slug || job.context.review !== context.review) return null;
-    const progress = View.sendProgress(job.steps);
-    const fill = h('div', { class: 'fill ' + progress.state });
-    fill.style.width = progress.percent + '%';
+    if (!job || job.kind !== 'install' || !sameContext(job.context, context)) return null;
+    const song = View.songFailure(job.error);
     return h('div', { class: 'panel', 'aria-live': 'polite', id: 'send-panel' },
-      job.running || job.result ? h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(progress.percent), 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill) : null,
-      job.running ? h('p', { id: 'send-stage' }, progress.label + '…') : null,
-      job.running ? h('div', { class: 'row' }, button(job.cancelling ? 'Stopping…' : 'Cancel', cancelJob, 'plain', job.cancelling)) : null,
+      job.running || job.result ? h('ol', { class: 'steps compact', id: 'send-stages' }, job.steps.map((step) => h('li', { class: step.state }, step.label))) : null,
+      ...progressParts(job, { stage: 'send-stage' }),
       job.result ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message))) : null,
-      job.error && !View.songFailure(job.error) ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null,
-      job.error && View.songFailure(job.error) && !state.song ? errorBox(job.error, h('div', { class: 'row' }, button('Add the song…', () => openSongDialog(context, View.songFailure(job.error)), 'action'))) : null);
+      job.note ? h('p', { class: 'muted', id: 'job-note' }, job.note) : null,
+      job.error && !song ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null,
+      job.error && song && !state.song ? errorBox(job.error, h('div', { class: 'row' }, button('Add the song…', () => openSongDialog(context, song), 'action'))) : null);
   }
 
   async function saveZip(context) {
-    const target = await dialog.save({ title: 'Save the level ZIP', defaultPath: context.level.title + '.zip',
+    if (busy()) return;
+    const target = await dialog.save({ title: 'Save the level ZIP', defaultPath: 'Gunkata-' + context.slug + '.zip',
       filters: [{ name: 'ZIP', extensions: ['zip'] }] });
     if (!target) return;
     send(context, { serial: '', save_to: target, saveOnly: true });
@@ -694,7 +949,8 @@
           h('p', null, tags(level)),
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
-          h('div', { class: 'row' }, button(review ? 'Send to headset as a test' : 'Send to headset', () => send(context), 'action', busy() || !device || !!blockedReport()),
+          h('div', { class: 'row' }, button(busy() && state.job.kind === 'install' && sameContext(state.job.context, context) ? 'Working…' : review ? 'Send to headset as a test' : 'Send to headset',
+            () => send(context), 'action', busy() || !device || !!blockedReport()),
             button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !device || !!blockedReport()),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
           device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
@@ -795,26 +1051,46 @@
 
   function renderLibrary() {
     const root = page('library');
-    if (state.level) return root.replaceChildren(...levelDetail(state.level).filter(Boolean));
-    const parts = [h('div', { class: 'row spread' }, h('h2', null, 'Library'), button('Reload', () => { state.images.clear(); loadLibrary(true); }))];
-    if (state.libraryError && state.libraryError.code === 'no_library') {
-      // Not an error: no public library address is built into this version yet, and the user has not chosen a folder.
-      parts.push(h('div', { class: 'panel' },
-        h('p', null, h('strong', null, 'There is no public level library yet.')),
-        h('p', null, 'When one opens, it will appear here without you doing anything. Until then the app works with a folder of shared levels on this computer, or with the address of a library someone gave you.'),
-        h('div', { class: 'row' }, button('Choose a folder or address…', () => show('settings'), 'action'))));
-    } else if (state.libraryError) {
-      parts.push(errorBox(state.libraryError, h('div', { class: 'row' }, button('Open Settings', () => show('settings'), 'action'))));
-    } else if (state.library) {
-      parts.push(h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ', h('span', { id: 'library-count' }, ''),
-          state.library.how === 'offline' ? ' · shown from the copy kept on this computer (the library could not be reached)' : ''),
+    if (state.level) {
+      root.replaceChildren(...levelDetail(state.level).filter(Boolean));
+      return renderActivity();
+    }
+    const loading = !!state.libraryLoading;
+    const parts = [h('div', { class: 'row spread' }, h('h2', null, 'Library'),
+      h('div', { class: 'row' }, loading ? button('Cancel', stopLoadingLibrary) : null,
+        button(loading ? 'Loading…' : 'Reload', () => { state.images.clear(); loadLibrary(true); }, 'plain', loading)))];
+    const error = state.libraryError;
+    if (loading && !state.library) parts.push(h('p', { class: 'lead', 'aria-live': 'polite', id: 'library-loading' }, 'Reading the level library…'));
+    if (error && !loading) {
+      // Not always an error: no public library address may be built into this version yet.
+      const none = error.code === 'no_library';
+      const known = typeof error === 'object' && error.message;
+      parts.push(h('div', { class: 'panel' + (none ? '' : ' error'), id: 'library-trouble', role: none ? null : 'alert' },
+        h('p', null, h('strong', null, none ? 'There is no public level library yet.' : known ? error.message : 'The level library could not be read: ' + String(error))),
+        h('p', null, none ? 'When one opens, it will appear here without you doing anything. Until then the app works with a folder of shared levels on this computer, or with a level you make yourself.'
+          : (known && error.hint) || 'Try again, or use a folder of levels on this computer.'),
+        state.library ? h('p', { class: 'small muted' }, 'The levels below are the ones that were on screen before.') : null,
+        libraryActions(!none)));
+    }
+    if (state.library) {
+      const saved = state.library.how === 'offline';
+      const problem = state.library.problem;
+      if (saved && !error) {
+        parts.push(h('div', { class: 'panel', id: 'library-saved' },
+          h('p', null, h('strong', null, 'Showing a saved copy of the library.'), ' ' + (problem ? problem.message + ' ' + (problem.hint || '') : 'The library could not be reached.')),
+          h('p', { class: 'small muted' }, 'Levels you have already sent still work; a level you have not fetched yet needs the library back.'),
+          libraryActions(true)));
+      }
+      parts.push(h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ', h('span', { id: 'library-count' }, '')),
         libraryControls(state.library.levels),
         h('p', { class: 'muted hidden', id: 'library-none' }, 'No levels match. ',
           button('Clear filters', () => { state.filters = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' }; renderLibrary(); })),
-        h('div', { class: 'grid virtual', id: 'library-grid' }));
+        h('div', { class: 'grid virtual', id: 'library-grid' }),
+        h('p', { class: 'small muted' }, 'Want one for your own song? ', button('Make a level', () => show('make'))));
     }
     root.replaceChildren(...parts);
-    if (state.library && !state.libraryError) refreshGrid();
+    if (state.library) refreshGrid();
+    return renderActivity();
   }
 
   // ---------------------------------------------------------------- Installed
@@ -822,36 +1098,121 @@
   async function loadInstalled() {
     const root = page('installed');
     const head = [h('div', { class: 'row spread' }, h('h2', null, 'Installed'), button('Refresh', loadInstalled)),
-      h('p', { class: 'lead' }, 'Custom levels in the game’s folder on the headset.')];
+      h('p', { class: 'lead' }, 'Custom levels in the game’s folder on the headset. The app names the ones it sends “Gunkata-” and the level’s short name.')];
     if (!state.serial) {
       return root.replaceChildren(...head, h('div', { class: 'panel' }, h('p', null, 'No headset is selected. '), button('Open the Device page', () => show('device'), 'action')));
     }
-    root.replaceChildren(...head, h('p', null, 'Reading the headset…'));
+    root.replaceChildren(...head, h('p', { 'aria-live': 'polite' }, 'Reading the headset…'));
     let levels;
     try {
       levels = await invoke('installed', { serial: state.serial });
     } catch (error) {
-      return root.replaceChildren(...head, errorBox(error));
+      return root.replaceChildren(...head, errorBox(error, h('div', { class: 'row' }, button('Try again', loadInstalled, 'action'))));
     }
-    const notice = h('div');
-    const remove = async (level) => {
-      const sure = await dialog.confirm('Remove "' + (level.title || level.name) + '" from the headset?\n\nPistol Whip is closed first. Scores for this level kept by the game may be lost.',
-        { title: 'Remove level', kind: 'warning' });
-      if (!sure) return;
+    const notice = h('div', { id: 'installed-notice' });
+    const draw = () => {
+      const working = !!state.removing;
+      const rows = View.olderCopies(levels).map(({ level, older, tidy }) => h('tr', null,
+        h('td', null, h('div', null, h('strong', null, level.title || level.name)), h('div', { class: 'mono muted' }, level.name),
+          older ? h('div', { class: 'small' }, h('span', { class: 'status warn' }, 'Older copy'), ' of a level that is on the headset in a newer one.') : null,
+          tidy ? h('div', { class: 'row tidy' }, button(state.removing === 'older:' + level.stem ? 'Removing…' : 'Remove older versions of this level', () => removeOlder(level, tidy), 'plain', working),
+            h('span', { class: 'small muted' }, tidy === 1 ? '1 older copy is on the headset too.' : tidy + ' older copies are on the headset too.')) : null),
+        h('td', null, level.location === 'mix' ? 'Imported' : 'Waiting for the game’s next start'),
+        h('td', null, button(state.removing === level.location + ':' + level.name ? 'Removing…' : 'Remove', () => remove(level), 'danger', working))));
+      root.replaceChildren(...head, notice, levels.length
+        ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
+        : h('div', { class: 'panel' }, h('p', { class: 'muted' }, 'No custom levels on this headset yet.'),
+          h('div', { class: 'row' }, button('Open the library', () => show('library'), 'action'), button('Make a level', () => show('make')))));
+    };
+    // The button says "Removing…" and every Remove is disabled from the click until the headset has answered.
+    const removing = async (key, work) => {
+      if (state.removing) return;
+      state.removing = key;
+      notice.replaceChildren();
+      draw();
       try {
-        await invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location });
+        await work();
+        state.removing = '';
         loadInstalled();
       } catch (error) {
+        state.removing = '';
+        draw();
         notice.replaceChildren(errorBox(error));
       }
     };
-    const rows = levels.map((level) => h('tr', null,
-      h('td', null, h('div', null, h('strong', null, level.title || level.name)), h('div', { class: 'mono muted' }, level.name)),
-      h('td', null, level.location === 'mix' ? 'Imported' : 'Waiting for the game’s next start'),
-      h('td', null, button('Remove', () => remove(level), 'danger'))));
-    root.replaceChildren(...head, notice, levels.length
-      ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
-      : h('p', { class: 'muted' }, 'No custom levels on this headset yet.'));
+    const remove = async (level) => {
+      const sure = await dialog.confirm('Remove "' + (level.title || level.name) + '" from the headset?\n\nPistol Whip is closed first. Scores for this level kept by the game may be lost.',
+        { title: 'Remove level', kind: 'warning' });
+      if (sure) await removing(level.location + ':' + level.name, () => invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location }));
+    };
+    const removeOlder = async (level, count) => {
+      const names = levels.filter((other) => other.older && other.stem === level.stem).map((other) => other.name);
+      const sure = await dialog.confirm('Remove ' + (count === 1 ? 'the older copy' : 'the ' + count + ' older copies') + ' of "' + (level.title || level.name) + '" from the headset?\n\n'
+        + names.join('\n') + '\n\n"' + level.name + '" stays. Pistol Whip is closed first.', { title: 'Remove older versions', kind: 'warning' });
+      if (sure) await removing('older:' + level.stem, () => invoke('remove_older', { serial: state.serial, stem: level.stem }));
+    };
+    return draw();
+  }
+
+  // ---------------------------------------------------------------- Make a level
+
+  async function copyText(text) {
+    try {
+      await window.navigator.clipboard.writeText(text);
+      return true;
+    } catch (error) {
+      // No clipboard access in this window: select the text so the usual shortcut copies it.
+      const box = document.getElementById('make-prompt');
+      if (box && box.select) box.select();
+      return false;
+    }
+  }
+
+  // How a level is made: with the person's own coding assistant and the repository. The app only receives the result.
+  function renderMake() {
+    const root = page('make');
+    const about = state.overview || {};
+    const make = state.make;
+    const prompt = () => View.starterPrompt({ repository: about.repository_url, song: make.song, theme: make.theme, headset: !!headset() });
+    const box = h('textarea', { id: 'make-prompt', rows: '5', readonly: true, spellcheck: 'false', 'aria-label': 'Starter prompt' });
+    box.value = prompt();
+    const copied = h('span', { class: 'small', id: 'make-copied', 'aria-live': 'polite' }, '');
+    const field = (key, label, placeholder) => {
+      const input = h('input', { type: 'text', id: 'make-' + key, placeholder, spellcheck: 'false' });
+      input.value = make[key];
+      input.addEventListener('input', () => { make[key] = input.value; box.value = prompt(); copied.textContent = ''; });
+      return [h('label', { for: 'make-' + key }, label), input];
+    };
+    root.replaceChildren(
+      h('h2', null, 'Make a level'),
+      h('p', { class: 'lead' }, 'Levels are built from code by an AI coding assistant working in the Gunkata repository. You say which song and what world; it charts, builds, checks and sends the level to your headset, and you tell it how it played.'),
+      h('h3', null, 'What you need'),
+      h('ul', { id: 'make-needs' },
+        h('li', null, 'Your own AI coding assistant that can run commands on this computer, such as Claude Code or Codex.'),
+        h('li', null, 'The Gunkata repository (the assistant clones it).'),
+        h('li', null, 'A song as a file on this computer, and a link to where that exact recording can be found.'),
+        h('li', null, 'Your headset, set up as on the Setup page, to test on. Only a run in the headset shows whether a level plays well.')),
+      h('h3', null, 'Steps'),
+      h('ol', { id: 'make-steps' },
+        h('li', null, 'Finish the Setup page, so your game has Gunkata on it.'),
+        h('li', null, 'Fill in the two fields below and copy the starter prompt.'),
+        h('li', null, 'Open your assistant in an empty folder and paste the prompt.'),
+        h('li', null, 'Play what it sends to your headset and tell it what to change. Repeat until you like it.')),
+      h('div', { class: 'row' }, about.repository_url ? button('Open the repository', () => openUrl(about.repository_url), 'action') : null),
+      h('h3', null, 'Starter prompt'),
+      ...field('song', 'Your song', 'A path such as ~/Music/song.mp3, or a link'),
+      ...field('theme', 'The world', 'For example: a neon city chase at night'),
+      h('p', null, ''),
+      box,
+      h('div', { class: 'row' }, button('Copy the prompt', async () => {
+        copied.textContent = (await copyText(box.value)) ? 'Copied. Paste it into your assistant.' : 'Select the text above and copy it.';
+      }, 'action'), copied),
+      h('p', { class: 'small muted' }, 'The prompt says your headset is ' + (headset() ? 'connected' : 'not connected') + ', as the app sees it now.'),
+      h('h3', null, 'What happens next'),
+      h('p', { id: 'make-next' }, 'The assistant listens to the song, drafts a chart and a world, builds the level, runs the repository’s checks, sends it to your headset, then asks how it played.'),
+      h('h3', null, 'When you are happy'),
+      h('p', null, 'Offer it to the library: ', button('Submit it here', () => show('submit'), 'action')),
+      state.linkError ? errorBox(state.linkError) : null);
   }
 
   // ---------------------------------------------------------------- Submit a level
@@ -867,6 +1228,8 @@
     const form = state.submit;
     form.result = null;
     form.error = null;
+    form.reading = true;
+    renderSubmit();
     try {
       const found = await invoke('submit_describe', { level: picked });
       form.draft = Object.assign(emptyDraft(), form.draft || {}, { level_zip: picked, song_title: found.song_title, artist: found.artist,
@@ -880,25 +1243,20 @@
       form.draft = Object.assign(emptyDraft(), form.draft || {}, { level_zip: '' });
       form.title = '';
     }
+    form.reading = false;
     renderSubmit();
   }
 
-  async function prepareSubmission() {
+  // Pack and check: a job, with its stages, and Cancel. The result or the reason it failed lands on the form.
+  function prepareSubmission() {
     const form = state.submit;
-    form.working = true;
-    form.note = 'Starting';
+    const draft = Object.assign({}, form.draft, { tags: View.splitTags(form.draft.tags),
+      start_offset_hint: form.draft.start_offset_hint === '' || form.draft.start_offset_hint == null ? null : Number(form.draft.start_offset_hint) });
+    const job = begin('submit', null, { onDone: (result) => { form.result = result; }, onFail: (error) => { form.error = error; } });
+    if (!job) return;
     form.result = null;
     form.error = null;
-    renderSubmit();
-    try {
-      const draft = Object.assign({}, form.draft, { tags: View.splitTags(form.draft.tags),
-        start_offset_hint: form.draft.start_offset_hint === '' || form.draft.start_offset_hint == null ? null : Number(form.draft.start_offset_hint) });
-      form.result = await invoke('submit_prepare', { draft });
-    } catch (error) {
-      form.error = error;
-    }
-    form.working = false;
-    renderSubmit();
+    startJob('submit', { draft }, job);
   }
 
   function renderSubmit() {
@@ -919,10 +1277,13 @@
     licence.value = draft.licence;
     licence.addEventListener('change', () => { draft.licence = licence.value; });
     const result = form.result;
+    const working = busy() && state.job.kind === 'submit';
     const parts = [h('h2', null, 'Submit a level'),
       h('p', { class: 'lead' }, 'Offer a level you built to the public library. The library takes Gunkata levels only: ones that use the enemies, colours or obstacles Gunkata adds to the game. The app packs it without the song and without anything of the game’s, checks it, and makes one file. You then attach that file to a submission on the library’s page. The maintainer plays every submission on a headset before it is added.'),
+      h('div', { class: 'panel', id: 'submit-make' }, h('p', null, h('strong', null, 'No level yet?'), ' A level is a ZIP that your AI coding assistant builds in the Gunkata repository. ',
+        button('How to make a level', () => show('make')))),
       h('h3', null, '1. The level'),
-      h('div', { class: 'row' }, button(draft.level_zip ? 'Choose another level…' : 'Choose the built level (.zip)…', chooseLevelZip, draft.level_zip ? 'plain' : 'action', form.working),
+      h('div', { class: 'row' }, button(form.reading ? 'Reading the level…' : draft.level_zip ? 'Choose another level…' : 'Choose the built level (.zip)…', chooseLevelZip, draft.level_zip ? 'plain' : 'action', busy() || form.reading),
         h('span', { class: 'mono muted' }, draft.level_zip)),
       form.title ? h('p', { id: 'submit-level' }, h('strong', null, form.title), ' · ' + View.clock(form.seconds)
         + ((form.requires || []).length ? ' · uses ' + form.requires.map(View.featureName).join(', ') : '')) : null];
@@ -941,8 +1302,9 @@
           ...input('licence_note', 'In your own words', 'For example: “I wrote and recorded this piece myself.” This is shown with the level.', { rows: '2' }),
           h('p', { class: 'small muted' }, 'The audio is stored at no more than 192 kbit/s. If the song is someone else’s and you have no permission, leave this off.')) : null,
         h('h3', null, '4. Check and make the file'),
-        h('div', { class: 'row' }, button(form.working ? 'Working…' : 'Check the level and make the submission file', prepareSubmission, 'action', form.working)),
-        form.working ? h('p', { 'aria-live': 'polite', id: 'submit-note' }, (form.note || 'Working') + '…') : null);
+        h('div', { class: 'row' }, button(working ? 'Working…' : 'Check the level and make the submission file', prepareSubmission, 'action', busy())),
+        busy() && !working ? h('p', { class: 'small muted' }, 'This can start when what is running now has finished (its progress is at the top of the window).') : null,
+        working || (state.job && state.job.kind === 'submit' && state.job.note) ? jobPanel('submit') : null);
     }
     if (form.error) parts.push(errorBox(form.error));
     if (result && !result.ok) {
@@ -966,6 +1328,7 @@
     }
     if (state.linkError) parts.push(errorBox(state.linkError));
     root.replaceChildren(...parts.filter(Boolean));
+    renderActivity();
   }
 
   // ---------------------------------------------------------------- Maintainer (hidden unless switched on in Settings)
@@ -995,7 +1358,8 @@
         item.ok ? h('p', null, h('span', { class: 'status ok' }, 'Passed every check when it was fetched.'))
           : h('div', { class: 'panel error' }, h('p', null, h('strong', null, 'It did not pass the checks:')),
             h('ul', null, item.problems.map((problem) => h('li', null, View.problemText(problem).text, h('div', { class: 'small muted' }, problem.message))))),
-        h('p', { class: 'small muted' }, 'On the headset it is listed as “REVIEW – ' + item.level.title + '”, so it cannot be mistaken for a library level. Accept or reject it with tools/review.py in the index repository.'));
+        h('p', { class: 'small muted' }, 'On the headset it is listed as “REVIEW – ' + item.level.title + '”, so it cannot be mistaken for a library level. Accept or reject it with tools/review.py in the index repository.'),
+        renderActivity());
     }
     const parts = [h('div', { class: 'row spread' }, h('h2', null, 'Maintainer'), button('Look again', loadMaintainer)),
       h('p', { class: 'lead' }, 'Submissions fetched with “python3 tools/review.py fetch N” in your clone of the index repository. Send one to your headset to play it before you accept it.')];
@@ -1010,6 +1374,7 @@
           h('td', null, button('Open', () => { state.review = item; if (!busy()) state.job = null; renderMaintainer(); }, 'action')))))));
     }
     root.replaceChildren(...parts);
+    renderActivity();
   }
 
   // ---------------------------------------------------------------- the welcome note and About
@@ -1077,16 +1442,21 @@
     const update = state.update || {};
     const updateNote = h('div', { id: 'update-note' });
     const checkNow = async () => {
-      updateNote.replaceChildren(h('p', { 'aria-live': 'polite' }, 'Looking…'));
+      if (state.updateChecking) return;
+      state.updateChecking = true;
+      state.updateCheckError = null;
+      renderSettings();
       try {
         state.update = await invoke('update_check');
         state.updateLater = '';
         renderBanner();
-        renderSettings();
       } catch (error) {
-        updateNote.replaceChildren(errorBox(error));
+        state.updateCheckError = error;
       }
+      state.updateChecking = false;
+      if (state.page === 'settings') renderSettings();
     };
+    if (state.updateCheckError) updateNote.replaceChildren(errorBox(state.updateCheckError));
     const maintainer = h('input', { type: 'checkbox', id: 'setting-maintainer', checked: !!settings.maintainer });
     maintainer.addEventListener('change', () => { settings.maintainer = maintainer.checked; });
     const refresh = async () => {
@@ -1102,20 +1472,6 @@
         notice.replaceChildren(h('div', { class: 'panel success' }, h('p', null, h('strong', null, 'Saved.'))));
       } catch (error) {
         notice.replaceChildren(errorBox(error));
-      }
-    };
-    const helper = state.overview.song_helper || {};
-    const helperNote = h('div');
-    const helperAction = async (action) => {
-      helperNote.replaceChildren(h('p', { 'aria-live': 'polite' }, 'Working…'));
-      try {
-        if (action === 'clear') await invoke('clear_song_cache');
-        else await invoke('song_helper', { action });
-        if (action === 'install') { settings.song_choice = 'helper'; await invoke('save_settings', { settings }); }
-        await refresh();
-        renderSettings();
-      } catch (error) {
-        helperNote.replaceChildren(errorBox(error));
       }
     };
     root.replaceChildren(
@@ -1138,19 +1494,7 @@
       h('h3', null, 'Your game'),
       h('div', { id: 'game-panel' }),
       h('h3', null, 'Song helper'),
-      h('div', { class: 'panel', id: 'helper-panel' },
-        h('div', { class: 'row spread' }, h('strong', null, 'yt-dlp'),
-          h('span', { class: 'status ' + (helper.found ? 'ok' : '') }, helper.found ? (helper.managed ? 'Installed by Gunkata' : 'Found on this computer') : 'Not installed')),
-        helper.found ? h('p', { class: 'mono muted' }, helper.path + '  (' + helper.version + ')') : null,
-        h('p', { class: 'small muted' }, 'A free program from the yt-dlp project, not part of Gunkata. With it, the app fetches each song from the link its level was built with. It is only installed when you ask. You are responsible for having the right to the audio you fetch.'),
-        h('div', { class: 'row' },
-          helper.found ? null : button('Install helper', () => helperAction('install'), 'action', helper.installable === false),
-          helper.found && helper.managed ? button('Update helper', () => helperAction('update')) : null,
-          helper.found && helper.managed ? button('Remove helper', () => helperAction('remove'), 'danger') : null),
-        helper.found && !helper.managed ? h('p', { class: 'small muted' }, 'This copy was not installed by Gunkata: update or remove it the way you installed it.') : null,
-        h('p', null, 'Fetched songs kept on this computer: ' + (state.overview.song_cache_files || 0) + ' (' + View.fileSize(state.overview.song_cache_bytes) + '). '),
-        h('div', { class: 'row' }, button('Clear fetched songs', () => helperAction('clear'), 'plain', !state.overview.song_cache_files)),
-        helperNote),
+      h('div', { class: 'panel', id: 'helper-panel' }),
       h('h3', null, 'Updates'),
       h('div', { class: 'panel', id: 'update-panel' },
         h('div', { class: 'row spread' }, h('strong', null, 'Gunkata ' + state.overview.version),
@@ -1161,14 +1505,84 @@
         update.supported === false ? h('p', { class: 'small muted' }, 'This is a development build: it does not update itself.') : null,
         h('p', { class: 'small muted', id: 'update-last' }, update.last_check ? 'Last looked: ' + new Date(update.last_check * 1000).toLocaleString() + '.' : 'Not looked yet.'),
         update.last_error ? h('p', { class: 'small', id: 'update-error' }, h('span', { class: 'status warn' }, 'The last look did not work: '), update.last_error) : null,
-        h('div', { class: 'row' }, button('Check now', checkNow, 'plain', update.supported === false || (update.phase && update.phase !== 'idle')),
+        h('div', { class: 'row' }, button(state.updateChecking || update.phase === 'checking' ? 'Looking…' : 'Check now', checkNow, 'plain', state.updateChecking || update.supported === false || (update.phase && update.phase !== 'idle')),
           update.available && update.phase === 'idle' ? button('Install and restart', installUpdate, 'action') : null),
         updateNote),
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
       h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the files made by “Submit a level”, and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
     renderGamePanel();
-    if (!state.modkit && !state.modkitError && state.serial) loadModkit();
+    renderHelperPanel();
+    renderActivity();
+    if (!state.modkit && !state.modkitError && !state.modkitChecking && state.serial) loadModkit();
+  }
+
+  // What the helper and the song cache are now, without touching what is typed in the fields of the Settings page.
+  async function refreshHelper() {
+    const fresh = await invoke('overview');
+    for (const key of ['song_helper', 'song_helper_home', 'song_cache_dir', 'song_cache_bytes', 'song_cache_files']) state.overview[key] = fresh[key];
+  }
+
+  // Installing and updating download a program: a job, with a bar and Cancel. Removing and clearing are done at once.
+  async function helperAction(action) {
+    if (busy() || state.helperBusy) return undefined;
+    state.helperError = null;
+    if (action === 'install' || action === 'update') {
+      helperJob(action, async () => {
+        if (action === 'install') {
+          await saveChoice('helper');
+          const manual = document.getElementById('setting-manual');
+          if (manual) manual.checked = false;
+        }
+        await refreshHelper();
+      }, (error) => { state.helperError = error; });
+      return undefined;
+    }
+    state.helperBusy = action;
+    renderHelperPanel();
+    try {
+      if (action === 'clear') await invoke('clear_song_cache');
+      else await invoke('song_helper', { action });
+      await refreshHelper();
+    } catch (error) {
+      state.helperError = error;
+    }
+    state.helperBusy = '';
+    return renderHelperPanel();
+  }
+
+  // Settings, "Song helper": what it is, its version, where it lives, and the songs it has fetched. Drawn on its
+  // own, like the game panel, so its progress does not reset what is typed in the fields above it.
+  function renderHelperPanel() {
+    const root = document.getElementById('helper-panel');
+    if (!root || !state.overview) return;
+    const about = state.overview;
+    const helper = about.song_helper || {};
+    const working = busy() && (state.job.kind === 'helper_install' || state.job.kind === 'helper_update');
+    const idle = !busy() && !state.helperBusy;
+    const showFolder = (path) => invoke('reveal', { path }).catch((error) => { state.helperError = error; renderHelperPanel(); });
+    root.replaceChildren(
+      h('div', { class: 'row spread' }, h('strong', null, 'yt-dlp'),
+        h('span', { class: 'status ' + (helper.found ? 'ok' : '') }, helper.found ? (helper.managed ? 'Installed by Gunkata' : 'Found on this computer') : 'Not installed')),
+      h('p', { class: 'small muted' }, 'A free program from the yt-dlp project, not part of Gunkata. With it, the app fetches each song from the link its level was built with. It is only installed when you ask. You are responsible for having the right to the audio you fetch.'),
+      helper.found ? h('p', { id: 'helper-version' }, 'Version ' + helper.version) : null,
+      helper.found ? h('p', { class: 'small', id: 'helper-where' }, 'Where it lives: ', h('span', { class: 'mono muted' }, helper.path),
+        helper.managed ? ' (in the app’s data folder, outside the app itself)' : '')
+        : h('p', { class: 'small muted', id: 'helper-where' }, helper.installable === false ? 'There is no helper for this kind of computer. If you install yt-dlp yourself, the app finds it.'
+          : 'When you install it, it is kept at ' + (about.song_helper_home || 'the app’s data folder') + ', outside the app itself.'),
+      h('div', { class: 'row' },
+        helper.found ? null : button(working ? 'Working…' : 'Install helper', () => helperAction('install'), 'action', !idle || helper.installable === false),
+        helper.found && helper.managed ? button(working ? 'Working…' : 'Update helper', () => helperAction('update'), 'plain', !idle) : null,
+        helper.found && helper.managed ? button(state.helperBusy === 'remove' ? 'Removing…' : 'Remove helper', () => helperAction('remove'), 'danger', !idle) : null,
+        helper.found && helper.managed ? button('Show its folder', () => showFolder(helper.path)) : null),
+      helper.found && !helper.managed ? h('p', { class: 'small muted' }, 'This copy was not installed by Gunkata: update or remove it the way you installed it (for example “brew upgrade yt-dlp”).') : null,
+      busy() && !working ? h('p', { class: 'small muted', id: 'helper-wait' }, 'The helper can be installed, updated or removed when what is running now has finished (its progress is at the top of the window).') : null,
+      jobPanel(['helper_install', 'helper_update']),
+      state.helperError ? errorBox(state.helperError) : null,
+      h('p', { id: 'song-cache' }, 'Fetched songs kept on this computer: ' + (about.song_cache_files || 0) + ' (' + View.fileSize(about.song_cache_bytes) + ').'),
+      h('p', { class: 'small muted' }, 'They are kept in ' + (about.song_cache_dir || 'the app’s data folder') + ', so a level you send again needs no second download.'),
+      h('div', { class: 'row' }, button(state.helperBusy === 'clear' ? 'Clearing…' : 'Clear fetched songs', () => helperAction('clear'), 'plain', !idle || !about.song_cache_files),
+        about.song_cache_files ? button('Show the folder', () => showFolder(about.song_cache_dir)) : null));
   }
 
   // Settings, "Your game": whether Gunkata is on it, where the backup is, and the way back to the original.
@@ -1179,21 +1593,24 @@
     const status = state.modkit;
     const kind = status && status.file.kind;
     const word = !status ? '' : { stock: 'Original game file: Gunkata is not set up', patched: 'Gunkata is set up', unknown: 'Unknown game file', missing: 'Game file missing' }[kind];
+    const original = View.originalNote(status);
+    const restoring = busy() && state.job.kind === 'restore';
     root.replaceChildren(h('div', { class: 'panel' },
       !state.serial ? h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device')))
-        : state.modkitError ? errorBox(state.modkitError, h('div', { class: 'row' }, button('Check again', loadModkit)))
+        : state.modkitError ? errorBox(state.modkitError, h('div', { class: 'row' }, button('Check again', loadModkit, 'plain', state.modkitChecking)))
         : !status ? h('p', { 'aria-live': 'polite' }, 'Checking the game file on the headset…')
         : h('div', null,
           h('div', { class: 'row spread' }, h('strong', null, 'Pistol Whip ' + status.game.version), h('span', { class: 'status ' + (kind === 'patched' ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
           h('p', { class: 'small muted' }, status.file.label + (status.file.features.length ? ': ' + status.file.features.map(View.featureName).join(', ') : '')),
-          h('p', { class: 'small muted' }, 'Backup of your original game file: ' + (status.backup_present ? 'on this computer, ' + status.backup_path : 'not made yet (it is made when Gunkata is set up)')
-            + '. About 1.5 GB. The app never deletes or overwrites it.')),
+          h('div', { id: 'original-note', class: original.elsewhere ? '' : 'small muted' }, original.lines.map((line) => h('p', null, line)))),
       ownershipBox(),
       h('div', { class: 'row' },
-        button('Restore original game', confirmRestore, 'danger', busy() || !status || !status.version_supported || !status.backup_present || kind === 'stock' || patchBlocked()),
+        button(restoring ? 'Working…' : 'Restore original game', confirmRestore, 'danger', busy() || !status || !status.version_supported || !original.restore || patchBlocked()),
         button('Open Setup', () => show('setup'), 'plain')),
-      h('p', { class: 'small muted' }, '“Restore original game” copies your own untouched game file back to the headset. Gunkata’s levels then stop working until you set it up again; the backup stays where it is.'),
+      status && kind === 'stock' ? h('p', { class: 'small muted' }, 'The headset has the original game file: there is nothing to restore.') : null,
+      status && original.restore ? h('p', { class: 'small muted' }, '“Restore original game” copies your own untouched game file back to the headset. Gunkata’s levels then stop working until you set it up again; the backup stays where it is.') : null,
       jobPanel('restore')));
+    renderActivity();
   }
 
   function showMaintainerTab() {
@@ -1204,11 +1621,15 @@
   // ---------------------------------------------------------------- updates: one small banner, never a dialog
 
   async function installUpdate() {
+    // The banner says "Downloading" from the click on; the backend's own figures follow.
+    if (state.update && state.update.phase === 'idle') state.update = Object.assign({}, state.update, { phase: 'downloading', downloaded: 0, total: null });
+    renderBanner();
     try {
       await invoke('update_install');
       state.update = await invoke('update_status');
     } catch (error) {
-      // Quiet: the reason is on the Settings page.
+      // Quiet: the reason is on the Settings page. The banner goes back to what the backend says.
+      try { state.update = await invoke('update_status'); } catch (again) { /* the banner keeps its last state */ }
     }
     renderBanner();
   }
@@ -1262,10 +1683,8 @@
       renderBanner();
       if (state.page === 'library') loadLibrary(true);
     });
-    tauri.event.listen('note', (event) => {
-      if (event.payload.kind === 'helper' && state.song) { state.song.note = event.payload.text; renderSongDialog(); }
-      if (event.payload.kind === 'submit' && state.submit.working) { state.submit.note = event.payload.text; if (state.page === 'submit') renderSubmit(); }
-    });
+    // A job the backend is still running (the window was reloaded): draw it, with its Cancel.
+    invoke('job_status').then((view) => { if (view && view.running && !state.job) adoptRunning(); }).catch(() => {});
     try {
       state.overview = await invoke('overview');
       state.serial = state.overview.settings.serial || '';

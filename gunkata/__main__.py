@@ -194,7 +194,7 @@ def _setup(args):
     path, count = setup(args.game_file, force=args.force)
     print(f"{count} enemy sequences of Pistol Whip {GAME_VERSION} saved to {path}")
     if not args.force:
-        print(f"The file is the {GAME_VERSION} original: that was the version check.")
+        print(f"The file is the {GAME_VERSION} original, or a Gunkata build of it: that was the version check.")
 
 
 def _setup_cost(game_file):

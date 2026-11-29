@@ -205,7 +205,7 @@ pub fn http_get_conditional(url: &str, limit: u64, held: Option<&Validators>) ->
         }
     }
     let response = request.call().map_err(|error| match error {
-        ureq::Error::Status(code, _) => err(if code == 404 { "not_found" } else { "fetch_failed" }, format!("{url} answered with HTTP {code}."), "Check the library address on the Settings page."),
+        ureq::Error::Status(code, _) => err(if code == 404 { "not_found" } else { "http_error" }, format!("{url} answered with HTTP {code}."), "Check the library address on the Settings page."),
         other => err("unreachable", format!("Could not reach {url}: {other}"), "Check your internet connection and the library address."),
     })?;
     if response.status() == 304 {
@@ -345,7 +345,7 @@ pub fn load_index_cached(source: &Source, cache: Option<&Path>) -> Result<(Index
         Source::Url { index, base } => match cache {
             Some(cache) => {
                 let (bytes, how) = fetch_cached(index, &cached_file(cache, base, "index.json"), MAX_INDEX)
-                    .map_err(|error| if error.code == "not_found" || error.code == "unreachable" { AppError { code: "fetch_failed".into(), ..error } } else { error })?;
+                    .map_err(|error| if ["not_found", "unreachable", "http_error"].contains(&error.code.as_str()) { AppError { code: "fetch_failed".into(), ..error } } else { error })?;
                 return parse_index(&bytes).map(|index| (index, how));
             }
             None => http_get(index, MAX_INDEX)?,
@@ -371,6 +371,80 @@ pub fn load_index_cached(source: &Source, cache: Option<&Path>) -> Result<(Index
         }
     };
     parse_index(&bytes).map(|index| (index, "fresh"))
+}
+
+/// The HTTP status in an error `http_get_conditional` made from a server's answer.
+fn status_of(error: &AppError) -> Option<u16> {
+    let digits = error.message.rsplit("HTTP ").next()?.trim_end_matches('.');
+    (error.code == "http_error" || error.code == "not_found").then(|| digits.parse().ok()).flatten()
+}
+
+/// Why a library on the web did not answer, in plain terms, each ending in something the person can do:
+/// `library_offline` (no connection), `library_not_there` (nothing at the address, yet) or
+/// `library_server_error` (the server answered with an error; the message carries its code).
+/// `public`: the address is the one built into the app, not one the person typed.
+pub fn plain_problem(error: AppError, public: bool) -> AppError {
+    let folder = "or use a folder of levels on this computer";
+    match error.code.as_str() {
+        "unreachable" => err("library_offline", "The level library could not be reached: this computer has no connection to it.",
+                             format!("Check the internet connection and try again, {folder}.")),
+        "not_found" if public => err("library_not_there", "The public level library is not available at its address yet.",
+                                     format!("It may not have opened yet. Try again later, {folder}.")),
+        "not_found" => err("library_not_there", "There is no level library at the address in Settings (the server answered HTTP 404).",
+                           format!("Check the address in Settings, {folder}.")),
+        "http_error" => err("library_server_error", format!("The level library's server answered with an error (HTTP {}).", status_of(&error).unwrap_or(0)),
+                            format!("That is a problem at its end, not yours. Try again in a little while, {folder}.")),
+        "fetch_failed" => err("library_offline", "The level library stopped answering part-way.", format!("Try again, {folder}.")),
+        _ => error,
+    }
+}
+
+/// What the Library page shows: the index, how it was had ("fresh", "unchanged", or "offline" for a saved copy),
+/// and, with a saved copy, why the library itself could not be read.
+pub struct Loaded {
+    pub index: Index,
+    pub how: &'static str,
+    pub problem: Option<AppError>,
+}
+
+/// Load the index for the Library page. When a library on the web cannot be read for any reason (no connection,
+/// nothing at the address, a server error, a damaged answer) and a copy from an earlier visit is kept, that copy
+/// is returned with the reason; without a copy, the reason is the error.
+pub fn load_index_saved(source: &Source, cache: &Path, public: bool) -> Result<Loaded> {
+    let Source::Url { index, base } = source else {
+        return load_index_cached(source, Some(cache)).map(|(index, how)| Loaded { index, how, problem: None });
+    };
+    let kept = cached_file(cache, base, "index.json");
+    let meta = kept.with_extension("meta.json");
+    let held: Option<Validators> = if kept.is_file() { std::fs::read_to_string(&meta).ok().and_then(|text| serde_json::from_str(&text).ok()) } else { None };
+    let held = held.filter(|held| !held.etag.is_empty() || !held.last_modified.is_empty());
+    let saved = || std::fs::read(&kept).ok().and_then(|bytes| parse_index(&bytes).ok());
+    let fresh = match http_get_conditional(index, MAX_INDEX, held.as_ref()) {
+        Ok(Fetched::NotModified) => match saved() {
+            Some(index) => return Ok(Loaded { index, how: "unchanged", problem: None }),
+            None => http_get_conditional(index, MAX_INDEX, None),
+        },
+        other => other,
+    };
+    let problem = match fresh {
+        Ok(Fetched::Body { bytes, etag, last_modified }) => match parse_index(&bytes) {
+            Ok(index) => {
+                if let Some(folder) = kept.parent() {
+                    std::fs::create_dir_all(folder).map_err(|error| io("Could not create the library cache", error))?;
+                }
+                write_atomic(&kept, &bytes)?;
+                write_atomic(&meta, serde_json::to_string(&Validators { etag, last_modified }).expect("validators serialise").as_bytes())?;
+                return Ok(Loaded { index, how: "fresh", problem: None });
+            }
+            Err(error) => error,
+        },
+        Ok(Fetched::NotModified) => err("fetch_failed", "The library did not send its index.", "Try again."),
+        Err(error) => plain_problem(error, public),
+    };
+    match saved() {
+        Some(index) => Ok(Loaded { index, how: "offline", problem: Some(problem) }),
+        None => Err(problem),
+    }
 }
 
 /// One level's rating: the mean of the 1 to 5 ratings on its thread, how many there are, and the thread.

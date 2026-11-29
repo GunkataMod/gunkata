@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { makePage } = require('./testdom.js');
 
-const PAGES = ['setup', 'device', 'library', 'installed', 'submit', 'maintainer', 'settings', 'about'];
+const PAGES = ['setup', 'device', 'library', 'installed', 'make', 'submit', 'maintainer', 'settings', 'about'];
 const LINK = 'https://www.youtube.com/watch?v=charted';
 const KIT = ['obstacleSet:Hidden', 'materials:Flat', 'materials:Paint', 'enemySet:Marines', 'enemySet:Programs'];
 // The backend's `modkit_status`: the original game file (Gunkata not set up), and a game with Gunkata on it.
@@ -62,18 +62,23 @@ async function boot(options) {
     overview: () => ({ welcome: firstLaunch && !welcomeGiven && (welcomeGiven = true), repository_url: 'https://github.com/owner/gunkata', tip_url: world.tipUrl,
       licences_url: 'https://github.com/owner/gunkata/blob/main/app/THIRD_PARTY.md',
       settings: world.settings, data_dir: '/data', adb: { found: true, help: [] }, public_library: true, version: world.version,
-      song_helper: world.helper, song_cache_bytes: 0, song_cache_files: 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'],
+      song_helper: world.helper, song_helper_home: '/data/tools/yt-dlp', song_cache_dir: '/data/song-cache',
+      song_cache_bytes: world.cacheBytes || 0, song_cache_files: world.cacheFiles || 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'],
       motd: world.motd, update_required: world.updateRequired, api_base: '', features: {} }),
     devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '1' }, help: [], supported_modkit_version: '1.6.0.2',
       devices: [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' }, ownership: world.ownership }] }),
     update_status: () => world.update,
     update_check: () => { if (world.nextUpdate) world.update = Object.assign({}, world.update, world.nextUpdate); return world.update; },
     update_install: () => { world.update = Object.assign({}, world.update, { phase: 'downloading', downloaded: 0, total: 1000 }); },
-    modkit_status: () => { if (world.modkitFails) throw world.modkitFails; return world.modkit; },
-    load_library: () => ({ format: 3, title: 'Test library', levels: world.levels, ratings: { levels: world.ratings }, how: 'fresh', has_pages: true }),
+    modkit_status: async () => { if (world.holdStatus) await world.holdStatus; if (world.modkitFails) throw world.modkitFails; return world.modkit; },
+    load_library: () => {
+      if (world.libraryFails) throw world.libraryFails;
+      return { format: 3, title: 'Test library', levels: world.levels, ratings: { levels: world.ratings }, how: world.libraryHow || 'fresh', has_pages: true, problem: world.libraryProblem || null };
+    },
     library_image: () => 'data:image/png;base64,',
     save_settings: (args) => { world.settings = Object.assign({}, args.settings); },
-    song_plan: (args) => {
+    song_plan: async (args) => {
+      if (world.hold) await world.hold;
       const entry = world.levels.concat(world.reviews.map((item) => item.level)).find((item) => item.slug === args.slug);
       const plan = { source_url: (entry.source && entry.source.url) || '', helper_found: false, file: '' };
       if (entry.audio_included) return Object.assign(plan, { mode: 'included' });
@@ -82,23 +87,46 @@ async function boot(options) {
       return Object.assign(plan, { mode: 'ask' });
     },
     song_helper: (args) => {
-      if (world.helperFails) throw { code: 'helper_checksum', message: 'The downloaded helper does not match the checksum.', hint: 'It was thrown away.' };
       if (args.action === 'remove') world.helper = { found: false, installable: true };
-      else world.helper = { found: true, path: '/data/tools/yt-dlp', version: args.action === 'update' ? '2026.12.24' : '2026.11.01', managed: true, installable: true };
       return world.helper;
     },
-    start_job: (args) => (args.kind === 'patch' ? ['Check the headset and the game version', 'Back up your original game file to this computer', 'Build the patched game file on this computer',
-      'Check the patched file', 'Stop the game and copy the patched file to the headset', 'Verify the copy on the headset']
-      : args.kind === 'restore' ? ['Check the headset and the game version', 'Check the backup of your original game file', 'Stop the game and copy the original file to the headset', 'Verify the copy on the headset']
-      : args.serial ? ['Get the level', 'Check the headset', 'Read the enemy movements from your game (once)', 'Get the song',
-      'Match the song and build the level', 'Copy the level to the headset', 'Check the copy'] : ['Get the level', 'Save the ZIP']),
+    // A job: the step names come back at once. The song helper and a submission finish by themselves a moment
+    // later, as their short jobs do, unless the test holds them (`holdJobs`) to look at the job while it runs.
+    start_job: (args) => {
+      if (world.running) throw { code: 'busy', message: 'Gunkata is still busy with the last thing you started.', hint: 'Its progress is shown at the top of the window, with a Cancel button.' };
+      world.running = args.kind;
+      const end = (payload) => setImmediate(() => { world.running = null; for (const handler of listeners['job-finished'] || []) handler({ payload: Object.assign({ kind: args.kind }, payload) }); });
+      if (args.kind === 'helper_install' || args.kind === 'helper_update') {
+        if (!world.holdJobs) {
+          if (world.helperFails) end({ ok: false, result: null, error: { code: 'helper_checksum', message: 'The downloaded helper does not match the checksum.', hint: 'It was thrown away.' } });
+          else {
+            world.helper = { found: true, path: '/data/tools/yt-dlp', version: args.kind === 'helper_update' ? '2026.12.24' : '2026.11.01', managed: true, installable: true };
+            end({ ok: true, result: world.helper, error: null });
+          }
+        }
+        return ['Getting the list of checksums', 'Downloading the helper', 'Checking that it runs'];
+      }
+      if (args.kind === 'submit') {
+        if (!world.holdJobs) end({ ok: true, result: world.submission, error: null });
+        return ['Reading the level', 'Listening to the song', 'Preparing the audio', 'Packing the level and drawing its preview pictures', 'Checking the level', 'Writing the submission file'];
+      }
+      return args.kind === 'patch' ? ['Check the headset and the game version', 'Back up your original game file to this computer', 'Build the patched game file on this computer',
+        'Check the patched file', 'Stop the game and copy the patched file to the headset', 'Verify the copy on the headset']
+        : args.kind === 'restore' ? ['Check the headset and the game version', 'Check the backup of your original game file', 'Stop the game and copy the original file to the headset', 'Verify the copy on the headset']
+        : args.serial ? ['Getting the level', 'Checking the headset', 'Reading the enemy movements from your game (once)', 'Getting the song',
+          'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying']
+        : ['Getting the level', 'Reading the enemy movements from your game (once)', 'Getting the song', 'Checking it is the right recording', 'Building the level', 'Saving the ZIP'];
+    },
+    job_status: () => (world.jobView || { kind: '', running: false, steps: [] }),
+    installed: () => world.installed || [],
+    remove_installed: (args) => { world.installed = (world.installed || []).filter((item) => item.name !== args.name); },
+    remove_older: (args) => { world.installed = (world.installed || []).filter((item) => !(item.older && item.stem === args.stem)); },
     cancel_job: () => {},
     open_url: () => {},
     reveal: () => {},
     clear_song_cache: () => {},
     review_list: () => world.reviews,
     submit_describe: () => { if (world.describeFails) throw world.describeFails; return { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] }; },
-    submit_prepare: () => world.submission,
   };
   const tauri = {
     core: { invoke: async (command, args) => {
@@ -109,7 +137,7 @@ async function boot(options) {
     dialog: { open: async () => { calls.push(['dialog.open', {}]); return world.picked; }, save: async () => '/out.zip', confirm: async () => true },
     event: { listen: (name, handler) => { (listeners[name] = listeners[name] || []).push(handler); } },
   };
-  const window = { __TAURI__: tauri, addEventListener: () => {} };
+  const window = { __TAURI__: tauri, addEventListener: () => {}, navigator: { clipboard: { writeText: async (text) => { world.clipboard = text; } } } };
   const context = vm.createContext({ window, document, console, setTimeout });
   for (const file of ['welcome.js', 'view.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context, { filename: file });
   await flush();
@@ -125,16 +153,30 @@ async function boot(options) {
       await found.click();
       await flush();
     },
-    emit: async (name, payload) => { for (const handler of listeners[name] || []) handler({ payload }); await flush(); },
+    emit: async (name, payload) => {
+      if (name === 'job-finished') world.running = null;
+      for (const handler of listeners[name] || []) handler({ payload });
+      await flush();
+    },
+    // Press without waiting for what the click leads to: for looking at the window while the backend has not answered.
+    tap: async (label, root) => {
+      const found = app.button(label, root);
+      assert.ok(found, 'a button "' + label + '"');
+      found.click();
+      await flush();
+    },
     commands: (name) => calls.filter((call) => call[0] === name).map((call) => call[1]),
+    // The jobs of one kind handed to the backend ("install" is a send or a save).
+    jobs: (kind) => calls.filter((call) => call[0] === 'start_job' && call[1].kind === kind).map((call) => call[1]),
+    activity: () => document.getElementById('activity'),
     openLevel: async (slug) => {
       const card = app.page('library').querySelectorAll('.card').find((node) => node.dataset.slug === slug);
       assert.ok(card, 'a card for ' + slug);
       await card.click();
       await flush();
     },
-    finish: (result) => app.emit('job-finished', Object.assign({ kind: 'install', ok: true, result: { message: 'Installed.', audio: {} }, error: null }, result)),
-    fail: (error) => app.emit('job-finished', { kind: 'install', ok: false, result: null, error }),
+    finish: (result) => { world.running = null; return app.emit('job-finished', Object.assign({ kind: 'install', ok: true, result: { message: 'Installed.', audio: {} }, error: null }, result)); },
+    fail: (error, kind) => { world.running = null; return app.emit('job-finished', { kind: kind || 'install', ok: false, result: null, error }); },
   };
   return app;
 }
@@ -160,8 +202,9 @@ test('with no helper, sending a level opens one dialog that offers both ways', a
   await app.press('Open link', manual);
   assert.deepEqual(app.commands('open_url'), [{ url: LINK }]);
   // The same dialog every time, until one way is chosen.
-  await app.press('Cancel', overlay);
+  await app.press('Close', overlay);
   assert.ok(!overlay.classList.contains('open'));
+  assert.equal(app.button('Send to headset').disabled, false, 'nothing is running: the button is back');
   await app.press('Send to headset');
   assert.ok(overlay.classList.contains('open') && overlay.querySelector('#song-helper-half'));
 });
@@ -171,10 +214,10 @@ test('choosing Install installs the helper once; later sends go straight through
   await app.openLevel('one');
   await app.press('Send to headset');
   await app.press('Install', app.overlay());
-  assert.deepEqual(app.commands('song_helper'), [{ action: 'install' }]);
+  assert.equal(app.jobs('helper_install').length, 1);
   assert.equal(app.world.settings.song_choice, 'helper');
   assert.ok(!app.overlay().classList.contains('open'));
-  const jobs = app.commands('start_job');
+  const jobs = app.jobs('install');
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].request.audio, '', 'no file: the backend fetches the song');
   assert.equal(jobs[0].request.slug, 'one');
@@ -185,9 +228,9 @@ test('choosing Install installs the helper once; later sends go straight through
   await app.openLevel('two');
   await app.press('Send to headset');
   assert.ok(!app.overlay().classList.contains('open'));
-  assert.equal(app.commands('start_job').length, 2);
+  assert.equal(app.jobs('install').length, 2);
   assert.equal(app.commands('dialog.open').length, 0);
-  assert.equal(app.commands('song_helper').length, 1, 'the helper is not installed twice');
+  assert.equal(app.jobs('helper_install').length, 1, 'the helper is not installed twice');
 });
 
 test('a failed helper install stays in the dialog and says why', async () => {
@@ -197,7 +240,8 @@ test('a failed helper install stays in the dialog and says why', async () => {
   await app.press('Install', app.overlay());
   assert.ok(app.overlay().classList.contains('open'));
   assert.match(app.overlay().querySelector('#song-helper-half').textContent, /does not match the checksum/);
-  assert.equal(app.commands('start_job').length, 0);
+  assert.equal(app.jobs('install').length, 0);
+  assert.equal(app.button('Install', app.overlay()).disabled, false, 'it can be tried again');
   assert.equal(app.world.settings.song_choice, '');
 });
 
@@ -290,8 +334,8 @@ test('each kind of fetch failure offers what helps', async () => {
     for (const label of absent) assert.equal(app.button(label, overlay), undefined, code + ': no ' + label);
     if (code === 'helper_outdated') {
       await app.press('Update the helper and try again', overlay);
-      assert.deepEqual(app.commands('song_helper'), [{ action: 'update' }]);
-      assert.equal(app.commands('start_job').length, 2, 'and the send starts again');
+      assert.equal(app.jobs('helper_update').length, 1);
+      assert.equal(app.jobs('install').length, 2, 'and the send starts again');
     }
   }
 });
@@ -323,18 +367,27 @@ test('a send shows one bar and a plain stage name; the figures stay out unless i
   const app = await boot({ helper: { found: true, managed: true, installable: true } });
   await app.openLevel('one');
   await app.press('Send to headset');
-  const progress = (step, state, detail) => app.emit('job-progress', { kind: 'install', step, total: 7, label: '', state, detail: detail || '' });
+  const progress = (step, state, detail, fraction) => app.emit('job-progress', { kind: 'install', step, total: 8, label: '', state, detail: detail || '', fraction: fraction == null ? null : fraction });
   for (const step of [1, 2, 3]) { await progress(step, 'running'); await progress(step, 'done', 'detail of step ' + step); }
   await progress(4, 'running');
-  await progress(4, 'note', 'Fetching the song: 50.0%');
-  const panel = app.page('library').querySelector('#send-panel');
+  let panel = app.page('library').querySelector('#send-panel');
+  assert.equal(panel.querySelector('.bar').getAttribute('aria-busy'), 'true', 'no size is known yet: the bar is drawn as working');
+  await progress(4, 'note', 'Fetching the song: 50.0%', 0.5);
+  panel = app.page('library').querySelector('#send-panel');
   assert.equal(panel.querySelectorAll('.bar').length, 1);
-  assert.equal(panel.querySelector('.bar').getAttribute('aria-valuenow'), '50');
-  assert.equal(panel.querySelector('#send-stage').textContent, 'Get the song (50.0%)…');
-  assert.ok(!panel.textContent.includes('detail of step'), 'no step list');
+  assert.equal(panel.querySelector('.bar').getAttribute('aria-valuenow'), '44', 'three of eight steps and half of the fourth');
+  assert.equal(panel.querySelector('.bar').getAttribute('aria-busy'), 'false', 'the download says how far it is: the bar follows it');
+  assert.equal(panel.querySelector('#send-stage').textContent, 'Getting the song (50.0%)…');
+  assert.ok(!panel.textContent.includes('detail of step'), 'the stages are named; their details stay out');
+  // Every stage is on screen by name, in order, with the one in hand marked.
+  assert.deepEqual(panel.querySelectorAll('li').map((node) => node.textContent).slice(3), ['Getting the song', 'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying']);
+  assert.deepEqual(panel.querySelectorAll('li').filter((node) => node.classList.contains('running')).map((node) => node.textContent), ['Getting the song']);
   await progress(4, 'done');
   await progress(5, 'running');
   await progress(5, 'done', 'It is the charted recording (rhythm match 0.98, tone match 1.00); it already lines up with the chart.');
+  await progress(7, 'running');
+  await progress(7, 'note', '2.0 MB of 4.0 MB', 0.5);
+  assert.equal(app.page('library').querySelector('#send-stage').textContent, 'Sending to headset… 2.0 MB of 4.0 MB');
   await app.finish({ result: { message: 'Installed. Start Pistol Whip on the headset.', audio: { sha256: 'abc', onset_score: 0.98 } } });
   const done = app.page('library').querySelector('#send-panel').textContent;
   assert.match(done, /Installed\. Start Pistol Whip/);
@@ -448,7 +501,7 @@ test('the submit page says what is wrong in plain words, or hands over the file 
   tags.value = 'neon, city';
   await tags.dispatch('input');
   await app.press('Check the level and make the submission file', root);
-  const draft = app.commands('submit_prepare')[0].draft;
+  const draft = app.jobs('submit')[0].draft;
   assert.equal(draft.source_url, LINK);
   assert.deepEqual(draft.tags, ['neon', 'city']);
   assert.equal(draft.include_audio, false);
@@ -507,9 +560,13 @@ test('Settings installs, updates and removes the helper, clears the song cache, 
   await app.press('Install helper', root);
   assert.equal(app.world.settings.song_choice, 'helper', 'installing it later switches fetching on');
   assert.match(root.querySelector('#helper-panel').textContent, /Installed by Gunkata/);
+  // Its version and where it lives are said, not only that it is there.
+  assert.equal(root.querySelector('#helper-version').textContent, 'Version 2026.11.01');
+  assert.match(root.querySelector('#helper-where').textContent, /Where it lives: \/data\/tools\/yt-dlp/);
   await app.press('Update helper', root);
+  assert.equal(root.querySelector('#helper-version').textContent, 'Version 2026.12.24');
   await app.press('Remove helper', root);
-  assert.deepEqual(app.commands('song_helper').map((call) => call.action), ['install', 'update', 'remove']);
+  assert.deepEqual([app.jobs('helper_install').length, app.jobs('helper_update').length, app.commands('song_helper').map((call) => call.action)], [1, 1, ['remove']]);
   assert.match(root.querySelector('#helper-panel').textContent, /Not installed/);
   const manual = root.querySelector('#setting-manual');
   manual.checked = true;
@@ -756,6 +813,26 @@ test('a refusal from the backend at install time is shown the same way; an unkno
   await damaged.document.getElementById('tab-settings').click();
   await flush();
   assert.ok(!damaged.button('Restore original game', damaged.page('settings')).disabled);
+
+  // A copy of the game file that was cut off leaves none on the headset. With the backup here, both ways back are offered.
+  const cutOff = await boot({ modkit: Object.assign({}, MODKIT, { file: { kind: 'missing', sha256: '', label: 'No game data file on the headset', features: [] } }),
+    ownership: Object.assign({}, BLOCKED, { reason: 'The game’s data file is not on the headset: a copy to the headset did not finish.',
+      checks: [{ id: 'installer', state: 'pass', detail: '' }, { id: 'game_file', state: 'fail', detail: '' }] }) });
+  await cutOff.document.getElementById('tab-setup').click();
+  await flush();
+  assert.match(cutOff.page('setup').querySelector('#game-state').textContent, /Game file missing/);
+  assert.match(cutOff.page('setup').querySelector('#game-missing').textContent, /did not finish.*Press “Patch my game” to copy it again/);
+  assert.ok(!cutOff.button('Patch my game', cutOff.page('setup')).disabled);
+  await cutOff.document.getElementById('tab-settings').click();
+  await flush();
+  assert.ok(!cutOff.button('Restore original game', cutOff.page('settings')).disabled);
+  // Without a backup here there is nothing to copy: neither button works, and the note says to reinstall.
+  const gone = await boot({ modkit: Object.assign({}, MODKIT, { backup_present: false, file: { kind: 'missing', sha256: '', label: 'No game data file on the headset', features: [] } }) });
+  await gone.document.getElementById('tab-setup').click();
+  await flush();
+  assert.equal(gone.page('setup').querySelector('#game-missing'), null);
+  assert.match(gone.page('setup').querySelector('#original-note').textContent, /data file is not on the headset.*install it again from the store/);
+  assert.ok(gone.button('Patch my game', gone.page('setup')).disabled);
 });
 
 // ---------------------------------------------------------------- Gunkata on the game: one guided setup
@@ -787,7 +864,10 @@ test('the first run is one guide: the welcome note, the headset, the game, then 
   assert.deepEqual(app.commands('start_job').map((call) => [call.kind, call.serial]), [['patch', 'Q1']]);
   await app.emit('job-progress', { kind: 'patch', step: 2, state: 'running', detail: '' });
   assert.equal(root.querySelector('#step-patch').querySelectorAll('li').length, 6, 'the six steps of the patch, as they run');
-  assert.ok(app.button('Patch my game', root).disabled && app.button('Cancel', root));
+  assert.ok(app.button('Working…', root).disabled && app.button('Cancel', root), 'the button says it is working, and Cancel is beside the steps');
+  assert.equal(app.button('Patch my game', root), undefined);
+  await app.press('Working…', root);
+  assert.equal(app.jobs('patch').length, 1, 'a second click starts nothing');
   await patched(app);
   assert.match(root.textContent, /Your game is patched/);
   assert.ok(root.querySelector('#step-patch').classList.contains('done'));
@@ -959,7 +1039,7 @@ test('a stock-game level is refused for submission, with why and how to rebuild 
   link.value = LINK;
   await link.dispatch('input');
   await app.press('Check the level and make the submission file', root);
-  assert.equal(app.commands('submit_prepare')[0].draft.level_version, '1.0.0');
+  assert.equal(app.jobs('submit')[0].draft.level_version, '1.0.0');
 });
 
 test('who the app is for is said on the welcome note and on the About page', async () => {
@@ -972,4 +1052,316 @@ test('who the app is for is said on the welcome note and on the About page', asy
   await app.document.getElementById('tab-about').click();
   await flush();
   assert.equal(app.page('about').querySelector('.audience').textContent, text);
+});
+
+// ---------------------------------------------------------------- every long action answers at once, and can be stopped
+
+function gate() {
+  let open;
+  const promise = new Promise((resolve) => { open = resolve; });
+  return { promise, open };
+}
+
+// No sentence on screen may point at a Cancel that is not there.
+function cancelIsThereWhenNamed(app) {
+  const text = app.document.body.textContent;
+  const names = /cancel it|or cancel|Cancel button/i.test(text);
+  const there = app.document.body.querySelectorAll('button').some((node) => /^Cancel/.test(node.textContent) && !node.disabled);
+  assert.ok(!names || there, 'the window names Cancel without showing one: ' + text.slice(0, 300));
+}
+
+test('"Send to headset" answers within the click: the button works, the stages are up, Cancel is there, and a second click starts nothing', async () => {
+  const app = await boot({ helper: { found: true, managed: true, installable: true, version: '1', path: '/data/tools/yt-dlp' } });
+  await app.openLevel('one');
+  const held = gate();
+  app.world.hold = held.promise;                 // the backend takes its time over the first question
+  const send = app.button('Send to headset');
+  send.click();                                  // not awaited: this is the state of the window right after the click
+  let root = app.page('library');
+  assert.equal(app.button('Send to headset', root), undefined);
+  assert.ok(app.button('Working…', root).disabled, 'the button became a disabled "Working…" at once');
+  let panel = root.querySelector('#send-panel');
+  assert.ok(panel, 'the progress panel is open before the backend has answered');
+  assert.deepEqual(panel.querySelectorAll('li').map((node) => node.textContent), ['Getting the level', 'Checking the headset', 'Reading the enemy movements from your game (once)',
+    'Getting the song', 'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying']);
+  assert.ok(panel.querySelector('.bar') && app.button('Cancel', panel), 'a bar and Cancel');
+  assert.ok(app.button('Use my own file…', root).disabled && app.button('Save as ZIP…', root).disabled, 'nothing else can be started beside it');
+  await flush();
+  // Clicking again, however it is done, does not start a second operation.
+  await app.button('Working…', root).click();
+  await send.click();
+  await flush();
+  assert.equal(app.commands('song_plan').length, 1);
+  assert.equal(app.jobs('install').length, 0);
+
+  // Cancelled before anything reached the headset: it says so, and when the backend answers at last nothing starts.
+  await app.press('Cancel', root.querySelector('#send-panel'));
+  assert.match(root.querySelector('#send-panel').textContent, /Cancelled\. Nothing was started\./);
+  assert.equal(app.button('Send to headset', root).disabled, false);
+  held.open();
+  app.world.hold = null;
+  await flush();
+  assert.equal(app.jobs('install').length, 0, 'the cancelled send did not go on behind the person’s back');
+
+  // Sent for real: one job, and while it runs the button stays "Working…".
+  await app.press('Send to headset', root);
+  assert.equal(app.jobs('install').length, 1);
+  assert.ok(app.button('Working…', root).disabled);
+  await app.button('Working…', root).click();
+  assert.equal(app.jobs('install').length, 1);
+  cancelIsThereWhenNamed(app);
+});
+
+test('a running job is on every page with its Cancel; cancelling stops it and is said plainly, not as an error', async () => {
+  const app = await boot({ helper: { found: true, managed: true, installable: true, version: '1', path: '/data/tools/yt-dlp' } });
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  assert.ok(app.activity().classList.contains('hidden'), 'on the level’s own page the panel is the progress; no second copy of it');
+  for (const tab of ['settings', 'installed', 'make', 'submit', 'about', 'device', 'setup']) {
+    await app.document.getElementById('tab-' + tab).click();
+    await flush();
+    const strip = app.activity();
+    assert.ok(!strip.classList.contains('hidden'), tab + ': the strip is shown');
+    assert.equal(strip.querySelector('#activity-title').textContent, 'Sending “Song one - Arena” to the headset');
+    assert.ok(app.button('Cancel', strip), tab + ': Cancel is on screen');
+    cancelIsThereWhenNamed(app);
+  }
+  // Nothing else starts meanwhile: the buttons that would are disabled, and say where the progress is.
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  assert.ok(app.button('Patch again', app.page('setup')).disabled);
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  assert.ok(app.button('Restore original game', app.page('settings')).disabled && app.button('Update helper', app.page('settings')).disabled);
+  assert.match(app.page('settings').querySelector('#helper-wait').textContent, /when what is running now has finished \(its progress is at the top of the window\)/);
+  await app.emit('job-progress', { kind: 'install', step: 7, total: 8, label: 'Sending to headset', state: 'running', detail: '', fraction: null });
+  assert.equal(app.activity().querySelector('#activity-stage').textContent, 'Sending to headset…');
+  await app.press('Cancel', app.activity());
+  assert.equal(app.commands('cancel_job').length, 1);
+  assert.ok(app.button('Stopping…', app.activity()).disabled);
+  await app.fail({ code: 'cancelled', message: 'Cancelled.', hint: '' });
+  const strip = app.activity();
+  assert.match(strip.textContent, /Cancelled\. Nothing half-made was kept\./);
+  assert.equal(strip.querySelector('#activity-error'), null, 'cancelling is not an error');
+  assert.equal(app.button('Cancel', strip), undefined);
+  // "Show" goes to where it happened; "Dismiss" clears the strip.
+  await app.press('Show', strip);
+  assert.deepEqual(current(app), ['library']);
+  assert.match(app.page('library').querySelector('#send-panel').textContent, /Cancelled/);
+  assert.equal(app.button('Send to headset', app.page('library')).disabled, false);
+});
+
+test('when the backend is busy with something this window lost, the window shows that job and its Cancel instead of a message', async () => {
+  const app = await boot({ helper: { found: true, managed: true, installable: true, version: '1', path: '/data/tools/yt-dlp' } });
+  app.world.running = 'patch';
+  app.world.jobView = { kind: 'patch', running: true, steps: [{ label: 'Check the headset and the game version', state: 'done', detail: '', fraction: null },
+    { label: 'Back up your original game file to this computer', state: 'running', detail: '0.50 GB of 1.52 GB', fraction: 0.33 }] };
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  const strip = app.activity();
+  assert.ok(!strip.classList.contains('hidden'));
+  assert.equal(strip.querySelector('#activity-title').textContent, 'Setting up Gunkata on your game');
+  assert.match(strip.querySelector('#activity-stage').textContent, /Back up your original game file to this computer… 0\.50 GB of 1\.52 GB/);
+  assert.ok(app.button('Cancel', strip));
+  assert.equal(app.page('library').querySelector('.error'), null, 'no "wait or cancel" message with nothing to press');
+  cancelIsThereWhenNamed(app);
+
+  // A window that starts while a job runs draws it straight away.
+  const reloaded = await boot({ running: 'install', jobView: { kind: 'install', running: true, steps: [{ label: 'Getting the level', state: 'running', detail: '', fraction: null }] } });
+  assert.ok(!reloaded.activity().classList.contains('hidden') && reloaded.button('Cancel', reloaded.activity()));
+});
+
+test('installing the helper and making a submission are jobs too: at once, with a bar that follows the download, and Cancel', async () => {
+  const app = await boot({ holdJobs: true });
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  const root = app.page('settings');
+  app.button('Install helper', root).click();
+  assert.ok(app.button('Working…', root.querySelector('#helper-panel')).disabled, 'at once');
+  await flush();
+  const panel = () => app.page('settings').querySelector('#helper-panel');
+  assert.deepEqual(panel().querySelectorAll('li').map((node) => node.textContent), ['Getting the list of checksums', 'Downloading the helper', 'Checking that it runs']);
+  await app.emit('job-progress', { kind: 'helper_install', step: 1, total: 3, label: '', state: 'done', detail: '', fraction: null });
+  await app.emit('job-progress', { kind: 'helper_install', step: 2, total: 3, label: '', state: 'running', detail: '', fraction: null });
+  await app.emit('job-progress', { kind: 'helper_install', step: 2, total: 3, label: '', state: 'note', detail: '17.0 of 34.0 MB: 50%', fraction: 0.5 });
+  assert.equal(panel().querySelector('.bar').getAttribute('aria-valuenow'), '50');
+  assert.equal(panel().querySelector('.bar').getAttribute('aria-busy'), 'false');
+  await app.press('Cancel', panel());
+  assert.equal(app.commands('cancel_job').length, 1);
+  await app.fail({ code: 'cancelled', message: 'Cancelled.', hint: 'Nothing was installed.' }, 'helper_install');
+  assert.match(panel().textContent, /Not installed/);
+  assert.match(panel().textContent, /Cancelled/);
+  assert.equal(app.button('Install helper', panel()).disabled, false);
+
+  // The same in the song dialog, where closing the dialog calls the install off.
+  await app.document.getElementById('tab-library').click();
+  await flush();
+  await app.openLevel('one');
+  await app.press('Send to headset');
+  await app.tap('Install', app.overlay());
+  assert.ok(app.button('Working…', app.overlay()).disabled && app.overlay().querySelector('#helper-progress'));
+  assert.ok(app.button('Cancel', app.overlay().querySelector('#helper-progress')));
+  assert.ok(app.button('Choose file…', app.overlay()).disabled);
+  await app.press('Cancel and close', app.overlay());
+  assert.equal(app.commands('cancel_job').length, 2);
+  assert.ok(!app.overlay().classList.contains('open'));
+
+  // A submission: the button works at once, the stages are named, and it can be stopped.
+  const submit = await boot({ holdJobs: true, picked: '/levels/mine.zip' });
+  await submit.document.getElementById('tab-submit').click();
+  await flush();
+  await submit.press('Choose the built level', submit.page('submit'));
+  const link = submit.page('submit').querySelector('#submit-source_url');
+  link.value = LINK;
+  await link.dispatch('input');
+  submit.button('Check the level and make the submission file', submit.page('submit')).click();
+  assert.ok(submit.button('Working…', submit.page('submit')).disabled);
+  await flush();
+  assert.ok(submit.page('submit').querySelector('#job-panel').textContent.includes('Packing the level and drawing its preview pictures'));
+  assert.ok(submit.button('Cancel', submit.page('submit')));
+  assert.equal(submit.jobs('submit').length, 1);
+  cancelIsThereWhenNamed(submit);
+});
+
+// ---------------------------------------------------------------- the library when it cannot be reached
+
+test('a library that cannot be reached says why, and offers Try again and a folder on this computer', async () => {
+  const offline = { code: 'library_offline', message: 'The level library could not be reached: this computer has no connection to it.',
+    hint: 'Check the internet connection and try again, or use a folder of levels on this computer.' };
+  const app = await boot({ libraryFails: offline, picked: '/shared/levels' });
+  let trouble = app.page('library').querySelector('#library-trouble');
+  assert.match(trouble.textContent, /could not be reached: this computer has no connection/);
+  assert.match(trouble.textContent, /Check the internet connection and try again/);
+  assert.ok(app.button('Try again', trouble) && app.button('Use a folder on this computer…', trouble) && app.button('Make a level', trouble));
+  assert.equal(app.button('Open Settings', app.page('library')), undefined, 'nothing sends the person off to hunt for a setting');
+  // Each reason is the backend's own plain sentence, the code included for a server error.
+  app.world.libraryFails = { code: 'library_server_error', message: 'The level library’s server answered with an error (HTTP 503).', hint: 'Try again in a little while, or use a folder of levels on this computer.' };
+  await app.press('Try again', trouble);
+  assert.match(app.page('library').querySelector('#library-trouble').textContent, /HTTP 503/);
+  app.world.libraryFails = { code: 'library_not_there', message: 'The public level library is not available at its address yet.', hint: 'It may not have opened yet. Try again later, or use a folder of levels on this computer.' };
+  await app.press('Try again', app.page('library'));
+  assert.match(app.page('library').querySelector('#library-trouble').textContent, /not available at its address yet/);
+
+  // "Use a folder on this computer" opens the folder picker and sets the library directly.
+  app.world.libraryFails = null;
+  await app.press('Use a folder on this computer…', app.page('library'));
+  assert.equal(app.commands('dialog.open').length, 1);
+  assert.equal(app.world.settings.index_source, '/shared/levels');
+  assert.equal(app.page('library').querySelector('#library-trouble'), null);
+  assert.equal(app.page('library').querySelectorAll('.card').length, 2);
+  assert.deepEqual(current(app), ['library'], 'without a trip through Settings');
+});
+
+test('a saved copy of the library stays on screen with a note, and a failed reload does not take the levels away', async () => {
+  const problem = { code: 'library_offline', message: 'The level library could not be reached: this computer has no connection to it.', hint: 'Check the internet connection and try again, or use a folder of levels on this computer.' };
+  const app = await boot({ libraryHow: 'offline', libraryProblem: problem });
+  const saved = app.page('library').querySelector('#library-saved');
+  assert.match(saved.textContent, /Showing a saved copy of the library\..*no connection/);
+  assert.ok(app.button('Try again', saved) && app.button('Use a folder on this computer…', saved));
+  assert.equal(app.page('library').querySelectorAll('.card').length, 2, 'the saved levels are shown');
+  // Reload: the button says so and cannot be pressed twice; when it fails, the levels stay.
+  const held = gate();
+  const real = app.world.libraryFails;
+  app.world.libraryFails = null;
+  app.world.libraryHow = 'fresh';
+  await app.press('Try again', saved);
+  assert.equal(app.page('library').querySelector('#library-saved'), null, 'back to the live library');
+  app.world.libraryFails = { code: 'library_server_error', message: 'The level library’s server answered with an error (HTTP 500).', hint: 'Try again in a little while.' };
+  await app.press('Reload', app.page('library'));
+  assert.match(app.page('library').querySelector('#library-trouble').textContent, /HTTP 500/);
+  assert.equal(app.page('library').querySelectorAll('.card').length, 2);
+  assert.ok(real === undefined && held);
+});
+
+// ---------------------------------------------------------------- making a level
+
+test('"Make a level" says what is needed, gives the repository and a starter prompt to copy, and leads to Submit', async () => {
+  const app = await boot();
+  await app.document.getElementById('tab-make').click();
+  await flush();
+  const root = app.page('make');
+  assert.match(root.querySelector('#make-needs').textContent, /AI coding assistant.*Claude Code or Codex/);
+  assert.match(root.querySelector('#make-needs').textContent, /Gunkata repository.*song.*link.*headset/);
+  assert.equal(root.querySelector('#make-steps').querySelectorAll('li').length, 4);
+  await app.press('Open the repository', root);
+  assert.deepEqual(app.commands('open_url'), [{ url: 'https://github.com/owner/gunkata' }]);
+  const box = root.querySelector('#make-prompt');
+  assert.equal(box.value, 'Clone https://github.com/owner/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <path or link>. '
+    + 'Theme: <describe the world>. Follow the workflow in the repository; my headset is connected.');
+  const song = root.querySelector('#make-song');
+  song.value = '~/Music/derezzed.mp3';
+  await song.dispatch('input');
+  const theme = root.querySelector('#make-theme');
+  theme.value = 'a neon grid chase';
+  await theme.dispatch('input');
+  assert.match(box.value, /for this song: ~\/Music\/derezzed\.mp3\. Theme: a neon grid chase\. /);
+  await app.press('Copy the prompt', root);
+  assert.equal(app.world.clipboard, box.value);
+  assert.match(root.querySelector('#make-copied').textContent, /Copied/);
+  assert.match(root.querySelector('#make-next').textContent, /listens to the song, drafts.*builds.*checks.*sends it to your headset.*asks how it played/);
+  await app.press('Submit it here', root);
+  assert.deepEqual(current(app), ['submit']);
+  // Submit, the first run and the empty states all lead here.
+  await app.press('How to make a level', app.page('submit'));
+  assert.deepEqual(current(app), ['make']);
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  assert.ok(app.button('Make a level', app.page('setup')));
+  await app.document.getElementById('tab-installed').click();
+  await flush();
+  assert.ok(app.button('Make a level', app.page('installed')), 'no levels on the headset yet');
+  const empty = await boot({ libraryFails: { code: 'no_library', message: 'There is no public level library yet.', hint: '' } });
+  assert.ok(empty.button('Make a level', empty.page('library')) && empty.button('Use a folder on this computer…', empty.page('library')));
+  assert.equal(empty.button('Try again', empty.page('library')), undefined, 'there is no address to try');
+});
+
+// ---------------------------------------------------------------- levels on the headset: one name, older copies tidied
+
+test('the Installed page marks older copies of a level and removes them in one go', async () => {
+  const copy = (name, older, location) => ({ name, location: location || 'mix', title: 'For The Emperor - Scrap Basilica', artist: '', mapper: 'Gunkata', requires: [],
+    stem: 'for-the-emperor-scrap-basilica', older });
+  const app = await boot({ installed: [copy('For The Emperor - Scrap Basilica', true), copy('Gunkata-for-the-emperor-scrap-basilica', false), copy('WhipFit-for-the-emperor-scrap-basilica-v14', true),
+    { name: 'Gunkata-derezzed-grid-pursuit', location: 'mix', title: 'Derezzed - Grid Pursuit', artist: '', mapper: '', requires: [], stem: 'derezzed-grid-pursuit', older: false }] });
+  await app.document.getElementById('tab-installed').click();
+  await flush();
+  const root = app.page('installed');
+  assert.equal(root.querySelectorAll('tr').length, 5);
+  assert.equal(root.querySelectorAll('button').filter((node) => node.textContent === 'Remove older versions of this level').length, 1, 'offered once, on the newest copy');
+  assert.match(root.textContent, /2 older copies are on the headset too/);
+  assert.equal(root.querySelectorAll('.status').filter((node) => node.textContent === 'Older copy').length, 2);
+  await app.press('Remove older versions of this level', root);
+  assert.deepEqual(app.commands('remove_older'), [{ serial: 'Q1', stem: 'for-the-emperor-scrap-basilica' }]);
+  assert.equal(app.page('installed').querySelectorAll('tr').length, 3);
+  assert.equal(app.button('Remove older versions of this level', app.page('installed')), undefined);
+  // Removing one level: the button says so and nothing else can be removed until the headset has answered.
+  await app.press('Remove', app.page('installed'));
+  assert.equal(app.commands('remove_installed').length, 1);
+});
+
+// ---------------------------------------------------------------- a game patched elsewhere
+
+test('a game that already has Gunkata but no original on this computer is set up, and the way back to the original is explained', async () => {
+  const elsewhere = Object.assign({}, PATCHED, { backup_present: false, original_elsewhere: true, file: Object.assign({}, PATCHED.file, { label: 'Mod kit with complete enemy sets and effects' }) });
+  const app = await boot({ modkit: elsewhere });
+  // Sending works as on any set-up game.
+  await app.openLevel('one');
+  assert.equal(app.page('library').querySelector('#kit-notice'), null);
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  const panel = app.page('settings').querySelector('#game-panel');
+  assert.match(panel.textContent, /Gunkata is set up/);
+  const note = panel.querySelector('#original-note').textContent;
+  assert.match(note, /Everything works: levels can be sent to this headset as it is/);
+  assert.match(note, /“Restore original game” is not available on this computer, because the original game file was not backed up here/);
+  assert.match(note, /on the computer that set Gunkata up/);
+  assert.match(note, /install it again from the store/);
+  assert.ok(app.button('Restore original game', panel).disabled);
+  // Setup shows the step as done, and does not offer a patch that could only fail.
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  const setup = app.page('setup');
+  assert.ok(setup.querySelector('#step-patch').classList.contains('done'));
+  assert.ok(app.button('Patch again', setup).disabled);
+  assert.match(setup.textContent, /There is nothing to do here: Gunkata is on your game/);
+  assert.ok(app.button('Open the library', setup));
 });

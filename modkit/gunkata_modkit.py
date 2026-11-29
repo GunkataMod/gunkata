@@ -5,7 +5,7 @@
     gunkata_modkit.py status  GAME.obb
     gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--gun-entry]
     gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR
-    gunkata_modkit.py sequences ORIGINAL.obb OUT.json
+    gunkata_modkit.py sequences GAME.obb OUT.json [--known-sha256 HASH]
 
 Everything it prints on stdout is one JSON object per line:
 
@@ -21,8 +21,11 @@ the game version, the kit version and the names a level can use. ``status`` name
 from its sha256: the original, a build listed in ``known_builds.json``, a build described
 by the JSON beside it, or unknown.
 
-``sequences`` reads the enemy sequence definitions out of the player's own original game file and
-writes them to ``OUT.json``, the cache that ``python3 -m gunkata setup`` writes. A level shared
+``sequences`` reads the enemy sequence definitions out of the player's own game file and writes them
+to ``OUT.json``, the cache that ``python3 -m gunkata setup`` writes. The file is the original or any
+build of the mod kit: the kit's patches do not touch the sequence database, so both give the same
+definitions. A build is recognised by its sha256 (``known_builds.json``, the JSON beside it, or
+``--known-sha256`` from a caller that keeps its own record of builds). A level shared
 without game data names its sequences; whoever installs it puts the definitions back from this file.
 The reading is done by ``gunkata/sequences.py``, the same code ``setup`` runs.
 
@@ -330,22 +333,23 @@ def cmd_sequences(args):
     reader = load_sequence_reader()
     progress('Reading the enemy sequences from your game file')
     try:
-        sequences, digest = reader.extract(original)
+        sequences, digest, kind = reader.extract_from(original, accept=tuple(args.known_sha256 or ()))
     except reader.ExtractionError as error:
         if 'UnityPy' in str(error):
             raise Refusal('missing_dependency', 'Reading the game file needs UnityPy (modkit/requirements.txt). '
                           'Nothing was written.') from error
         if 'not the game data' in str(error) or 'not the Pistol Whip game file' in str(error):
-            raise Refusal('not_original', f'This is not the original Pistol Whip {GAME_VERSION} game file, so its '
-                          'enemy sequences cannot be read. A file patched by the mod kit differs too: use the '
-                          'original. Nothing was written.') from error
+            raise Refusal('not_original', f'This is neither the original Pistol Whip {GAME_VERSION} game file nor a '
+                          'file Gunkata patched from it, so its enemy sequences cannot be read. Use the game file '
+                          'from your headset. Nothing was written.') from error
         raise Refusal('not_original', f'{error} Nothing was written.') from error
     os.makedirs(os.path.dirname(output), exist_ok=True)
-    contents = {'version': reader.FORMAT, 'source': {'data_sha256': digest, 'game_version': GAME_VERSION},
+    contents = {'version': reader.FORMAT, 'source': {'data_sha256': digest, 'game_version': GAME_VERSION,
+                                                     'read_from': kind},
                 'sequences': sequences}
     write_atomic(output, json.dumps(contents, ensure_ascii=False, separators=(',', ':')))
     return {'output': output, 'count': len(sequences), 'data_sha256': digest, 'game_version': GAME_VERSION,
-            'names': [sequence['name'] for sequence in sequences]}
+            'read_from': kind, 'names': [sequence['name'] for sequence in sequences]}
 
 
 def main(argv=None):
@@ -365,8 +369,11 @@ def main(argv=None):
     p.add_argument('out')
     p.add_argument('--work', required=True)
     p = commands.add_parser('sequences', help="Read the enemy sequences out of the player's own game file.")
-    p.add_argument('original', help='The original game file (.obb), or a data.unity3d taken out of it.')
+    p.add_argument('original', help='The game file (.obb), original or patched by the kit, or a data.unity3d '
+                                    'taken out of the original.')
     p.add_argument('out', help='Where to write the sequence cache (JSON).')
+    p.add_argument('--known-sha256', action='append', metavar='HASH',
+                   help='sha256 of a game file the caller knows to be a build of the kit (may be repeated).')
     args = parser.parse_args(argv)
     lines = _Lines()
     sys.stdout = lines

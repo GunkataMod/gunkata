@@ -77,7 +77,9 @@ def load():
             f"2b. Otherwise copy it off your headset first (USB, developer mode on):\n"
             f"     mkdir -p local-data && adb pull {OBB_ON_HEADSET} local-data/\n"
             f"     .venv/bin/python -m gunkata setup --game-file local-data/{OBB_NAME}\n"
-            f"setup refuses any file but the {GAME_VERSION} original, so its success is also the version check.\n"
+            f"setup takes the {GAME_VERSION} original or a file Gunkata patched from it (the game file on a headset\n"
+            f"that already has Gunkata works as it is) and refuses anything else, so its success is also the\n"
+            f"version check.\n"
             f"See CLAUDE.md, step 1.")
     return json.loads(path.read_text())['sequences']
 
@@ -294,17 +296,62 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def extract(game_file, *, force=False):
+KNOWN_BUILDS = 'known_builds.json'
+SIDECAR_TOOLS = ('gunkata-modkit', 'whipfit-modkit')
+
+
+def known_patched_builds():
+    """sha256 of every game file (OBB) a Gunkata mod kit is known to have built, from the kit's own list.
+
+    The list is `modkit/known_builds.json` in the repository; the frozen helper carries it beside this file.
+    """
+    here = Path(__file__).resolve().parent
+    for path in (here / KNOWN_BUILDS, here.parent / 'modkit' / KNOWN_BUILDS):
+        try:
+            entries = json.loads(path.read_text(encoding='utf-8'))['files']
+        except (OSError, ValueError, KeyError):
+            continue
+        return {entry['sha256'] for entry in entries
+                if entry.get('kind') == 'patched' and entry.get('game_version') == GAME_VERSION}
+    return set()
+
+
+def _built_here(game_file, digest):
+    """The JSON the mod kit writes beside a file it built says this is that file."""
+    try:
+        record = json.loads(Path(str(game_file) + '.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(record, dict) and record.get('tool') in SIDECAR_TOOLS
+            and record.get('output_sha256') == digest and record.get('game_version') == GAME_VERSION)
+
+
+def extract(game_file, *, force=False, accept=()):
     """Read the sequence dictionary from the game's OBB (or from a `data.unity3d` taken out of it).
+
+    The file may be the 1.6.0.2 original or any game file a Gunkata mod kit built from it: the kit's
+    patches add meshes, materials and enemy sets and leave the sequence database as it was
+    (tests/test_sequences.py reads both and compares). A patched file is recognised by its sha256:
+    the kit's list of known builds, the JSON the kit wrote beside it, or a hash given in `accept`.
 
     Returns (sequences, sha256 of data.unity3d). Nothing is written and the game file is not changed.
     """
+    return _extract(game_file, force=force, accept=accept)[:2]
+
+
+def extract_from(game_file, *, force=False, accept=()):
+    """Like `extract`, and also says what the file was: 'original', 'patched' or 'forced'."""
+    return _extract(game_file, force=force, accept=accept)
+
+
+def _extract(game_file, *, force, accept):
     game_file = Path(game_file).expanduser()
     if not game_file.is_file():
         raise ExtractionError(f'No such file: {game_file}')
     with tempfile.TemporaryDirectory(prefix='gunkata-setup-') as folder:
         data_file = game_file
-        if zipfile.is_zipfile(game_file):
+        packed = zipfile.is_zipfile(game_file)
+        if packed:
             data_file = Path(folder) / 'data.unity3d'
             with zipfile.ZipFile(game_file) as archive:
                 if DATA_NAME not in archive.namelist():
@@ -313,24 +360,33 @@ def extract(game_file, *, force=False):
                     for block in iter(lambda: source.read(1 << 22), b''):
                         target.write(block)
         digest = _sha256(data_file)
-        if digest != DATA_SHA256 and not force:
-            raise ExtractionError(
-                f'This is not the game data of Pistol Whip {GAME_VERSION} (sha256 {digest[:12]}…). The sequence '
-                f'layouts are known for that version only. A file patched by the mod kit also differs: use your '
-                f'saved original. --force tries anyway; every structure is still checked as it is read.')
+        kind = 'original'
+        if digest != DATA_SHA256:
+            kind = 'forced'
+            if packed:
+                whole = _sha256(game_file)
+                if whole in known_patched_builds() or whole in set(accept) or _built_here(game_file, whole):
+                    kind = 'patched'
+            if kind == 'forced' and not force:
+                raise ExtractionError(
+                    f'This is not the game data of Pistol Whip {GAME_VERSION} (sha256 {digest[:12]}…), nor a game '
+                    f'file a Gunkata mod kit built from it. The sequence layouts are known for that version only. '
+                    f'Use the game file from your headset or your saved original. --force tries anyway; every '
+                    f'structure is still checked as it is read.')
         try:
-            return _read(_GameData(data_file)), digest
+            return _read(_GameData(data_file)), digest, kind
         except (struct.error, KeyError, IndexError, UnicodeDecodeError) as error:
             raise ExtractionError(f'The game data does not have the layout of {GAME_VERSION}: {error!r}') from error
 
 
 def setup(game_file, *, force=False):
     """Extract the sequences and write the local cache. Returns (cache path, number of sequences)."""
-    sequences, digest = extract(game_file, force=force)
+    sequences, digest, kind = extract_from(game_file, force=force)
     path = cache_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     contents = {'version': FORMAT,
-                'source': {'data_sha256': digest, 'game_version': GAME_VERSION if digest == DATA_SHA256 else 'unknown'},
+                'source': {'data_sha256': digest, 'game_version': GAME_VERSION if kind != 'forced' else 'unknown',
+                           'read_from': kind},
                 'sequences': sequences}
     path.write_text(json.dumps(contents, ensure_ascii=False, separators=(',', ':')))
     return path, len(sequences)

@@ -9,7 +9,9 @@ on a headset. Every call is appended to FAKE_ADB_HOME/calls.log.
 state.json:
   {"devices": [{"serial": "QUEST1", "state": "device", "model": "Quest_3", "product": "eureka",
                 "version": "1.6.0.2",           # Pistol Whip version, null when not installed
-                "corrupt_push": false}]}        # true: pushed files arrive one byte short
+                "corrupt_push": false,          # true: pushed files arrive one byte short
+                "drop_push": false}]}           # true: a push is cut off part-way (a pulled cable). As a real headset
+                                                # does, the device then deletes what had arrived: no file is left.
 
 Without more keys the device answers like the reference copy: a Quest 3 with the game installed by the
 Meta Quest Store (tools/read_game_identity.py printed these values for a purchased copy). Optional keys:
@@ -132,6 +134,10 @@ pm() {{ if [ "$1 $2 $3" = "list packages -i" ]; then {('echo "package:' + PACKAG
         target = local(args[2])
         if not target.parent.is_dir():
             print(f"adb: error: failed to copy: remote couldn't create file: No such file or directory", file=sys.stderr)
+            return 1
+        if device.get('drop_push'):
+            # Seen on a Quest 3: adbd unlinks the file it was writing when the copy stops, and adb says nothing useful.
+            target.unlink(missing_ok=True)
             return 1
         data = Path(args[1]).read_bytes()
         target.write_bytes(data[:-1] if device.get('corrupt_push') else data)

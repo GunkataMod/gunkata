@@ -111,3 +111,14 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 .banner .notes { white-space: pre-wrap; margin: 10px 0 2px; max-height: 220px; overflow-y: auto; color: var(--muted); font-size: 13px; }
 .banner .motd { color: var(--muted); }
 .reason { font-size: 13px; color: var(--muted); }
+.activity { position: sticky; top: -26px; z-index: 5; background: #1b2530; border: 1px solid #35506b; border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; max-width: 980px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.activity .row { margin: 0; }
+.activity p { margin: 4px 0; }
+.bar .fill.working { background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, .45) 50%, transparent 100%); background-size: 60px 100%; background-repeat: no-repeat; animation: working 1.1s linear infinite; }
+@keyframes working { from { background-position: -60px 0; } to { background-position: calc(100% + 60px) 0; } }
+@media (prefers-reduced-motion: reduce) { .bar .fill.working { animation: none; } }
+.steps.compact li { padding-top: 3px; padding-bottom: 3px; border-top: 0; color: var(--muted); }
+.steps.compact li.running, .steps.compact li.done { color: var(--text); }
+.steps.compact li.running { font-weight: 600; }
+.tidy { margin-top: 6px; }
+#make-prompt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }

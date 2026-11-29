@@ -96,6 +96,12 @@ fn load_state(data: &Path) -> State {
     std::fs::read_to_string(paths(data).state).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
+/// The sha256 of the patched file this computer built, when the file is still here and the app recorded it as checked.
+pub fn built_copy(data: &Path) -> Option<String> {
+    let state = load_state(data);
+    (state.verified && !state.built_sha256.is_empty() && paths(data).built.is_file()).then_some(state.built_sha256)
+}
+
 fn save_state(data: &Path, state: &State) -> Result<()> {
     write_atomic(&paths(data).state, serde_json::to_string_pretty(state).expect("serialise").as_bytes())
 }
@@ -114,7 +120,7 @@ pub struct GameFile {
 pub fn game_file(adb: &Adb, data: &Path) -> Result<GameFile> {
     let stat = adb.shell_status(&format!("stat -c '%s %Y' {}", quote(OBB_PATH)), QUICK)?;
     if !stat.ok {
-        return Ok(GameFile { kind: "missing".into(), sha256: String::new(), label: "No game file on the headset".into(), features: Vec::new() });
+        return Ok(GameFile { kind: "missing".into(), sha256: String::new(), label: "No game data file on the headset".into(), features: Vec::new() });
     }
     let key = format!("{} {}", adb.serial.clone().unwrap_or_default(), stat.stdout.trim());
     let cache_path = paths(data).hash_cache;
@@ -175,7 +181,7 @@ pub fn not_ready(file: &GameFile, missing: &[String]) -> crate::error::AppError 
     }
     let names: Vec<String> = missing.iter().map(|feature| feature_name(feature)).collect();
     err("needs_kit_update", format!("This level needs a newer Gunkata than the one on your game. Missing: {}.", names.join(", ")),
-        format!("Choose \"Update Gunkata on your game\": it is built again from the backup of your original on this computer. (On the headset now: {}.) Nothing was copied.", file.label))
+        format!("Choose \"Update Gunkata on your game\": it is built again from your original game file. (On the headset now: {}.) Nothing was copied.", file.label))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,6 +191,9 @@ pub struct Status {
     pub version_supported: bool,
     pub file: GameFile,
     pub backup_present: bool,
+    /// Gunkata is on the game but the original was not backed up on this computer (it was set up from another one):
+    /// everything works, except "Restore original game" and building Gunkata again.
+    pub original_elsewhere: bool,
     pub backup_path: String,
     pub built_present: bool,
     /// The helper that builds the patch answers. `patcher_problem` says why not.
@@ -200,9 +209,11 @@ pub fn status(env: &Env, adb: &Adb) -> Result<Status> {
     let paths = paths(&env.data);
     let supported = supported_version();
     let kit = helper_version(env);
+    let file = game_file(adb, &env.data)?;
     Ok(Status {
         version_supported: game.version == supported, supported_version: supported, game,
-        file: game_file(adb, &env.data)?, backup_present: paths.backup.is_file(),
+        original_elsewhere: file.kind == "patched" && !paths.backup.is_file(),
+        file, backup_present: paths.backup.is_file(),
         backup_path: paths.backup.to_string_lossy().to_string(), built_present: paths.built.is_file(),
         patcher_found: kit.is_ok(), patcher_version: kit.as_ref().map(|kit| kit.kit_version.clone()).unwrap_or_default(),
         patcher_problem: kit.err().map(|error| error.message).unwrap_or_default(),
@@ -243,7 +254,7 @@ pub(crate) fn run_helper(env: &Env, args: &[&std::ffi::OsStr], timeout: Duration
             _ => {}
         }
     };
-    let output = proc::run(&mut command, Limits { timeout: Some(timeout), cancel, on_line: Some(&on_line) })?;
+    let output = proc::run(&mut command, Limits { timeout: Some(timeout), cancel, on_line: Some(&on_line), on_tick: None })?;
     let Some(result) = result.into_inner() else {
         return Err(err("patcher_failed", format!("The patcher stopped without an answer: {}", output.last_line()),
                        "Nothing on the headset was changed. Try again; if it repeats, download the app again."));
@@ -253,9 +264,9 @@ pub(crate) fn run_helper(env: &Env, args: &[&std::ffi::OsStr], timeout: Duration
     } else {
         let code = result["code"].as_str().unwrap_or("failed");
         let hint = match code {
-            "not_original" => "Nothing on the headset was changed. The backup on this computer is not the file the kit patches.",
+            "not_original" => "Nothing on the headset was changed. The backup on this computer is not the file the kit patches: move it somewhere else, then patch again from a headset that has the original game (reinstall Pistol Whip from the store to get it).",
             "no_space" => "Free some space on this computer and run it again. Nothing on the headset was changed.",
-            _ => "Nothing on the headset was changed.",
+            _ => "Nothing on the headset was changed. Run it again; if it repeats, download the app again.",
         };
         let code = if ["not_original", "no_space"].contains(&code) { format!("patcher_{code}") } else { "patcher_failed".to_string() };
         Err(err(&code, format!("The patcher refused: {}", result["message"].as_str().unwrap_or("no reason given")), hint))
@@ -285,6 +296,10 @@ fn sidecar(file: &Path) -> PathBuf {
 }
 
 /// Steps 1 of both jobs: a usable headset with exactly the supported game version.
+///
+/// The game's data file may be absent. A copy to the headset that is cut off (a pulled cable, a headset that
+/// switches off) leaves no file at all: the headset deletes what had arrived. Patching and restoring are how the
+/// file is put back, so they must run then; each refuses later, in its own step, when this computer has nothing to copy.
 fn check_headset(adb: &Adb) -> Result<device::GameInfo> {
     let game = device::require_game(adb)?;
     let wanted = supported_version();
@@ -292,10 +307,6 @@ fn check_headset(adb: &Adb) -> Result<device::GameInfo> {
         return Err(err("unsupported_game_version",
                        format!("The headset has Pistol Whip {}; the mod kit is made for {wanted} only.", game.version),
                        "Nothing was changed. Gunkata's levels need the kit, so they cannot be used with this game version until a kit for it is released: look for an update of the app."));
-    }
-    if !game.game_file {
-        return Err(err("no_game_file", "The game's data file is not where it should be on the headset.",
-                       "Start Pistol Whip once so it finishes installing, then try again. Nothing was changed."));
     }
     Ok(game)
 }
@@ -318,6 +329,40 @@ fn checked_backup(data: &Path) -> Result<Option<String>> {
         Err(err("backup_damaged", format!("The backup at {} is not the original game file (sha256 {hash}).", backup.display()),
                 "The app will not use it and will not delete it. Move it somewhere else yourself; if the headset still has the original game file, the next run makes a fresh backup. Otherwise reinstall Pistol Whip from the store."))
     }
+}
+
+/// The two ways back to the original game file when this computer never backed it up.
+pub const WAYS_TO_THE_ORIGINAL: &str = "To get the original back: use \"Restore original game\" on the computer that set Gunkata up (its backup is there), or uninstall Pistol Whip on the headset and install it again from the store (the game's cloud save keeps your scores), then start it once.";
+
+/// Building needs the original, and neither this computer nor the headset has it.
+fn no_original(on_device: &GameFile) -> crate::error::AppError {
+    if on_device.kind == "missing" {
+        err("no_game_file", "The game's data file is not on the headset, and this computer has no backup of it.",
+            "Nothing was changed. If Pistol Whip was only just installed, start it once so it finishes installing. Otherwise uninstall it on the headset and install it again from the store (the game's cloud save keeps your scores), start it once, then run this again.")
+    } else if on_device.kind == "patched" {
+        err("no_original", "Your game already has Gunkata, but this computer has no backup of the original game file to build it again from.",
+            format!("Nothing was changed, and levels can be sent to this headset as it is ({}). Building Gunkata again is only needed for an update. {WAYS_TO_THE_ORIGINAL} After that, press this button again.", on_device.label))
+    } else {
+        err("no_original", "The game file on the headset is not the original, and this computer has no backup of the original.",
+            "Nothing was changed. Uninstall Pistol Whip on the headset and install it again from the store (the game's cloud save keeps your scores), start it once, then run this again.")
+    }
+}
+
+/// What to do after a copy of the game file to the headset stopped part-way. `again` names the button to press.
+pub fn interrupted_hint(again: &str) -> String {
+    format!("The game has no complete data file now and will not start until the copy has finished. Check the cable, wake the headset and press \"{again}\" again: \
+             it carries on with the copy, and nothing that was already done is repeated. The backup of your original game file on this computer is untouched.")
+}
+
+/// Copy a game file to the headset, showing how far it is. Not cancellable: a game file that is half copied would not start.
+/// A copy that fails says what that means for the game and how to finish it (`again` is the button that does).
+fn push_game_file(adb: &Adb, local: &Path, job: &Job, again: &str) -> Result<()> {
+    let report = |have: u64, total: u64| job.portion(&format!("{} of {}", crate::install::size_text(have), crate::install::size_text(total)), have, total);
+    adb.push_watched(local, OBB_PATH, &crate::adb::Watch { cancel: None, on_bytes: Some(&report) }).map_err(|mut error| {
+        error.message = format!("The copy of the game file to the headset did not finish. {}", error.message);
+        error.hint = interrupted_hint(again);
+        error
+    })
 }
 
 pub const PATCH_STEPS: [&str; 6] = [
@@ -353,17 +398,18 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
         done((file, kit), detail)
     })?;
 
-    let original = job.step(|_| {
+    let original = job.step(|job| {
         if let Some(hash) = checked_backup(data)? {
             return skipped(hash, format!("Already backed up: {}", paths.backup.display()));
         }
         if on_device.kind != "stock" {
-            return Err(err("no_original",
-                           "The game file on the headset is not the original, and this computer has no backup of the original.",
-                           "Nothing was changed. Uninstall and reinstall Pistol Whip from the store (your scores are kept by the game's cloud save), start it once, then run this again."));
+            return Err(no_original(&on_device));
         }
         let partial = paths.backup.with_extension("obb.part");
-        adb.pull(OBB_PATH, &partial)?;
+        let watch = crate::adb::Watch { cancel: Some(job.cancel_flag()), on_bytes: Some(&|have, total| {
+            job.portion(&format!("{} of {}", crate::install::size_text(have), crate::install::size_text(total)), have, total)
+        }) };
+        adb.pull_watched(OBB_PATH, &partial, &watch)?;
         let hash = sha256_file(&partial)?;
         if hash != on_device.sha256 {
             let _ = std::fs::remove_file(&partial);
@@ -443,19 +489,19 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
     })?;
 
     let already = on_device.sha256 == built;
-    job.step(|_| {
+    job.step(|job| {
         if already {
             return skipped((), "The headset already has this file.");
         }
         check_headset(adb)?;
         device::stop_game(adb)?;
-        adb.push(&paths.built, OBB_PATH)?;
+        push_game_file(adb, &paths.built, job, "Patch my game")?;
         done((), "Copied.")
     })?;
 
     job.step(|_| {
         device::verify_remote(adb, OBB_PATH, &built).map_err(|mut error| {
-            error.hint = "The game may not start until this is fixed. Run \"Patch my game\" again to copy the file again, or \"Restore original game\" in Settings.".into();
+            error.hint = "The game may not start until this is fixed. Press \"Patch my game\" again to copy the file again, or use \"Restore original game\" in Settings.".into();
             error
         })?;
         done((), format!("sha256 {built} on the headset."))
@@ -482,16 +528,17 @@ pub fn restore(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
     })?;
     let original = job.step(|_| match checked_backup(data)? {
         Some(hash) => done(hash, format!("{} is the original.", paths.backup.display())),
-        None if on_device.kind == "stock" => Err(err("already_stock", "The headset already has the original game file.", "There is nothing to restore.")),
-        None => Err(err("no_backup", "This computer has no backup of your original game file.",
-                        "Uninstall and reinstall Pistol Whip from the store to get the original back.")),
+        None if on_device.kind == "stock" => Err(err("already_stock", "The headset already has the original game file.",
+                                                     "There is nothing to restore. Set Gunkata up on the Setup page when you want its levels.")),
+        None => Err(err("no_backup", "This computer has no backup of your original game file, so it cannot put it back.",
+                        format!("Nothing was changed. {WAYS_TO_THE_ORIGINAL}"))),
     })?;
-    job.step(|_| {
+    job.step(|job| {
         if on_device.sha256 == original {
             return skipped((), "The headset already has the original.");
         }
         device::stop_game(adb)?;
-        adb.push(&paths.backup, OBB_PATH)?;
+        push_game_file(adb, &paths.backup, job, "Restore original game")?;
         done((), "Copied.")
     })?;
     job.step(|_| {

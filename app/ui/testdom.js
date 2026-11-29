@@ -111,7 +111,10 @@ function makePage(pages) {
   const banner = document.createElement('div');
   banner.className = 'banner hidden';
   banner.setAttribute('id', 'update-banner');
-  document.body.append(nav, banner, main, chip, overlay, welcome);
+  const activity = document.createElement('div');
+  activity.className = 'activity hidden';
+  activity.setAttribute('id', 'activity');
+  document.body.append(nav, banner, activity, main, chip, overlay, welcome);
   return document;
 }
 

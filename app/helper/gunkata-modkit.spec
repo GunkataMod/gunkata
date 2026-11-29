@@ -50,11 +50,17 @@ exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name='gunkata-modkit
 # app's "Submit a level" page. It shares the Python, numpy and Pillow above. tools/preview_scene.py (the
 # preview frames) and gunkata/scene.py (the "inspect" check) are loaded from their paths, so they travel as data
 # and what they import is named here. No ffmpeg is included: the app computes the audio fingerprint itself.
+# tools/enemy_models.py draws the kit's own enemy models into those frames: it travels the same way, and the kit
+# modules it builds them with (geometry only, no UnityPy) are named for this program too.
 share = Analysis(
     [os.path.join(ROOT, 'tools', 'share_level.py')],
+    pathex=[KIT],
     datas=[(os.path.join(ROOT, 'tools', 'preview_scene.py'), '.'), (os.path.join(ROOT, 'tools', 'target_pose.py'), '.'),
-           (os.path.join(ROOT, 'gunkata', 'scene.py'), '.')],
-    hiddenimports=['numpy', 'PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'argparse', 'collections', 'dataclasses',
+           (os.path.join(ROOT, 'tools', 'enemy_models.py'), '.'), (os.path.join(ROOT, 'gunkata', 'scene.py'), '.')],
+    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pinned_models', 'pinned_models.imperium',
+                   'pinned_models.modelkit', 'functools', 'struct', 'hashlib', 'copy', 'time', 'shutil',
+                   'importlib.util',
+                   'numpy', 'PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'argparse', 'collections', 'dataclasses',
                    'itertools', 'json', 'math', 'os', 'subprocess', 'pathlib', 'zipfile', 're', 'urllib.parse'],
     excludes=EXCLUDED,
     noarchive=False,

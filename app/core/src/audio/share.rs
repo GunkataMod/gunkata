@@ -177,6 +177,25 @@ fn as_number(value: &Value) -> f64 {
 
 /// Compare the player's audio with a packed level; with `output`, also write the playable ZIP there.
 pub fn run(folder: &Path, audio: &Path, output: Option<&Path>, options: &Options) -> Result<Report> {
+    let matched = compare(folder, audio, options)?;
+    match output {
+        Some(output) => build(matched, output, options),
+        None => Ok(matched.report),
+    }
+}
+
+/// A file that was compared with a level and is the charted recording: what `build` needs to make the ZIP.
+pub struct Matched {
+    manifest: Value,
+    level_zip: PathBuf,
+    decoded: Decoded,
+    offset: f64,
+    wanted: f64,
+    pub report: Report,
+}
+
+/// Decide whether `audio` is the recording the level was charted to, and by how much it must be shifted. Writes nothing.
+pub fn compare(folder: &Path, audio: &Path, options: &Options) -> Result<Matched> {
     let say = options.on_progress;
     let (manifest, level_zip) = load_manifest(folder)?;
     if !audio.is_file() {
@@ -223,8 +242,13 @@ pub fn run(folder: &Path, audio: &Path, output: Option<&Path>, options: &Options
             offset.abs(), if offset > 0.0 { "later" } else { "earlier" }, plain_number(options.max_offset), offset.abs() + 1.0)));
     }
     report.action = if offset.abs() < ALIGNED_SECONDS { "none" } else if offset > 0.0 { "trim_start" } else { "pad_start" }.into();
-    let Some(output) = output else { return Ok(report) };
+    Ok(Matched { manifest, level_zip, decoded, offset, wanted, report })
+}
 
+/// Line the matched audio up with the chart, encode it and write the playable ZIP at `output`.
+pub fn build(matched: Matched, output: &Path, options: &Options) -> Result<Report> {
+    let say = options.on_progress;
+    let Matched { manifest, level_zip, decoded, offset, wanted, mut report } = matched;
     cancelled(options.cancel)?;
     say("Lining the audio up with the chart");
     let rate = manifest["audio"]["sample_rate"].as_u64().filter(|rate| (8000..=192_000).contains(rate))

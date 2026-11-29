@@ -20,6 +20,7 @@ mod updates;
 struct Running {
     gate: Arc<Gate>,
     cancel: Arc<AtomicBool>,
+    view: Arc<Mutex<JobView>>,
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
@@ -44,6 +45,9 @@ struct Overview {
     version: &'static str,
     /// The song helper (yt-dlp), which is not part of the app: found on this computer, installed at the user's request, or absent.
     song_helper: fetcher::HelperStatus,
+    /// Where a helper the app installs is kept, and where fetched songs are kept.
+    song_helper_home: String,
+    song_cache_dir: String,
     song_cache_bytes: u64,
     song_cache_files: usize,
     /// "owner/name" of the index repository submissions go to.
@@ -75,7 +79,8 @@ async fn overview(first: State<'_, FirstLaunch>) -> Result<Overview> {
         let (song_cache_bytes, song_cache_files) = fetcher::cache_size(&env.data);
         let remote = env.remote.clone();
         Ok(Overview { adb: tools::adb_status(&env.settings), public_library: env.public_library(), data_dir: env.data.to_string_lossy().to_string(),
-                      song_helper: fetcher::status(&env), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
+                      song_helper: fetcher::status(&env), song_helper_home: fetcher::own_path(&env.data).to_string_lossy().to_string(),
+                      song_cache_dir: fetcher::cache_dir(&env.data).to_string_lossy().to_string(), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
                       licences: submit::LICENCES.to_vec(), welcome, licences_url: config::licences_url(&remote.repository_url),
                       update_required: remote.too_old(VERSION), repository_url: remote.repository_url, tip_url: remote.tip_url,
                       motd: remote.motd, api_base: remote.api_base, features: remote.features,
@@ -148,6 +153,8 @@ struct LibraryView {
     how: &'static str,
     /// The library is on the web, so each level has a page that can be opened in the browser.
     has_pages: bool,
+    /// With how == "offline": why the library itself could not be read, in plain terms.
+    problem: Option<AppError>,
 }
 
 fn library_cache(env: &Env) -> PathBuf {
@@ -160,15 +167,8 @@ async fn load_library() -> Result<LibraryView> {
     blocking(|| {
         let env = Env::load();
         let source = library::parse_source(env.library_source())?;
-        let (index, how) = library::load_index_cached(&source, Some(&library_cache(&env))).map_err(|error| {
-            // The built-in public library not answering is not the user's mistake: say so, and what still works.
-            if env.settings.index_source.trim().is_empty() && ["not_found", "unreachable", "fetch_failed"].contains(&error.code.as_str()) {
-                err("library_unavailable", "The public level library could not be reached.",
-                    "It may not be open yet, or this computer is offline. Try \"Reload\" later; a folder of shared levels chosen in Settings works meanwhile.")
-            } else {
-                error
-            }
-        })?;
+        // The built-in public library not answering is not the user's mistake: the reason says so, and what still works.
+        let library::Loaded { index, how, problem } = library::load_index_saved(&source, &library_cache(&env), env.settings.index_source.trim().is_empty())?;
         let ratings = library::load_ratings(&source, Some(&library_cache(&env)));
         let mut index = index;
         // Each level's page on the library's site, as a whole address, where the library is on the web.
@@ -176,7 +176,7 @@ async fn load_library() -> Result<LibraryView> {
             level.page = library::page_url(&source, level);
         }
         let has_pages = index.levels.first().is_some_and(|level| level.page.is_some());
-        Ok(LibraryView { index, ratings, how, has_pages })
+        Ok(LibraryView { index, ratings, how, has_pages, problem })
     }).await
 }
 
@@ -234,27 +234,17 @@ async fn song_plan(slug: String, review: Option<PathBuf>) -> Result<install::Son
     }).await
 }
 
-#[derive(Serialize, Clone)]
-struct Note {
-    kind: &'static str,
-    text: String,
-}
-
-/// "install" (the user pressed Install: download the helper from its project's releases and check it),
-/// "update" (fetch the current release again) or "remove". The app never does any of these unasked.
+/// "remove" the copy of the song helper the app installed, or just say what there is. Installing and updating
+/// download a program, so they are jobs (`start_job`, "helper_install" and "helper_update"): shown with progress
+/// and stoppable. The app never does any of these unasked.
 #[tauri::command]
-async fn song_helper(app: AppHandle, action: String) -> Result<fetcher::HelperStatus> {
+async fn song_helper(action: String) -> Result<fetcher::HelperStatus> {
     blocking(move || {
         let env = Env::load();
-        let say = |text: &str| {
-            let _ = app.emit("note", Note { kind: "helper", text: text.to_string() });
-        };
-        match action.as_str() {
-            "install" => fetcher::install(&env, &say),
-            "update" => fetcher::update(&env, &say),
-            "remove" => fetcher::remove(&env).map(|_| fetcher::status(&env)),
-            _ => Ok(fetcher::status(&env)),
+        if action == "remove" {
+            fetcher::remove(&env)?;
         }
+        Ok(fetcher::status(&env))
     }).await
 }
 
@@ -293,17 +283,6 @@ async fn submit_describe(level: PathBuf) -> Result<submit::Described> {
     blocking(move || submit::describe(&level)).await
 }
 
-/// Pack, check and wrap a level for submission. Nothing leaves this computer.
-#[tauri::command]
-async fn submit_prepare(app: AppHandle, draft: submit::Draft) -> Result<submit::Submission> {
-    blocking(move || {
-        let say = |text: &str| {
-            let _ = app.emit("note", Note { kind: "submit", text: text.to_string() });
-        };
-        submit::prepare(&Env::load(), &draft, None, &say)
-    }).await
-}
-
 /// Submissions fetched for review, for the Maintainer page.
 #[tauri::command]
 async fn review_list() -> Result<Vec<review::Item>> {
@@ -330,6 +309,12 @@ async fn remove_installed(serial: String, name: String, location: String) -> Res
     blocking(move || device::remove_level(&headset(&Env::load(), &serial)?, &name, &location)).await
 }
 
+/// "Remove older versions of this level": every copy of the level that a newer copy on the headset replaces.
+#[tauri::command]
+async fn remove_older(serial: String, stem: String) -> Result<Vec<String>> {
+    blocking(move || device::remove_older(&headset(&Env::load(), &serial)?, &stem)).await
+}
+
 #[tauri::command]
 async fn modkit_status(serial: String) -> Result<modkit::Status> {
     blocking(move || {
@@ -353,34 +338,102 @@ struct JobEnd {
     error: Option<AppError>,
 }
 
-/// Start "install", "patch" or "restore". Returns the step names at once; progress and the
-/// result arrive as "job-progress" and "job-finished" events.
+/// One step of the job that is running, as the window draws it.
+#[derive(Serialize, Clone, Default)]
+struct StepView {
+    label: String,
+    state: String,
+    detail: String,
+    fraction: Option<f64>,
+}
+
+/// The job that is running or ran last, kept so a window that was reloaded can draw it again.
+#[derive(Serialize, Clone, Default)]
+struct JobView {
+    kind: String,
+    running: bool,
+    steps: Vec<StepView>,
+}
+
+fn remember_progress(view: &Mutex<JobView>, progress: &Progress) {
+    let mut view = view.lock().unwrap();
+    let Some(step) = view.steps.get_mut(progress.step.wrapping_sub(1)) else { return };
+    if progress.state == "note" {
+        step.detail = progress.detail.clone();
+        step.fraction = progress.fraction;
+    } else {
+        step.state = progress.state.clone();
+        step.fraction = None;
+        if !progress.detail.is_empty() || progress.state != "running" {
+            step.detail = progress.detail.clone();
+        }
+    }
+}
+
+/// What is running now, for a window that has just (re)started.
 #[tauri::command]
-fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: String, request: Option<install::Request>) -> Result<Vec<String>> {
+fn job_status(running: State<'_, Running>) -> JobView {
+    let mut view = running.view.lock().unwrap().clone();
+    view.running = running.gate.job_running();
+    view
+}
+
+const HELPER_STEPS: [&str; 3] = fetcher::INSTALL_STAGES;
+
+/// Start a long operation: "install" (send or save a level), "patch", "restore", "helper_install", "helper_update"
+/// (the song helper) or "submit" (pack and check a level). Returns the step names at once; progress and the
+/// result arrive as "job-progress" and "job-finished" events. One runs at a time, and each can be cancelled.
+#[tauri::command]
+fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: String, request: Option<install::Request>,
+             draft: Option<submit::Draft>) -> Result<Vec<String>> {
     let request = request.unwrap_or_default();
     let labels: Vec<String> = match kind.as_str() {
         "install" => install::steps(&request).iter().map(|label| label.to_string()).collect(),
         "patch" => modkit::PATCH_STEPS.iter().map(|label| label.to_string()).collect(),
         "restore" => modkit::RESTORE_STEPS.iter().map(|label| label.to_string()).collect(),
-        _ => return Err(err("internal", "Unknown job.", "")),
+        "helper_install" | "helper_update" => HELPER_STEPS.iter().map(|label| label.to_string()).collect(),
+        "submit" => submit::STAGES.iter().map(|label| label.to_string()).collect(),
+        _ => return Err(err("internal", "Unknown job.", "Restart the app and try again.")),
     };
     // Refused while another job runs, or while an update is replacing the app.
     running.gate.begin_job()?;
     running.cancel.store(false, Ordering::SeqCst);
     let cancel = running.cancel.clone();
+    let view = running.view.clone();
+    *view.lock().unwrap() = JobView { kind: kind.clone(), running: true,
+                                      steps: labels.iter().map(|label| StepView { label: label.clone(), ..Default::default() }).collect() };
     let names = labels.clone();
     std::thread::spawn(move || {
         let report = |progress: Progress| {
+            remember_progress(&view, &progress);
             let _ = app.emit("job-progress", JobEvent { kind: kind.clone(), progress });
         };
         let label_refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let mut job = Job::new(&label_refs, &cancel, &report);
         let env = Env::load();
+        let json = |value: serde_json::Result<serde_json::Value>| value.map_err(|error| err("internal", format!("The result could not be read: {error}"), "Try again."));
         let outcome: Result<serde_json::Value> = (|| match kind.as_str() {
-            "install" if serial.is_empty() => Ok(serde_json::to_value(install::install(&env, None, &request, &mut job)?).unwrap()),
-            "install" => Ok(serde_json::to_value(install::install(&env, Some(&headset(&env, &serial)?), &request, &mut job)?).unwrap()),
-            "patch" => Ok(serde_json::to_value(modkit::patch(&env, &headset(&env, &serial)?, &mut job)?).unwrap()),
-            _ => Ok(serde_json::to_value(modkit::restore(&env, &headset(&env, &serial)?, &mut job)?).unwrap()),
+            "helper_install" | "helper_update" => {
+                let stages = gunkata_core::jobs::Stages::new(&label_refs, &cancel, &report);
+                let result = if kind == "helper_install" { fetcher::install_with(&env, Some(&cancel), &|text| stages.say(text)) }
+                             else { fetcher::update_with(&env, Some(&cancel), &|text| stages.say(text)) };
+                stages.finish(&result);
+                json(serde_json::to_value(result?))
+            }
+            "submit" => {
+                let stages = gunkata_core::jobs::Stages::new(&label_refs, &cancel, &report);
+                let result = submit::prepare(&env, &draft.unwrap_or_default(), Some(&cancel), &|text| stages.say(text));
+                stages.finish(&result);
+                json(serde_json::to_value(result?))
+            }
+            _ => {
+                let mut job = Job::new(&label_refs, &cancel, &report);
+                match kind.as_str() {
+                    "install" if serial.is_empty() => json(serde_json::to_value(install::install(&env, None, &request, &mut job)?)),
+                    "install" => json(serde_json::to_value(install::install(&env, Some(&headset(&env, &serial)?), &request, &mut job)?)),
+                    "patch" => json(serde_json::to_value(modkit::patch(&env, &headset(&env, &serial)?, &mut job)?)),
+                    _ => json(serde_json::to_value(modkit::restore(&env, &headset(&env, &serial)?, &mut job)?)),
+                }
+            }
         })();
         app.state::<Running>().gate.end_job();
         let end = match outcome {
@@ -579,8 +632,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![overview, save_settings, devices, load_library, library_image, check_audio, song_plan, song_helper,
-                                                 clear_song_cache, open_url, reveal, submit_describe, submit_prepare, review_list,
-                                                 installed, remove_installed, modkit_status, start_job, cancel_job,
+                                                 clear_song_cache, open_url, reveal, submit_describe, review_list,
+                                                 installed, remove_installed, remove_older, modkit_status, start_job, job_status, cancel_job,
                                                  update_status, update_check, update_install])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

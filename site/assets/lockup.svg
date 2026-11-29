@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2857.8 640" width="2857.8" height="640">
+  <title>Gunkata</title>
+  <g transform="translate(40 40) scale(1.00000)">
+    <polygon points="0,150 150,0 496,0 508,120 199.7,120 120,199.7" fill="#2BE4FF" stroke="#2BE4FF" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="0,150 120,199.7 120,360.3 0,410" fill="#14B4DA" stroke="#14B4DA" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="0,410 120,360.3 199.7,440 408,440 420,560 150,560" fill="#0C86AA" stroke="#0C86AA" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="272,232 519.2,232 528.8,328 281.6,328" fill="#F3F7FA" stroke="#F3F7FA" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="362.8,328 528.8,328 549,530 522,560 450,560 433.2,392" fill="#C5D0DA" stroke="#C5D0DA" stroke-width="1.0" stroke-linejoin="round"/>
+    <polygon points="198.4,234 244.4,280 198.4,326 152.4,280" fill="#FF5A24" stroke="#FF5A24" stroke-width="1.0" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(709 160) scale(3.20000)" fill="#F3F7FA" fill-rule="evenodd">
+    <path d="M20,0 L77,0 L77,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L52.54,82 L62,72.54 L62,59 L40,59 L40,41 L80,41 L80,80 L60,100 L20,100 L0,80 L0,20Z"/>
+    <path d="M101,0 L119,0 L119,72.54 L128.46,82 L153.54,82 L163,72.54 L163,0 L181,0 L181,80 L161,100 L121,100 L101,80Z"/>
+    <path d="M203,100 L203,0 L224,0 L267,70.49 L267,0 L285,0 L285,100 L264,100 L221,29.51 L221,100Z"/>
+    <path d="M307,0 L325,0 L325,40 L361,0 L385,0 L345.5,44 L387,100 L364,100 L332.5,57.5 L325,66 L325,100 L307,100Z"/>
+    <path d="M397,100 L435,0 L447,0 L485,100 L465,100 L457.78,81 L424.22,81 L417,100Z M430.68,64 L451.32,64 L441,36.84Z"/>
+    <path d="M489,0 L567,0 L567,18 L537,18 L537,100 L519,100 L519,18 L489,18Z"/>
+    <path d="M571,100 L609,0 L621,0 L659,100 L639,100 L631.78,81 L598.22,81 L591,100Z M604.68,64 L625.32,64 L615,36.84Z"/>
+  </g>
+</svg>

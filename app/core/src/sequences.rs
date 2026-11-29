@@ -2,10 +2,12 @@
 //!
 //! A shared level's sequence dictionary is a stub, `{"version": ..., "sequences": [{"name": ...}]}`.
 //! The definitions (what each enemy does and when) are the game's data and are never distributed.
-//! The app reads them once from the player's own original game file with the bundled helper
+//! The app reads them once from the player's own game file, original or patched by Gunkata, with the bundled helper
 //! (`gunkata-modkit sequences`), keeps the result in its data folder, and puts the definitions a
 //! level names back into the ZIP it builds. The game file is used where it already is (the mod
-//! kit's backup) or copied from the headset for the reading and deleted straight after.
+//! kit's backup, or the patched file built here) or copied from the headset for the reading and
+//! deleted straight after. A file Gunkata patched reads the same as the original: the kit does
+//! not change the sequence database.
 use crate::adb::Adb;
 use crate::device::{OBB_NAME, OBB_PATH};
 use crate::error::{err, io, AppError, Result};
@@ -125,7 +127,7 @@ pub fn stub_names(entry: &str, content: &[u8]) -> Result<(Vec<String>, Option<Va
 
 fn missing_error(missing: &[String]) -> AppError {
     err("missing_sequences", format!("Your game's enemy sequences do not include {}, which this level uses.", missing.join(", ")),
-        "The level may be made for another version of Pistol Whip. Nothing was written.")
+        "The level may be made for another version of Pistol Whip. Nothing was written; tell whoever hosts the library, and pick another level meanwhile.")
 }
 
 /// A stub with the definitions put back, written the way the level builder writes the file.
@@ -162,15 +164,20 @@ pub fn needed(level_zip: &Path) -> Result<Vec<String>> {
 }
 
 /// Run the helper on a game file and store what it read. The caller owns (and removes) the game file.
-fn read_from(env: &Env, game_file: &Path, job: &Job) -> Result<Cache> {
+/// `known` is the sha256 of a patched file the app's own records name as a Gunkata build.
+fn read_from(env: &Env, game_file: &Path, known: Option<&str>, job: &Job) -> Result<Cache> {
     let target = cache_path(&env.data);
     let partial = target.with_extension("json.new");
     let _ = std::fs::remove_file(&partial);
-    let result = modkit::run_helper(env, &["sequences".as_ref(), game_file.as_os_str(), partial.as_os_str()],
-                                    Duration::from_secs(1800), Some(job.cancel_flag()), &|line| job.note(line));
+    let mut args: Vec<&std::ffi::OsStr> = vec!["sequences".as_ref(), game_file.as_os_str(), partial.as_os_str()];
+    if let Some(hash) = known {
+        args.push("--known-sha256".as_ref());
+        args.push(hash.as_ref());
+    }
+    let result = modkit::run_helper(env, &args, Duration::from_secs(1800), Some(job.cancel_flag()), &|line| job.note(line));
     let cache = result.and_then(|_| {
         std::fs::read_to_string(&partial).ok().and_then(|text| Cache::parse(&text)).filter(|cache| !cache.is_empty())
-            .ok_or_else(|| err("patcher_failed", "The helper did not write the enemy sequences.", "Try again; if it repeats, download the app again."))
+            .ok_or_else(|| err("patcher_failed", "The helper did not write the enemy sequences.", "Send the level again; if it repeats, download the app again."))
     });
     match cache {
         Ok(cache) => {
@@ -180,10 +187,11 @@ fn read_from(env: &Env, game_file: &Path, job: &Job) -> Result<Cache> {
         Err(mut error) => {
             let _ = std::fs::remove_file(&partial);
             if error.code == "patcher_not_original" {
-                error.code = "no_original_for_sequences".into();
-                error.hint = "The app reads the enemy movements from the original Pistol Whip 1.6.0.2 game file only. Nothing was changed.".into();
+                error.code = "unreadable_game_file".into();
+                error.message = "The enemy movements could not be read from this game file: it is neither the original nor a file Gunkata patched.".into();
+                error.hint = format!("Nothing was changed. The app reads them from Pistol Whip {} as the store installs it, or as Gunkata patched it. If the game was changed by another tool, reinstall it from the store, start it once and send the level again.", modkit::supported_version());
             } else if error.code.starts_with("patcher_") {
-                error.hint = "Nothing on the headset was changed.".into();
+                error.hint = "Nothing on the headset was changed. Send the level again; if it repeats, download the app again.".into();
             }
             Err(error)
         }
@@ -192,6 +200,11 @@ fn read_from(env: &Env, game_file: &Path, job: &Job) -> Result<Cache> {
 
 /// The sequences a level needs, read from the player's own game the first time.
 /// Returns the cache, a sentence saying where it came from, and whether it was already on this computer.
+///
+/// The game file read is, in this order: the backup of the original on this computer, the patched file this
+/// computer built, or the file on the headset, original or patched by any Gunkata build the app knows. The mod
+/// kit does not change the sequence database, so all of them give the same sequences (modkit/test_cli.py reads
+/// an original and a patched file and compares). A file copied from the headset is deleted straight after.
 pub fn ensure(env: &Env, adb: Option<&Adb>, names: &[String], job: &Job) -> Result<(Cache, String, bool)> {
     if names.is_empty() {
         return Ok((Cache::default(), "This level names no enemy sequences.".into(), true));
@@ -204,36 +217,9 @@ pub fn ensure(env: &Env, adb: Option<&Adb>, names: &[String], job: &Job) -> Resu
     }
     let folder = cache_path(&env.data).parent().map(Path::to_path_buf).unwrap_or_default();
     std::fs::create_dir_all(&folder).map_err(|error| io("Could not create the sequences folder", error))?;
-    let backup = modkit::paths(&env.data).backup;
-    let cache = if backup.is_file() {
-        job.note("Reading the enemy movements from the backup of your game file on this computer");
-        read_from(env, &backup, job)?
-    } else {
-        let adb = adb.ok_or_else(|| err("no_sequences",
-            "This level needs the enemy movements from your own copy of the game, and the app has not read them yet.",
-            "Connect the headset and install any level to it once. The app reads them then, and saving a ZIP works without the headset afterwards."))?;
-        let file = modkit::game_file(adb, &env.data)?;
-        match file.kind.as_str() {
-            "missing" => return Err(err("no_game_file", "The game's data file is not where it should be on the headset.",
-                                        "Start Pistol Whip once so it finishes installing, then try again. Nothing was changed.")),
-            "patched" => return Err(err("no_original_for_sequences",
-                "The game file on the headset is patched, and this computer has no copy of the original to read the enemy movements from.",
-                "Choose \"Restore original game\" in Settings if this computer has a backup, or reinstall Pistol Whip from the store, then install the level again. Nothing was changed.")),
-            "stock" => {}
-            _ => return Err(err("no_original_for_sequences",
-                format!("The game file on the headset is not the original Pistol Whip {} file, the only one the enemy movements can be read from.", modkit::supported_version()),
-                "Nothing was changed. If your game is another version, levels from this library cannot be completed for it yet.")),
-        }
-        let pulled = pulled_path(&env.data);
-        let _ = std::fs::remove_file(&pulled);
-        job.note("Copying your game file from the headset (1.6 GB, once). It is read on this computer and deleted straight after");
-        let read = adb.pull(OBB_PATH, &pulled).and_then(|_| {
-            job.note("Reading the enemy movements from your game file");
-            read_from(env, &pulled, job)
-        });
-        // The game file is never kept: only the sequences read from it stay.
-        let _ = std::fs::remove_file(&pulled);
-        read?
+    let cache = match read_local(env, job) {
+        Some(cache) => cache,
+        None => read_from_headset(env, adb, job)?,
     };
     let missing = cache.missing(names);
     if !missing.is_empty() {
@@ -241,4 +227,55 @@ pub fn ensure(env: &Env, adb: Option<&Adb>, names: &[String], job: &Job) -> Resu
     }
     let detail = format!("Read {} enemy sequences from your own game file. They stay on this computer.", cache.len());
     Ok((cache, detail, false))
+}
+
+/// A game file already on this computer: the backup of the original, or the patched file built here.
+/// None when there is none or it could not be read; the headset is asked then.
+fn read_local(env: &Env, job: &Job) -> Option<Cache> {
+    let paths = modkit::paths(&env.data);
+    if paths.backup.is_file() {
+        job.note("Reading the enemy movements from the backup of your game file on this computer");
+        if let Ok(cache) = read_from(env, &paths.backup, None, job) {
+            return Some(cache);
+        }
+    }
+    if job.cancelled() {
+        return None;
+    }
+    let built = modkit::built_copy(&env.data)?;
+    job.note("Reading the enemy movements from the patched game file on this computer");
+    read_from(env, &paths.built, Some(&built), job).ok()
+}
+
+fn read_from_headset(env: &Env, adb: Option<&Adb>, job: &Job) -> Result<Cache> {
+    if job.cancelled() {
+        return Err(err("cancelled", "Cancelled.", "Nothing was changed. Start again whenever you like."));
+    }
+    let adb = adb.ok_or_else(|| err("no_sequences",
+        "This level needs the enemy movements from your own copy of the game, and the app has not read them yet.",
+        "Connect the headset and send any level to it once. The app reads them then, and saving a ZIP works without the headset afterwards."))?;
+    let file = modkit::game_file(adb, &env.data)?;
+    match file.kind.as_str() {
+        "missing" => return Err(err("no_game_file", "The game's data file is not where it should be on the headset.",
+                                    "Start Pistol Whip once so it finishes installing, then send the level again. Nothing was changed.")),
+        // The original, or a file patched by a Gunkata build the app knows: either holds the same sequences.
+        "stock" | "patched" => {}
+        _ => return Err(err("unreadable_game_file",
+            format!("The game file on the headset is neither the original Pistol Whip {} file nor one Gunkata patched, so the enemy movements cannot be read from it.", modkit::supported_version()),
+            "Nothing was changed. If another tool changed the game, undo that or reinstall Pistol Whip from the store, start it once and send the level again. If the game was updated, look for a newer Gunkata in Settings, under Updates.")),
+    }
+    let pulled = pulled_path(&env.data);
+    let _ = std::fs::remove_file(&pulled);
+    job.note("Copying your game file from the headset (1.6 GB, once). It is read on this computer and deleted straight after");
+    let watch = crate::adb::Watch { cancel: Some(job.cancel_flag()), on_bytes: Some(&|have, total| {
+        job.portion(&format!("Copying your game file from the headset, once: {} of {}. It is deleted straight after it is read",
+                             crate::install::size_text(have), crate::install::size_text(total)), have, total)
+    }) };
+    let read = adb.pull_watched(OBB_PATH, &pulled, &watch).and_then(|_| {
+        job.note("Reading the enemy movements from your game file");
+        read_from(env, &pulled, (file.kind == "patched").then_some(file.sha256.as_str()), job)
+    });
+    // The game file is never kept: only the sequences read from it stay.
+    let _ = std::fs::remove_file(&pulled);
+    read
 }

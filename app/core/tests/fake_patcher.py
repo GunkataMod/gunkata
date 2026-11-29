@@ -2,8 +2,9 @@
 """A stand-in for the mod-kit helper (modkit/gunkata_modkit.py), with the same interface.
 
 `build IN OUT --work DIR [--gun-entry]` writes IN plus a marker and OUT.json beside it;
-`verify IN OUT --work DIR` checks that. `sequences IN OUT` writes the synthetic sequence cache
-FAKE_PATCHER_SEQUENCES names, if IN is the stand-in original. Output is JSON lines like the real helper's.
+`verify IN OUT --work DIR` checks that. `sequences IN OUT [--known-sha256 HASH]` writes the synthetic sequence cache
+FAKE_PATCHER_SEQUENCES names, if IN is the stand-in original or a build of this fake kit whose hash the caller names
+(the real helper also has a list of known builds; this one has none). Output is JSON lines like the real helper's.
 FAKE_PATCHER_FAIL=build|verify makes that command fail. FAKE_PATCHER_KIT=old makes it an older kit with fewer features. Each call is appended to FAKE_PATCHER_LOG.
 """
 import hashlib
@@ -35,6 +36,11 @@ if '--work' in args:
     os.makedirs(args[at + 1], exist_ok=True)
     open(os.path.join(args[at + 1], 'scratch'), 'w').close()
     del args[at:at + 2]
+known = []
+while '--known-sha256' in args:
+    at = args.index('--known-sha256')
+    known.append(args[at + 1])
+    del args[at:at + 2]
 command = args[0]
 with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
     log.write(command + (' --gun-entry' if gun_entry else '') + '\n')
@@ -49,13 +55,13 @@ if command == 'sequences':
     body = open(source, 'rb').read() if os.path.isfile(source) else b''
     with open(os.environ['FAKE_PATCHER_LOG'] + '.sequences', 'a') as log:
         log.write(source + '\n')
-    if not body.startswith(b'ORIGINAL') or MARKER in body:
-        say(event='result', ok=False, code='not_original', message='This is not the original Pistol Whip 1.6.0.2 game file. Nothing was written.')
+    if not body.startswith(b'ORIGINAL') or (MARKER in body and sha(body) not in known):
+        say(event='result', ok=False, code='not_original', message='This is neither the original Pistol Whip 1.6.0.2 game file nor a file Gunkata patched from it. Nothing was written.')
         sys.exit(2)
     say(event='progress', message='Reading the enemy sequences from your game file')
     cache = json.load(open(os.environ['FAKE_PATCHER_SEQUENCES']))
     json.dump(cache, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
-    say(event='result', ok=True, output=out, count=len(cache['sequences']), game_version='1.6.0.2')
+    say(event='result', ok=True, output=out, count=len(cache['sequences']), game_version='1.6.0.2', read_from='patched' if MARKER in body else 'original')
     sys.exit(0)
 if os.environ.get('FAKE_PATCHER_FAIL') == command:
     print('AssertionError: data.unity3d is not the 1.6.0.2 original', file=sys.stderr)

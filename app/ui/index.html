@@ -14,6 +14,7 @@
     <button data-page="library" class="tab">Library</button>
     <button data-page="installed" class="tab">Installed</button>
     <button data-page="setup" class="tab">Setup</button>
+    <button data-page="make" class="tab">Make a level</button>
     <button data-page="submit" class="tab">Submit a level</button>
     <button data-page="maintainer" class="tab hidden" id="tab-maintainer">Maintainer</button>
     <button data-page="settings" class="tab">Settings</button>
@@ -22,10 +23,12 @@
   </nav>
   <main>
     <div id="update-banner" class="banner hidden" role="status" aria-live="polite"></div>
+    <div id="activity" class="activity hidden" role="status" aria-live="polite"></div>
     <section id="page-setup" class="page"></section>
     <section id="page-device" class="page"></section>
     <section id="page-library" class="page"></section>
     <section id="page-installed" class="page"></section>
+    <section id="page-make" class="page"></section>
     <section id="page-submit" class="page"></section>
     <section id="page-maintainer" class="page"></section>
     <section id="page-settings" class="page"></section>

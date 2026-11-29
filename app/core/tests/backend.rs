@@ -230,7 +230,55 @@ fn names_that_could_escape_the_level_folder_are_refused() {
     assert_eq!(device::remove_level(&world.adb(), "Keep", "elsewhere").unwrap_err().code, "bad_name");
     assert!(world.levels().join("mix/Keep").exists());
     assert!(!world.calls().contains("rm -"));
-    assert_eq!(device::remote_zip_name("Ge/ne:sis - \"Hotel\" v19"), "Ge_ne_sis - _Hotel_ v19.zip");
+    assert_eq!(device::former_zip_name("Ge/ne:sis - \"Hotel\" v19"), "Ge_ne_sis - _Hotel_ v19.zip");
+}
+
+#[test]
+fn levels_get_one_safe_name_on_the_headset_and_older_copies_are_found_and_tidied() {
+    // What the app calls a level on the headset: Gunkata-<slug>.zip, nothing a shell or file system trips over.
+    assert_eq!(device::remote_zip_name("for-the-emperor-scrap-basilica"), "Gunkata-for-the-emperor-scrap-basilica.zip");
+    assert_eq!(device::remote_zip_name("For The Emperor - Scrap Basilica"), "Gunkata-for-the-emperor-scrap-basilica.zip");
+    assert_eq!(device::remote_zip_name("../x y'z\"; rm"), "Gunkata-x-y-z-rm.zip");
+    assert_eq!(device::remote_zip_name("???"), "Gunkata-level.zip");
+    for name in [device::remote_zip_name("Ge/ne:sis - \"Hotel\" v19"), device::remote_zip_name("review-stock-song-arena")] {
+        assert!(name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.'), "{name}");
+    }
+    // Every name a copy of a level has had comes to the same level: (stem, build number, is the current name).
+    for (name, wanted) in [
+        ("Gunkata-for-the-emperor-scrap-basilica.zip", ("for-the-emperor-scrap-basilica", 0, true)),
+        ("Gunkata-for-the-emperor-scrap-basilica", ("for-the-emperor-scrap-basilica", 0, true)),
+        ("For The Emperor - Scrap Basilica.zip", ("for-the-emperor-scrap-basilica", 0, false)),
+        ("For The Emperor - Scrap Basilica v15", ("for-the-emperor-scrap-basilica", 15, false)),
+        ("WhipFit-for-the-emperor-scrap-basilica-v9", ("for-the-emperor-scrap-basilica", 9, false)),
+        ("Gunkata-derezzed-grid-pursuit-v27-MODKIT", ("derezzed-grid-pursuit", 27, false)),
+        ("Derezzed - Grid Pursuit v21 MODKIT.zip", ("derezzed-grid-pursuit", 21, false)),
+        ("WhipFit-derezzed-grid-pursuit", ("derezzed-grid-pursuit", 0, false)),
+        ("Vendetta v2", ("vendetta", 2, false)), ("v2", ("v2", 0, false)), ("modkit", ("modkit", 0, false)),
+    ] {
+        let (stem, version, current) = device::parse_name(name);
+        assert_eq!((stem.as_str(), version, current), wanted, "{name}");
+    }
+
+    let world = World::new(Some("1.6.0.2"));
+    for folder in ["Gunkata-for-the-emperor-scrap-basilica", "For The Emperor - Scrap Basilica", "WhipFit-for-the-emperor-scrap-basilica-v14",
+                   "Gunkata-for-the-emperor-scrap-basilica-v15-MODKIT", "WhipFit-derezzed-grid-pursuit-v26", "WhipFit-derezzed-grid-pursuit-v27-MODKIT",
+                   "Genesis - Hotel After Hours"] {
+        put_level(&world, folder, "A level", "");
+    }
+    fs::create_dir_all(world.levels().join("zip")).unwrap();
+    fs::write(world.levels().join("zip/WhipFit-for-the-emperor-scrap-basilica-v3.zip"), b"zip").unwrap();
+    let levels = device::list_levels(&world.adb()).unwrap();
+    let older: Vec<&str> = levels.iter().filter(|level| level.older).map(|level| level.name.as_str()).collect();
+    assert_eq!(older, ["For The Emperor - Scrap Basilica", "Gunkata-for-the-emperor-scrap-basilica-v15-MODKIT", "WhipFit-derezzed-grid-pursuit-v26",
+                       "WhipFit-for-the-emperor-scrap-basilica-v14", "WhipFit-for-the-emperor-scrap-basilica-v3.zip"]);
+    assert!(levels.iter().filter(|level| level.name.contains("basilica")).all(|level| level.stem == "for-the-emperor-scrap-basilica"));
+    // "Remove older versions of this level" removes exactly those, and leaves the newest and every other level.
+    let removed = device::remove_older(&world.adb(), "for-the-emperor-scrap-basilica").unwrap();
+    assert_eq!(removed.len(), 4);
+    let left: Vec<String> = device::list_levels(&world.adb()).unwrap().into_iter().map(|level| format!("{}{}", level.name, if level.older { " (older)" } else { "" })).collect();
+    assert_eq!(left, ["Genesis - Hotel After Hours", "Gunkata-for-the-emperor-scrap-basilica", "WhipFit-derezzed-grid-pursuit-v26 (older)", "WhipFit-derezzed-grid-pursuit-v27-MODKIT"]);
+    assert_eq!(device::remove_older(&world.adb(), "for-the-emperor-scrap-basilica").unwrap_err().code, "not_found");
+    assert_eq!(device::remove_older(&world.adb(), "genesis-hotel-after-hours").unwrap_err().code, "not_found");
 }
 
 #[test]
@@ -369,6 +417,77 @@ fn a_cancelled_patch_resumes_where_it_stopped() {
     assert_eq!(world.patcher_calls(), ["build", "verify"]);
 }
 
+/// What a real headset does when the cable is pulled during the copy of the game file: nothing is left of the file.
+#[test]
+fn a_patch_cut_off_during_the_copy_is_finished_by_pressing_the_button_again() {
+    let world = World::new(Some("1.6.0.2"));
+    headset_with(&world, serde_json::json!({ "drop_push": true }));
+    let (result, progress) = patch(&world, None);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "push_failed");
+    assert!(error.message.contains("did not finish") && error.message.contains("connection to the headset was lost"), "{}", error.message);
+    assert!(error.hint.contains("will not start until the copy has finished") && error.hint.contains("\"Patch my game\" again") && error.hint.contains("backup"), "{}", error.hint);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:failed"]);
+    assert!(!world.obb().exists(), "the headset keeps nothing of a copy that was cut off");
+
+    // The app says what happened: no game file, no levels until it is back, and which button puts it back.
+    headset_with(&world, serde_json::json!({}));
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert!(status.file.kind == "missing" && status.backup_present && status.built_present && !status.original_elsewhere, "{status:?}");
+    let report = owned(&world);
+    assert!(!report.ok && report.state("game_file") == "fail" && report.state("installer") == "pass", "{report:?}");
+    assert!(report.reason.contains("did not finish") && report.reason.contains("Patch my game") && report.reason.contains("Restore original game"), "{}", report.reason);
+
+    // Pressing the button again copies the file that was already built and checked.
+    let (result, progress) = patch(&world, None);
+    let outcome = result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:skipped", "4:skipped", "5:done", "6:done"]);
+    assert_eq!(world.patcher_calls(), ["build", "verify"]);
+    assert_eq!(outcome.file.sha256, sha256_file(&world.obb()).unwrap());
+    assert!(owned(&world).ok);
+}
+
+#[test]
+fn a_restore_cut_off_during_the_copy_can_be_run_again_or_patched_over() {
+    let world = World::new(Some("1.6.0.2"));
+    patch(&world, None).0.unwrap();
+    headset_with(&world, serde_json::json!({ "drop_push": true }));
+    let (result, progress) = restore(&world);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "push_failed");
+    assert!(error.hint.contains("\"Restore original game\" again"), "{}", error.hint);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:failed"]);
+    assert!(!world.obb().exists());
+    assert_eq!(fs::read(modkit::paths(&world.env.data).backup).unwrap(), ORIGINAL, "the backup is untouched");
+
+    headset_with(&world, serde_json::json!({}));
+    let (result, progress) = restore(&world);
+    assert_eq!(result.unwrap().file.kind, "stock");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done"]);
+    assert_eq!(fs::read(world.obb()).unwrap(), ORIGINAL);
+
+    // The other way out of a headset with no game file: patch it.
+    fs::remove_file(world.obb()).unwrap();
+    let (result, progress) = patch(&world, None);
+    assert_eq!(result.unwrap().file.kind, "patched");
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:skipped", "4:skipped", "5:done", "6:done"]);
+}
+
+#[test]
+fn a_headset_without_the_game_file_and_no_backup_here_is_told_to_reinstall() {
+    let world = World::new(Some("1.6.0.2"));
+    fs::remove_file(world.obb()).unwrap();
+    let (result, progress) = patch(&world, None);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "no_game_file");
+    assert!(error.message.contains("no backup") && error.hint.contains("install it again from the store") && error.hint.contains("Nothing was changed"), "{error:?}");
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    assert_eq!(restore(&world).0.unwrap_err().code, "no_backup");
+    assert!(world.patcher_calls().is_empty() && !world.calls().contains("push"));
+    let report = owned(&world);
+    assert!(!report.ok && report.reason.contains("Start Pistol Whip once"), "{}", report.reason);
+}
+
 #[test]
 fn a_build_the_patcher_rejects_never_reaches_the_headset() {
     let world = World::new(Some("1.6.0.2"));
@@ -505,13 +624,13 @@ fn the_real_helper_reads_the_sequences_from_the_real_game_file() {
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
     let (result, progress) = run_install(&world, &request);
     result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done"]);
     let cache = gunkata_core::sequences::load(&world.env.data).unwrap();
     println!("{} sequences read from the real game file", cache.len());
     assert!(cache.len() > 100);
     let kept: Vec<String> = fs::read_dir(world.env.data.join("sequences")).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
     assert_eq!(kept, ["sequences.json"], "the game file is not kept");
-    let built = String::from_utf8(dictionary(&world.levels().join("zip/Stock Song - Arena.zip"))).unwrap();
+    let built = String::from_utf8(dictionary(&world.levels().join("zip/Gunkata-stock-song-arena.zip"))).unwrap();
     assert!(built.contains("\"name\":\"__DefaultEnemySequence\"") && built.contains("\"enemyAction\":\"EnemyActionMove\""));
     // The same bytes share_level.py writes from the same cache.
     fs::write(world.dir.path().join("stub.json"), dictionary(&fixture.join("library/stock-song-arena/level.gunkata.zip"))).unwrap();
@@ -578,6 +697,8 @@ fn serve(folder: PathBuf) -> String {
 struct Server {
     log: std::sync::Arc<Mutex<Vec<String>>>,
     down: std::sync::Arc<AtomicBool>,
+    /// Not 0: every request is answered with this HTTP status.
+    status: std::sync::Arc<std::sync::atomic::AtomicU16>,
 }
 
 /// As `serve`, answering `If-None-Match` with 304 when the file has not changed (its ETag is its hash).
@@ -607,6 +728,12 @@ fn serve_logged(folder: PathBuf) -> (String, Server) {
             }
             let path = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').replace("%20", " ");
             let mut stream = stream;
+            let forced = seen.status.load(Ordering::SeqCst);
+            if forced != 0 {
+                write!(stream, "HTTP/1.1 {forced} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                seen.log.lock().unwrap().push(format!("{path} {forced}"));
+                continue;
+            }
             let status = match fs::read(folder.join(&path)) {
                 Ok(body) => {
                     let etag = format!("\"{}\"", &sha256_bytes(&body)[..16]);
@@ -735,10 +862,10 @@ fn a_stock_level_is_matched_built_pushed_and_verified() {
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
     let (result, progress) = run_install(&world, &request);
     let installed = result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done"]);
     assert!((installed.audio.offset_seconds - 0.25).abs() < 0.004, "{}", installed.audio.offset_seconds);
     assert_eq!(installed.audio.action, "trim_start");
-    let on_headset = world.levels().join("zip/Stock Song - Arena.zip");
+    let on_headset = world.levels().join("zip/Gunkata-stock-song-arena.zip");
     assert_eq!(sha256_file(&on_headset).unwrap(), installed.audio.sha256);
     assert!(fs::metadata(&on_headset).unwrap().len() > 50_000, "the ZIP on the headset carries the audio");
     assert!(installed.message.contains("Remixes > Local"));
@@ -767,9 +894,19 @@ fn a_stock_level_is_matched_built_pushed_and_verified() {
     put_level(&world, "Stock Song - Arena", "Stock Song - Arena", "");
     let (again, progress) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
     again.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:skipped", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:skipped", "4:done", "5:done", "6:done", "7:done", "8:done"]);
     assert_eq!((pulls(&world), sequence_reads(&world).len()), (1, 1));
     assert!(!world.levels().join("mix/Stock Song - Arena").exists(), "the imported copy is removed so the game imports the new one");
+    assert!(on_headset.exists());
+
+    // The headset's storage ignores case, so a copy imported under the same name in other letters is this level too:
+    // the game would import the new ZIP into that very folder. It is asked about and replaced like any other copy.
+    fs::remove_file(&on_headset).unwrap();
+    put_level(&world, "Gunkata-Stock-Song-Arena", "Stock Song - Arena", "");
+    assert_eq!(run_install(&world, &request).0.unwrap_err().code, "already_installed");
+    run_install(&world, &install::Request { replace_existing: true, ..request.clone() }).0.unwrap();
+    let left: Vec<String> = fs::read_dir(world.levels().join("mix")).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+    assert!(left.is_empty(), "the copy under the other spelling is gone: {left:?}");
     assert!(on_headset.exists());
 }
 
@@ -821,12 +958,12 @@ fn a_mod_kit_level_needs_the_patched_game() {
     patch(&world, None).0.unwrap();
     let before = pulls(&world);
     run_install(&world, &request).0.unwrap();
-    assert!(world.levels().join("zip/Kit Song - Arena.zip").exists());
+    assert!(world.levels().join("zip/Gunkata-kit-song-arena.zip").exists());
     // The game on the headset is patched: the sequences came from the backup of the original on this computer.
     assert_eq!(pulls(&world), before);
     assert_eq!(sequence_reads(&world), [modkit::paths(&world.env.data).backup.to_string_lossy().to_string()]);
     assert!(modkit::paths(&world.env.data).backup.is_file(), "the backup is never removed");
-    assert_eq!(dictionary(&world.levels().join("zip/Kit Song - Arena.zip")), fs::read(fixture.join("built.pw_seq")).unwrap());
+    assert_eq!(dictionary(&world.levels().join("zip/Gunkata-kit-song-arena.zip")), fs::read(fixture.join("built.pw_seq")).unwrap());
 
     restore(&world).0.unwrap();
     // The game went back to its original file (a restore, a reinstall, an update): setup is asked for again.
@@ -853,14 +990,14 @@ fn a_level_can_be_saved_as_a_zip_without_a_headset() {
     let calls = world.calls();
     let (result, progress) = run_job(install::steps(&request), None, |job| install::install(&world.env, None, &request, job));
     result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done", "5:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done", "5:done", "6:done"]);
     assert!(target.is_file());
     assert_eq!(dictionary(&target), fs::read(fixture.join("built.pw_seq")).unwrap());
     assert_eq!(world.calls(), calls, "saving a ZIP does not touch the headset");
 }
 
 #[test]
-fn sequences_are_read_only_from_the_original_game_file() {
+fn sequences_are_read_only_from_a_game_file_the_app_knows() {
     let Some(fixture) = fixture() else { return };
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
 
@@ -871,8 +1008,9 @@ fn sequences_are_read_only_from_the_original_game_file() {
     // The ownership check stops it at the headset step; were it to pass, the sequence step refuses the file as well.
     assert_eq!(result.unwrap_err().code, "ownership");
     assert_eq!(states(&progress), ["1:done", "2:failed"]);
-    assert_eq!(gunkata_core::sequences::ensure(&world.env, Some(&world.adb()), &["A".to_string()], &Job::new(&["x"], &AtomicBool::new(false), &|_| {})).unwrap_err().code,
-               "no_original_for_sequences");
+    let error = gunkata_core::sequences::ensure(&world.env, Some(&world.adb()), &["A".to_string()], &Job::new(&["x"], &AtomicBool::new(false), &|_| {})).unwrap_err();
+    assert_eq!(error.code, "unreadable_game_file");
+    assert!(error.hint.contains("reinstall Pistol Whip from the store") && error.hint.contains("send the level again"), "it ends in something to do: {}", error.hint);
     assert_eq!(pulls(&world), 0);
     assert!(!world.calls().contains("push"));
 
@@ -900,6 +1038,200 @@ fn sequences_are_read_only_from_the_original_game_file() {
                  r#"{"sequences":[{"name":"A"},{"name":"A"}]}"#, r#"{"sequences":[{"name":"A"}],"extra":1}"#, r#"[]"#, "not json"] {
         assert_eq!(gunkata_core::sequences::stub_names("x.pw_seq", body.as_bytes()).unwrap_err().code, "sequence_data_in_level", "{body}");
     }
+}
+
+#[test]
+fn a_game_patched_elsewhere_works_without_the_original_on_this_computer() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "kit-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+    // The headset was set up from another computer: its game file is a build the app knows, and this computer
+    // has neither the backup of the original nor the build, nor the sequences.
+    let world = install_world(fixture);
+    patch(&world, None).0.unwrap();
+    let paths = modkit::paths(&world.env.data);
+    let patched = sha256_file(&world.obb()).unwrap();
+    for file in [&paths.backup, &paths.built] {
+        let mut permissions = fs::metadata(file).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(false);
+        fs::set_permissions(file, permissions).unwrap();
+        fs::remove_file(file).unwrap();
+    }
+    let _ = fs::remove_file(world.dir.path().join("patcher.log.sequences"));
+
+    // Setup sees the game as set up, with the features of the known build, and says where the original is not.
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert_eq!(status.file.kind, "patched");
+    assert!(status.file.features.contains(&"enemySet:Marines".to_string()));
+    assert!(status.original_elsewhere && !status.backup_present);
+
+    // A level is sent: the patched file is copied from the headset once, read (the helper is told it is a known
+    // build), and deleted. Nothing on the headset's game file changes.
+    let before = pulls(&world);
+    let (result, progress) = run_install(&world, &request);
+    result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done"]);
+    assert_eq!(pulls(&world), before + 1);
+    assert_eq!(sequence_reads(&world).len(), 1);
+    assert!(fs::read_to_string(world.dir.path().join("patcher.log")).unwrap().lines().any(|line| line == "sequences"));
+    let kept: Vec<String> = fs::read_dir(world.env.data.join("sequences")).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+    assert_eq!(kept, ["sequences.json"], "the copy of the game file is gone; only the sequences stay");
+    assert_eq!(sha256_file(&world.obb()).unwrap(), patched);
+    assert_eq!(dictionary(&world.levels().join("zip/Gunkata-kit-song-arena.zip")), fs::read(fixture.join("built.pw_seq")).unwrap());
+    assert!(!paths.backup.exists(), "a patched file is never kept as the backup of the original");
+    // The second send reads nothing again.
+    run_install(&world, &install::Request { replace_existing: true, ..request.clone() }).0.unwrap();
+    assert_eq!(pulls(&world), before + 1);
+
+    // What needs the original says so, and how to get it: neither message is a dead end.
+    let error = patch(&world, None).0.unwrap_err();
+    assert_eq!(error.code, "no_original");
+    assert!(error.message.contains("already has Gunkata"), "{}", error.message);
+    assert!(error.hint.contains("levels can be sent") && error.hint.contains("the computer that set Gunkata up") && error.hint.contains("install it again from the store"), "{}", error.hint);
+    let error = restore(&world).0.unwrap_err();
+    assert_eq!(error.code, "no_backup");
+    assert!(error.hint.contains("the computer that set Gunkata up") && error.hint.contains("install it again from the store"), "{}", error.hint);
+    assert_eq!(sha256_file(&world.obb()).unwrap(), patched, "nothing was changed");
+}
+
+#[test]
+fn the_patched_file_built_here_is_read_without_copying_from_the_headset() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "kit-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+    let world = install_world(fixture);
+    patch(&world, None).0.unwrap();
+    let paths = modkit::paths(&world.env.data);
+    let mut permissions = fs::metadata(&paths.backup).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&paths.backup, permissions).unwrap();
+    fs::remove_file(&paths.backup).unwrap();
+    let before = pulls(&world);
+    run_install(&world, &request).0.unwrap();
+    assert_eq!(pulls(&world), before);
+    assert_eq!(sequence_reads(&world), [paths.built.to_string_lossy().to_string()]);
+    assert!(paths.built.is_file());
+}
+
+#[test]
+fn a_cancelled_send_leaves_nothing_half_made() {
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), ..Default::default() };
+    // Cancelled once the level is built: the next step (the copy) does not start, and the built ZIP is removed.
+    let adb = world.adb();
+    let (result, progress) = run_job(install::steps(&request), Some(6), |job| install::install(&world.env, Some(&adb), &request, job));
+    assert_eq!(result.unwrap_err().code, "cancelled");
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:failed"]);
+    assert_eq!(fs::read_dir(world.env.data.join("builds")).unwrap().count(), 0, "no half-made level stays on this computer");
+    assert!(!world.calls().contains("push"));
+    assert!(!world.levels().join("zip").join("Gunkata-stock-song-arena.zip").exists());
+    // What was finished is kept: the sequences are not read again, and the send goes through.
+    let (result, progress) = run_install(&world, &request);
+    result.unwrap();
+    assert_eq!(states(&progress)[2], "3:skipped");
+    assert_eq!(install::HEADSET_STEPS[3..], ["Getting the song", "Checking it is the right recording", "Building the level", "Sending to headset", "Verifying"]);
+    // The copy reports how far it is whenever it is measured, and a step's bar is a fraction between 0 and 1.
+    assert!(progress.iter().all(|p| p.fraction.is_none_or(|fraction| (0.0..=1.0).contains(&fraction))));
+}
+
+#[test]
+fn the_window_draws_the_steps_of_a_send_before_the_backend_names_them_and_they_are_the_same() {
+    let view = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/view.js")).unwrap();
+    let list = |name: &str| -> Vec<String> {
+        let from = view.find(&format!("const {name} = [")).unwrap();
+        let body = &view[from..from + view[from..].find("];").unwrap()];
+        body.split('\'').skip(1).step_by(2).map(str::to_string).collect()
+    };
+    assert_eq!(list("SEND_STAGES"), install::HEADSET_STEPS);
+    assert_eq!(list("SAVE_STAGES"), install::SAVE_STEPS);
+}
+
+#[test]
+fn stages_named_by_linear_work_become_the_steps_of_a_job() {
+    use gunkata_core::jobs::{percent_in, Stages};
+    assert_eq!(percent_in("Fetching the song: 42.5%"), Some(0.425));
+    assert_eq!(percent_in("12.0 of 34.0 MB: 100%"), Some(1.0));
+    assert_eq!((percent_in("Encoding Ogg Vorbis"), percent_in("%"), percent_in("300%")), (None, None, None));
+    let seen = Mutex::new(Vec::new());
+    let report = |progress: Progress| seen.lock().unwrap().push(progress);
+    let cancel = AtomicBool::new(false);
+    let stages = Stages::new(&["One", "Two", "Three", "Four"], &cancel, &report);
+    stages.say("One");
+    stages.say("a detail: 50%");
+    stages.say("Three");
+    let result: gunkata_core::error::Result<()> = Ok(());
+    stages.finish(&result);
+    let progress = seen.into_inner().unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:skipped"]);
+    let note = progress.iter().find(|p| p.state == "note").unwrap();
+    assert_eq!((note.step, note.label.as_str(), note.fraction), (1, "One", Some(0.5)));
+    // A failure marks the stage that was running.
+    let seen = Mutex::new(Vec::new());
+    let report = |progress: Progress| seen.lock().unwrap().push(progress);
+    let stages = Stages::new(&["One", "Two"], &cancel, &report);
+    stages.say("One");
+    stages.say("Two");
+    stages.finish::<()>(&Err(gunkata_core::error::err("x", "It broke.", "")));
+    assert_eq!(states(&seen.into_inner().unwrap()), ["1:done", "2:failed"]);
+    // The message for a second start never names a control that is not there: the progress strip and its Cancel are always shown.
+    let gate = gunkata_core::jobs::Gate::default();
+    gate.begin_job().unwrap();
+    let busy = gate.begin_job().unwrap_err();
+    assert!(busy.hint.contains("top of the window") && busy.hint.contains("Cancel"), "{}", busy.hint);
+}
+
+#[test]
+fn a_library_that_cannot_be_reached_says_why_and_keeps_showing_the_saved_copy() {
+    let Some(fixture) = fixture() else { return };
+    let site = tempfile::tempdir().unwrap();
+    copy_dir(&fixture.join("library"), site.path());
+    let (address, server) = serve_logged(site.path().to_path_buf());
+    let source = library::parse_source(&format!("{address}/index.json")).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let empty = tempfile::tempdir().unwrap();
+
+    // With nothing saved, each kind of failure is an error in plain terms that ends in something to do.
+    for (status, public, code, says) in [(404u16, true, "library_not_there", "not available at its address yet"), (404, false, "library_not_there", "address in Settings"),
+                                         (503, true, "library_server_error", "HTTP 503"), (500, false, "library_server_error", "HTTP 500")] {
+        server.status.store(status, Ordering::SeqCst);
+        let error = library::load_index_saved(&source, empty.path(), public).err().unwrap();
+        assert_eq!(error.code, code);
+        assert!(error.message.contains(says), "{}", error.message);
+        assert!(error.hint.contains("folder of levels on this computer"), "{}", error.hint);
+    }
+    server.status.store(0, Ordering::SeqCst);
+    server.down.store(true, Ordering::SeqCst);
+    let error = library::load_index_saved(&source, empty.path(), true).err().unwrap();
+    assert_eq!(error.code, "library_offline");
+    assert!(error.message.contains("no connection") && error.hint.contains("try again"), "{} {}", error.message, error.hint);
+    server.down.store(false, Ordering::SeqCst);
+
+    // A visit that worked is saved; after that every failure shows the saved copy, with the reason.
+    let loaded = library::load_index_saved(&source, cache.path(), true).unwrap();
+    assert_eq!((loaded.index.levels.len(), loaded.how, loaded.problem.is_none()), (3, "fresh", true));
+    assert_eq!(library::load_index_saved(&source, cache.path(), true).unwrap().how, "unchanged");
+    server.status.store(502, Ordering::SeqCst);
+    let loaded = library::load_index_saved(&source, cache.path(), true).unwrap();
+    assert_eq!((loaded.index.levels.len(), loaded.how), (3, "offline"));
+    assert_eq!(loaded.problem.as_ref().unwrap().code, "library_server_error");
+    server.status.store(404, Ordering::SeqCst);
+    assert_eq!(library::load_index_saved(&source, cache.path(), true).unwrap().problem.unwrap().code, "library_not_there");
+    server.status.store(0, Ordering::SeqCst);
+    server.down.store(true, Ordering::SeqCst);
+    let loaded = library::load_index_saved(&source, cache.path(), true).unwrap();
+    assert_eq!((loaded.how, loaded.problem.unwrap().code.as_str()), ("offline", "library_offline"));
+    server.down.store(false, Ordering::SeqCst);
+    // An answer that is not an index does not replace the saved copy.
+    let good = fs::read(site.path().join("index.json")).unwrap();
+    fs::write(site.path().join("index.json"), b"<html>moved</html>").unwrap();
+    let loaded = library::load_index_saved(&source, cache.path(), true).unwrap();
+    assert_eq!((loaded.index.levels.len(), loaded.how, loaded.problem.unwrap().code.as_str()), (3, "offline", "bad_index"));
+    fs::write(site.path().join("index.json"), good).unwrap();
+    assert_eq!(library::load_index_saved(&source, cache.path(), true).unwrap().how, "unchanged");
+    // A folder on this computer is read as before.
+    let folder = library::parse_source(&fixture.join("library").to_string_lossy()).unwrap();
+    assert_eq!(library::load_index_saved(&folder, cache.path(), false).unwrap().how, "fresh");
 }
 
 // ---------------------------------------------------------------- the library, kept and asked about
@@ -1058,8 +1390,14 @@ fn the_helper_is_installed_from_its_release_only_when_the_checksum_matches() {
     // The right sum: installed, runnable, and reported as the app's own copy.
     fs::write(release.path().join("SHA2-256SUMS"), format!("{}  {asset}\n", sha256_bytes(&program))).unwrap();
     let said = Mutex::new(Vec::new());
+    // Stopped before it is done: nothing is kept.
+    let stop = AtomicBool::new(true);
+    assert_eq!(fetcher::install_with(&world.env, Some(&stop), &|_| {}).unwrap_err().code, "cancelled");
+    assert!(!own.exists());
     let status = fetcher::install(&world.env, &|text| said.lock().unwrap().push(text.to_string())).unwrap();
     assert!(status.found && status.managed && status.version == "2026.11.01");
+    // The stages it names are the steps the window shows; the rest is detail (the size and a percentage for the bar).
+    assert!(fetcher::INSTALL_STAGES.iter().all(|stage| said.lock().unwrap().iter().any(|line| line == stage)), "{:?}", said.lock().unwrap());
     assert_eq!(fs::read(&own).unwrap(), program);
     assert_eq!(fs::metadata(&own).unwrap().permissions().mode() & 0o777, 0o755);
     assert!(said.lock().unwrap().iter().any(|line| line.contains("Downloading")));
@@ -1144,11 +1482,11 @@ fn sending_a_level_fetches_its_song_and_installs_in_one_go() {
     assert_eq!((before.mode.as_str(), before.source_url.as_str(), before.helper_found), ("fetch", "https://example.org/right", true));
     let (result, progress) = run_install(&world, &request);
     let installed = result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done"]);
     assert_eq!(installed.song_origin, "fetched");
     assert_eq!(installed.audio.action, "trim_start");
-    assert!(progress.iter().any(|p| p.step == 4 && p.label == "Get the song" && p.state == "note" && p.detail.contains("Fetching the song")));
-    assert!(world.levels().join("zip/Stock Song - Arena.zip").exists());
+    assert!(progress.iter().any(|p| p.step == 4 && p.label == "Getting the song" && p.state == "note" && p.detail.contains("Fetching the song")));
+    assert!(world.levels().join("zip/Gunkata-stock-song-arena.zip").exists());
     assert_eq!(fetches(&world), ["https://example.org/right"]);
 
     // The fetched song is kept: the next send of a level on the same link does not fetch.
@@ -1225,9 +1563,9 @@ fn a_level_with_cleared_audio_installs_with_no_fetch_and_no_file() {
     let (result, progress) = run_install(&world, &request);
     let installed = result.unwrap();
     assert_eq!(installed.song_origin, "included");
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:skipped", "5:done", "6:done", "7:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:skipped", "5:done", "6:done", "7:done", "8:done"]);
     assert!(installed.audio.offset_seconds.abs() < 0.08, "an encoder's delay at most: {}", installed.audio.offset_seconds);
-    assert!(fs::metadata(world.levels().join("zip/Cleared Song - Arena.zip")).unwrap().len() > 50_000);
+    assert!(fs::metadata(world.levels().join("zip/Gunkata-cleared-song-arena.zip")).unwrap().len() > 50_000);
     assert!(fetches(&world).is_empty());
 }
 
@@ -1387,17 +1725,17 @@ fn a_submission_under_review_is_sent_as_a_labelled_test_level() {
     let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), review: Some(folder.clone()), ..Default::default() };
     let (result, progress) = run_install(&world, &request);
     let installed = result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done"]);
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done"]);
     assert_eq!(installed.title, "REVIEW \u{2013} Stock Song - Arena");
     assert!(installed.message.contains("REVIEW"));
-    let on_headset = world.levels().join("zip/REVIEW _ Stock Song - Arena.zip");
+    let on_headset = world.levels().join("zip/Gunkata-review-stock-song-arena.zip");
     assert_eq!(sha256_file(&on_headset).unwrap(), installed.audio.sha256);
     let entries = gunkata_core::audio::levelzip::read(&fs::read(&on_headset).unwrap()).unwrap();
     let level: serde_json::Value = serde_json::from_slice(&entries.iter().find(|entry| entry.name == "level.pw").unwrap().content().unwrap()).unwrap();
     assert_eq!(level["sceneDisplayName"], "REVIEW \u{2013} Stock Song - Arena");
     assert_eq!(level["songDisplayName"], "REVIEW \u{2013} Stock Song - Arena");
     assert_eq!(dictionary(&on_headset), fs::read(fixture.join("built.pw_seq")).unwrap());
-    assert!(!world.levels().join("zip/Stock Song - Arena.zip").exists(), "the library's level of that name is not touched");
+    assert!(!world.levels().join("zip/Gunkata-stock-song-arena.zip").exists(), "the library's level of that name is not touched");
     // A fixed submission is sent again without a question.
     run_install(&world, &request).0.unwrap();
 }
@@ -1614,9 +1952,10 @@ fn the_game_file_must_be_the_original_or_a_mod_kit_build() {
     assert_eq!(ownership::check(&world.env, &world.adb(), Purpose::Patch).unwrap().state("game_file"), "skipped");
     restore(&world).0.unwrap();
     assert!(owned(&world).ok);
+    // With the original saved on this computer, a missing file is a copy that was cut off: the reason names the way back.
     fs::remove_file(world.obb()).unwrap();
     let report = owned(&world);
-    assert!(!report.ok && report.reason.contains("Start Pistol Whip once"), "{report:?}");
+    assert!(!report.ok && report.reason.contains("did not finish") && report.reason.contains("Patch my game"), "{report:?}");
 }
 
 #[test]

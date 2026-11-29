@@ -86,15 +86,17 @@ cd app
 GUNKATA_HELPER_PYTHON=/path/to/python3.12 sh release-macos.sh
 ```
 
-The script builds the helper and the app, then signs inside out with the "Developer ID Application" identity in the keychain (`APPLE_SIGNING_IDENTITY` overrides it): each of the Mach-O files (67 in this build) under `Contents/Resources` by name (the helper's Python, its libraries, and adb), then the app, all with the hardened runtime and a secure timestamp. No entitlements are needed (`src-tauri/entitlements.plist` is empty on purpose). It verifies with `codesign --verify --deep --strict`, runs the signed helper and adb once, and writes `target/release/bundle/Gunkata-<version>-macos-arm64.dmg`, signed.
+The script builds the helper and the app, then signs inside out with the "Developer ID Application" identity in the keychain (`APPLE_SIGNING_IDENTITY` overrides it): each of the Mach-O files (68 in the 0.1.0 build) under `Contents/Resources` by name (the helper's Python, its libraries, and adb), then the app, all with the hardened runtime and a secure timestamp. No entitlements are needed (`src-tauri/entitlements.plist` is empty on purpose). It verifies with `codesign --verify --deep --strict`, runs the signed helper and adb once, and writes `target/release/bundle/Gunkata-<version>-macos-arm64.dmg`, signed.
 
 Tauri's own signing is switched off (`--no-sign`) because it does not sign programs kept in resources.
+
+The script also keeps this machine's folders out of the program. rustc writes the paths of source files into panic messages, which put the builder's home folder and the checkout's path into the binary; the script passes `--remap-path-prefix` (through `CARGO_ENCODED_RUSTFLAGS`, since the paths may hold spaces) so they read `/build/cargo/...` and `/build/gunkata/...`, and it stops if the home folder still appears in the program. The helper's libraries carry only the paths of the machines their wheels were built on (`/Users/runner/...`). The Windows and Linux recipes in `release.sh` do not remap yet.
 
 The build is for Apple silicon. An Intel or universal build needs the `x86_64-apple-darwin` Rust target and a helper frozen with an x86_64 (or universal2) Python and wheels; that has not been set up.
 
 ### Notarisation (not done by the script; run these yourself)
 
-A signed build that is not notarised is refused by Gatekeeper on other Macs ("rejected, Unnotarized Developer ID"). Notarising uploads the DMG to Apple.
+A signed build that is not notarised is refused by Gatekeeper on other Macs ("rejected, Unnotarized Developer ID"). Notarising uploads the app and the DMG to Apple.
 
 Once, store credentials in the keychain. Create an app-specific password at account.apple.com (Sign-In and Security > App-Specific Passwords); the team ID is the ten characters in brackets in the identity name:
 
@@ -103,25 +105,44 @@ xcrun notarytool store-credentials "gunkata-notary" \
     --apple-id "YOUR_APPLE_ID_EMAIL" --team-id "YOUR_TEAM_ID" --password "APP_SPECIFIC_PASSWORD"
 ```
 
-For each release, after `release-macos.sh` (run without `GUNKATA_TIMESTAMP=none`: notarisation rejects signatures without a timestamp):
+A profile is tied to the Apple account and team, not to an app, so one made for another app of the same team works. On the owner's Mac that profile is called `bitmatch-notary`, and 0.1.0 was notarised with it; `xcrun notarytool history --keychain-profile <name>` shows whether a profile works.
+
+The sequence below is the one 0.1.0 was made with, in this order, from the repository root. The app is notarised and stapled first, so that it passes Gatekeeper offline once copied out of the DMG; the DMG is then made again from the stapled app, and the update file last, so that all three hold the same stapled bundle. Both submissions came back "Accepted" with no change to the signing.
 
 ```sh
-cd app
-DMG=target/release/bundle/Gunkata-0.1.0-macos-arm64.dmg
+PROFILE=bitmatch-notary                      # or the name you stored
+VERSION=0.1.0
+APP=app/target/release/bundle/macos/Gunkata.app
+DMG=app/target/release/bundle/Gunkata-$VERSION-macos-arm64.dmg
+IDENTITY="Developer ID Application: NAME (TEAMID)"     # the one release-macos.sh printed
 
-xcrun notarytool submit "$DMG" --keychain-profile "gunkata-notary" --wait
-# If it says "Invalid", read why:
-#   xcrun notarytool log <submission-id> --keychain-profile "gunkata-notary"
+# 1. Tests, then build and sign (with timestamps: do not set GUNKATA_TIMESTAMP=none).
+python3 -m unittest discover -s tests
+(cd app && cargo test -p gunkata-core -p gunkata-app && node --test ui/)
+(cd app && GUNKATA_REBUILD_HELPER=1 GUNKATA_HELPER_PYTHON=/path/to/python3.12 sh release-macos.sh)
 
+# 2. Notarise the app and staple it.
+ditto -c -k --keepParent "$APP" /tmp/Gunkata.zip
+xcrun notarytool submit /tmp/Gunkata.zip --keychain-profile "$PROFILE" --wait      # status: Accepted
+# If it says "Invalid", read why:  xcrun notarytool log <submission-id> --keychain-profile "$PROFILE"
+xcrun stapler staple "$APP"
+
+# 3. Make the DMG again from the stapled app, sign it, notarise it, staple it.
+rm -f "$DMG"; STAGE="$(mktemp -d)"
+ditto "$APP" "$STAGE/Gunkata.app"; ln -s /Applications "$STAGE/Applications"
+hdiutil create -quiet -volname "Gunkata" -srcfolder "$STAGE" -ov -format UDZO "$DMG"; rm -rf "$STAGE"
+codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait                # status: Accepted
 xcrun stapler staple "$DMG"
-xcrun stapler validate "$DMG"
-spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"     # accepted, source=Notarized Developer ID
 
-# The app inside the DMG is covered by the same ticket. To staple the app itself as well
-# (so it passes offline after being copied out), notarise a zip of it and staple the app:
-#   ditto -c -k --keepParent target/release/bundle/macos/Gunkata.app Gunkata.zip
-#   xcrun notarytool submit Gunkata.zip --keychain-profile "gunkata-notary" --wait
-#   xcrun stapler staple target/release/bundle/macos/Gunkata.app      # then rebuild and re-sign the DMG, and notarise that
+# 4. Check. Both spctl lines must say: accepted, source=Notarized Developer ID.
+xcrun stapler validate "$APP" && xcrun stapler validate "$DMG"
+spctl --assess --type execute -vv "$APP"
+spctl --assess --type open --context context:primary-signature -vv "$DMG"
+codesign --verify --deep --strict "$APP"
+
+# 5. The update file and the manifest, from the stapled app. Copies the stapled DMG into dist/ too.
+sh app/release.sh --package-only --notes notes.txt
 ```
 
 What notarisation is most likely to object to, and where to look: a Mach-O file without a signature or timestamp (the script signs every one it finds with `file`; the log names any it missed), or a file signed without the hardened runtime.

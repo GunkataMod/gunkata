@@ -14,6 +14,8 @@ pub struct Progress {
     /// "running", "done", "skipped", "failed" or "note" (a line of detail under the running step).
     pub state: String,
     pub detail: String,
+    /// How far the running step is, from 0 to 1, when the step knows (a copy of known size, a download). None: not known.
+    pub fraction: Option<f64>,
 }
 
 pub struct Job<'a> {
@@ -33,11 +35,20 @@ impl<'a> Job<'a> {
     }
 
     fn emit(&self, state: &str, detail: &str) {
+        self.emit_with(state, detail, None);
+    }
+
+    fn emit_with(&self, state: &str, detail: &str, fraction: Option<f64>) {
         (self.report)(Progress {
             step: self.current, total: self.labels.len(),
             label: self.labels.get(self.current.wrapping_sub(1)).cloned().unwrap_or_default(),
-            state: state.into(), detail: detail.into(),
+            state: state.into(), detail: detail.into(), fraction,
         });
+    }
+
+    /// The user asked to stop.
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
     }
 
     /// Run the next step. A cancel request made before it starts stops the job here.
@@ -64,9 +75,82 @@ impl<'a> Job<'a> {
         }
     }
 
-    /// A line of detail under the running step.
+    /// A line of detail under the running step. A detail that ends in a percentage ("…: 42%") also moves the bar.
     pub fn note(&self, detail: &str) {
-        self.emit("note", detail);
+        self.emit_with("note", detail, percent_in(detail));
+    }
+
+    /// A line of detail and how far the running step is: `done` of `total` (bytes, usually).
+    pub fn portion(&self, detail: &str, done: u64, total: u64) {
+        let fraction = if total == 0 { None } else { Some((done as f64 / total as f64).clamp(0.0, 1.0)) };
+        self.emit_with("note", detail, fraction);
+    }
+
+    /// Enter the step named `label` from linear code that reports its stages by name (`Stages`).
+    fn enter(&mut self, index: usize) {
+        self.current = index;
+        self.emit("running", "");
+    }
+}
+
+/// "…: 42%" or "… 42.5%" at the end of a line, as a fraction.
+pub fn percent_in(text: &str) -> Option<f64> {
+    let body = text.trim().strip_suffix('%')?;
+    let start = body.rfind(|c: char| !(c.is_ascii_digit() || c == '.')).map(|at| at + 1).unwrap_or(0);
+    let value: f64 = body[start..].parse().ok()?;
+    (0.0..=100.0).contains(&value).then_some(value / 100.0)
+}
+
+/// A job whose work is one function that names its stages as it reaches them (`on_progress("Checking the level")`),
+/// shown with the same steps, bar and Cancel as any other job. A stage the work never names is marked skipped;
+/// text that is not a stage name is a line of detail under the running one.
+pub struct Stages<'a> {
+    job: std::cell::RefCell<Job<'a>>,
+}
+
+impl<'a> Stages<'a> {
+    pub fn new(labels: &[&str], cancel: &'a AtomicBool, report: &'a dyn Fn(Progress)) -> Self {
+        Stages { job: std::cell::RefCell::new(Job::new(labels, cancel, report)) }
+    }
+
+    pub fn say(&self, text: &str) {
+        let mut job = self.job.borrow_mut();
+        let found = job.labels.iter().position(|label| label == text).map(|at| at + 1).filter(|at| *at > job.current);
+        match found {
+            Some(index) => {
+                if job.current > 0 {
+                    job.emit("done", "");
+                }
+                for skipped in job.current + 1..index {
+                    job.current = skipped;
+                    job.emit("skipped", "");
+                }
+                job.enter(index);
+            }
+            None => job.note(text),
+        }
+    }
+
+    /// Close the list: the running stage is done or failed, and after a success the rest are skipped.
+    pub fn finish<T>(&self, result: &Result<T>) {
+        let mut job = self.job.borrow_mut();
+        match result {
+            Ok(_) => {
+                if job.current > 0 {
+                    job.emit("done", "");
+                }
+                for skipped in job.current + 1..=job.labels.len() {
+                    job.current = skipped;
+                    job.emit("skipped", "");
+                }
+            }
+            Err(error) => {
+                if job.current == 0 {
+                    job.current = 1;
+                }
+                job.emit("failed", &error.message);
+            }
+        }
     }
 }
 
@@ -111,7 +195,8 @@ impl Gate {
                 *state = Busy::Job;
                 Ok(())
             }
-            Busy::Job => Err(err("busy", "Another operation is still running.", "Wait for it to finish, or cancel it.")),
+            Busy::Job => Err(err("busy", "Gunkata is still busy with the last thing you started.",
+                                 "Its progress is shown at the top of the window, with a Cancel button. This one can start when it has finished.")),
             Busy::Updating => Err(err("updating", "Gunkata is installing an update and will restart in a moment.", "Try again after it has restarted.")),
         }
     }
