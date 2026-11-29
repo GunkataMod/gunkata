@@ -6,7 +6,7 @@ set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
 mkdir -p "$here/assets"
-for name in three-worlds.jpg capture-grid-1.jpg capture-grid-2.jpg capture-grid-3.jpg capture-grid-4.jpg capture-grid-5.jpg \
+for name in three-worlds.jpg capture-grid-1.jpg capture-grid-2.jpg capture-grid-3.jpg capture-grid-4.jpg capture-grid-5.jpg capture-grid-6.jpg \
   capture-hotel-1.jpg capture-hotel-2.jpg capture-hotel-3.jpg capture-hotel-4.jpg \
   capture-basilica-1.jpg capture-basilica-2.jpg capture-basilica-3.jpg capture-basilica-4.jpg capture-basilica-5.jpg \
   gameplay-poster.jpg \

@@ -48,6 +48,8 @@ h2::before { content: ""; position: absolute; left: calc(var(--lane) - var(--gut
 h3 { margin: 0 0 10px; color: var(--bone); font-size: 20px; font-weight: 600; line-height: 1.3; }
 .lede { font-size: 20px; line-height: 1.55; color: var(--text); }
 .small { font-size: 15px; color: var(--muted); }
+.wide { max-width: 104ch; text-wrap: balance; }
+h2.two { font-size: 70px; }
 
 /* ---------------------------------------------------------------- hero */
 .hero { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr); gap: 48px; align-items: center; padding-top: 56px; padding-bottom: 40px; }
@@ -67,6 +69,8 @@ h3 { margin: 0 0 10px; color: var(--bone); font-size: 20px; font-weight: 600; li
 .reel video, .reel img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--tile);
   clip-path: polygon(5.625% 0, 100% 0, 100% 100%, 0 100%); }
 .reel figcaption { margin: 10px 0 0 6%; }
+.early { grid-column: 1 / -1; max-width: none; margin: 0; padding: 14px 20px; background: var(--tile); border-left: 3px solid var(--cyan);
+  font-size: 16px; color: var(--bone); }
 figure { margin: 0; }
 figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 80ch; }
 
@@ -77,6 +81,9 @@ figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 
 .steps li::before { content: counter(step); display: block; font-size: 15px; font-weight: 700; color: var(--ink); background: var(--cyan);
   width: 30px; height: 30px; line-height: 30px; text-align: center; margin-bottom: 16px; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
 .steps p { font-size: 16px; }
+.steps h3 { margin: 0; }
+.steps.how { margin: 72px 0 28px; }
+.steps + .actions, .lede + .actions { margin-top: 22px; }
 .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .scroll img { min-width: 860px; width: 100%; }
 .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: center; margin-top: 56px; }
@@ -99,6 +106,7 @@ figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 
 .shots img, .shots video { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 16 / 9; background: var(--tile); }
 .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 26px; }
 .duo img { width: 100%; }
+.duo.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .shots a:hover img, .shots a:focus-visible img { filter: brightness(1.12); }
 
 /* ---------------------------------------------------------------- mod kit, sheets */
@@ -165,6 +173,8 @@ footer p { max-width: 54ch; }
   :root { --lane: 4px; --gutter: 28px; }
   section { padding-top: 60px; }
   h2 { font-size: 22px; }
+  h2.two { font-size: 51px; }
+  .early { font-size: 15px; padding: 12px 14px; }
   h2::before, .hero h1::before { width: 16px; height: 16px; left: calc(var(--lane) - var(--gutter) - 7px); top: 3px; }
   .top nav { gap: 16px; }
   .top nav a { font-size: 15px; }
@@ -174,7 +184,7 @@ footer p { max-width: 54ch; }
   .level h3 .lt { height: 20px; }
   .shots { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto; }
   .shots > :first-child { grid-row: auto; grid-column: 1 / -1; }
-  .duo { grid-template-columns: minmax(0, 1fr); }
+  .duo, .duo.trio { grid-template-columns: minmax(0, 1fr); }
   .btn { width: 100%; text-align: center; }
   .faq summary { font-size: 17px; }
 }

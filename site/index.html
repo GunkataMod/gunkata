@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gunkata: levels choreographed to the beat</title>
-  <meta name="description" content="Gunkata is a free, open-source level builder, mod kit and desktop installer for the VR rhythm shooter Pistol Whip on Meta Quest. Give your own AI assistant a song and a theme and get a level choreographed to the music. Unofficial fan project.">
+  <meta name="description" content="Gunkata is a free, open-source Mac app and level builder for the VR rhythm shooter Pistol Whip on Meta Quest. Play levels choreographed to the music, with their own enemies and worlds, or make your own with an AI assistant. Unofficial fan project.">
   <link rel="canonical" href="https://mikecerisano.github.io/gunkata/">
   <link rel="icon" href="assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Gunkata">
   <meta property="og:title" content="Gunkata: levels choreographed to the beat">
-  <meta property="og:description" content="Give your own AI assistant a song and a theme. Get a Pistol Whip level with its own enemies, set pieces and lighting on your Meta Quest. Free and open source. Unofficial.">
+  <meta property="og:description" content="Pistol Whip levels choreographed to the music, with their own enemies and worlds, on your Meta Quest. Play them, or make your own. Free and open source. Unofficial.">
   <meta property="og:url" content="https://mikecerisano.github.io/gunkata/">
   <meta property="og:image" content="https://mikecerisano.github.io/gunkata/assets/social-preview.png">
   <meta property="og:image:width" content="1280">
@@ -21,7 +21,7 @@
   <meta property="og:image:alt" content="The Gunkata mark, an octagonal G holding a pistol aimed at a red-orange diamond, beside the wordmark">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Gunkata: levels choreographed to the beat">
-  <meta name="twitter:description" content="A free, open-source level builder, mod kit and installer for Pistol Whip on Meta Quest. Unofficial fan project.">
+  <meta name="twitter:description" content="Free, open-source levels, app and level builder for Pistol Whip on Meta Quest. Unofficial fan project.">
   <meta name="twitter:image" content="https://mikecerisano.github.io/gunkata/assets/social-preview.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -31,11 +31,10 @@
   <header class="top">
     <a class="brand" href="./"><img src="assets/lockup.svg" width="152" height="34" alt="Gunkata"></a>
     <nav aria-label="Sections">
-      <a class="opt" href="#how">How it works</a>
-      <a href="#levels">Levels</a>
-      <a class="opt" href="#enemies">Enemies</a>
-      <a class="opt" href="#make">Make your own</a>
-      <a href="#get">Get it</a>
+      <a href="#play">Play</a>
+      <a class="opt" href="#kit">Enemies</a>
+      <a href="#make">Make</a>
+      <a class="opt" href="#share">Share</a>
       <a href="https://github.com/mikecerisano/gunkata">GitHub</a>
     </nav>
   </header>
@@ -44,7 +43,7 @@
     <section class="hero" aria-labelledby="pitch">
       <div>
         <h1 id="pitch"><svg class="lt" viewBox="0 0 1247 368" role="img" aria-label="Levels choreographed to the beat" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L18,0 L18,82 L64,82 L64,100 L0,100Z M84,0 L152,0 L152,18 L102,18 L102,41 L144,41 L144,59 L102,59 L102,82 L152,82 L152,100 L84,100Z M169,0 L189,0 L213,63.16 L237,0 L257,0 L219,100 L207,100Z M272,0 L340,0 L340,18 L290,18 L290,41 L332,41 L332,59 L290,59 L290,82 L340,82 L340,100 L272,100Z M361,0 L379,0 L379,82 L425,82 L425,100 L361,100Z M463,0 L516,0 L516,18 L470.46,18 L461,27.46 L461,31.54 L470.46,41 L499,41 L519,61 L519,80 L499,100 L446,100 L446,82 L491.54,82 L501,72.54 L501,68.46 L491.54,59 L463,59 L443,39 L443,20Z"/><path transform="translate(0 134)" d="M20,0 L72,0 L72,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L72,82 L72,100 L20,100 L0,80 L0,20Z M92,0 L110,0 L110,41 L154,41 L154,0 L172,0 L172,100 L154,100 L154,59 L110,59 L110,100 L92,100Z M212,0 L254,0 L274,20 L274,80 L254,100 L212,100 L192,80 L192,20Z M219.46,18 L246.54,18 L256,27.46 L256,72.54 L246.54,82 L219.46,82 L210,72.54 L210,27.46Z M294,0 L350,0 L370,20 L370,42 L350,62 L344,62 L372,100 L349,100 L321,62 L312,62 L312,100 L294,100Z M312,18 L342.54,18 L352,27.46 L352,34.54 L342.54,44 L312,44Z M389,0 L457,0 L457,18 L407,18 L407,41 L449,41 L449,59 L407,59 L407,82 L457,82 L457,100 L389,100Z M498,0 L540,0 L560,20 L560,80 L540,100 L498,100 L478,80 L478,20Z M505.46,18 L532.54,18 L542,27.46 L542,72.54 L532.54,82 L505.46,82 L496,72.54 L496,27.46Z M600,0 L657,0 L657,18 L607.46,18 L598,27.46 L598,72.54 L607.46,82 L632.54,82 L642,72.54 L642,59 L620,59 L620,41 L660,41 L660,80 L640,100 L600,100 L580,80 L580,20Z M681,0 L737,0 L757,20 L757,42 L737,62 L731,62 L759,100 L736,100 L708,62 L699,62 L699,100 L681,100Z M699,18 L729.54,18 L739,27.46 L739,34.54 L729.54,44 L699,44Z M774,100 L812,0 L824,0 L862,100 L842,100 L834.78,81 L801.22,81 L794,100Z M807.68,64 L828.32,64 L818,36.84Z M880,0 L936,0 L956,20 L956,42 L936,62 L898,62 L898,100 L880,100Z M898,18 L928.54,18 L938,27.46 L938,34.54 L928.54,44 L898,44Z M977,0 L995,0 L995,41 L1039,41 L1039,0 L1057,0 L1057,100 L1039,100 L1039,59 L995,59 L995,100 L977,100Z M1078,0 L1146,0 L1146,18 L1096,18 L1096,41 L1138,41 L1138,59 L1096,59 L1096,82 L1146,82 L1146,100 L1078,100Z M1167,0 L1227,0 L1247,20 L1247,80 L1227,100 L1167,100Z M1185,18 L1219.54,18 L1229,27.46 L1229,72.54 L1219.54,82 L1185,82Z"/><path transform="translate(0 268)" d="M0,0 L78,0 L78,18 L48,18 L48,100 L30,100 L30,18 L0,18Z M114,0 L156,0 L176,20 L176,80 L156,100 L114,100 L94,80 L94,20Z M121.46,18 L148.54,18 L158,27.46 L158,72.54 L148.54,82 L121.46,82 L112,72.54 L112,27.46Z M222,0 L300,0 L300,18 L270,18 L270,100 L252,100 L252,18 L222,18Z M319,0 L337,0 L337,41 L381,41 L381,0 L399,0 L399,100 L381,100 L381,59 L337,59 L337,100 L319,100Z M420,0 L488,0 L488,18 L438,18 L438,41 L480,41 L480,59 L438,59 L438,82 L488,82 L488,100 L420,100Z M534,0 L588,0 L608,20 L608,39 L612,45 L612,80 L592,100 L534,100Z M552,18 L580.54,18 L590,27.46 L590,41 L552,41Z M552,59 L592,59 L594,63 L594,72.54 L584.54,82 L552,82Z M632,0 L700,0 L700,18 L650,18 L650,41 L692,41 L692,59 L650,59 L650,82 L700,82 L700,100 L632,100Z M717,100 L755,0 L767,0 L805,100 L785,100 L777.78,81 L744.22,81 L737,100Z M750.68,64 L771.32,64 L761,36.84Z M809,0 L887,0 L887,18 L857,18 L857,100 L839,100 L839,18 L809,18Z"/><path class="beat" d="M931,292 L957,318 L931,344 L905,318Z"/></svg></h1>
-        <p class="lede">Give your AI assistant a song and a theme. Get a Pistol Whip level on your Quest.</p>
+        <p class="lede">Play Pistol Whip levels with their own enemies and worlds, or make your own.</p>
         <div class="actions">
           <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/latest">Download for Mac</a>
           <a class="btn ghost" href="https://github.com/mikecerisano/gunkata"><span>View on GitHub</span></a>
@@ -58,27 +57,12 @@
         </video>
         <figcaption>Captured in the headset: Hotel After Hours, Grid Pursuit and Scrap Basilica. Sound removed.</figcaption>
       </figure>
+      <p class="early"><strong>Early release.</strong> Mac (Apple silicon) and Meta Quest only for now; tested on Quest 3 with game version 1.6.0.2. Windows is not available yet.</p>
     </section>
 
-    <section id="how" aria-labelledby="how-h">
-      <h2 id="how-h"><svg class="lt" viewBox="0 0 1001 100" role="img" aria-label="How it works" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L18,0 L18,41 L62,41 L62,0 L80,0 L80,100 L62,100 L62,59 L18,59 L18,100 L0,100Z M120,0 L162,0 L182,20 L182,80 L162,100 L120,100 L100,80 L100,20Z M127.46,18 L154.54,18 L164,27.46 L164,72.54 L154.54,82 L127.46,82 L118,72.54 L118,27.46Z M199,0 L199,100 L220,100 L249,48 L278,100 L299,100 L299,0 L281,0 L281,70 L249,16 L217,70 L217,0Z M345,0 L363,0 L363,100 L345,100Z M384,0 L462,0 L462,18 L432,18 L432,100 L414,100 L414,18 L384,18Z M508,0 L508,100 L529,100 L558,48 L587,100 L608,100 L608,0 L590,0 L590,70 L558,16 L526,70 L526,0Z M645,0 L687,0 L707,20 L707,80 L687,100 L645,100 L625,80 L625,20Z M652.46,18 L679.54,18 L689,27.46 L689,72.54 L679.54,82 L652.46,82 L643,72.54 L643,27.46Z M727,0 L783,0 L803,20 L803,42 L783,62 L777,62 L805,100 L782,100 L754,62 L745,62 L745,100 L727,100Z M745,18 L775.54,18 L785,27.46 L785,34.54 L775.54,44 L745,44Z M824,0 L842,0 L842,40 L878,0 L902,0 L862.5,44 L904,100 L881,100 L849.5,57.5 L842,66 L842,100 L824,100Z M945,0 L998,0 L998,18 L952.46,18 L943,27.46 L943,31.54 L952.46,41 L981,41 L1001,61 L1001,80 L981,100 L928,100 L928,82 L973.54,82 L983,72.54 L983,68.46 L973.54,59 L945,59 L925,39 L925,20Z"/></svg></h2>
-      <ol class="steps">
-        <li><h3>Pick a song and a world</h3></li>
-        <li><h3>Your assistant builds it</h3></li>
-        <li><h3>Play it, say how it felt</h3></li>
-      </ol>
-      <div class="scroll" tabindex="0" role="group" aria-label="Diagram, scrolls sideways on small screens">
-        <img src="assets/how-it-works.svg" width="1680" height="540" loading="lazy" alt="Six steps in a row: song, listen, chart, world, check, headset. A dotted line runs back from the headset to the chart: your notes go back in and the next build answers them.">
-      </div>
-      <p class="small" style="margin-top:18px">It listens to the recording, charts it, builds the world and checks it at a desk. <a href="https://github.com/mikecerisano/gunkata#what-it-does">How each step works</a>.</p>
-    </section>
-
-    <section id="levels" aria-labelledby="levels-h">
-      <h2 id="levels-h"><svg class="lt" viewBox="0 0 1074 100" role="img" aria-label="Three worlds" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L78,0 L78,18 L48,18 L48,100 L30,100 L30,18 L0,18Z M97,0 L115,0 L115,41 L159,41 L159,0 L177,0 L177,100 L159,100 L159,59 L115,59 L115,100 L97,100Z M198,0 L254,0 L274,20 L274,42 L254,62 L248,62 L276,100 L253,100 L225,62 L216,62 L216,100 L198,100Z M216,18 L246.54,18 L256,27.46 L256,34.54 L246.54,44 L216,44Z M293,0 L361,0 L361,18 L311,18 L311,41 L353,41 L353,59 L311,59 L311,82 L361,82 L361,100 L293,100Z M382,0 L450,0 L450,18 L400,18 L400,41 L442,41 L442,59 L400,59 L400,82 L450,82 L450,100 L382,100Z M496,0 L496,100 L517,100 L546,48 L575,100 L596,100 L596,0 L578,0 L578,70 L546,16 L514,70 L514,0Z M633,0 L675,0 L695,20 L695,80 L675,100 L633,100 L613,80 L613,20Z M640.46,18 L667.54,18 L677,27.46 L677,72.54 L667.54,82 L640.46,82 L631,72.54 L631,27.46Z M715,0 L771,0 L791,20 L791,42 L771,62 L765,62 L793,100 L770,100 L742,62 L733,62 L733,100 L715,100Z M733,18 L763.54,18 L773,27.46 L773,34.54 L763.54,44 L733,44Z M812,0 L830,0 L830,82 L876,82 L876,100 L812,100Z M897,0 L957,0 L977,20 L977,80 L957,100 L897,100Z M915,18 L949.54,18 L959,27.46 L959,72.54 L949.54,82 L915,82Z M1018,0 L1071,0 L1071,18 L1025.46,18 L1016,27.46 L1016,31.54 L1025.46,41 L1054,41 L1074,61 L1074,80 L1054,100 L1001,100 L1001,82 L1046.54,82 L1056,72.54 L1056,68.46 L1046.54,59 L1018,59 L998,39 L998,20Z"/></svg></h2>
-      <figure class="strip">
-        <img src="assets/three-worlds.jpg" width="2400" height="720" loading="lazy" alt="Three headset captures side by side: a black ship over a blue neon grid with three enemies running under it, a black helicopter outside the windows of a hotel lobby, and the red Warhound with a skull and eagle banner standing over a grey battlefield">
-        <figcaption>Three example levels, captured in the headset. Each is a worked example for the assistant that builds yours.</figcaption>
-      </figure>
+    <section id="play" aria-labelledby="play-h">
+      <h2 id="play-h"><svg class="lt" viewBox="0 0 361 100" role="img" aria-label="Play" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L56,0 L76,20 L76,42 L56,62 L18,62 L18,100 L0,100Z M18,18 L48.54,18 L58,27.46 L58,34.54 L48.54,44 L18,44Z M97,0 L115,0 L115,82 L161,82 L161,100 L97,100Z M182,100 L220,0 L232,0 L270,100 L250,100 L242.78,81 L209.22,81 L202,100Z M215.68,64 L236.32,64 L226,36.84Z M277,0 L298,0 L319,40 L340,0 L361,0 L328,58 L328,100 L310,100 L310,58Z"/></svg></h2>
+      <p class="lede">Three levels so far.</p>
 
       <article class="level" aria-labelledby="grid-h">
         <header>
@@ -124,55 +108,62 @@
           <a href="assets/capture-basilica-5.jpg"><img src="assets/capture-basilica-5.jpg" width="1280" height="720" loading="lazy" alt="Close under the Warhound: its skull and eagle banner"></a>
         </div>
       </article>
+
+      <ol class="steps how">
+        <li><h3>Install the app</h3></li>
+        <li><h3>Plug in your Quest and set up once</h3></li>
+        <li><h3>Pick a level and send it</h3></li>
+      </ol>
+      <p class="lede wide">Set up once: Gunkata adds its enemies, colours and effects to your own copy of the game, and keeps a backup. Every level then just works.</p>
+      <div class="actions">
+        <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/latest">Download for Mac</a>
+        <a class="btn ghost" href="https://mikecerisano.github.io/gunkata-levels/"><span>Browse the library</span></a>
+      </div>
+      <p class="small wide">Needs an Apple-silicon Mac, a Meta Quest in developer mode, and Pistol Whip 1.6.0.2 from the Quest Store.</p>
     </section>
 
-    <section id="enemies" aria-labelledby="enemies-h">
-      <h2 id="enemies-h"><svg class="lt" viewBox="0 0 1240 100" role="img" aria-label="Custom enemies" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L72,0 L72,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L72,82 L72,100 L20,100 L0,80 L0,20Z M93,0 L111,0 L111,72.54 L120.46,82 L145.54,82 L155,72.54 L155,0 L173,0 L173,80 L153,100 L113,100 L93,80Z M214,0 L267,0 L267,18 L221.46,18 L212,27.46 L212,31.54 L221.46,41 L250,41 L270,61 L270,80 L250,100 L197,100 L197,82 L242.54,82 L252,72.54 L252,68.46 L242.54,59 L214,59 L194,39 L194,20Z M291,0 L369,0 L369,18 L339,18 L339,100 L321,100 L321,18 L291,18Z M405,0 L447,0 L467,20 L467,80 L447,100 L405,100 L385,80 L385,20Z M412.46,18 L439.54,18 L449,27.46 L449,72.54 L439.54,82 L412.46,82 L403,72.54 L403,27.46Z M488,100 L488,0 L509,0 L538,52 L567,0 L588,0 L588,100 L570,100 L570,30 L538,84 L506,30 L506,100Z M634,0 L702,0 L702,18 L652,18 L652,41 L694,41 L694,59 L652,59 L652,82 L702,82 L702,100 L634,100Z M723,100 L723,0 L744,0 L787,70.49 L787,0 L805,0 L805,100 L784,100 L741,29.51 L741,100Z M826,0 L894,0 L894,18 L844,18 L844,41 L886,41 L886,59 L844,59 L844,82 L894,82 L894,100 L826,100Z M915,100 L915,0 L936,0 L965,52 L994,0 L1015,0 L1015,100 L997,100 L997,30 L965,84 L933,30 L933,100Z M1036,0 L1054,0 L1054,100 L1036,100Z M1075,0 L1143,0 L1143,18 L1093,18 L1093,41 L1135,41 L1135,59 L1093,59 L1093,82 L1143,82 L1143,100 L1075,100Z M1184,0 L1237,0 L1237,18 L1191.46,18 L1182,27.46 L1182,31.54 L1191.46,41 L1220,41 L1240,61 L1240,80 L1220,100 L1167,100 L1167,82 L1212.54,82 L1222,72.54 L1222,68.46 L1212.54,59 L1184,59 L1164,39 L1164,20Z"/></svg></h2>
-      <p class="lede">The mod kit adds two enemy sets, new materials and a bolter to your own copy of the game.</p>
-      <div class="duo">
+    <section id="kit" aria-labelledby="kit-h">
+      <h2 id="kit-h" class="two"><svg class="lt" viewBox="0 0 1240 234" role="img" aria-label="Custom enemies and worlds" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L72,0 L72,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L72,82 L72,100 L20,100 L0,80 L0,20Z M93,0 L111,0 L111,72.54 L120.46,82 L145.54,82 L155,72.54 L155,0 L173,0 L173,80 L153,100 L113,100 L93,80Z M214,0 L267,0 L267,18 L221.46,18 L212,27.46 L212,31.54 L221.46,41 L250,41 L270,61 L270,80 L250,100 L197,100 L197,82 L242.54,82 L252,72.54 L252,68.46 L242.54,59 L214,59 L194,39 L194,20Z M291,0 L369,0 L369,18 L339,18 L339,100 L321,100 L321,18 L291,18Z M405,0 L447,0 L467,20 L467,80 L447,100 L405,100 L385,80 L385,20Z M412.46,18 L439.54,18 L449,27.46 L449,72.54 L439.54,82 L412.46,82 L403,72.54 L403,27.46Z M488,100 L488,0 L509,0 L538,52 L567,0 L588,0 L588,100 L570,100 L570,30 L538,84 L506,30 L506,100Z M634,0 L702,0 L702,18 L652,18 L652,41 L694,41 L694,59 L652,59 L652,82 L702,82 L702,100 L634,100Z M723,100 L723,0 L744,0 L787,70.49 L787,0 L805,0 L805,100 L784,100 L741,29.51 L741,100Z M826,0 L894,0 L894,18 L844,18 L844,41 L886,41 L886,59 L844,59 L844,82 L894,82 L894,100 L826,100Z M915,100 L915,0 L936,0 L965,52 L994,0 L1015,0 L1015,100 L997,100 L997,30 L965,84 L933,30 L933,100Z M1036,0 L1054,0 L1054,100 L1036,100Z M1075,0 L1143,0 L1143,18 L1093,18 L1093,41 L1135,41 L1135,59 L1093,59 L1093,82 L1143,82 L1143,100 L1075,100Z M1184,0 L1237,0 L1237,18 L1191.46,18 L1182,27.46 L1182,31.54 L1191.46,41 L1220,41 L1240,61 L1240,80 L1220,100 L1167,100 L1167,82 L1212.54,82 L1222,72.54 L1222,68.46 L1212.54,59 L1184,59 L1164,39 L1164,20Z"/><path transform="translate(0 134)" d="M0,100 L38,0 L50,0 L88,100 L68,100 L60.78,81 L27.22,81 L20,100Z M33.68,64 L54.32,64 L44,36.84Z M109,100 L109,0 L130,0 L173,70.49 L173,0 L191,0 L191,100 L170,100 L127,29.51 L127,100Z M212,0 L272,0 L292,20 L292,80 L272,100 L212,100Z M230,18 L264.54,18 L274,27.46 L274,72.54 L264.54,82 L230,82Z M338,0 L338,100 L359,100 L388,48 L417,100 L438,100 L438,0 L420,0 L420,70 L388,16 L356,70 L356,0Z M475,0 L517,0 L537,20 L537,80 L517,100 L475,100 L455,80 L455,20Z M482.46,18 L509.54,18 L519,27.46 L519,72.54 L509.54,82 L482.46,82 L473,72.54 L473,27.46Z M557,0 L613,0 L633,20 L633,42 L613,62 L607,62 L635,100 L612,100 L584,62 L575,62 L575,100 L557,100Z M575,18 L605.54,18 L615,27.46 L615,34.54 L605.54,44 L575,44Z M654,0 L672,0 L672,82 L718,82 L718,100 L654,100Z M739,0 L799,0 L819,20 L819,80 L799,100 L739,100Z M757,18 L791.54,18 L801,27.46 L801,72.54 L791.54,82 L757,82Z M860,0 L913,0 L913,18 L867.46,18 L858,27.46 L858,31.54 L867.46,41 L896,41 L916,61 L916,80 L896,100 L843,100 L843,82 L888.54,82 L898,72.54 L898,68.46 L888.54,59 L860,59 L840,39 L840,20Z"/></svg></h2>
+      <p class="lede wide">Setup adds the whole kit at once: two enemy sets, paint colours, invisible obstacles, effects and a boltgun. A level only names what it uses.</p>
+      <div class="duo trio">
         <figure><a href="assets/capture-basilica-2.jpg"><img src="assets/capture-basilica-2.jpg" width="1280" height="720" loading="lazy" alt="Two purple armoured Marines behind tall shields marked with white crosses"></a><figcaption>Marines, in the headset.</figcaption></figure>
         <figure><a href="assets/capture-grid-2.jpg"><img src="assets/capture-grid-2.jpg" width="1280" height="720" loading="lazy" alt="Two Programs behind orange shields on a dark neon road, a three-legged walker beside them"></a><figcaption>Programs, in the headset.</figcaption></figure>
+        <figure><a href="assets/capture-grid-6.jpg"><img src="assets/capture-grid-6.jpg" width="1280" height="720" loading="lazy" alt="A black ship under a blue carrier deck, debris in the air, the boltgun firing at a Program on a far platform"></a><figcaption>A level’s own world, in the headset.</figcaption></figure>
       </div>
       <div class="sheets">
         <figure><a href="assets/models-marines.png"><img class="cut" src="assets/models-marines.png" width="2400" height="700" loading="lazy" alt="Model sheet of the Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun"></a></figure>
         <figure><a href="assets/models-programs.png"><img class="cut" src="assets/models-programs.png" width="2400" height="700" loading="lazy" alt="Model sheet of the Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire"></a>
         <figcaption>Model sheets, drawn by the project’s model viewer. Their colours differ from the game’s.</figcaption></figure>
       </div>
-      <p class="small" style="margin-top:18px">It changes your own copy, at your own risk; “Restore original game” undoes it. <a href="https://github.com/mikecerisano/gunkata/blob/main/modkit/README.md">What it changes</a>.</p>
+      <p class="small wide" style="margin-top:18px">A level is a small file; sending one changes nothing in the game. New enemy sets come with app updates, and “Restore original game” puts your backup back. <a href="https://github.com/mikecerisano/gunkata/blob/main/modkit/README.md">What setup changes</a>.</p>
     </section>
 
     <section id="make" aria-labelledby="make-h">
       <h2 id="make-h"><svg class="lt" viewBox="0 0 1170 100" role="img" aria-label="Make your own" fill="currentColor" fill-rule="evenodd"><path d="M0,100 L0,0 L21,0 L50,52 L79,0 L100,0 L100,100 L82,100 L82,30 L50,84 L18,30 L18,100Z M121,100 L159,0 L171,0 L209,100 L189,100 L181.78,81 L148.22,81 L141,100Z M154.68,64 L175.32,64 L165,36.84Z M230,0 L248,0 L248,40 L284,0 L308,0 L268.5,44 L310,100 L287,100 L255.5,57.5 L248,66 L248,100 L230,100Z M331,0 L399,0 L399,18 L349,18 L349,41 L391,41 L391,59 L349,59 L349,82 L399,82 L399,100 L331,100Z M445,0 L466,0 L487,40 L508,0 L529,0 L496,58 L496,100 L478,100 L478,58Z M562,0 L604,0 L624,20 L624,80 L604,100 L562,100 L542,80 L542,20Z M569.46,18 L596.54,18 L606,27.46 L606,72.54 L596.54,82 L569.46,82 L560,72.54 L560,27.46Z M645,0 L663,0 L663,72.54 L672.46,82 L697.54,82 L707,72.54 L707,0 L725,0 L725,80 L705,100 L665,100 L645,80Z M746,0 L802,0 L822,20 L822,42 L802,62 L796,62 L824,100 L801,100 L773,62 L764,62 L764,100 L746,100Z M764,18 L794.54,18 L804,27.46 L804,34.54 L794.54,44 L764,44Z M888,0 L930,0 L950,20 L950,80 L930,100 L888,100 L868,80 L868,20Z M895.46,18 L922.54,18 L932,27.46 L932,72.54 L922.54,82 L895.46,82 L886,72.54 L886,27.46Z M967,0 L967,100 L988,100 L1017,48 L1046,100 L1067,100 L1067,0 L1049,0 L1049,70 L1017,16 L985,70 L985,0Z M1088,100 L1088,0 L1109,0 L1152,70.49 L1152,0 L1170,0 L1170,100 L1149,100 L1106,29.51 L1106,100Z"/></svg></h2>
-      <p class="lede">Paste this into your AI coding assistant.</p>
+      <ol class="steps">
+        <li><h3>Pick a song and a world</h3></li>
+        <li><h3>Your assistant builds it</h3></li>
+        <li><h3>Play it, say how it felt</h3></li>
+      </ol>
       <div class="prompt">
-        <div class="bar"><span>Starter prompt</span><button class="copy" id="copy-prompt" type="button" hidden>Copy prompt</button></div>
+        <div class="bar"><span>Paste into your AI assistant</span><button class="copy" id="copy-prompt" type="button" hidden>Copy prompt</button></div>
         <pre id="prompt-text">Clone https://github.com/mikecerisano/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <b>&lt;path or link&gt;</b>. Theme: <b>&lt;describe the world&gt;</b>. Follow the workflow in the repository; my headset is <b>&lt;connected / not connected&gt;</b>.</pre>
       </div>
-      <p class="small">Then play it and tell it what to change. <a href="https://github.com/mikecerisano/gunkata#make-your-own">The full steps</a>.</p>
+      <div class="scroll" tabindex="0" role="group" aria-label="Diagram, scrolls sideways on small screens">
+        <img src="assets/how-it-works.svg" width="1680" height="540" loading="lazy" alt="Six steps in a row: song, listen, chart, world, check, headset. A dotted line runs back from the headset to the chart: your notes go back in and the next build answers them.">
+      </div>
+      <p class="small wide" style="margin-top:18px">It listens to the recording, charts it, builds the world and checks it at a desk. <a href="https://github.com/mikecerisano/gunkata#make-your-own">The full guide</a>.</p>
     </section>
 
-    <section id="get" aria-labelledby="get-h">
-      <h2 id="get-h"><svg class="lt" viewBox="0 0 431 100" role="img" aria-label="Get it" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L77,0 L77,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L52.54,82 L62,72.54 L62,59 L40,59 L40,41 L80,41 L80,80 L60,100 L20,100 L0,80 L0,20Z M101,0 L169,0 L169,18 L119,18 L119,41 L161,41 L161,59 L119,59 L119,82 L169,82 L169,100 L101,100Z M190,0 L268,0 L268,18 L238,18 L238,100 L220,100 L220,18 L190,18Z M314,0 L332,0 L332,100 L314,100Z M353,0 L431,0 L431,18 L401,18 L401,100 L383,100 L383,18 L353,18Z"/></svg></h2>
-      <div class="pair app" style="margin-top:0">
-        <div>
-          <p class="lede">The app sets up your game and installs shared levels with your own copy of the song.</p>
-          <div class="actions">
-            <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/latest">Download for Mac</a>
-            <a class="btn ghost" href="https://mikecerisano.github.io/gunkata-levels/"><span>Browse the library</span></a>
-          </div>
-          <p class="small">Needs a Meta Quest in developer mode, Pistol Whip 1.6.0.2 from the Quest Store, and an Apple-silicon Mac.</p>
-        </div>
-        <figure>
-          <a href="assets/app-send.png"><img src="assets/app-send.png" width="1712" height="1190" loading="lazy" alt="The Gunkata app sending a level to a Quest 3: a list of steps with the first four ticked, a progress bar and a Cancel button"></a>
-          <figcaption>The app, running against a stand-in headset.</figcaption>
-        </figure>
-      </div>
+    <section id="share" aria-labelledby="share-h">
+      <h2 id="share-h"><svg class="lt" viewBox="0 0 633 100" role="img" aria-label="Share it" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L73,0 L73,18 L27.46,18 L18,27.46 L18,31.54 L27.46,41 L56,41 L76,61 L76,80 L56,100 L3,100 L3,82 L48.54,82 L58,72.54 L58,68.46 L48.54,59 L20,59 L0,39 L0,20Z M97,0 L115,0 L115,41 L159,41 L159,0 L177,0 L177,100 L159,100 L159,59 L115,59 L115,100 L97,100Z M198,100 L236,0 L248,0 L286,100 L266,100 L258.78,81 L225.22,81 L218,100Z M231.68,64 L252.32,64 L242,36.84Z M307,0 L363,0 L383,20 L383,42 L363,62 L357,62 L385,100 L362,100 L334,62 L325,62 L325,100 L307,100Z M325,18 L355.54,18 L365,27.46 L365,34.54 L355.54,44 L325,44Z M402,0 L470,0 L470,18 L420,18 L420,41 L462,41 L462,59 L420,59 L420,82 L470,82 L470,100 L402,100Z M516,0 L534,0 L534,100 L516,100Z M555,0 L633,0 L633,18 L603,18 L603,100 L585,100 L585,18 L555,18Z"/></svg></h2>
+      <p class="lede wide">Submit your level from the app. The library is curated: nothing is listed until it has been played. <a href="https://github.com/mikecerisano/gunkata#how-levels-are-shared">How sharing works</a>.</p>
     </section>
 
     <section id="why" aria-labelledby="why-h">
       <h2 id="why-h"><svg class="lt" viewBox="0 0 1214 100" role="img" aria-label="Why this exists" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L0,100 L21,100 L50,48 L79,100 L100,100 L100,0 L82,0 L82,70 L50,16 L18,70 L18,0Z M121,0 L139,0 L139,41 L183,41 L183,0 L201,0 L201,100 L183,100 L183,59 L139,59 L139,100 L121,100Z M222,0 L243,0 L264,40 L285,0 L306,0 L273,58 L273,100 L255,100 L255,58Z M352,0 L430,0 L430,18 L400,18 L400,100 L382,100 L382,18 L352,18Z M449,0 L467,0 L467,41 L511,41 L511,0 L529,0 L529,100 L511,100 L511,59 L467,59 L467,100 L449,100Z M550,0 L568,0 L568,100 L550,100Z M609,0 L662,0 L662,18 L616.46,18 L607,27.46 L607,31.54 L616.46,41 L645,41 L665,61 L665,80 L645,100 L592,100 L592,82 L637.54,82 L647,72.54 L647,68.46 L637.54,59 L609,59 L589,39 L589,20Z M711,0 L779,0 L779,18 L729,18 L729,41 L771,41 L771,59 L729,59 L729,82 L779,82 L779,100 L711,100Z M800,0 L821,0 L841,36 L861,0 L882,0 L853,50 L882,100 L861,100 L841,64 L821,100 L800,100 L829,50Z M903,0 L921,0 L921,100 L903,100Z M962,0 L1015,0 L1015,18 L969.46,18 L960,27.46 L960,31.54 L969.46,41 L998,41 L1018,61 L1018,80 L998,100 L945,100 L945,82 L990.54,82 L1000,72.54 L1000,68.46 L990.54,59 L962,59 L942,39 L942,20Z M1039,0 L1117,0 L1117,18 L1087,18 L1087,100 L1069,100 L1069,18 L1039,18Z M1158,0 L1211,0 L1211,18 L1165.46,18 L1156,27.46 L1156,31.54 L1165.46,41 L1194,41 L1214,61 L1214,80 L1194,100 L1141,100 L1141,82 L1186.54,82 L1196,72.54 L1196,68.46 L1186.54,59 L1158,59 L1138,39 L1138,20Z"/></svg></h2>
       <div class="note">
-        <p>I play this game almost every day for my health, and after five years I wanted new levels to sweat through. Making a great one by hand is hard, so there have never been as many as the game deserves. Gunkata is free and open source, and it will stay that way.</p>
+        <p>I play this game almost every day for my health, and after five years I wanted new levels to sweat through. Gunkata is free and open source, and it will stay that way.</p>
         <p class="sign">Mike · <a href="https://github.com/mikecerisano/gunkata#why-this-exists">the full note</a></p>
       </div>
     </section>
@@ -184,18 +175,20 @@
           <p>No. It is an independent fan project, not affiliated with or endorsed by Cloudhead Games, Meta, or any rights holder of the songs or worlds the levels evoke.</p></details>
         <details><summary>Does it include the game or any music?</summary>
           <p>No. You need to own the game and the songs you use.</p></details>
-        <details><summary>Will it get my account banned?</summary>
-          <p>We do not know. The mod kit changes your own installed copy, which may be against the game’s terms. You use it at your own risk.</p></details>
-        <details><summary>Which headsets and game versions?</summary>
-          <p>Meta Quest, with the Quest Store version of Pistol Whip 1.6.0.2 exactly. It has been tested on one Quest 3.</p></details>
+        <details><summary>What does setting up do to my game?</summary>
+          <p>It patches your own copy once, adding everything in Gunkata’s kit: the enemy sets, colours, invisible obstacles, effects and the boltgun. Your original file is backed up on your computer.</p></details>
+        <details><summary>Do levels install anything?</summary>
+          <p>No. A level is a small file with its own chart, scenery and lighting; it names the kit enemies it uses. If one needs something newer, the app offers “Update Gunkata on your game”.</p></details>
         <details><summary>How do I undo it?</summary>
           <p>Press “Restore original game” in the app’s Settings, or reinstall the game from the store.</p></details>
-        <details><summary>Does it work with the Steam version?</summary>
-          <p>Not yet. Help adding it is very welcome.</p></details>
+        <details><summary>Will it get my account banned?</summary>
+          <p>We do not know. Setting up changes your own installed copy, which may be against the game’s terms. You use it at your own risk.</p></details>
+        <details><summary>Which headsets, computers and game versions?</summary>
+          <p>Meta Quest, with the Quest Store version of Pistol Whip 1.6.0.2 exactly, and an Apple-silicon Mac. No Windows or Steam version yet; help is welcome.</p></details>
         <details><summary>Is it free?</summary>
           <p>Yes: MIT licensed. Making a level uses your own AI assistant, which costs whatever yours costs.</p></details>
         <details><summary>Do I need to know how to code?</summary>
-          <p>No. The app installs shared levels; to make one you describe it to an assistant and give feedback.</p></details>
+          <p>No. The app installs levels; to make one you describe it to an assistant and give feedback.</p></details>
         <details><summary>How finished is it?</summary>
           <p>Early: one player, one Quest 3. The <a href="https://github.com/mikecerisano/gunkata#status">README’s status section</a> lists what has been tested in a headset.</p></details>
       </div>
