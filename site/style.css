@@ -83,7 +83,7 @@ figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 
 .steps p { font-size: 16px; }
 .steps h3 { margin: 0; }
 /* two short routes, Quest and Steam, side by side */
-.how2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin: 72px 0 28px; }
+.how2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin: 56px 0 28px; }
 .how2 > div { background: var(--tile); padding: 22px 24px 12px;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
 .how2 ol { margin: 0 0 1em; padding-left: 22px; }
@@ -100,27 +100,64 @@ figcaption { font-size: 15px; color: var(--muted); margin-top: 10px; max-width: 
 /* ---------------------------------------------------------------- the levels */
 .strip { margin: 0 0 20px calc(var(--gutter) * -1 + var(--lane) + 30px); }
 .strip img { width: 100%; }
-.level { margin-top: 64px; }
+/* One level at a time. Without JavaScript the track is a sideways-scrolling, snap-aligned strip and the tabs are
+   links to the slides; site.js adds the arrow buttons, the current tab and the arrow keys. */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.carousel { margin-top: 30px; }
+.car-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.car-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.car-tabs a { display: block; padding: 10px 16px; background: var(--tile); color: var(--text); text-decoration: none; font-size: 15px; font-weight: 600; line-height: 1.2;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.car-tabs a:hover { background: var(--tile-2); color: var(--bone); }
+.car-tabs a[aria-current="true"] { background: var(--cyan); color: var(--ink); }
+.car-step { display: flex; gap: 8px; flex: none; }
+.car-btn { display: grid; place-items: center; width: 46px; height: 42px; padding: 0; border: 0; cursor: pointer; color: var(--bone); background: var(--tile-2);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.car-btn:hover { background: var(--cyan); color: var(--ink); }
+.car-btn[hidden] { display: none; }
+/* the cut corners clip an outside outline, so these draw theirs inside */
+.car-tabs a:focus-visible, .car-btn:focus-visible { outline: 2px solid var(--bone); outline-offset: -5px; }
+.car-tabs a[aria-current="true"]:focus-visible, .car-btn:hover:focus-visible { outline-color: var(--ink); }
+.track { display: flex; align-items: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  position: relative; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.track:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.carousel.js .track { scrollbar-width: none; overflow-y: hidden; }
+.carousel.js .track::-webkit-scrollbar { display: none; }
+.slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; padding: 0 2px 4px; }
 .level header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 40px; align-items: end; margin-bottom: 20px; }
 .level h3 { font-size: 26px; margin: 0; }
 .level h3 .lt { height: 26px; }
 .level .song { color: var(--muted); font-size: 15px; margin: 10px 0 0; }
 .level header p { margin: 0; }
-.shots { display: grid; grid-template-columns: 3fr 1fr; grid-template-rows: repeat(3, auto); gap: 10px; }
+.shots { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: repeat(2, auto); gap: 10px; }
 .shots a { display: block; background: var(--tile); }
-.shots > :first-child { grid-row: 1 / span 3; }
+.shots > :first-child { grid-row: 1 / span 2; }
 .shots img, .shots video { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 16 / 9; background: var(--tile); }
 .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 26px; }
 .duo img { width: 100%; }
 .duo.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .shots a:hover img, .shots a:focus-visible img { filter: brightness(1.12); }
-.cover-only { display: flex; align-items: flex-end; gap: 22px; }
-.cover-only img { width: 180px; flex: none; background: var(--tile); }
+.shots.ring { grid-template-rows: auto; align-items: start; }
+.shots.ring > :first-child { grid-row: auto; }
+.shots.ring img { height: auto; }
+.cover-only { display: flex; flex-direction: column; gap: 10px; }
+.cover-only img { width: 200px; flex: none; background: var(--tile); }
+.shots .cover-only img { aspect-ratio: 9 / 16; }
+.one-shot img { width: 100%; display: block; background: var(--tile); }
 .cover-only figcaption { margin: 0; }
 
 /* ---------------------------------------------------------------- mod kit, sheets */
 .sheet { margin-top: 28px; }
-.sheets { display: grid; gap: 14px; margin-top: 30px; max-width: 880px; }
+.sheets { display: grid; gap: 14px; margin-top: 18px; max-width: 880px; }
+details.more { margin-top: 22px; max-width: 880px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+details.more summary { cursor: pointer; list-style: none; position: relative; padding: 14px 0 14px 26px; color: var(--bone); font-weight: 600; }
+details.more summary span { color: var(--muted); font-weight: 400; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary::before { content: ""; position: absolute; left: 2px; top: 21px; width: 12px; height: 12px; background: var(--cyan);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: transform .15s; }
+details.more[open] summary::before { background: var(--beat); transform: scale(1.25); }
+details.more .sheets { margin: 0 0 18px; }
+.after-more { margin-top: 18px; }
 ul.plain { margin: 0 0 1em; padding: 0; list-style: none; max-width: 68ch; }
 ul.plain li { padding-left: 26px; position: relative; margin-bottom: 8px; }
 ul.plain li::before { content: ""; position: absolute; left: 2px; top: 0.55em; width: 10px; height: 10px; background: var(--cyan);
@@ -191,15 +228,26 @@ footer p { max-width: 54ch; }
   .lede { font-size: 18px; }
   .note p { font-size: 17px; }
   .level h3 .lt { height: 20px; }
-  .shots { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto; }
+  .shots { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
   .shots > :first-child { grid-row: auto; grid-column: 1 / -1; }
-  .duo, .duo.trio { grid-template-columns: minmax(0, 1fr); }
+  .shots.ring { grid-template-columns: minmax(0, 1fr); }
+  .cover-only { flex-direction: row; align-items: flex-end; gap: 14px; }
+  .cover-only img { width: 84px; }
+  /* tabs above the slide, arrows under it where the thumb is */
+  .carousel { display: flex; flex-direction: column; }
+  .car-bar { display: contents; }
+  .car-tabs { order: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 20px; }
+  .car-tabs a { padding: 10px 12px; font-size: 14px; text-align: center; }
+  .track { order: 2; }
+  .car-step { order: 3; justify-content: flex-end; margin-top: 12px; }
+  .duo { grid-template-columns: minmax(0, 1fr); }
+  .duo.trio { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .duo.trio > :first-child { grid-column: 1 / -1; }
   .how2 { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 48px; }
-  .cover-only img { width: 140px; }
   .btn { width: 100%; text-align: center; }
   .faq summary { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .faq summary::after { transition: none; }
+  html, .track { scroll-behavior: auto; }
+  .faq summary::after, details.more summary::before { transition: none; }
 }

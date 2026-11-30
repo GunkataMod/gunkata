@@ -106,6 +106,14 @@ def _cinematic(args):
             if args.track not in SONGS:
                 raise ValueError(f"No level named {args.track}. Registered: {', '.join(SONGS)}.")
             source = args.audio
+            from .scenes import ENDS
+            if ENDS.get(args.track) and analyze_audio(source).duration > ENDS[args.track] + 0.25:
+                # The level ends before the recording does: its song is the recording up to there, faded out.
+                from .audio import cut_short
+                cut = folder / "song-cut.wav"
+                cut_short(source, cut, ENDS[args.track])
+                source = cut
+                print(f"The level ends at {ENDS[args.track]:.2f} s: the song is cut there with a short fade.")
             arrangement, scenery, review = song_scene(args.track, analyze_audio(source).duration, accents=args.accents,
                                                       modkit=not args.stock, difficulty=args.difficulty)
             print(review)

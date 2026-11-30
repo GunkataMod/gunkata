@@ -118,6 +118,14 @@ def import_packs():
     return pw_packs
 
 
+def import_menus():
+    """pw_menus.py (same folder): the menus_on_top feature (the death and pause menus drawn in front of scenery)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path: sys.path.insert(0, here)
+    import pw_menus
+    return pw_menus
+
+
 def import_gun():
     """pw_gun.py (same folder) owns the gun-case entries (--gun-entry, --gun-case); same arrangement as import_marine."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -865,7 +873,7 @@ def open_loose_pair(a):
         assert (sha256(path), os.path.getsize(path)) == (entry['after']['sha256'], entry['after']['bytes']), (rel, 'is not the file the manifest records')
     data_dir = P.container('data_folder')
     data = sorted(rel for rel in manifest['files'] if rel != BANK_NAME)
-    assert set(data) <= {'%s/%s' % (data_dir, SA1), '%s/%s' % (data_dir, LV1)}, data
+    assert set(data) <= {'%s/%s' % (data_dir, SA1), '%s/%s' % (data_dir, LV1), '%s/%s' % (data_dir, RES)}, data
     print('folder: %d files replaced (%s), each built from the recorded original and equal to the manifest; nothing else in the output'
           % (len(manifest['files']), ', '.join(sorted(manifest['files']))))
     bank_old = bank_new = None
@@ -898,7 +906,8 @@ def build_guns(a):
 def apply_steps(pm, bf, data, a, packs):
     """everything the kit puts into the opened bundle, in its one order: the base steps (boltgun mesh on the pistol,
     obstacle set "Hidden", Flat and Paint prop materials), then the asset packs, then the guns of the gun case, if
-    the build has any (then the default pistol keeps its own mesh).
+    the build has any (then the default pistol keeps its own mesh), then, with a.menus_on_top, the menus drawn in
+    front of scenery (pw_menus: stock objects of resources.assets and level1 change, nothing is added).
     -> (blocks = [(label, first pathID, last pathID)], ledger of pw_packs.apply)"""
     guns = build_guns(a)
     assert not (guns and a.no_boltgun), 'a gun-case build has the boltgun as its own gun; drop --no-boltgun'
@@ -922,6 +931,10 @@ def apply_steps(pm, bf, data, a, packs):
     for gun in guns:                                         # each as its own gun-case entry; Glock and SFX_01 stay stock
         G = import_gun()
         step('gun entry %s' % gun['name'], lambda bf, gun=gun: G.add_gun_entry(bf, obj=a.boltgun, gun=gun, sound=not a.no_sound))
+    if getattr(a, 'menus_on_top', False):
+        MN = import_menus()
+        assert MN.available(), 'menus_on_top is not available on %s: %s' % (P.id, MN.SECTION.get('why'))
+        before = set(sa1.objects); MN.apply(bf); assert set(sa1.objects) == before, 'menus_on_top added objects'
     return blocks, ledger
 
 
@@ -1049,8 +1062,10 @@ def cmd_verify(a):
         added[fn] = sorted(set(fb.objects) - set(fa.objects))
     print('existing objects changed:', {k: v for k, v in changed.items()})
     print('objects added:', {k: (len(v), v[0], v[-1]) for k, v in added.items() if v})
-    # allowed edits: the two list objects, the gun mesh, and the SkinnedMeshRenderer bounds pw_meshpatch refreshes
-    assert set(changed) <= {SA1, LV1}
+    # allowed edits: the two list objects, the gun mesh, and the SkinnedMeshRenderer bounds pw_meshpatch refreshes;
+    # with menus_on_top, the rigs' overlay cameras (resources.assets) and the menu objects (level1), field by field
+    menus = bool(getattr(a, 'menus_on_top', False))
+    assert set(changed) <= ({SA1, LV1, RES} if menus else {SA1, LV1}), ('stock objects changed in', sorted(changed))
     allowed = {(SA1, LEVEL_ASSET_DB), (SA1, BOLT_MESH), (LV1, SCENE_APPEARANCE)}
     # packs with enemy sets grow EnemyDB and RagdollDB: both or neither. Nothing else of the game changes for a pack:
     # its shots and deaths edit EnemyDB (the new sets' entries, appended pool sizes) and objects the pack itself added
@@ -1070,9 +1085,10 @@ def cmd_verify(a):
     if bank_new and has_gun: G.verify_pistol_sound_sets(bank_old, bank_new, guns)
     elif bank_new: verify_bank(bank_old, bank_new)
     else: print('bank: Global.bnk is the stock file (built with --no-sound)')
+    menu_ids = import_menus().verify(A, B, changed, menus); allowed |= menu_ids
     for fn, lst in changed.items():
         for pid, tn in lst:
-            assert (fn, pid) in allowed or tn == 'SkinnedMeshRenderer', ('unexpected change', fn, pid, tn)
+            assert (fn, pid) in allowed or tn == 'SkinnedMeshRenderer' and fn != RES, ('unexpected change', fn, pid, tn)
     assert all(k in [(fn, pid) for fn, l in changed.items() for pid, _ in l] for k in allowed)
     assert not any(v for k, v in added.items() if k != SA1)
 
@@ -1185,7 +1201,7 @@ def cmd_verify(a):
     env, E = (None, LooseData(os.path.abspath(a.obb), overlay=getattr(a, 'originals', None))) if CONTAINER == 'loose-files' else pm.load(od)
     with contextlib.redirect_stdout(io.StringIO()):
         blocks, ledger = apply_steps(pm, E, od, argparse.Namespace(no_boltgun=not boltgun and not has_gun, gun_entry=guns == G.GUNS[:1],
-                                                                    gun_case=len(guns) > 1, no_sound=not sound,
+                                                                    gun_case=len(guns) > 1, no_sound=not sound, menus_on_top=menus,
                                                                     boltgun=os.path.join(home, 'boltgun.obj')), packs)
     exp = F._snapshot(E)
     got = {(fn, pid): F._digest(o.get_raw_data()) for fn, fl in B.files.items() if hasattr(fl, 'objects') for pid, o in fl.objects.items()}

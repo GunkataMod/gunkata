@@ -2,7 +2,7 @@ import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need
 from io import BytesIO
 from itertools import combinations
 import json
-from math import atan2, cos, dist, radians, sin
+from math import atan2, cos, degrees, dist, radians, sin
 import unittest
 from zipfile import ZipFile
 
@@ -14,6 +14,7 @@ KEY = 'halo'
 FULL = 238.336           # the recording's length: the chart is written to the whole song and builds at no other
 DURATION = FULL
 REACH = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+SPEED = 3.0
 # The body of each kind in the level's own pack, as the player sees it: (width, feet, top) in metres. Arms and guns
 # are left out; a guard's is its shield. Measured on the pack's meshes (tools/enemy_models.py).
 BODY = {'Normal': (.65, 0.0, 1.57), 'Tough': (1.08, 0.0, 2.49), 'ChuckNorris': (1.19, 0.0, 2.24), 'Shield': (1.0, 0.0, 2.09),
@@ -130,6 +131,22 @@ def bunches(chart, step=.05, fog=17.0, eye=1.65):
     return found
 
 
+def script(node, signal):
+    """The steps of `node`'s tween on `signal`, read back from what the exporter writes: [('W', s) or (kind, a, b, s)]."""
+    found = [part['Script'] for part in node.components if part.get('type') == 'ScriptedTween' and part['Name'] == signal + node.name]
+    assert len(found) == 1, (node.name, signal)
+    tokens, steps = found[0].split(';')[:-1], []
+    while tokens:
+        head = tokens.pop(0)
+        if head.startswith('W'):
+            steps.append(('W', float(head[1:])))
+        else:
+            a, b, seconds = (tokens.pop(0) for _ in range(3))
+            vector = lambda text: tuple(float(v) for v in text.split(','))
+            steps.append((head[0], vector(a), vector(b), float(seconds)))
+    return steps
+
+
 class HaloLevelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -141,6 +158,19 @@ class HaloLevelTests(unittest.TestCase):
         cls.where = cls.what['where']
         cls.world = halo.world_of(cls.chart, modkit=True)
         cls.stage = song_scene(KEY, FULL, modkit=True)[1]
+        from gunkata.levels import halo_crowd, halo_finale
+        cls.finale, cls.crowd = halo_finale, halo_crowd
+        # The crowds as the world placed them (World.spots then holds them, so ask the stage's own models).
+        cls.crowds = {}
+        for at, side in cls.what['rampages']:
+            name = 'RingCar' if side < 0 else 'RingCarLast'
+            root = cls.world.models[name]
+            spots = []
+            for child in root.children:
+                rest = child.name[len(name) + 3:]
+                if child.name.startswith(name + 'Foe') and rest.isdigit():
+                    spots.append((child.at[0], child.at[2] + at * 3, None, None))
+            cls.crowds[at] = spots
 
     def t(self, bar, beat=1.0):
         return self.chart.time(self.chart.bar(bar, beat))
@@ -363,61 +393,140 @@ class HaloLevelTests(unittest.TestCase):
             self.assertGreaterEqual(min(p[1] for p in points if abs(p[0]) < 1.24), 1.374, style)     # nothing hangs lower than the bar
             self.assertAlmostEqual(max(p[2] for p in beam) - min(p[2] for p in beam), .75, delta=.03, msg=style)
 
-    def test_the_ring_runs_into_the_ground_ahead_and_touches_no_scenery(self):
-        # The ring rides twenty-four metres off. Seen in the headset: a band that stops in the air does not read as a
-        # ring, so wherever there is sky it runs down past the horizon into the ground. It is 6.4 m to either side at
-        # 5 m up and narrows below that to the lane's own width, where no scenery stands. Its short form, for the last
-        # metres before the gate in the cliff, stops at 12.6 m.
-        kit = self.stage_kit
-        for name, low_edge in (('RingArc', None), ('RingArcLast', None), ('RingArcShort', 12.4)):
-            ride = self.world.models[name].children[0]            # the band itself, in the frame that rides with the player
-            band = [p for shape in ride.shapes.values() for tri in shape.triangles for p in tri]
-            if low_edge is None:
-                self.assertLess(min(p[1] for p in band if p[2] > 0), -.3, name)       # into the ground, ahead
-                self.assertGreaterEqual(min(p[1] for p in band if p[2] < 0), 4.9, name)
-                for x, y, z in band:
-                    half = kit.ring_half_at(y) if z > 0 else None
-                    self.assertLessEqual(abs(x), (kit.RING_HALF if half is None else half) + .6, name)       # its rim is a tube
-            else:
-                self.assertGreaterEqual(min(p[1] for p in band), low_edge, name)
-                self.assertLessEqual(max(abs(p[0]) for p in band), kit.RING_HALF + .25, name)
-            self.assertGreaterEqual(min((p[1] - kit.RING_CENTRE) ** 2 + p[2] ** 2 for p in band) ** .5, kit.RING_RADIUS - 1.0, name)
-        self.assertNotIn('RingArcOver', self.world.models)        # it is whole over the walker: the walker is nearer
-        first, short, last = self.what['ring']
-        self.assertEqual([low for _, _, low in (first, short, last)], [True, False, True])
-        gate = self.where['door']
-        self.assertAlmostEqual(short[0], first[1])
-        # The short form takes over where the gate hides everything below its edge, and before the gate parts.
-        y, z, _ = kit.ring_points(False)[0]
-        ahead = gate - short[0] * 3
-        self.assertGreater((self.places.GATE_TOP - 1.65) / ahead, (y - 1.65) / z)
-        self.assertLess(short[0], dict((name, opens) for name, _, opens in self.what['gates'])['RingVaultGate'])
-        self.assertLessEqual(last[0], self.what['walker'][0][0])                 # there from the door of the control room
-        self.assertGreater(last[1], self.t(self.bars['end']))                    # to the end
-        outdoors = lambda z: z < gate - 3 or z > self.where['exit'] + 3
-        heights, clear = {}, 0
-        for member in self.world.static:
-            x, y, z = (float(v) for v in member['point'].split(',')[:3])
-            if not outdoors(z):
-                continue
-            if member['name'] not in heights:
-                low, high = self.spans(member['name'])
-                heights[member['name']] = (high[1], max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2])))
-            top, reach = heights[member['name']]
-            self.assertLess(y + top, 12.4, member['name'])        # under the short ring everywhere
-            if member['name'].startswith(('Shell', 'RingGravPad', 'RingFloatPad')) or 'Ground' in member['name']:
-                continue                                          # what the chart stands in the lane is in front of it
-            if abs(x) - reach < kit.RING_HALF:
-                self.assertLess(y + top, 4.9, member['name'])     # under the ring's broad part
-            if abs(x) - reach < 4.3:                              # and beside its foot: no point of it inside the band
-                clear += 1
-                for _, triangle in self.world.models[member['name']].world_triangles():
-                    for px, py, pz in triangle:
-                        half = kit.ring_half_at(y + py)
-                        self.assertTrue(half is None or abs(x + px) > half + .1, (member['name'], round(x + px, 2), round(y + py, 2)))
-        self.assertGreater(clear, 50)
-        for name in ('ShellRingWreckPillar', 'ShellRingCovPillar', 'ShellRingIcePillar'):
-            self.assertLess(self.spans(name)[1][1], 5.3, name)
+    def test_the_ring_is_far_off_thin_and_its_foot_is_never_seen(self):
+        # Seen in the headset (take 4): a ring 24 m off, running into the ground in the lane, read as a slab on the
+        # road that slid along with the player. Now it is a thin band thirty-two metres off (fifty-five was beyond what the game draws) in the frame that rides
+        # with the player; nothing of it is low (see below), and nothing of it is anywhere near the road.
+        F = self.finale
+        eye = (0.0, F.EYE, 0.0)
+        for name in ('RingArc', 'RingArcLast'):
+            points = F.ring_points(name, self.world)
+            self.assertGreater(min(dist(point, eye) for point in points), 20.0, name)                 # far off
+            # and inside what the game draws: at 55 m the middle of the view lost the band (seen in the headset)
+            self.assertLess(max(dist(point, eye) for point in points), 44.0, name)
+            for x, y, z in points:
+                if y < F.CLEAR_HEIGHT:
+                    self.assertGreaterEqual(abs(x), F.LANE_CLEAR, (name, x, y, z))                  # never over the road
+            self.assertGreater(min(y for _, y, _ in points), 2.0, name)                              # touches no ground
+        line = F.ring_line(1.0)
+        halves = [degrees(half / F.RING_DISTANCE) for _, _, half in line]
+        self.assertLessEqual(max(halves), 2.05)                                                      # four degrees wide at most
+        top = max(range(len(line)), key=lambda index: line[index][1][1])
+        self.assertGreater(line[top][1][1], 0.85 * F.RING_DISTANCE)                                  # it passes high overhead
+        # Seen in the headset (take 6): drawn down to the horizon with a bank of cloud riding in front of its foot,
+        # the band and the cloud were cut through by every mountain and tower the player passed, because a frame that
+        # rides with the player sits at one distance and the scenery passes through it. So the whole band is high,
+        # above what scenery reaches at that distance; its two ends are points; and nothing else rides with it.
+        _, _, across = F.ring_frame()
+        for name in ('RingArc', 'RingArcLast'):
+            self.assertGreater(min(F.elevation(point) for point in F.ring_points(name, self.world)), F.RING_LOWEST, name)
+        self.assertGreaterEqual(F.RING_LOWEST, 20.0)
+        self.assertLess(halves[0], 0.1); self.assertLess(halves[-1], 0.1)                             # both ends: to a point
+        self.assertGreater(max(halves), 0.6)
+        self.assertNotIn('_clouds(ride', __import__('inspect').getsource(F.ring))                      # no riding clouds
+        # It is in the sky outdoors only: until the player is a metre inside the gate in the cliff, and from the
+        # moment the gate out of the control room parts.
+        (first_from, first_to), (last_from, last_to) = self.what['ring']
+        self.assertLessEqual(first_to * 3, self.where['door'] + 1.01)
+        exit_opens = dict((name, opens) for name, _, opens in self.what['gates'])['RingExitGate']
+        self.assertGreaterEqual(last_from, exit_opens - .01)
+        self.assertAlmostEqual(last_to, FULL)
+        self.assertNotIn('RingArcShort', self.world.models)
+
+    def test_the_capital_ship_and_its_beam_stay_beside_the_route(self):
+        F = self.finale
+        from gunkata.levels.halo_palette import Palette
+        from gunkata.modelkit import Node
+        ship = Node('Ship')
+        F.capital_ship(ship, Palette(True))
+        for _, triangle in ship.world_triangles():
+            for x, y, z in triangle:
+                x, y = x + F.SHIP_X, y + F.SHIP_HIGH - .8                                # where it is lowest, over the route
+                self.assertGreater(y, 12.0)                                              # over the canyon's rim
+                if abs(x) < 7.5:
+                    self.assertGreater(y, 15.0)                                          # and high over the road
+        for pitch in (F.BEAM_FROM, 0.0, F.BEAM_TO):
+            x, y, _ = F.beam_end(pitch)
+            self.assertLessEqual(x, -14.0, pitch)                                        # the beam lands beyond the left rim
+            self.assertGreaterEqual(y, F.RIM - .1, pitch)
+        arrive, end = self.what['ship']
+        sweeps = self.what['sweeps']
+        self.assertGreaterEqual(arrive, self.t(self.bars['out']))                        # in the last fifth of the song
+        self.assertGreater(min(sweeps), arrive + 2.5)
+        self.assertTrue(all(b - a > 2.4 for a, b in zip(sweeps, sweeps[1:])))           # one sweep at a time
+        fired = dict((name, seconds) for seconds, name in self.stage.events)
+        for index, at in enumerate(sweeps):                                              # the ring breaks on the same moments
+            self.assertAlmostEqual(fired[f'RingArcLastFlash{index}Goes'], at, delta=.01)
+
+    def test_the_dropship_lands_ahead_and_the_player_boards_it_as_the_song_ends(self):
+        F, halo = self.finale, self.halo
+        start, hold, end = self.what['evac']
+        down, inside = F.evac_times(hold)
+        self.assertEqual((down, inside), (halo.LANDS, halo.BOARDED))
+        self.assertAlmostEqual(hold, self.t(self.bars['end'] - 1) + .4, places=6)
+        craft = next(child for child in self.world.models['RingEvac'].children if child.name == 'RingEvacFly')
+        steps = script(craft, 'RingEvacComes')
+        moves = [step for step in steps if step[0] == 'T']
+        landed = moves[3][2]
+        self.assertEqual(landed[:2], (0.0, 0.0))                                         # on the road, in the lane
+        eye_inside = SPEED * (inside - start)                                            # the player, in the prop's frame
+        self.assertAlmostEqual(landed[2] + F.BAY_MIDDLE, eye_inside, places=2)
+        _, wait_from, wait_to, waited = moves[4]
+        self.assertEqual(wait_from, wait_to)                                             # it waits for the player
+        self.assertAlmostEqual(waited, inside - down, places=2)
+        _, a, b, seconds = moves[5]
+        self.assertAlmostEqual((b[2] - a[2]) / seconds, SPEED, places=2)                 # then keeps the player inside
+        self.assertAlmostEqual(inside + seconds, end, places=2)                          # to the end of the song
+        self.assertLess(inside, FULL - 6.0)
+        self.assertGreater(inside, self.t(self.bars['end']) + 2.0)                       # as the music fades out
+        # Nothing is charted after the last kick's guards, and nothing stands where the dropship comes down.
+        last = max(self.chart.rows)
+        self.assertLess(last, hold)
+        for seconds, x, y, z, target in self.enemies():
+            self.assertLess(z, SPEED * down + F.EVAC_STOP - 5.5, (seconds, target['enemyType']))
+        # The picture goes to black: the family's last act, and every cue from boarding to the end.
+        self.assertEqual(halo.FAMILY.acts[-1][1].main, '000000')
+        from gunkata.lighting import accent_cues, family_phases
+        name, begins, ends = family_phases(halo.FAMILY, FULL)[-1]
+        self.assertLessEqual(begins, inside)
+        self.assertEqual((self.stage.colors[name], *self.stage.lighting[name]), ('000000', '000000', '000000'))
+        # With an accent map (built with --accents) the cues end on it too: tried with a map of quiet bars.
+        quiet = {'bars': [{'bar': n + 1, 'beat': n * 4, 'time': self.t(n + 1), 'pattern': 'K...S.....K.S...', 'kicks': 2,
+                           'snares': 2, 'level': -2.0, 'notes': []} for n in range(int(FULL // self.t(2)))]}
+        cues = accent_cues(quiet, halo.FAMILY, FULL)
+        black = [cue for cue in cues if cue[2:5] == ('000000', '000000', '000000')]
+        self.assertTrue(black)
+        self.assertLessEqual(black[0][0] + black[0][5], inside + .6)
+        self.assertAlmostEqual(black[-1][1], FULL, places=3)
+
+    def test_the_gunner_mows_down_a_crowd_that_is_scenery_off_the_lane(self):
+        K = self.crowd
+        total = 0
+        for at, side in self.what['rampages']:
+            crowd = self.crowds[at]
+            total += len(crowd)
+            self.assertGreaterEqual(len(crowd), 12)
+            for x, z, kind, _ in crowd:
+                self.assertTrue(K.LANE <= abs(x) <= K.OUTER, x)                           # never in the lane
+                self.assertEqual(x * side > 0, True)
+                for seconds, ex, ey, ez, target in self.enemies():                       # never on anybody's spot
+                    if ey == 0:
+                        self.assertGreater(max(abs(x - ex), abs(z - ez)), 1.1, (seconds, target['enemyType']))
+        self.assertTrue(25 <= total <= 40, total)
+        # Every figure is gone by the end of its pass: each falls and shrinks to nothing within half a second.
+        for name, at in (('RingCar', self.what['car'][0]), ('RingCarLast', self.what['car'][2])):
+            root = self.world.models[name]
+            bodies = [child for child in root.children if child.name.startswith(name + 'Foe') and child.name[len(name) + 3:].isdigit()]
+            self.assertGreaterEqual(len(bodies), 12)
+            for body in bodies:
+                steps = script(body, name + 'Goes')
+                waited = steps[0][1]
+                self.assertEqual(steps[-1][0], 'S')
+                self.assertEqual(steps[-1][2], (.001, .001, .001))
+                gone = waited + sum(step[3] for step in steps[1:])
+                self.assertLessEqual(gone - waited, .5)
+                cue = at - 22.0 / (10.5 - SPEED)
+                self.assertLessEqual(cue + gone, at + 6.2)
 
     def test_the_route_is_lined_every_eight_metres_on_both_sides(self):
         # docs/worlds.md: something inside nine metres of the lane every six to eight metres, the whole way.
@@ -462,7 +571,7 @@ class HaloLevelTests(unittest.TestCase):
         for signal, at in (('RingCruiserPasses', self.t(9) - 2.6), ('RingCarrier1Comes', None), ('RingVaultGateParts', self.t(51)),
                            ('RingBridge0Lights', self.t(61) - .9), ('RingWake0Climbs', self.t(69)), ('RingFarGateParts', self.t(84)),
                            ('RingHallWaveWakes', self.t(86, 2) - 1.9), ('RingHologramWakes', self.t(101)), ('RingWalkerComes', self.t(109)), ('RingEvacComes', self.t(157)),
-                           ('RingArcLastBreaks', self.t(165))):
+                           ('RingCapitalComes', self.t(143)), ('RingArcLastFlash0Goes', self.t(145))):
             self.assertIn(signal, fired)
             if at is not None:
                 self.assertAlmostEqual(fired[signal], at, delta=.02, msg=signal)

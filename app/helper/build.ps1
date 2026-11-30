@@ -59,7 +59,7 @@ $builds = (& $modkit platforms) -join "`n"
 if ($LASTEXITCODE -ne 0 -or $builds -notmatch '"default": "quest-1.6.0.2"') { throw "gunkata-modkit does not carry the build descriptions (kit/platforms): $builds" }
 if ($builds -notmatch '"id": "steam-windows-1.6.0.3", "status": "supported"') { throw "gunkata-modkit does not carry the Steam description as supported: $builds" }
 # Every gun of the kit's list (pw_gun.GUNS) is built from its OBJ, which travels as data beside the kit's modules.
-foreach ($obj in @("boltgun.obj", "magnum.obj")) {
+foreach ($obj in @("boltgun.obj", "magnum.obj", "boltgun_mk2.obj", "magnum_shot_cc0.wav", "magnum_reload_cc0.wav", "boltgun_reload_cc0.wav")) {
   if (-not (Test-Path (Join-Path $dist "_internal\$obj"))) { throw "gunkata-modkit is missing $obj" }
 }
 $guns = (& $modkit guns) -join "`n"

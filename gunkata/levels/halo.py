@@ -19,12 +19,15 @@ from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from ..modelkit import Node
 from . import Level
-from . import halo_places as L, halo_stage as S
+from . import halo_crowd as K, halo_finale as F, halo_places as L, halo_stage as S
 from .halo_chart import BARS, BPM, OFFSET, SPEED, halo_chart, places
 from .halo_enemies import PACK_ID, SET
 from .halo_palette import Palette
 
 KEY = 'halo'
+_time = lambda bar, beat=1.0: OFFSET + ((bar - 1) * 4 + beat - 1) * 60.0 / BPM
+HOLD = _time(BARS['end'] - 1) + .4                       # the dropship holds ahead of the player until the last kick's guards are past
+LANDS, BOARDED = F.evac_times(HOLD)                      # it is down on the road; the player's eye is in its bay
 # tools/listen.py with separated drums: kick lands 5.2 ms after the grid (middle half within 21.6 ms),
 # by quarter +0.9, -2.5, +9.7, -5.3 ms. Bar lines fall on beat 0: every entry starts a row.
 
@@ -37,7 +40,8 @@ FAMILY = Family(
           (117.32, Look('3F6A68', '21403F', 'C4FFEC')),       # the hall of sentinels: colder, green in the light
           (138.01, Look('5C4B2C', '3A2F1B', 'FFC850')),       # the control room: the hologram's gold
           (149.04, Look('6B3F92', 'B8643C', 'FFB866')),       # the snow canyon at dusk: violet rock, orange sky
-          (198.69, Look('7C3A5E', 'D2562C', 'FFE08A'))),      # the escape: everything is burning
+          (198.69, Look('7C3A5E', 'D2562C', 'FFE08A')),       # the escape: everything is burning
+          (round(BOARDED - .5, 2), Look('000000', '000000', '000000'))),     # aboard the dropship: to black
     accent=Look('9DBFE8', 'CFE2FF', 'FFFFFF'),                # one bar of white-out, on the drop
     enemy='000000', peak=93.87, hits=(27.66, 157.32, 182.15))
 
@@ -49,11 +53,9 @@ def plan(chart):
     path = S.walker_path(chart, BARS)
     return {
         'where': where,
-        # The ring runs down past the horizon twenty-four metres ahead, wherever there is sky. For the last sixteen
-        # metres before the gate in the cliff, which by then hides all of it below 27 degrees, it is cut short above
-        # the gate, so that none of it shows through the gate when that parts. (from, to, low?)
-        'ring': ((.35, t(BARS['vault']) - 5.0, True), (t(BARS['vault']) - 5.0, t(BARS['vault']) + .25, False),
-                 (t(BARS['roll']) - .5, chart.duration - .5, True)),
+        # The ring is in the sky outdoors: from the start until the player is a metre inside the gate in the cliff,
+        # and from the moment the gate out of the control room parts to the end. (from, to)
+        'ring': ((.35, (where['door'] + 1.0) / SPEED), (t(BARS['roll'] - 1, 3), chart.duration)),
         # Each gate parts a bar before the player is at it; whoever is written beyond it comes through as it opens.
         'gates': (('RingVaultGate', where['door'], t(BARS['fill'] - 1)), ('RingFarGate', where['far_door'], t(BARS['stop'] - 1)),
                   ('RingControlGate', where['control'][0], t(96)), ('RingExitGate', where['exit'], t(BARS['roll'] - 2, 3))),
@@ -65,6 +67,7 @@ def plan(chart):
                   (t(49) * SPEED, -1, tuple(t(bar, beat) for bar in (46, 47, 48, 49) for beat in (2, 4))[1:])),
         'runners': (t(29) - 1.25, t(29, 4) - 1.25, -9.6, t(29, 2) * SPEED + 12.0),      # the third carrier: when, and where it hovers
         'car': (t(44), t(45) - .25, t(154)),                                            # alongside; the jump's cue; alongside again
+        'rampages': ((t(44), -1), (t(154), 1)),                                         # the passes on which its gunner mows down a crowd
         'guide': (t(BARS['fill'], 3), t(BARS['bridge'])),
         'pulses': (t(54), t(56), t(58), t(60)),
         'bridge': t(BARS['bridge']) - .9,
@@ -77,9 +80,12 @@ def plan(chart):
         'walker': path,
         'walker_fires': ((t(BARS['hit']), 1.2, (-30.0, 1.0, 2.0)), (t(BARS['out']), 1.0, (0.0, -1.5, 44.0))),
         'strafes': ((t(34), 1, False), (t(40), -1, False), (t(48), 1, False), (t(119), -1, False), (t(125), 1, False), (t(129), -1, False), (t(141), -1, False), (t(147), -1, True)),
-        'evac': (t(BARS['lift']), t(BARS['end']) + 1.0),
-        'flares': (t(159), t(161), t(162), t(163), t(164), t(164, 3.5)),
-        'finale': t(BARS['end']),
+        # The finale: the capital ship over the escape, its beam and the ring's breaks on the section's big moments
+        # (the escape's first bar, the heavier kick from 149, the wall on 153's way out, the last Brute).
+        'ship': (t(BARS['escape'] - 2), chart.duration),
+        'sweeps': (t(BARS['escape']), t(149), t(153), t(161)),
+        # The dropship: comes at the lift, holds ahead until after the last kick, lands, the player boards.
+        'evac': (t(BARS['lift']), HOLD, chart.duration),
     }
 
 
@@ -112,6 +118,11 @@ def world_of(chart, modkit=False):
         world.spots += [(x, z) for x, z in S.walker_feet(path, at)]
         at += .25
     astride = S.walker_at(path, t(BARS['last']))[1]
+    # The crowds the scout car's gunner mows down, one at each of its passes: their spots are kept clear of dressing.
+    crowds = {}
+    for when, side in what['rampages']:
+        crowds[when] = K.crowd_spots(world, when, side)
+        world.spots += [(x, z) for x, z, _, _ in crowds[when]]
 
     # The places.
     L.beach(world, where)
@@ -128,10 +139,9 @@ def world_of(chart, modkit=False):
         world.stage(L.gate(p, name, name + 'Parts'), name + 'Parts', opens, 0, z, wake=9.0)
 
     # The sky.
-    first, short, last = what['ring']
-    S.ring(world, 'RingArc', *first)
-    S.ring(world, 'RingArcShort', *short)
-    S.ring(world, 'RingArcLast', *last, flares=what['flares'], finale=what['finale'])
+    first, last = what['ring']
+    F.ring(world, 'RingArc', *first)
+    F.ring(world, 'RingArcLast', *last, breaks=what['sweeps'])
 
     # 1. The crash site.
     for index, at in enumerate(what['lifeboats']):
@@ -152,7 +162,7 @@ def world_of(chart, modkit=False):
     for index, (z, side, lands) in enumerate(what['tanks']):
         S.tank_salvo(world, index, z, side, lands)
     level, jump, again = what['car']
-    S.car_pass(world, 'RingCar', level, -1)
+    S.car_pass(world, 'RingCar', level, -1, crowd=crowds[level], hits=K.drum_hits(chart, level - 1.4, level + .7))
     S.car_jump(world, 'RingCarJump', jump, -1)
 
     # 3 and 4. The vault, the bridge, the shaft.
@@ -198,8 +208,9 @@ def world_of(chart, modkit=False):
         beat = chart.unit
         S.blasts(world, f'RingBlast{bar}', t(bar), ((0.0, -7.6, 11.0, 2.3), (2.5 * beat, 7.9, 12.5 + 7.5 * beat, 2.5),
                                                       (4 * beat, 7.6, 11.0 + 12 * beat, 2.3), (6.5 * beat, -7.9, 12.5 + 19.5 * beat, 2.5)), p.white)
-    S.car_pass(world, 'RingCarLast', again, 1, snow=True)
-    S.dropship_escort(world, *what['evac'])
+    S.car_pass(world, 'RingCarLast', again, 1, snow=True, crowd=crowds[again], hits=K.drum_hits(chart, again - 1.4, again + .7))
+    F.glassing(world, 'RingCapital', *what['ship'], what['sweeps'])
+    F.evacuation(world, *what['evac'])
     return world
 
 
@@ -226,6 +237,7 @@ LEVEL = Level(
     modkit_enemy_set=SET,                           # the Gunkata build: the set the pack below provides
     packs=(f'{KEY}/packs/{PACK_ID}',),
     downbeat=0,
+    ends=round(BOARDED + 2.3, 2),                   # aboard the dropship and black: the recording's long fade-out is not played
     briefing=(92, 'Under the ring: a beach of wrecked lifeboats, a landing zone, a vault and its bridge of light, and a walker in the snow.'),
     family=FAMILY,
     # No perch_style or shell_style: the level stands its own pads and shells, a style to each place (halo_places).

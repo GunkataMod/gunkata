@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = HERE
 sys.path.insert(0, HERE)
 import pw_modkit as K                                            # noqa: E402  (read only, never edited)
+import gun_sounds as S                                           # noqa: E402
 
 U = struct.unpack_from
 SA1 = K.SA1
@@ -49,7 +50,9 @@ SRC_PLAYER_GO, SRC_PLAYER_SMR, N_PLAYER = P.obj('gun.player_prefab'), P.obj('gun
 SRC_DISPLAY_GO, SRC_DISPLAY_SMR, N_DISPLAY = P.obj('gun.display_prefab'), P.obj('gun.display_renderer'), P.layout('gun_display_objects')  # "Display Glock (Inert)"
 SRC_MESH = K.BOLT_MESH               # the stock pistol mesh (4 bones)
 STATE_REF_LIKE = P.obj('gun.state_ref_like')    # WwiseStateReference of SFX_01 (identifies the script class)
-BONE_MAP = 'magazine=0,default=2'    # as K.apply_boltgun
+# OBJ group -> bone of the stock pistol mesh (0 glock_magazine, 1 glock_trigger, 2 glock_body, 3 glock_slide): a gun's
+# `magazine` drops on a reload and its `slide` / `slide_dark` cycle on each shot, with the game's own animations.
+BONE_MAP = 'magazine=0,slide=3,slide_dark=3,default=2'
 N_STOCK_DEFAULT_SOUNDS = 30          # GunParameters.defaultGunSounds in the original
 
 # ------------------------------------------------------------------ the kit's guns
@@ -67,12 +70,14 @@ N_STOCK_DEFAULT_SOUNDS = 30          # GunParameters.defaultGunSounds in the ori
 #                        root: the node id the pistol switch gives that state's branch (the branch does not exist in
 #                        the stock bank: the kit creates it); synth: which synthesiser fills its 16 samples
 GUNS = [
-    dict(slot=0, key='gun_boltgun', name='Boltgun', title='Boltgun', obj='boltgun.obj', mesh='Boltgun_geo',
+    dict(slot=0, key='gun_boltgun', name='Boltgun', title='Boltgun', obj='boltgun_mk2.obj', mesh='Boltgun_geo',
          player='Player Gun (Boltgun)', display='Display Boltgun (Inert)', muzzle=None, icon='render',
-         sound=dict(state='SFX_07', state_id=2872857546, root=469617510, synth='bolter')),
+         sound=dict(state='SFX_07', state_id=2872857546, root=469617510, synth='boltgun',
+                    own={'reload': {'synth': 'boltgun reload'}})),
     dict(slot=1, key='gun_magnum', name='Magnum', title='Magnum', obj='magnum.obj', mesh='Magnum_geo',
-         player='Player Gun (Magnum)', display='Display Magnum (Inert)', muzzle=(0.0, 0.052, 0.152), icon='render',
-         sound=dict(state='SFX_08', state_id=2872857541, root=401190565, synth='magnum')),
+         player='Player Gun (Magnum)', display='Display Magnum (Inert)', muzzle=(0.0, 0.052, 0.112), icon='render',
+         sound=dict(state='SFX_08', state_id=2872857541, root=401190565, synth='magnum',
+                    own={'reload': {'synth': 'magnum reload'}})),
 ]
 assert [g['slot'] for g in GUNS] == list(range(len(GUNS))) and len({g['key'] for g in GUNS}) == len(GUNS)
 MUZZLE_NODES = ('BulletSpawn', 'TrueMuzzle')     # the two children of the player prefab's Pivot that mark the barrel end
@@ -245,8 +250,8 @@ def boltgun_mesh(f, obj, name=None):
 
 
 def gun_obj(gun, obj=None):
-    """the OBJ of a gun: beside this file. `obj` overrides it for the first gun (the build passes boltgun.obj)."""
-    return obj if (obj and gun['slot'] == 0) else os.path.join(HOME, gun['obj'])
+    """the OBJ of a gun: beside this file. `obj` (the build passes the legacy boltgun.obj) is used only by a gun whose own file has that name."""
+    return obj if (obj and gun['slot'] == 0 and gun['obj'] == os.path.basename(obj)) else os.path.join(HOME, gun['obj'])
 
 
 def muzzle_plan(f, root_go):
@@ -614,138 +619,104 @@ def _verify_one_gun(A, B, new_ids, gun, unlock_id, obj, pm):
 
 
 # ------------------------------------------------------------------ Wwise bank: an own pistol sound set per gun
-# The pistol switch container (K.PISTOL_SWITCH, state group PlayerWeaponSoundSet) has six children: the branches of
-# SFX_01..SFX_06, every one the default set of some stock gun. Its state list also names SFX_07 .. SFX_24: SFX_07
-# maps to node 469617510, which does not exist in the bank (a pistol on SFX_07 is silent), the others map to nothing.
-# Its per-child parameter list has entries for three nodes that do not exist: 469617510, 401190565 and 558452882.
-# add_pistol_sound_sets creates such a node for each gun: a copy of the 47 HIRC items of the SFX_01 branch (3 switch,
-# 4 blend, 8 random, 32 Sound) under new ids, the root under the gun's `root` id, its Sounds pointing at the gun's
-# own PCM media; the root is added to the switch's child list and, where the state maps to nothing yet, to the
-# state's node list. SFX_01 itself is not touched.
+# PlayerWeaponSoundSet (SWITCH_GROUP) is the key of 36 switch containers in Global.bnk. A gun of type Pistol reaches
+# six of them, which sound_set_switches proves from the bank before anything changes (the platform description,
+# wwise.sound_set_note, has the evidence): the shot switch (K.PISTOL_SWITCH, target of both shot events) and, under
+# five switches on PlayerWeaponType that pick a child per gun type, the child of the type Pistol: reload, melee hit
+# (the weapon's layer over the base impact), melee swing, weapon swap, deflection hand impact (PISTOL_SOUND_SWITCHES).
+# The other 30 belong to other gun types; in four of them SFX_07 and SFX_08 are the stock sounds of two melee weapons
+# (Coffee Break, It's a Banana). They are never touched.
+#
+# The shot switch has six children: the branches of SFX_01..SFX_06, every one the default set of some stock gun. Its
+# state list also names SFX_07 .. SFX_24: SFX_07 maps to node 469617510, which does not exist in the bank, the others
+# map to nothing. Its per-child parameter list has entries for three nodes that do not exist: 469617510, 401190565
+# and 558452882. For each gun, add_pistol_sound_sets
+#   * creates the gun's own branch of every switch it brings media for (SLOTS: the shot always, the reload when the
+#     gun's sound names one in `own`): a copy of the HIRC items of that switch's SFX_01 branch under new ids, its
+#     Sounds playing the gun's own PCM media. The root joins the switch's child list and the gun's state points at it;
+#   * points the gun's state of every other pistol switch at the node(s) SFX_01 has there: no copy, no new media, so
+#     the gun reloads, swings, hits and swaps exactly as the default pistol. (Kit 0.9.0 left those states as the stock
+#     bank has them for SFX_07 / SFX_08 under Pistol: the synth gun's reload and melee layers, a drum gun's crash and
+#     kick on a melee hit, a silent reload and swap.)
+# SFX_01..SFX_06 and every stock item outside those switches stay as they are.
 SFX07_STATE, SFX07_ROOT, SFX07_NAME = GUNS[0]['sound']['state_id'], GUNS[0]['sound']['root'], GUNS[0]['sound']['state']
 NEW_NODE_BASE = P.wwise('new_node_base')           # unused HIRC ids (checked against every 4-byte pattern of the HIRC chunk)
-N_BRANCH = P.wwise('branch_nodes')
+N_BRANCH = P.wwise('branch_nodes')                 # items of the shot's SFX_01 branch
 N_MEDIA = 16                                       # samples of one pistol sound set: 1 trigger, 5 kick, 5 boom, 5 tail
 SWITCH_GROUP = 2605511097                          # the id of PlayerWeaponSoundSet, as the switch container holds it
+assert P.wwise('sound_set_group') == SWITCH_GROUP
+N_SOUND_SET_SWITCHES = P.wwise('sound_set_switches')
+WEAPON_TYPE_GROUP, WEAPON_TYPE_PISTOL = P.wwise('weapon_type_group'), P.wwise('weapon_type_pistol')
+PISTOL_SOUND_SWITCHES = P.wwise('pistol_sound_switches')     # [{what, event, event_id, type_switch, switch}]
+OTHER_SHOT_SWITCHES = P.wwise('other_gun_shot_switches')     # [{event, event_id, switches}]: other guns' shots
+EVENT, ACTION, ACTION_PLAY = 4, 3, 0x0403
+# The switches a gun may bring its own media for: the switch, the root of its SFX_01 branch and that branch's stock
+# samples by layer (the gun's samples take their channel count and rate). The README ("The guns", "A gun's own
+# sounds") describes the layers and what a synthesiser returns for each.
+SLOTS = {'shot': dict(switch=K.PISTOL_SWITCH, root=K.SFX01_ROOT, layers=K.BOLTER_LAYERS),
+         'reload': dict(switch=[s['switch'] for s in PISTOL_SOUND_SWITCHES if s['what'] == 'reload'][0],
+                        root=P.wwise('reload_root'), layers=[(layer, list(ids)) for layer, ids in P.wwise('reload_layers')])}
+SLOT_ORDER = ('shot', 'reload')
+SLOT_STRIDE, GUN_STRIDE = 4096, 64                 # ids of a slot after the shot: base + 4096 * its place + 64 * gun slot + n
 
 
-def node_base(gun): return NEW_NODE_BASE + gun['slot'] * (N_BRANCH - 1)
-def media_base(gun): return K.NEW_MEDIA_BASE + gun['slot'] * N_MEDIA
+def node_base(gun, slot='shot'):
+    """first new HIRC id of a gun's branch of `slot`. The shot keeps the ids of kit 0.9.0 (its root is the id the
+    switch reserves, the branch items count up from here); any other slot's root is this id and its items follow."""
+    if slot == 'shot': return NEW_NODE_BASE + gun['slot'] * (N_BRANCH - 1)
+    return NEW_NODE_BASE + SLOT_STRIDE * SLOT_ORDER.index(slot) + GUN_STRIDE * gun['slot']
 
 
-# ---- the Magnum's shot. The game plays a pistol shot as four layers (K.BOLTER_DELAY): the trigger sample at once,
-# kick and boom 20 ms later, the tail 100 ms later. The Magnum's three-part report sits on them as: boom = the
-# crack, kick = the low thump, tail = the short tail; the trigger sample is the hammer.
-MAGNUM_DUR = {'trigger': 0.085, 'kick': 0.26, 'boom': 0.25, 'tail': 0.24}       # shot ends 0.34 s after the trigger
-MAGNUM_PEAK = {'trigger': 0.70, 'kick': 0.72, 'boom': 0.92, 'tail': 0.30}
-MAGNUM_SYNTH_VERSION = 1
+def media_base(gun, slot='shot'):
+    if slot == 'shot': return K.NEW_MEDIA_BASE + gun['slot'] * N_MEDIA
+    return K.NEW_MEDIA_BASE + SLOT_STRIDE * SLOT_ORDER.index(slot) + GUN_STRIDE * gun['slot']
 
 
-def synth_magnum(layer, variant, channels, sr=48000):
-    """one layer of the Magnum shot as int16 (n, channels). numpy only, seeded, no samples from anywhere.
-    A heavy sidearm heard close: a hard, dry crack with a little of the slide's steel in it, a deep thump under it
-    and a short slap of the room. No motor and no whoosh: that is the bolter.
-      trigger (mono)  : one dry hammer tick, three short inharmonic partials and a click;
-      boom (mono)     : the crack. A sub-millisecond pulse, a broadband burst gone in ~5 ms, a 500-2600 Hz bark
-                        decaying over ~25 ms, and four inharmonic steel partials ringing ~40 ms, quietly;
-      kick (stereo)   : the thump. A sine falling 150 -> 50 Hz with a strong second harmonic, a 56 Hz push behind it, soft
-                        saturation; left and right differ only by a low noise bed;
-      tail (stereo)   : the short tail. One slap 30-45 ms after the report and two fainter ones, a 60 ms wash, and
-                        the last of the steel ring, at about -10 dB.
-    Every variant is its own take: own noise, pitch (+-5 %), balance (+-1.5 dB), decay times and slap times."""
-    import numpy as np
-    li = ['trigger', 'kick', 'boom', 'tail'].index(layer)
-    rng = np.random.default_rng([0x3A6D11, li, variant])
-    n = int(sr * MAGNUM_DUR[layer]); t = np.arange(n) / sr
-    jit = lambda lo, hi: float(rng.uniform(lo, hi))
-    db = lambda spread: 10.0 ** (jit(-spread, spread) / 20.0)
-    k = jit(0.95, 1.05)                                      # pitch of this take
-
-    def noise(shape):                                        # noise coloured in the frequency domain (no DC bin)
-        X = np.fft.rfft(rng.standard_normal(n)); f = np.fft.rfftfreq(n, 1.0 / sr)
-        H = shape(np.maximum(f, 1.0)); H[0] = 0.0
-        y = np.fft.irfft(X * H, n); return y / (np.abs(y).max() + 1e-12)
-    lp = lambda fc, o=2: (lambda f: 1.0 / (1.0 + (f / fc) ** (2 * o)) ** 0.5)
-    hp = lambda fc, o=2: (lambda f: 1.0 / (1.0 + (fc / f) ** (2 * o)) ** 0.5)
-    bp = lambda lo, hi, o=2: (lambda f: hp(lo, o)(f) * lp(hi, o)(f))
-
-    def env(attack, tau, delay=0.0):                         # linear attack, exponential decay, silent before `delay`
-        u = t - delay
-        return np.where(u < 0, 0.0, np.minimum(np.maximum(u, 0) / max(attack, 1e-6), 1.0) * np.exp(-np.maximum(u, 0) / tau))
-
-    def sweep(f0, f1, tau, ph=0.0):                          # sine whose pitch falls from f0 to f1
-        return np.sin(2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t / tau)) / sr + ph)
-    sat = lambda x, drive: np.tanh(drive * x) / np.tanh(drive)
-    STEEL = ((1180.0, .040, 1.0), (1935.0, .034, .8), (2870.0, .026, .6), (4350.0, .018, .4))      # Hz, decay s, level
-
-    def ring(scale, delay=0.0):                              # the slide's steel: inharmonic damped partials
-        y = np.zeros(n)
-        for f0, tau, a in STEEL:
-            y += a * np.sin(2 * np.pi * f0 * k * jit(.985, 1.015) * (t - delay) + jit(0, 6.28)) * env(.0004, tau * scale, delay)
-        return y / (np.abs(y).max() + 1e-12)
-
-    def dc_block(x, fc=22.0):                                # causal one-pole high-pass: no pre-ringing before the shot
-        r = 1.0 - 2.0 * np.pi * fc / sr; y = np.zeros(len(x)); px = py = 0.0
-        for i in range(len(x)):
-            py = x[i] - px + r * py; px = x[i]; y[i] = py
-        return y
-
-    outs = []
-    if layer == 'trigger':                                   # the hammer
-        y = 1.1 * noise(bp(1800, 10000)) * env(.0001, .0013)
-        for f0, tau, a in ((2240, .0065, 1.0), (3460, .0050, .75), (5150, .0035, .5)):
-            y += a * np.sin(2 * np.pi * f0 * k * jit(.97, 1.03) * t + jit(0, 6.28)) * env(.0002, tau)
-        outs = [sat(0.5 * y, 1.5)] * channels
-    elif layer == 'boom':                                    # the crack
-        L = int(0.00035 * sr); click = np.zeros(n); click[:L] = 1.0; click[L:2 * L] = -1.0          # bipolar pulse
-        burst = noise(hp(900)) * (0.7 * env(.0001, .0030) + 0.3 * env(.0002, jit(.010, .014)))
-        bark = noise(bp(500 * k, 2600 * k)) * env(.0008, jit(.021, .028))
-        chest = noise(bp(160 * k, 520 * k)) * env(.0010, jit(.030, .040))
-        mix = 1.6 * click + 1.7 * db(1.5) * burst + 1.55 * db(1.5) * bark + 0.70 * db(1.5) * chest + 0.45 * db(1.5) * ring(1.0, 0.0006)
-        outs = [np.clip(1.12 * sat(mix, 2.4), -1.0, 1.0)] * channels
-    elif layer == 'kick':                                    # the thump
-        f0, ts = 150 * k * jit(.95, 1.05), jit(.026, .034)
-        thump = (sweep(f0, 50 * k, ts) + jit(.45, .60) * sweep(2 * f0, 100 * k, ts, ph=jit(0, 1.5))) * env(.0010, jit(.046, .058))
-        push = np.sin(2 * np.pi * 56 * k * t + jit(0, 1.0)) * env(.012, jit(.050, .062))
-        knock = noise(lp(1800)) * env(.0002, .0035)
-        core = sat(1.0 * thump + 0.35 * db(1.5) * push + 0.40 * knock, 2.6)
-        for c in range(channels):
-            outs.append(core + 0.10 * noise(bp(80, 600)) * env(.004, .045))
-    else:                                                    # the short tail
-        src = noise(bp(220, 3200 * k)) * env(.0004, .0080)
-        m = int(0.030 * sr); first = jit(.030, .045); tau = jit(.050, .065)
-        for c in range(channels):
-            ir = np.zeros(int(0.120 * sr)); taps = [0.0, first + jit(-.004, .004), first + jit(.022, .034), first + jit(.048, .062)]
-            for j, tp in enumerate(taps): ir[int(tp * sr)] += (1.0, .62, -.40, .24)[j] * jit(.85, 1.0)
-            slap = np.convolve(src[:m], ir)[:n]; slap = np.pad(slap, (0, max(0, n - len(slap))))
-            wash = noise(bp(300, 2400)) * env(.012, tau)
-            outs.append((slap / np.abs(slap).max() + 0.38 * db(1.5) * wash + 0.16 * ring(1.6)) * np.minimum(t / 0.002, 1.0))
-    fin = []
-    for y in outs:
-        y = dc_block(y); y = y / np.abs(y).max()
-        fade = int((0.040 if layer == 'tail' else 0.020) * sr)
-        y[-fade:] *= 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade)))                            # raised cosine to zero
-        fin.append(y)
-    y = np.stack(fin, axis=1); y[-1] = 0.0; y *= MAGNUM_PEAK[layer] / np.abs(y).max()
-    return np.round(y * 32767.0).astype('<i2')
+def own_slots(gun):
+    """-> [(slot, root node id, synthesiser name)] of the switches the gun brings its own media for, in SLOT_ORDER:
+    the shot (gun['sound']: root, synth), then each slot of gun['sound']['own'] ({slot: {'synth': name, 'root': id
+    (optional: node_base(gun, slot) when not given)}})."""
+    snd = gun['sound']; own = snd.get('own') or {}
+    assert set(own) <= set(SLOT_ORDER[1:]), ('a gun may bring its own media for %s' % ', '.join(SLOT_ORDER), sorted(own))
+    out = [('shot', snd['root'], snd['synth'])]
+    for slot in SLOT_ORDER[1:]:
+        if slot in own: out.append((slot, own[slot].get('root') or node_base(gun, slot), own[slot]['synth']))
+    return out
 
 
-SYNTHS = {'bolter': (K.synth_bolter, K.BOLTER_DUR, K.BOLTER_PEAK), 'magnum': (synth_magnum, MAGNUM_DUR, MAGNUM_PEAK)}
+def fnv1(name):
+    """Wwise short id of a name: 32-bit FNV-1 of the lower-cased name (events, state groups and states are named so)."""
+    h = 2166136261
+    for ch in name.lower().encode():
+        h = (h * 16777619) & 0xFFFFFFFF; h ^= ch
+    return h
 
 
-def gun_media(bank, gun):
-    """-> [(stock media id, new media id, layer, variant, wem bytes)] of one gun's sound set, in K.BOLTER_LAYERS order:
-    one PCM sample for each sample of the stock SFX_01 shot, with its channel count and sample rate. For the first
-    gun this is K.bolter_media: the samples the default build puts on SFX_01."""
-    synth = SYNTHS[gun['sound']['synth']][0]
-    if synth is K.synth_bolter and gun['slot'] == 0: return K.bolter_media(bank)
+# ---- the guns' sounds: gun_sounds.py. 'bolter' is the first Boltgun shot, which the legacy pistol-swap build still
+# puts on SFX_01 (K.bolter_media); the gun-case guns use the second generation. (synthesiser, lengths, peaks): the
+# two tables are checked against the samples where a synthesiser has them.
+SYNTHS = {'bolter': (K.synth_bolter, K.BOLTER_DUR, K.BOLTER_PEAK),
+          'boltgun': (S.synth_boltgun, S.BOLTER_DUR, S.BOLTER_PEAK),
+          'magnum': (S.synth_magnum, S.MAGNUM_DUR, None),
+          'boltgun reload': (S.synth_boltgun_reload, None, None),
+          'magnum reload': (S.synth_magnum_reload, None, None)}
+
+
+def gun_media(bank, gun, slot='shot'):
+    """-> [(stock media id, new media id, layer, variant, wem bytes)] of one gun's own samples for `slot`, in the order
+    of SLOTS[slot]['layers']: one PCM sample for each sample of the stock SFX_01 branch, with its channel count and
+    sample rate. For the first gun's shot this is K.bolter_media: the samples the legacy build puts on SFX_01.
+    A synthesiser is called as synth(layer, variant, channels, sample_rate) and returns int16 (n, channels)."""
+    synth = SYNTHS[{s: name for s, _, name in own_slots(gun)}[slot]][0]
+    if slot == 'shot' and synth is K.synth_bolter and gun['slot'] == 0: return K.bolter_media(bank)
     bk = K.bnk_parse(bank); idx = {i: (o, n) for i, o, n in bk['didx']}; do = bk['data'][0]; out = []
-    for layer, ids in K.BOLTER_LAYERS:
+    layers = SLOTS[slot]['layers']
+    for layer, ids in layers:
         for v, sid in enumerate(ids):
             o, n = idx[sid]; tag, chn, sr, _ = K.bnk_wem_info(bank[do + o:do + o + n])
             assert tag == 0xFFFF and sr == 48000, 'stock sample is not 48 kHz Wwise Vorbis'
-            out.append((sid, media_base(gun) + len(out), layer, v, K.pcm_wem(synth(layer, v, chn, sr), sr)))
-    assert len(out) == N_MEDIA
+            out.append((sid, media_base(gun, slot) + len(out), layer, v, K.pcm_wem(synth(layer, v, chn, sr), sr)))
+    assert len(out) == sum(len(ids) for _, ids in layers) and (slot != 'shot' or len(out) == N_MEDIA) and len(out) < GUN_STRIDE
     return out
 
 
@@ -783,26 +754,39 @@ def write_shot_wavs(bank, gun, folder):
     return os.path.join(folder, name + '_shot.wav')
 
 
+STATE = 1                                          # HIRC CAkState: a custom state's property set, owned by one node
+
+
 def _branch(bank, bk, root):
-    sub = [k for k in bk['order'] if k[0] in (K.SOUND, K.RANSEQ, K.SWITCH, K.MIXER, K.BLEND) and K.bnk_under(bank, bk, k[1], root)]
+    """-> (the HIRC keys of the branch under `root`, in file order, ending with the root; place of the last in the
+    order). The branch is its nodes and the custom State items they name (the reload's SFX_01 branch has three:
+    volume offsets for GameState and WeaponMixState; the shot's has none). It has to be one contiguous block of the
+    HIRC that ends in its root, as Wwise writes it."""
+    nodes = [k for k in bk['order'] if k[0] in (K.SOUND, K.RANSEQ, K.SWITCH, K.MIXER, K.BLEND) and K.bnk_under(bank, bk, k[1], root)]
+    named = b''.join(bank[bk['items'][k][1]:sum(bk['items'][k][1:])] for k in nodes)
+    keep = set(nodes) | {k for k in bk['order'] if k[0] == STATE and struct.pack('<I', k[1]) in named}
+    sub = [k for k in bk['order'] if k in keep]
     pos = {k: n for n, k in enumerate(bk['order'])}; at = [pos[k] for k in sub]
-    assert at == list(range(at[0], at[0] + len(sub))) and sub[-1] == (K.SWITCH, root), 'branch is not one block ending in its root'
+    assert at == list(range(at[0], at[0] + len(sub))) and sub[-1][1] == root, 'branch is not one block ending in its root'
     return sub, at[-1]
 
 
-def _switch_parts(bank, bk):
-    """the pistol switch container, cut where it grows -> dict(at = offset of numChildren inside the bank, kids,
-    states = [(state id, [nodes])] in file order, params = node ids of the per-child parameter list, tail_at =
-    offset of that list inside the bank)."""
-    _, p, sz = bk['items'][(K.SWITCH, K.PISTOL_SWITCH)]; body = bank[p:p + sz]
-    mark = struct.pack('<BI', 1, SWITCH_GROUP); q = body.find(mark); assert q > 0 and body.count(mark) == 1
+def _switch_parts(bank, bk, sid=None, group=SWITCH_GROUP):
+    """a switch container on a state group (default: the pistol shot switch on PlayerWeaponSoundSet), cut where it
+    grows -> dict(at = offset of numChildren inside the bank, kids, default = its default state, states = [(state id,
+    [nodes])] in file order, params = node ids of the per-child parameter list, tail_at = offset of that list's count
+    inside the bank)."""
+    sid = K.PISTOL_SWITCH if sid is None else sid
+    _, p, sz = bk['items'][(K.SWITCH, sid)]; body = bank[p:p + sz]
+    mark = struct.pack('<BI', 1, group); q = body.find(mark); assert q > 0 and body.count(mark) == 1, ('switch layout', sid, group)
     r = q + 5 + 4 + 1; n = U('<I', body, r)[0]; kids = [U('<I', body, r + 4 + 4 * i)[0] for i in range(n)]
     s = r + 4 + 4 * n; g = U('<I', body, s)[0]; s += 4; states = []
     for _ in range(g):
-        sid, c = U('<II', body, s); states.append((sid, [U('<I', body, s + 8 + 4 * i)[0] for i in range(c)])); s += 8 + 4 * c
-    m = U('<I', body, s)[0]; assert s + 4 + 14 * m == sz, 'switch container layout'
-    assert len({sid for sid, _ in states}) == len(states)
-    return dict(at=p + r, kids=kids, states=states, params=[U('<I', body, s + 4 + 14 * i)[0] for i in range(m)], tail_at=p + s)
+        sid_, c = U('<II', body, s); states.append((sid_, [U('<I', body, s + 8 + 4 * i)[0] for i in range(c)])); s += 8 + 4 * c
+    m = U('<I', body, s)[0]; assert s + 4 + 14 * m == sz, ('switch container layout', sid)
+    assert len({x for x, _ in states}) == len(states)
+    return dict(at=p + r, kids=kids, default=U('<I', body, q + 5)[0], states=states,
+                params=[U('<I', body, s + 4 + 14 * i)[0] for i in range(m)], tail_at=p + s)
 
 
 def _switch_children(bank, bk):
@@ -816,34 +800,132 @@ def _pack_states(states):
                                                     for sid, nodes in states)
 
 
+def _switch_item(b, bk, sid, parts, add_kids, states, add_params):
+    """-> the whole HIRC item (type, size, id, body) of switch `sid` with `add_kids` in its child list (kept sorted),
+    `states` as its state list and one parameter entry more for each (new node, node whose entry it copies) of
+    `add_params`. Everything before the child list stays byte for byte."""
+    _, sp, ssz = bk['items'][(K.SWITCH, sid)]; nk = sorted(parts['kids'] + list(add_kids)); assert len(set(nk)) == len(nk)
+    was = _pack_states(parts['states']); assert b[parts['tail_at'] - len(was):parts['tail_at']] == was
+    m = len(parts['params']); tail = b[parts['tail_at'] + 4:sp + ssz]; assert len(tail) == 14 * m
+    entry = {parts['params'][k]: tail[14 * k:14 * k + 14] for k in range(m)}
+    extra = b''.join(struct.pack('<I', new) + entry[like][4:] for new, like in add_params)
+    body = (b[sp - 4:parts['at']] + struct.pack('<I', len(nk)) + b''.join(struct.pack('<I', x) for x in nk) + _pack_states(states)
+            + struct.pack('<I', m + len(add_params)) + tail + extra)
+    return b[sp - 9:sp - 8] + struct.pack('<I', len(body)) + body
+
+
+def _event_plays(bank, bk, event_id):
+    """-> the targets of the Play actions of an event (CAkEvent v140: u8 count, action ids; CAkAction: u16 type, u32
+    target)."""
+    _, p, sz = bk['items'][(EVENT, event_id)]; n = bank[p]; assert sz == 1 + 4 * n, ('event layout', event_id)
+    out = []
+    for k in range(n):
+        _, ap, _ = bk['items'][(ACTION, U('<I', bank, p + 1 + 4 * k)[0])]; at, target = U('<HI', bank, ap)
+        if at == ACTION_PLAY: out.append(target)
+    return out
+
+
+def sound_set_switches(bank, bk):
+    """Proves from the bank which switches on PlayerWeaponSoundSet a gun of type Pistol reaches, and that the others
+    belong to other gun types. -> dict(shot = the shot switch, pistol = PISTOL_SOUND_SWITCHES (the five under the
+    PlayerWeaponType switches), other = the remaining switch ids, by_type = those a PlayerWeaponType switch picks for
+    another type, shots = those other guns' shot events play).
+      * exactly N_SOUND_SET_SWITCHES switch containers carry the group;
+      * each pinned pistol switch is what its PlayerWeaponType switch picks for Pistol, and nothing else is; that
+        switch is played by the pinned event, whose id is the FNV-1 hash of its name;
+      * both pistol shot events play the shot switch and nothing else;
+      * every other switch of the group is picked by a PlayerWeaponType switch for another type, or played by one
+        of OTHER_SHOT_SWITCHES' events (ids checked against their names): no two of these sets meet."""
+    def on(group):
+        mark = struct.pack('<BI', 1, group)
+        return [i for t, i in bk['order'] if t == K.SWITCH and mark in bank[bk['items'][(t, i)][1]:sum(bk['items'][(t, i)][1:])]]
+    group = on(SWITCH_GROUP); assert len(group) == N_SOUND_SET_SWITCHES == len(set(group)), ('switches on PlayerWeaponSoundSet', len(group))
+    for i in group: _switch_parts(bank, bk, i)                              # each one parses
+    types = {i: _switch_parts(bank, bk, i, WEAPON_TYPE_GROUP) for i in on(WEAPON_TYPE_GROUP)}
+    for_pistol, by_type = set(), set()
+    for parts in types.values():
+        for state, nodes in parts['states']:
+            (for_pistol if state == WEAPON_TYPE_PISTOL else by_type).update(x for x in nodes if x in group)
+    pinned = [e['switch'] for e in PISTOL_SOUND_SWITCHES]
+    assert for_pistol == set(pinned) and len(pinned) == len(set(pinned)), ('pistol switches', sorted(for_pistol), pinned)
+    for e in PISTOL_SOUND_SWITCHES:
+        assert fnv1(e['event']) == e['event_id'] and e['type_switch'] in _event_plays(bank, bk, e['event_id']), e
+        assert dict(types[e['type_switch']]['states'])[WEAPON_TYPE_PISTOL] == [e['switch']], e
+    assert not for_pistol & by_type, 'a switch a pistol reaches is also picked for another gun type'
+    for ev in K.PISTOL_EVENTS: assert _event_plays(bank, bk, ev) == [K.PISTOL_SWITCH], 'pistol shot event'
+    shots = set()
+    for e in OTHER_SHOT_SWITCHES:
+        assert fnv1(e['event']) == e['event_id'] and set(e['switches']) <= set(_event_plays(bank, bk, e['event_id'])), e
+        shots |= set(e['switches'])
+    sets = [{K.PISTOL_SWITCH}, for_pistol, by_type, shots]
+    assert sum(len(x) for x in sets) == len(group) and set().union(*sets) == set(group), 'the switches of PlayerWeaponSoundSet are not accounted for'
+    return dict(shot=K.PISTOL_SWITCH, pistol=list(PISTOL_SOUND_SWITCHES), other=sorted(by_type | shots), by_type=sorted(by_type),
+                shots=sorted(shots), group=group)
+
+
+def _plan(bank, bk, guns, cls):
+    """-> what the guns change in the bank: dict(switch id -> dict(parts, states (new), add_kids, add_params)),
+    [(gun, slot, root, branch keys)] of every own branch, in gun order."""
+    plan, branches = {}, []
+
+    def sw(sid):
+        if sid not in plan:
+            parts = _switch_parts(bank, bk, sid); plan[sid] = dict(parts=parts, states=dict(parts['states']), add_kids=[], add_params=[])
+        return plan[sid]
+    for gun in guns:
+        state = gun['sound']['state_id']; mine = own_slots(gun)
+        for slot, root, _ in mine:
+            spec = SLOTS[slot]; s = sw(spec['switch']); st = s['states']; parts = s['parts']
+            assert state in st and st[K.SFX01_STATE] == [spec['root']] and spec['root'] in parts['kids'], (gun['name'], slot)
+            assert root not in parts['kids'] and K.bnk_node(bk, root) is None, (gun['name'], slot, root)
+            if slot == 'shot':                  # the shot's root is an id the switch reserves (its state may name it already)
+                assert st[state] in ([root], []) and root in parts['params'], (gun['name'], root)
+            elif root not in parts['params']:   # any other: a parameter entry like SFX_01's node's
+                s['add_params'].append((root, spec['root']))
+            st[state] = [root]; s['add_kids'].append(root)
+            branches.append((gun, slot, root, _branch(bank, bk, spec['root'])[0]))
+        brought = {SLOTS[slot]['switch'] for slot, _, _ in mine}
+        for e in cls['pistol']:                 # everything else: what the default pistol (SFX_01) plays there
+            if e['switch'] in brought: continue
+            s = sw(e['switch']); assert state in s['states'], (gun['name'], e['switch'])
+            s['states'][state] = list(s['states'][K.SFX01_STATE])
+    for s in plan.values(): s['new_states'] = [(x, s['states'][x]) for x, _ in s['parts']['states']]
+    return plan, branches
+
+
+def bkhd_padding(n_media):
+    """zero bytes BKHD takes so that DATA stays 16-byte aligned after `n_media` new DIDX entries (12 bytes each)."""
+    return -(12 * n_media) % 16
+
+
 def add_pistol_sound_sets(bank, guns):
     """bank = the stock Global.bnk; guns = the guns of GUNS to give a sound set, in list order.
-    -> new bank bytes: each gun's media appended to DIDX/DATA (as K.patch_bank does), its branch created after the
-    SFX_01 branch. SFX_01 stays stock."""
+    -> new bank bytes: each gun's own media appended to DIDX/DATA (as K.patch_bank does), each of its own branches
+    created right after the SFX_01 branch it copies, its state of every other switch a pistol reaches pointed at what
+    SFX_01 plays there. SFX_01..SFX_06 stay stock."""
     import hashlib
-    assert hashlib.sha256(bank).hexdigest() == K.BANK_SHA256, 'Global.bnk is not the 1.6.0.2 original'
+    assert hashlib.sha256(bank).hexdigest() == K.BANK_SHA256, 'Global.bnk is not the original of this build'
     assert guns and [g['slot'] for g in guns] == sorted({g['slot'] for g in guns})
     bk = K.bnk_parse(bank); c = bk['c']; b = bank
-    sw = _switch_parts(b, bk); kids, states = sw['kids'], dict(sw['states'])
-    assert states[K.SFX01_STATE] == [K.SFX01_ROOT] and kids == sorted(kids) and K.SFX01_ROOT in kids
+    cls = sound_set_switches(b, bk); plan, branches = _plan(b, bk, guns, cls)
     hirc0 = b[c[b'HIRC'][0]:c[b'HIRC'][0] + c[b'HIRC'][1]]
-    sub, last = _branch(b, bk, K.SFX01_ROOT); assert len(sub) == N_BRANCH
     taken = {i for i, _, _ in bk['didx']} | {i for _, i in bk['order']}
-    clones = b''; all_media = []; new_states = list(sw['states'])
-    for gun in guns:
-        snd = gun['sound']; root = snd['root']; media = gun_media(bank, gun)
-        # the state is the switch's, its node is named by the switch (state list or parameter list) and by nothing else
-        assert snd['state_id'] in states and states[snd['state_id']] in ([root], []) and root not in kids and K.bnk_node(bk, root) is None
-        assert root in sw['params'] and hirc0.count(struct.pack('<I', root)) == 1 + len(states[snd['state_id']]), \
-            'node %d is referenced from somewhere unexpected' % root
-        new_states = [(sid, [root] if sid == snd['state_id'] else nodes) for sid, nodes in new_states]
-        idmap = {K.SFX01_ROOT: root}
-        for t, i in sub[:-1]: idmap[i] = node_base(gun) + len(idmap) - 1
+    after = {}; all_media = []; n_items = 0
+    for gun, slot, root, sub in branches:
+        spec = SLOTS[slot]; media = gun_media(bank, gun, slot)
+        if slot == 'shot':
+            assert len(sub) == N_BRANCH
+            assert hirc0.count(struct.pack('<I', root)) == 1 + len(dict(plan[spec['switch']]['parts']['states'])[gun['sound']['state_id']]), \
+                'node %d is referenced from somewhere unexpected' % root
+        else:
+            assert hirc0.find(struct.pack('<I', root)) < 0 and len(sub) < GUN_STRIDE, 'node %d is referenced from somewhere' % root
+        idmap = {spec['root']: root}
+        for t, i in sub[:-1]: idmap[i] = node_base(gun, slot) + len(idmap) - (1 if slot == 'shot' else 0)
         assert all(hirc0.find(struct.pack('<I', v)) < 0 for v in idmap.values() if v != root), 'new node id already in HIRC'
-        new_of = {sid: (nid, w) for sid, nid, _, _, w in media}; assert len(new_of) == N_MEDIA
+        new_of = {sid: (nid, w) for sid, nid, _, _, w in media}; assert len(new_of) == len(media)
         fresh = {nid for nid, _ in new_of.values()} | set(idmap.values())
-        assert not fresh & taken, 'new media or node id in use'; taken |= fresh
-        pat = {struct.pack('<I', o): struct.pack('<I', n) for o, n in idmap.items()}; used = set()
+        assert not fresh & taken and max(nid for nid, _ in new_of.values()) < 1 << 30, 'new media or node id in use'; taken |= fresh
+        pat = {struct.pack('<I', o): struct.pack('<I', n) for o, n in idmap.items()}; used = set(); clones = b''
         for t, i in sub:
             _, p, sz = bk['items'][(t, i)]; body = bytearray(b[p:p + sz]); q = 0
             while q + 4 <= len(body):                              # ids at any byte offset (the layouts are packed)
@@ -856,26 +938,43 @@ def add_pistol_sound_sets(bank, guns):
                 nid, w = new_of[srcid]; struct.pack_into('<IBII', body, 0, K.CODEC_PCM, 0, nid, len(w)); used.add(srcid)
             clones += struct.pack('<BII', t, sz + 4, idmap[i]) + bytes(body)
         assert used == set(new_of); all_media += media
-    # the switch container: one more child per gun (list kept sorted), and the node of a state that had none
-    _, sp, ssz = bk['items'][(K.SWITCH, K.PISTOL_SWITCH)]; nk = sorted(kids + [g['sound']['root'] for g in guns])
-    grown = _pack_states(new_states); was = _pack_states(sw['states']); assert b[sw['tail_at'] - len(was):sw['tail_at']] == was
-    body = (b[sp - 4:sw['at']] + struct.pack('<I', len(nk)) + b''.join(struct.pack('<I', x) for x in nk) + grown + b[sw['tail_at']:sp + ssz])
-    swi = b[sp - 9:sp - 8] + struct.pack('<I', len(body)) + body
-    ho, hn = c[b'HIRC']; _, lp, lsz = bk['items'][sub[-1]]; cut = lp + lsz
-    hirc = (struct.pack('<I', U('<I', b, ho)[0] + N_BRANCH * len(guns)) + b[ho + 4:cut] + clones + b[cut:sp - 9] + swi + b[sp + ssz:ho + hn])
-    # media: appended exactly as K.patch_bank does
-    align = U('<I', b, c[b'BKHD'][0] + 12)[0] & 0xFFFF; assert align == 16 and (12 * len(all_media)) % align == 0
-    do, dn = c[b'DATA']; xo, xn = c[b'DIDX']; new_idx = b''; blob = b''; end = dn
+        after.setdefault(sub[-1], []).append(clones); n_items += len(sub)
+        print('bank: %s of the %s (%s) created as node %d: %d PCM media (ids %d..%d), %d HIRC items cloned from the '
+              'SFX_01 branch (new ids %d..%d)' % ('pistol sound set' if slot == 'shot' else 'own %s' % slot, gun['name'], gun['sound']['state'],
+                                                  root, len(media), media_base(gun, slot), media_base(gun, slot) + len(media) - 1, len(sub),
+                                                  min(v for v in idmap.values() if v != root), max(v for v in idmap.values() if v != root)))
+    # the switches: grown by the own branches, and the kit guns' states of the others pointed at SFX_01's nodes
+    replaced = {}
+    for sid, s in plan.items():
+        if s['new_states'] == s['parts']['states'] and not s['add_kids'] and not s['add_params']: continue
+        replaced[(K.SWITCH, sid)] = _switch_item(b, bk, sid, s['parts'], s['add_kids'], s['new_states'], s['add_params'])
+    ho, hn = c[b'HIRC']; parts = [struct.pack('<I', U('<I', b, ho)[0] + n_items)]
+    for k in bk['order']:
+        _, p, sz = bk['items'][k]; parts.append(replaced.get(k, b[p - 9:p + sz])); parts.extend(after.get(k, []))
+    hirc = b''.join(parts)
+    # media: appended exactly as K.patch_bank does, in the order of their ids
+    all_media.sort(key=lambda m: m[1])
+    align = U('<I', b, c[b'BKHD'][0] + 12)[0] & 0xFFFF; assert align == 16
+    # DATA has to stay 16-byte aligned in the file. With a multiple of 4 new media (every build so far) DIDX grows by
+    # a multiple of 16 and nothing else moves. Otherwise BKHD takes zero padding at its end, as Wwise pads its own
+    # headers (the stock Init.bnk's BKHD carries 8 more zero bytes than Global.bnk's). Unproven in the game.
+    bpad = bkhd_padding(len(all_media))
+    bo, bn = c[b'BKHD']; do, dn = c[b'DATA']; xo, xn = c[b'DIDX']; new_idx = b''; blob = b''; end = dn
     for sid, nid, layer, v, w in all_media:
         pad = -end % align; blob += b'\0' * pad + w; new_idx += struct.pack('<III', nid, end + pad, len(w)); end += pad + len(w)
-    assert ho + hn == len(b) and do + dn + 8 == ho, 'HIRC is expected to be the last chunk, right after DATA'
-    res = (b[:xo - 4] + struct.pack('<I', xn + len(new_idx)) + b[xo:xo + xn] + new_idx + b'DATA' + struct.pack('<I', end)
+    assert ho + hn == len(b) and do + dn + 8 == ho and bo == 8 and bo + bn + 8 == xo, 'chunks are expected as BKHD, DIDX, DATA, HIRC'
+    res = (b'BKHD' + struct.pack('<I', bn + bpad) + b[bo:bo + bn] + b'\0' * bpad
+           + b'DIDX' + struct.pack('<I', xn + len(new_idx)) + b[xo:xo + xn] + new_idx + b'DATA' + struct.pack('<I', end)
            + b[do:do + dn] + blob + b'HIRC' + struct.pack('<I', len(hirc)) + hirc)
-    for gun in guns:
-        print('bank: pistol sound set %s of the %s created as node %d: %d PCM media (ids %d..%d), %d HIRC items cloned from the '
-              'SFX_01 branch (new ids %d..%d)' % (gun['sound']['state'], gun['name'], gun['sound']['root'], N_MEDIA, media_base(gun),
-                                                  media_base(gun) + N_MEDIA - 1, N_BRANCH, node_base(gun), node_base(gun) + N_BRANCH - 2))
-    print('bank: switch %d has %d children; bank %d -> %d bytes' % (K.PISTOL_SWITCH, len(nk), len(bank), len(res)))
+    assert (bpad == 0) == (res[:xo - 4] == b[:xo - 4]) and K.bnk_parse(res)['c'][b'DATA'][0] % 16 == 0
+    names = {e['switch']: e['what'] for e in cls['pistol']}
+    for sid, s in plan.items():
+        if sid in {SLOTS[sl]['switch'] for sl in SLOT_ORDER} and s['add_kids']: continue
+        said = ['%s %s -> %s' % (g['sound']['state'], dict(s['parts']['states'])[g['sound']['state_id']], s['states'][g['sound']['state_id']]) for g in guns]
+        print('bank: %s switch %d: %s (as SFX_01)%s' % (names.get(sid, '?'), sid, ', '.join(said), '' if (K.SWITCH, sid) in replaced else '; unchanged'))
+    print('bank: switch %d has %d children; %d of %d switches on PlayerWeaponSoundSet changed, the %d of other gun types untouched; bank %d -> %d bytes'
+          % (K.PISTOL_SWITCH, len(plan[K.PISTOL_SWITCH]['parts']['kids']) + len(plan[K.PISTOL_SWITCH]['add_kids']), len(replaced),
+             len(cls['group']), len(cls['other']), len(bank), len(res)))
     return res
 
 
@@ -885,13 +984,23 @@ def add_pistol_sound_set(bank, media=None):
 
 
 def verify_pistol_sound_sets(old, new, guns):
-    """the bank made by add_pistol_sound_sets against the stock one."""
+    """the bank made by add_pistol_sound_sets against the stock one. Proves:
+      * BKHD, the stock media and the stock DATA bytes are unchanged; the new media are each gun's own, in id order;
+      * every HIRC item of the stock bank is byte-identical except the switches the guns grow or point (each a
+        switch on PlayerWeaponSoundSet a pistol reaches), and the HIRC is the stock order with each own branch right
+        after the SFX_01 branch it copies;
+      * every switch on PlayerWeaponSoundSet a pistol reaches (sound_set_switches) has, for each kit gun's state, the
+        gun's own branch where the gun brings one (the shot, always) and else exactly the nodes SFX_01 has there;
+        every other state, child and parameter entry is stock; the 30 switches of other gun types are untouched;
+      * each own branch equals the SFX_01 branch it copies up to its ids, and its Sounds play that gun's PCM media."""
     import hashlib, numpy as np
     assert hashlib.sha256(old).hexdigest() == K.BANK_SHA256
     A, B = K.bnk_parse(old), K.bnk_parse(new); ca, cb = A['c'], B['c']
     seg = lambda x, cc, t: x[cc[t][0]:cc[t][0] + cc[t][1]]
-    assert seg(old, ca, b'BKHD') == seg(new, cb, b'BKHD')
-    media_of = {g['name']: gun_media(old, g) for g in guns}; media = [m for g in guns for m in media_of[g['name']]]
+    cls = sound_set_switches(old, A); plan, branches = _plan(old, A, guns, cls)
+    media_of = {(g['name'], slot): gun_media(old, g, slot) for g, slot, _, _ in branches}
+    media = sorted((m for ms in media_of.values() for m in ms), key=lambda m: m[1])
+    assert seg(new, cb, b'BKHD') == seg(old, ca, b'BKHD') + b'\0' * bkhd_padding(len(media)), 'BKHD differs beyond its padding'
     na = len(A['didx']); assert B['didx'][:na] == A['didx'] and len(B['didx']) == na + len(media)
     assert new[cb[b'DATA'][0]:cb[b'DATA'][0] + ca[b'DATA'][1]] == seg(old, ca, b'DATA') and cb[b'DATA'][0] % 16 == 0
     ids = [i for i, _, _ in B['didx']]; assert ids == sorted(ids) and len(set(ids)) == len(ids)
@@ -899,48 +1008,73 @@ def verify_pistol_sound_sets(old, new, guns):
     assert all(x[1] <= y[0] for x, y in zip(spans, spans[1:])) and spans[-1][1] == dn and all(o % 16 == 0 for o, _ in spans)
     for (sid, nid, layer, v, w), (i, o, n) in zip(media, B['didx'][na:]):
         assert i == nid and new[do + o:do + o + n] == w, 'new media differs'
-    # every sample: the format of the stock sample it stands in for, no DC, a silent end, over within 0.4 s, its peak
+    # every sample: the format of the stock sample it stands in for, no DC, a silent end; a shot is over within gun_sounds.MAX_SHOT
     oidx = {i: (o, n) for i, o, n in A['didx']}; da = ca[b'DATA'][0]
-    for gun in guns:
-        _, dur, peak = SYNTHS[gun['sound']['synth']]; worst = 0.0
-        for sid, nid, layer, v, w in media_of[gun['name']]:
+    for gun, slot, _, _ in branches:
+        own = {s: name for s, _, name in own_slots(gun)}; _, dur, peak = SYNTHS[own[slot]]; worst = 0.0; peaks = {}
+        for sid, nid, layer, v, w in media_of[(gun['name'], slot)]:
             tag, chn, sr, ck = K.bnk_wem_info(w); so, sn = oidx[sid]; _, chn0, sr0, _ = K.bnk_wem_info(old[da + so:da + so + sn])
             fo, fn = ck[b'fmt ']; po, pn = ck[b'data']
             assert (tag, chn, sr, fn) == (0xFFFE, chn0, sr0, 24) and U('<IHHH', w, fo + 8) == (sr * chn * 2, chn * 2, 16, 6)
             assert pn % (chn * 2) == 0 and po % 16 == 0 and po + pn == len(w)
             x = np.frombuffer(w[po:po + pn], '<i2').astype(float) / 32768.0
             assert abs(x.mean()) < 1e-3 and not x[-chn:].any() and np.abs(x[-48 * chn:]).max() < 0.01, 'DC or a click at the end'
-            assert K.BOLTER_DELAY[layer] + pn / (chn * 2) / sr <= 0.40 and abs(np.abs(x).max() - peak[layer]) < 1e-3
-            worst = max(worst, K.BOLTER_DELAY[layer] + pn / (chn * 2) / sr)
-        print('  %s: %d PCM16 48 kHz samples (media %d..%d) in the formats of the stock samples they stand in for; no DC, '
-              'silent ends, peaks %s, shot over %.2f s after the trigger' % (gun['name'], N_MEDIA, media_base(gun), media_base(gun) + N_MEDIA - 1,
-                                                                            ' '.join('%s %.2f' % kv for kv in peak.items()), worst))
-    sub, last = _branch(old, A, K.SFX01_ROOT); roots = [g['sound']['root'] for g in guns]
-    nsubs = [_branch(new, B, r)[0] for r in roots]
-    assert all(len(ns) == len(sub) == N_BRANCH and K.bnk_parent(new, B, r) == K.PISTOL_SWITCH for ns, r in zip(nsubs, roots))
-    assert B['order'] == A['order'][:last + 1] + [k for ns in nsubs for k in ns] + A['order'][last + 1:], 'HIRC order'
+            peaks[layer] = max(peaks.get(layer, 0.0), float(np.abs(x).max()))
+            if slot == 'shot':
+                assert K.BOLTER_DELAY[layer] + pn / (chn * 2) / sr <= S.MAX_SHOT and (peak is None or abs(np.abs(x).max() - peak[layer]) < 1e-3)
+                worst = max(worst, K.BOLTER_DELAY[layer] + pn / (chn * 2) / sr)
+        n = len(media_of[(gun['name'], slot)])
+        print('  %s: %d PCM16 48 kHz %s samples (media %d..%d) in the formats of the stock samples they stand in for; no DC, '
+              'silent ends, peaks %s%s' % (gun['name'], n, slot, media_base(gun, slot), media_base(gun, slot) + n - 1,
+                                           ' '.join('%s %.2f' % kv for kv in peaks.items()), ', shot over %.2f s after the trigger' % worst if slot == 'shot' else ''))
+    # HIRC: the stock order with each own branch after the SFX_01 branch it copies, and only the planned switches changed
+    nsubs = [_branch(new, B, root)[0] for _, _, root, _ in branches]
+    after = {}
+    for (gun, slot, root, sub), ns in zip(branches, nsubs):
+        assert len(ns) == len(sub) and K.bnk_parent(new, B, root) == SLOTS[slot]['switch'], (gun['name'], slot)
+        after.setdefault(sub[-1], []).extend(ns)
+    want_order = []
+    for k in A['order']: want_order.append(k); want_order.extend(after.get(k, []))
+    assert B['order'] == want_order, 'HIRC order'
     all_ids = [i for _, i in B['order']]; assert len(set(all_ids)) == len(all_ids), 'HIRC id used twice'
-    item = lambda x, P, k: x[P['items'][k][1] - 9:P['items'][k][1] + P['items'][k][2]]
-    for k in A['order']:
-        if k != (K.SWITCH, K.PISTOL_SWITCH): assert item(old, A, k) == item(new, B, k), ('stock HIRC item changed', k)
-    sa, sb = _switch_parts(old, A), _switch_parts(new, B); st_a = dict(sa['states']); want = dict(st_a)
-    for g in guns:
-        assert st_a[g['sound']['state_id']] in ([], [g['sound']['root']]); want[g['sound']['state_id']] = [g['sound']['root']]
-    assert [sid for sid, _ in sb['states']] == [sid for sid, _ in sa['states']] and dict(sb['states']) == want, 'switch state list'
-    assert sb['kids'] == sorted(sa['kids'] + roots) and sb['params'] == sa['params'] and all(r in sa['params'] for r in roots)
-    so, sn = item(old, A, (K.SWITCH, K.PISTOL_SWITCH)), item(new, B, (K.SWITCH, K.PISTOL_SWITCH))
-    grew = 4 * len(roots) + 4 * sum(1 for g in guns if not st_a[g['sound']['state_id']])
-    ea, eb = (P_['items'][(K.SWITCH, K.PISTOL_SWITCH)][1] + P_['items'][(K.SWITCH, K.PISTOL_SWITCH)][2] for P_ in (A, B))
-    assert len(sn) == len(so) + grew and sn[:1] == so[:1] and sn[5:9] == so[5:9] and old[sa['tail_at']:ea] == new[sb['tail_at']:eb]
-    pa, pb = A['items'][(K.SWITCH, K.PISTOL_SWITCH)][1], B['items'][(K.SWITCH, K.PISTOL_SWITCH)][1]
-    assert old[pa:sa['at']] == new[pb:sb['at']], 'switch container changed before its child list'
-    assert all(K.bnk_node(B, k) is not None for k in sb['kids']), 'switch child without a node'
+    item = lambda x, P_, k: x[P_['items'][k][1] - 9:P_['items'][k][1] + P_['items'][k][2]]
+    planned = {(K.SWITCH, sid) for sid, s in plan.items() if s['new_states'] != s['parts']['states'] or s['add_kids'] or s['add_params']}
+    changed = {k for k in A['order'] if item(old, A, k) != item(new, B, k)}
+    assert changed == planned, ('stock HIRC items changed beyond the planned switches', sorted(changed ^ planned))
+    # every switch on PlayerWeaponSoundSet: the ones a pistol reaches give each kit gun its own branch or SFX_01's nodes
+    reach = [cls['shot']] + [e['switch'] for e in cls['pistol']]; said = []
+    for sid in cls['group']:
+        sa, sb = _switch_parts(old, A, sid), _switch_parts(new, B, sid)
+        if sid not in reach:
+            assert item(old, A, (K.SWITCH, sid)) == item(new, B, (K.SWITCH, sid)); continue
+        st_a, st_b = dict(sa['states']), dict(sb['states'])
+        assert [x for x, _ in sb['states']] == [x for x, _ in sa['states']] and sb['default'] == sa['default']
+        roots = []
+        for g in guns:
+            own = {SLOTS[slot]['switch']: root for slot, root, _ in own_slots(g)}
+            want = [own[sid]] if sid in own else st_a[K.SFX01_STATE]
+            assert st_b[g['sound']['state_id']] == want, ('state of a kit gun', sid, g['name'], st_b[g['sound']['state_id']], want)
+            roots += [own[sid]] if sid in own else []
+        assert {x: v for x, v in st_b.items() if x not in {g['sound']['state_id'] for g in guns}} == \
+               {x: v for x, v in st_a.items() if x not in {g['sound']['state_id'] for g in guns}}, ('a state of a stock gun changed', sid)
+        assert sb['kids'] == sorted(sa['kids'] + roots) and all(K.bnk_node(B, k) is not None for k in sb['kids']), ('children', sid)
+        extra = [r for r in roots if r not in sa['params']]
+        assert sb['params'] == sa['params'] + extra, ('parameter list', sid)
+        pa, pb = A['items'][(K.SWITCH, sid)][1], B['items'][(K.SWITCH, sid)][1]
+        assert old[pa - 9:pa - 8] == new[pb - 9:pb - 8] and old[pa:sa['at']] == new[pb:sb['at']], 'switch container changed before its child list'
+        ea, eb = pa + A['items'][(K.SWITCH, sid)][2], pb + B['items'][(K.SWITCH, sid)][2]
+        ta, tb = old[sa['tail_at'] + 4:ea], new[sb['tail_at'] + 4:eb]; assert tb[:len(ta)] == ta, ('parameter entries', sid)
+        ent = {sa['params'][k]: ta[14 * k + 4:14 * k + 14] for k in range(len(sa['params']))}
+        for k, r in enumerate(extra): assert tb[len(ta) + 14 * k:len(ta) + 14 * k + 14] == struct.pack('<I', r) + ent[st_a[K.SFX01_STATE][0]], sid
+    # the own branches: equal to the SFX_01 branch up to ids, playing the gun's own media
     played = {}
-    for gun, nsub in zip(guns, nsubs):
-        root = gun['sound']['root']
-        idmap = {o[1]: n[1] for o, n in zip(sub, nsub)}; assert all(o[0] == n[0] for o, n in zip(sub, nsub))
-        assert sorted(v for v in idmap.values() if v != root) == list(range(node_base(gun), node_base(gun) + N_BRANCH - 1))
-        back = {struct.pack('<I', n): struct.pack('<I', o) for o, n in idmap.items()}; new_of = {sid: nid for sid, nid, _, _, _ in media_of[gun['name']]}
+    for (gun, slot, root, sub), nsub in zip(branches, nsubs):
+        spec = SLOTS[slot]
+        idmap = {o[1]: n[1] for o, n in zip(sub, nsub)}; assert all(o[0] == n[0] for o, n in zip(sub, nsub)) and idmap[spec['root']] == root
+        base = node_base(gun, slot) + (0 if slot == 'shot' else 1)
+        assert sorted(v for v in idmap.values() if v != root) == list(range(base, base + len(sub) - 1)), (gun['name'], slot)
+        back = {struct.pack('<I', n): struct.pack('<I', o) for o, n in idmap.items()}
+        new_of = {sid: nid for sid, nid, _, _, _ in media_of[(gun['name'], slot)]}
         for (t, oi), (_, ni) in zip(sub, nsub):
             x = bytearray(item(new, B, (t, ni))[9:]); y = bytearray(item(old, A, (t, oi))[9:]); q = 0
             while q + 4 <= len(x):
@@ -953,15 +1087,22 @@ def verify_pistol_sound_sets(old, new, guns):
                 assert U('<H', new, do + idx[src1][0] + 20)[0] == 0xFFFE
                 x[:13] = y[:13]; played[(t, ni)] = src1
             assert x == y, ('cloned HIRC item differs from its source beyond ids', t, oi)
-            assert K.bnk_parent(new, B, ni) == (K.PISTOL_SWITCH if oi == K.SFX01_ROOT else idmap[K.bnk_parent(old, A, oi)])
+            if t != STATE: assert K.bnk_parent(new, B, ni) == (spec['switch'] if oi == spec['root'] else idmap[K.bnk_parent(old, A, oi)])
     fresh = {nid for _, nid, _, _, _ in media}
     for k in B['order']:                                     # only the cloned Sounds may play the new media, each its own gun's
         if k[0] == K.SOUND:
             src = K.bnk_sound(new, B, k[1])[2]; assert (src in fresh) == (k in played) and (k not in played or played[k] == src)
+    shot = [(g, r) for g, s, r, _ in branches if s == 'shot']
     print('bank: stock media, stock DATA bytes and %d stock HIRC items identical; switch %d gained %s; '
           '%d cloned items per set equal the SFX_01 branch up to ids, their 32 Sounds play that set\'s %d PCM media; SFX_01 untouched'
-          % (len(A['order']) - 1, K.PISTOL_SWITCH, ', '.join('child %d (state %s, %s)' % (g['sound']['root'], g['sound']['state'], g['name']) for g in guns),
+          % (len(A['order']) - len(changed), K.PISTOL_SWITCH, ', '.join('child %d (state %s, %s)' % (r, g['sound']['state'], g['name']) for g, r in shot),
              N_BRANCH, N_MEDIA))
+    own_other = [(g, s) for g, s, _, _ in branches if s != 'shot']
+    if own_other: print('bank: own branches besides the shot: %s, each equal to the SFX_01 branch it copies up to ids' % ', '.join('%s %s' % (g['name'], s) for g, s in own_other))
+    print('bank: all %d switches on PlayerWeaponSoundSet checked: the %d a pistol reaches give %s their own branch or exactly the nodes '
+          'SFX_01 has there (%s), every stock state as it was; the %d of other gun types byte-identical'
+          % (len(cls['group']), len(reach), ' and '.join('%s (%s)' % (g['sound']['state'], g['name']) for g in guns),
+             ', '.join(e['what'] for e in cls['pistol']), len(cls['other'])))
 
 
 def verify_pistol_sound_set(old, new, media=None):

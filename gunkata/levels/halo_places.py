@@ -272,8 +272,12 @@ def _bar_shell(node, p, style, kind, modkit):
             steel.box((x - .18, low * .3, front - proud / 2), (.1, .22, proud))
             steel.box((x + .18, low * .3, front - proud / 2), (.1, .22, proud))
         # Above the beam and beyond the posts: its dish, a stay, and the thin end of the mast on the ground.
-        steel.tube((-beam / 2 - .35, top - .5, 0), (-beam / 2 - .8, top + .7, .1), .05, sides=4)      # beyond the post: nobody stands behind it
-        hull.lathe((-beam / 2 - .8, top + .7, .1), (-beam / 2 - .97, top + 1.0, -.1), ((0, .05), (1, .55)), sides=7)
+        # The stay is rooted INSIDE the beam's end and the dish sits on its tip, leaning out beyond the post (nobody
+        # stands behind it). It once started 0.35 m out in the air: in the headset the dish floated beside the wreck.
+        # Kept low and small: taller, it hid an enemy standing 4 m up beyond the bar from the upright player.
+        steel.tube((-beam / 2 + .3, top - .1, 0), (-beam / 2 - .2, top + .52, .1), .07, .05, sides=4)
+        steel.box((-beam / 2 + .3, top + .04, 0), (.34, .08, .34))                                       # its foot plate on the beam
+        hull.lathe((-beam / 2 - .18, top + .49, .1), (-beam / 2 - .32, top + .72, -.1), ((0, .05), (1, .36)), sides=7)
         steel.tube((beam / 2 - .05, middle, 0), (beam / 2 + 2.3, .15, .3), .22, .06, sides=5)
         steel.tube((.5, top - .02, 0), (1.3, top + .55, -.05), .03, sides=3)
     elif style == 'Cov':                                  # a conduit of plasma between two stacks of the invaders' cases

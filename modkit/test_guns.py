@@ -76,6 +76,13 @@ class GunList(unittest.TestCase):
             with open(out, 'rb') as new, open(os.path.join(KIT, 'magnum.obj'), 'rb') as kept:
                 self.assertEqual(new.read(), kept.read(), 'kit/magnum.obj is stale: run kit/magnum_export.py (every gun-case hash changes)')
 
+    def test_the_boltgun_obj_is_what_its_model_code_writes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            out = os.path.join(scratch, 'boltgun_mk2.obj')
+            subprocess.run([sys.executable, '-B', os.path.join(KIT, 'boltgun_export.py'), out], check=True, capture_output=True)
+            with open(out, 'rb') as new, open(os.path.join(KIT, 'boltgun_mk2.obj'), 'rb') as kept:
+                self.assertEqual(new.read(), kept.read(), 'kit/boltgun_mk2.obj is stale: run kit/boltgun_export.py (every gun-case hash changes)')
+
     def test_each_gun_fits_the_hand_and_fires_from_its_barrel(self):
         """In the default pistol's mesh space: the hand (the grip pivot) is inside the grip, the barrel is on the
         stock barrel axis, the gun is closed and wound outwards, and it stays clear of the HUD beside the gun."""
@@ -85,7 +92,7 @@ class GunList(unittest.TestCase):
         hand, axis = np.array([0.0, -0.021, -0.059]), 0.052
         for gun in G.GUNS:
             P, N, UV, I, groups = pm.read_obj(os.path.join(KIT, gun['obj']), flip=False)
-            self.assertLessEqual(set(groups), {'body', 'magazine', 'lumen'}, gun['name'])
+            self.assertLessEqual(set(groups), {'body', 'magazine', 'lumen', 'slide', 'slide_dark'}, gun['name'])
             tris = P[I]
             volume = float((tris[:, 0] * np.cross(tris[:, 1], tris[:, 2])).sum() / 6)
             self.assertGreater(volume, 0, gun['name'] + ': faces wound inwards')
@@ -100,8 +107,9 @@ class GunList(unittest.TestCase):
                 self.assertEqual(gun['muzzle'][:2], (0.0, axis))
                 self.assertLess(abs(gun['muzzle'][2] - P[:, 2].max()), 0.002, gun['name'] + ': the muzzle point is not at the barrel end')
         magnum = pm.read_obj(os.path.join(KIT, 'magnum.obj'), flip=False)[0]
-        self.assertTrue(1.25 <= np.ptp(magnum[:, 2]) / 0.204 <= 1.35, 'the Magnum is 1.25 to 1.35 times as long as the stock pistol')
-        self.assertLessEqual(len(pm.read_obj(os.path.join(KIT, 'magnum.obj'), flip=False)[3]), 700, 'triangle budget')
+        self.assertTrue(0.95 <= np.ptp(magnum[:, 2]) / 0.204 <= 1.10, 'the Magnum is about as long as the stock pistol')
+        for gun in G.GUNS:
+            self.assertLessEqual(len(pm.read_obj(os.path.join(KIT, gun['obj']), flip=False)[3]), 1400, gun['name'] + ': triangle budget')
         self.assertGreater(magnum[magnum[:, 1] > 0.02][:, 2].min(), -0.0995, 'the Magnum would cover the ammunition counter behind the slide')
 
 
@@ -124,54 +132,140 @@ class Icons(unittest.TestCase):
 
 
 @unittest.skipUnless(KIT_RUNS, 'the kit needs numpy and UnityPy (modkit/requirements.txt)')
-class MagnumShot(unittest.TestCase):
+class GunSounds(unittest.TestCase):
+    """The samples the gun-case guns bring (kit/gun_sounds.py): formats, no DC, silent ends, the same bytes each time."""
     LAYERS = (('trigger', 1), ('kick', 2), ('boom', 1), ('tail', 2))
 
-    def test_every_sample_has_its_length_and_peak_no_dc_and_a_silent_end(self):
-        G = gun_module()
-        K = G.K
-        for layer, channels in self.LAYERS:
-            for variant in range(1 if layer == 'trigger' else 5):
-                x = G.synth_magnum(layer, variant, channels)
-                self.assertEqual((x.dtype.str, x.shape), ('<i2', (int(48000 * G.MAGNUM_DUR[layer]), channels)))
-                y = x.astype(float) / 32767.0
-                self.assertAlmostEqual(np.abs(y).max(), G.MAGNUM_PEAK[layer], places=3)
-                self.assertLess(abs(y.mean()), 1e-3)
-                self.assertFalse(x[-1].any())
-                self.assertLess(np.abs(y[-48:]).max(), 0.01)
-                self.assertLessEqual(K.BOLTER_DELAY[layer] + len(x) / 48000, 0.40, 'the shot has to be over within 0.4 s')
-                self.assertLess(np.argmax(np.abs(y).max(axis=1) > 0.5 * G.MAGNUM_PEAK[layer]) / 48000, 0.012, 'a shot starts at once')
+    def test_every_shot_sample_has_its_length_no_dc_and_a_silent_end(self):
+        G = gun_module(); S = G.S
+        for name, synth, dur, peak in (('Boltgun', S.synth_boltgun, S.BOLTER_DUR, S.BOLTER_PEAK), ('Magnum', S.synth_magnum, S.MAGNUM_DUR, None)):
+            for layer, channels in self.LAYERS:
+                for variant in range(1 if layer == 'trigger' else 5):
+                    x = synth(layer, variant, channels); y = x.astype(float) / 32767.0
+                    self.assertEqual((x.dtype.str, x.shape), ('<i2', (int(48000 * dur[layer]), channels)), (name, layer))
+                    if peak: self.assertAlmostEqual(np.abs(y).max(), peak[layer], places=3)
+                    self.assertTrue(0.2 < np.abs(y).max() <= 1.0, (name, layer, variant))
+                    self.assertLess(abs(y.mean()), 1e-3); self.assertFalse(x[-1].any()); self.assertLess(np.abs(y[-48:]).max(), 0.01)
+                    self.assertLessEqual(S.DELAY[layer] + len(x) / 48000, S.MAX_SHOT, 'the shot has to be over')
+            self.assertLess(np.argmax(np.abs(synth('boom', 0, 1).astype(float) / 32767).max(axis=1) > 0.3) / 48000, 0.012, name + ': a shot starts at once')
 
     def test_the_same_take_is_the_same_samples_and_two_takes_differ(self):
-        G = gun_module()
-        self.assertTrue((G.synth_magnum('boom', 2, 1) == G.synth_magnum('boom', 2, 1)).all())
-        self.assertFalse((G.synth_magnum('boom', 2, 1) == G.synth_magnum('boom', 3, 1)).all())
+        S = gun_module().S
+        for synth in (S.synth_boltgun, S.synth_magnum):
+            self.assertTrue((synth('boom', 2, 1) == synth('boom', 2, 1)).all())
+            self.assertFalse((synth('boom', 2, 1) == synth('boom', 3, 1)).all())
 
-    def test_it_is_as_loud_as_the_bolter_and_darker(self):
-        """Layer by layer the game plays both through the same structure, so equal levels here are equal levels there.
-        The bolter is the reference: it is the one kit sound that has been played in a headset."""
-        G = gun_module()
-        K = G.K
+    def test_the_two_shots_are_about_as_loud_as_each_other(self):
+        S = gun_module().S
 
-        def mix(synth, variant):
-            out = np.zeros(int(0.42 * 48000))
+        def level(synth):
+            out = np.zeros(int(1.3 * 48000))
             for layer, channels in self.LAYERS:
-                x = synth(layer, 0 if layer == 'trigger' else variant, channels).astype(float).mean(axis=1) / 32768.0
-                at = int(K.BOLTER_DELAY[layer] * 48000)
-                out[at:at + len(x)] += x * 10 ** (K.BOLTER_GAIN_DB[layer] / 20)
-            return out
+                x = synth(layer, 0, channels).astype(float).mean(axis=1) / 32768.0; at = int(S.DELAY[layer] * 48000)
+                out[at:at + len(x)] += x * 10 ** (S.GAIN_DB[layer] / 20)
+            return 20 * np.log10(np.sqrt((out[:24000] ** 2).mean()))
+        self.assertLess(abs(level(S.synth_magnum) - level(S.synth_boltgun)), 6.0, 'dB apart over the first half second')
 
-        def level(x):
-            return 20 * np.log10(np.sqrt((x ** 2).mean()))
+    def test_a_reload_is_one_whole_sample_and_a_silent_second_one(self):
+        S = gun_module().S
+        for synth in (S.synth_magnum_reload, S.synth_boltgun_reload):
+            for variant in range(5):
+                x = synth('reload', variant, 2); y = x.astype(float) / 32767.0
+                self.assertEqual((x.dtype.str, x.shape[1]), ('<i2', 2)); self.assertTrue(0.5 < len(x) / 48000 < 1.5)
+                self.assertLess(abs(y.mean()), 1e-3); self.assertFalse(x[-1].any()); self.assertLess(np.abs(y[-48:]).max(), 0.01)
+            for variant in range(6):
+                self.assertFalse(synth('reload3d', variant, 1).any())
 
-        def centroid(x):
-            power = np.abs(np.fft.rfft(x)) ** 2
-            return float((np.fft.rfftfreq(len(x), 1 / 48000) * power).sum() / power.sum())
-        bolter = [mix(K.synth_bolter, v) for v in range(5)]
-        magnum = [mix(G.synth_magnum, v) for v in range(5)]
-        self.assertLess(abs(np.mean([level(x) for x in magnum]) - np.mean([level(x) for x in bolter])), 1.5, 'dB apart')
-        self.assertLess(np.mean([centroid(x) for x in magnum]), 0.75 * np.mean([centroid(x) for x in bolter]), 'not distinct')
-        self.assertTrue(all(abs(G.MAGNUM_PEAK[layer] - K.BOLTER_PEAK[layer]) < 0.05 for layer, _ in self.LAYERS))
+    def test_the_recordings_are_in_the_kit_and_named_as_sources(self):
+        S = gun_module().S
+        for name in S.SOUND_FILES:
+            self.assertTrue(os.path.isfile(os.path.join(KIT, name)), name); self.assertIn(name, cli.KIT_SOURCES)
+        self.assertIn('gun_sounds.py', cli.KIT_SOURCES); self.assertIn('boltgun_mk2.obj', cli.KIT_SOURCES)
+
+
+@unittest.skipUnless(KIT_RUNS, 'the kit needs numpy and UnityPy (modkit/requirements.txt)')
+class SoundSwitches(unittest.TestCase):
+    """What holds without the game: the pistol's sound switches are pinned with their evidence, and the ids of a gun's
+    own branches never meet another gun's or another slot's."""
+
+    def test_the_pinned_switches_name_their_events_by_hash(self):
+        G = gun_module()
+        self.assertEqual([e['what'] for e in G.PISTOL_SOUND_SWITCHES], ['reload', 'melee hit', 'melee swing', 'weapon swap', 'deflection mod, hand impact'])
+        for e in G.PISTOL_SOUND_SWITCHES + G.OTHER_SHOT_SWITCHES:
+            self.assertEqual(G.fnv1(e['event']), e['event_id'], e['event'])
+        self.assertEqual((G.fnv1('PlayerWeaponSoundSet'), G.fnv1('PlayerWeaponType'), G.fnv1('Pistol')),
+                         (G.SWITCH_GROUP, G.WEAPON_TYPE_GROUP, G.WEAPON_TYPE_PISTOL))
+        switches = {G.K.PISTOL_SWITCH} | {e['switch'] for e in G.PISTOL_SOUND_SWITCHES}
+        switches |= {s for e in G.OTHER_SHOT_SWITCHES for s in e['switches']}
+        self.assertEqual(len(switches), 1 + 5 + 6)
+        self.assertEqual(G.SLOTS['reload']['switch'], 381371464)
+        self.assertEqual([(layer, len(ids)) for layer, ids in G.SLOTS['reload']['layers']], [('reload', 5), ('reload3d', 6)])
+
+    def test_own_branch_ids_are_each_guns_and_slots_own(self):
+        G = gun_module(); nodes, media = [], []
+        for gun in G.GUNS:
+            for slot in G.SLOT_ORDER:
+                n = G.N_BRANCH - 1 if slot == 'shot' else G.GUN_STRIDE      # a shot's root is the id the switch reserves
+                nodes.append(set(range(G.node_base(gun, slot), G.node_base(gun, slot) + n)))
+                media.append(set(range(G.media_base(gun, slot), G.media_base(gun, slot) + (G.N_MEDIA if slot == 'shot' else G.GUN_STRIDE))))
+        for ids in (nodes, media):
+            self.assertEqual(len(set().union(*ids)), sum(len(x) for x in ids), 'two branches share ids')
+        self.assertLess(max(max(x) for x in media), 1 << 30)
+        self.assertEqual([G.bkhd_padding(n) for n in (32, 43, 54, 4)], [0, 12, 8, 0])
+        self.assertEqual([[s for s, _, _ in G.own_slots(g)] for g in G.GUNS], [['shot', 'reload']] * 2, 'both guns bring a shot and a reload')
+
+
+class SoundBank(unittest.TestCase):
+    """Needs the game's sound bank (read from GUNKATA_ORIGINAL_OBB): the kit guns' states of the switches a pistol
+    reaches play what SFX_01 plays, and a gun may bring its own reload."""
+
+    def setUp(self):
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if not os.path.isfile(original) or not KIT_RUNS:
+            self.skipTest('set GUNKATA_ORIGINAL_OBB to the original game file (and use the Python with numpy and UnityPy)')
+        import zipfile
+        self.G = gun_module()
+        with zipfile.ZipFile(original) as z: self.bank = z.read(self.G.K.BANK_NAME)
+
+    def test_the_default_guns_hit_swing_and_swap_as_the_default_pistol_and_reload_as_themselves(self):
+        G, K = self.G, self.G.K
+        new = G.add_pistol_sound_sets(self.bank, G.GUNS); G.verify_pistol_sound_sets(self.bank, new, G.GUNS)
+        A, B = K.bnk_parse(self.bank), K.bnk_parse(new)
+        for e in G.PISTOL_SOUND_SWITCHES:
+            before, after = dict(G._switch_parts(self.bank, A, e['switch'])['states']), dict(G._switch_parts(new, B, e['switch'])['states'])
+            for gun in G.GUNS:
+                own = {G.SLOTS[slot]['switch']: root for slot, root, _ in G.own_slots(gun)}      # the reload is the gun's own
+                want = [own[e['switch']]] if e['switch'] in own else before[K.SFX01_STATE]
+                self.assertEqual(after[gun['sound']['state_id']], want, (e['what'], gun['name']))
+            self.assertEqual({s: v for s, v in after.items() if s not in {g['sound']['state_id'] for g in G.GUNS}},
+                             {s: v for s, v in before.items() if s not in {g['sound']['state_id'] for g in G.GUNS}})
+        cls = G.sound_set_switches(self.bank, A)
+        self.assertEqual((len(cls['group']), len(cls['by_type']), len(cls['shots'])), (36, 24, 6))
+
+    def test_a_gun_may_bring_its_own_reload(self):
+        import copy
+        G = self.G
+
+        def placeholder(layer, variant, channels, sr=48000):      # a test signal, not a sound of any gun
+            t = np.arange(int(sr * (0.2 + 0.01 * variant))) / sr
+            y = np.sin(2 * np.pi * (300 + 50 * variant) * t) * np.sin(np.pi * t / t[-1]) ** 2
+            y -= y.mean(); y *= np.sin(np.pi * t / t[-1]); y[-1] = 0
+            return np.round(np.repeat(y[:, None], channels, 1) * 0.5 * 32767).astype('<i2')
+        G.SYNTHS['test placeholder'] = (placeholder, None, None)
+        try:
+            for which in ([0, 1], [0]):
+                guns = copy.deepcopy(G.GUNS)
+                for i, gun in enumerate(guns):
+                    gun['sound'].pop('own', None)
+                    if i in which: gun['sound']['own'] = {'reload': {'synth': 'test placeholder'}}
+                new = G.add_pistol_sound_sets(self.bank, guns); G.verify_pistol_sound_sets(self.bank, new, guns)
+                B = G.K.bnk_parse(new); states = dict(G._switch_parts(new, B, G.SLOTS['reload']['switch'])['states'])
+                for i, gun in enumerate(guns):
+                    want = [G.node_base(gun, 'reload')] if i in which else [G.SLOTS['reload']['root']]
+                    self.assertEqual(states[gun['sound']['state_id']], want)
+                self.assertEqual(B['c'][b'DATA'][0] % 16, 0)
+        finally:
+            del G.SYNTHS['test placeholder']
 
 
 class CommandLine(unittest.TestCase):

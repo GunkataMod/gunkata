@@ -3,11 +3,11 @@
 
     gunkata_modkit.py version
     gunkata_modkit.py status  GAME.obb
-    gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...] [--legacy-pistol-swap]
+    gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...] [--legacy-pistol-swap] [--menus-on-top]
     gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...]
     gunkata_modkit.py packs validate PACK ...
     gunkata_modkit.py packs list OUT.obb | OUT.obb.json [--sha256 HASH]
-    gunkata_modkit.py packs key [--packs PACK ...] [--legacy-pistol-swap]
+    gunkata_modkit.py packs key [--packs PACK ...] [--legacy-pistol-swap] [--menus-on-top]
     gunkata_modkit.py packs bases
     gunkata_modkit.py guns
     gunkata_modkit.py sequences GAME.obb OUT.json [--known-sha256 HASH]
@@ -46,6 +46,11 @@ boltgun mesh and the bolter shot on the default pistol), byte for byte: the buil
 reproducible with it and ``status`` names them as older Gunkata builds (``older: true``). ``--gun-case`` and
 ``--gun-entry`` are still accepted and mean the default.
 
+``--menus-on-top`` (EXPERIMENTAL, opt-in, not played in a headset; never part of a default build): the game's death
+and pause menus are drawn by the camera rig's own overlay camera after the world, so a level's scenery cannot hide
+them (``kit/pw_menus.py``). Quest 1.6.0.2 only; Steam 1.6.0.3 refuses it (its OpenXR rig cannot draw the menu layer,
+see the description's ``why``), and so does ``--legacy-pistol-swap``.
+
 For a game installed as a folder (``--platform steam-windows-1.6.0.3``) ``status``, ``patch`` and ``restore`` work on
 the game folder itself: ``patch`` builds into the work folder, verifies, saves the originals beside the game folder
 (``Pistol Whip.gunkata-backup``) and only then replaces the files (``kit/platforms/loose.py`` has the rules).
@@ -70,7 +75,7 @@ import sys
 
 FORMAT = 1
 TOOL = 'gunkata-modkit'
-KIT_VERSION = '0.9.0'
+KIT_VERSION = '0.9.1'
 GAME_VERSION = '1.6.0.2'
 NEEDED_BYTES = 4 << 30           # the patched file (1.6 GB) and two unpacked copies of the game data
 
@@ -83,7 +88,8 @@ KIT = RESOURCES if FROZEN else os.path.join(HERE, 'kit')
 # Source files whose contents decide the bytes of a build. The models come from kit/pinned_models/, the kit's
 # frozen copy of gunkata/imperium.py and gunkata/modelkit.py (see kit/pinned_models/__init__.py).
 KIT_SOURCES = ('pw_modkit.py', 'pw_marine.py', 'pw_models.py', 'pw_fx.py', 'pw_gun.py', 'pw_meshpatch.py', 'boltgun.obj', 'magnum.obj',
-               'packs.py', 'pack_bases.py', 'pw_packs.py',
+               'boltgun_mk2.obj', 'gun_sounds.py', 'magnum_shot_cc0.wav', 'magnum_reload_cc0.wav', 'boltgun_reload_cc0.wav',
+               'packs.py', 'pack_bases.py', 'pw_packs.py', 'pw_menus.py',
                # the description of the one supported build (object ids, offsets, hashes) and the code that reads it
                'platforms/__init__.py', 'platforms/quest_1_6_0_2.py', 'platforms/steam_windows_1_6_0_3.py', 'platforms/loose.py')
 PINNED_MODELS = ('imperium.py', 'modelkit.py')
@@ -94,6 +100,9 @@ TOOLS = (TOOL, 'whipfit-modkit')
 # The kit's own asset packs: beside this file from source, under the unpacked resources when frozen.
 PACKS_DIR = os.path.join(RESOURCES, 'packs')
 BASE_FEATURES = ('obstacleSet:Hidden', 'materials:Flat', 'materials:Paint')
+# A change of the game itself rather than something a level names: the death and pause menus drawn in front of level
+# scenery (kit/pw_menus.py). Experimental and opt-in (--menus-on-top); never in a default build or in kit_features.
+MENUS_FEATURE = 'menus_on_top'
 
 
 class Refusal(Exception):
@@ -288,6 +297,8 @@ def build_key(input_digest, options, packs):
         lines.append('gun_case=1')
     if options.get('legacy_pistol_swap'):
         lines.append('legacy_pistol_swap=1')
+    if options.get('menus_on_top'):
+        lines.append('menus_on_top=1')
     lines += ['%s %s %s' % (pack['id'], pack['version'], pack['sha256']) for pack in sorted(packs, key=lambda p: p['id'])]
     return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
 
@@ -298,6 +309,7 @@ def describe_build(kit, options, packs=()):
     paint = [f'(DoNotEdit)LiveMat_Paint_{name}' for name, _ in kit.PAINT_COLOURS]
     features = [f'obstacleSet:{kit.NEW_SET}', 'materials:Flat', 'materials:Paint']
     assert tuple(features) == BASE_FEATURES
+    features += base_extra(options)
     names = {'obstacle_sets': [kit.NEW_SET], 'materials': flat + paint, 'enemy_sets': [], 'guns': []}
     extras = []
     for pack in packs:                              # in the order they are applied
@@ -318,7 +330,28 @@ def describe_build(kit, options, packs=()):
         extras.append('boltgun mesh on the default pistol (legacy pistol swap)')
         if not options.get('no_sound'):
             extras.append('bolter shot on the default pistol sound set')
+    if options.get('menus_on_top'):
+        extras.append('menus_on_top: the death and pause menus drawn by the camera rig\'s overlay camera after the world, '
+                      'so level scenery cannot hide them')
     return features, names, extras
+
+
+def base_extra(options):
+    """The kit features of the base beyond BASE_FEATURES that a build's options switch on."""
+    return [MENUS_FEATURE] if options.get('menus_on_top') else []
+
+
+def menus_available():
+    """Does the build description of the build this run works on apply menus_on_top (kit/pw_menus.py)? Standard
+    library only: the description says it, with why."""
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    import platforms
+    try:                                            # the description only: reading it binds nothing
+        section = platforms.load(PLATFORM or platforms.DEFAULT).doc.get(MENUS_FEATURE) or {}
+    except platforms.PlatformError as error:
+        raise Refusal('bad_platform', str(error)) from error
+    return bool(section.get('applies')), section.get('why', 'the build description has no menus_on_top section')
 
 
 CURRENT_GUN_LAYOUT = 'gun-case'
@@ -422,7 +455,19 @@ def _options(args):
     if legacy and (getattr(args, 'gun_entry', False) or getattr(args, 'gun_case', False)):
         raise Refusal('bad_options', '--legacy-pistol-swap puts the boltgun on the default pistol and adds no gun to the case; '
                       'it does not go with --gun-case or --gun-entry. Nothing was written.')
-    return {'gun_entry': False, 'gun_case': not legacy, 'legacy_pistol_swap': legacy, 'no_sound': False, 'no_boltgun': False}
+    # menus_on_top: experimental and opt-in (--menus-on-top), never in a default build; refused where the build
+    # description does not apply it, and with --legacy-pistol-swap, which reproduces what kits before 0.9.0 built
+    menus = bool(getattr(args, 'menus_on_top', False))
+    if menus and legacy:
+        raise Refusal('bad_options', '--menus-on-top does not go with --legacy-pistol-swap. Nothing was written.')
+    if menus and os.environ.get('GUNKATA_UNFINISHED_MENUS') != '1':
+        # Parked: the change is written and proven on a desk copy of the game data, its accounting test is not
+        # finished, and nobody has seen it in a headset. Until then no build carries it.
+        raise Refusal('bad_options', '--menus-on-top is unfinished and is not built by this kit. Nothing was written.')
+    if menus and not menus_available()[0]:
+        raise Refusal('bad_options', '--menus-on-top is not available on this build of the game: %s. Nothing was written.' % menus_available()[1])
+    return {'gun_entry': False, 'gun_case': not legacy, 'legacy_pistol_swap': legacy, 'no_sound': False, 'no_boltgun': False,
+            'menus_on_top': menus}
 
 
 def _recorded_options(options):
@@ -433,6 +478,8 @@ def _recorded_options(options):
         record['gun_case'] = True
     if options.get('legacy_pistol_swap'):
         record['legacy_pistol_swap'] = True
+    if options.get('menus_on_top'):
+        record['menus_on_top'] = True
     return record
 
 
@@ -465,7 +512,7 @@ def build_folder(args, build, originals=None):
         obb=original, out=output, work=work, force=False, originals=originals,
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
         no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'],
-        gun_case=options['gun_case'], packs=packs))
+        gun_case=options['gun_case'], menus_on_top=options['menus_on_top'], packs=packs))
     with open(os.path.join(output, kit.MANIFEST_NAME), encoding='utf-8') as file:
         manifest = json.load(file)
     features, names, extras = describe_build(kit, options, packs)
@@ -476,7 +523,7 @@ def build_folder(args, build, originals=None):
         'platform': build.id, 'platform_status': build.doc.get('status'), 'game_version': build.doc['game']['version'],
         'input_sha256': input_digest, 'files': manifest['files'],
         'options': _recorded_options(options),
-        'base': {'kit_version': KIT_VERSION, 'features': list(BASE_FEATURES)},
+        'base': {'kit_version': KIT_VERSION, 'features': list(BASE_FEATURES) + base_extra(options)},
         'packs': applied,
         'build_key': build_key(input_digest, options, applied),
         'features': features, 'names': names, 'also': extras, 'gun_layout': gun_layout(_recorded_options(options)),
@@ -507,7 +554,7 @@ def verify_folder(args, build, originals=None):
         if json.load(file)['files'] != record.get('files'):
             raise Refusal('hash_mismatch', 'The manifest in the folder is not the one recorded when it was built. Build it again.')
     kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None, packs=packs, originals=originals,
-                                      deep=own <= set(have)))
+                                      deep=own <= set(have), menus_on_top=bool((record.get('options') or {}).get('menus_on_top'))))
     return {'verified': True, 'platform': build.id, 'platform_status': build.doc.get('status'), 'files': record['files'],
             'kit_version': record.get('kit_version'), 'features': record.get('features', []), 'packs': pack_records(packs)}
 
@@ -666,7 +713,8 @@ def cmd_patch(args):
         shutil.rmtree(staged)
     progress('Building the patched files')
     built = build_folder(argparse.Namespace(original=game_dir, out=staged, work=os.path.join(work, 'build'), packs=args.packs,
-                                            legacy_pistol_swap=args.legacy_pistol_swap, gun_entry=False, gun_case=False), build, originals)
+                                            legacy_pistol_swap=args.legacy_pistol_swap,
+                                            gun_entry=False, gun_case=False), build, originals)
     progress('Verifying the patched files')
     verify_folder(argparse.Namespace(original=game_dir, out=staged, work=os.path.join(work, 'build'), packs=args.packs), build, originals)
     replacements = {rel: os.path.join(staged, *rel.split('/')) for rel in built['files']}
@@ -748,7 +796,7 @@ def cmd_build(args):
         obb=original, out=partial, work=work, force=False,
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
         no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'],
-        gun_case=options['gun_case'], packs=packs))
+        gun_case=options['gun_case'], menus_on_top=options['menus_on_top'], packs=packs))
     progress('Hashing the patched file')
     output_digest = sha256_file(partial)
     features, names, extras = describe_build(kit, options, packs)
@@ -759,7 +807,7 @@ def cmd_build(args):
         'input_sha256': input_digest, 'input_bytes': os.path.getsize(original),
         'output_sha256': output_digest, 'output_bytes': os.path.getsize(partial),
         'options': _recorded_options(options),
-        'base': {'kit_version': KIT_VERSION, 'features': list(BASE_FEATURES)},
+        'base': {'kit_version': KIT_VERSION, 'features': list(BASE_FEATURES) + base_extra(options)},
         'packs': applied,
         'build_key': build_key(input_digest, options, applied),
         'features': features, 'names': names, 'also': extras, 'gun_layout': gun_layout(_recorded_options(options)),
@@ -798,7 +846,7 @@ def cmd_verify(args):
     kit = load_kit()
     os.makedirs(work, exist_ok=True)
     kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None, packs=packs,
-                                      deep=own <= set(have)))
+                                      deep=own <= set(have), menus_on_top=bool((record.get('options') or {}).get('menus_on_top'))))
     return {'verified': True, 'input_sha256': input_digest, 'output_sha256': output_digest,
             'kit_version': record.get('kit_version'), 'features': record.get('features', []),
             'packs': pack_records(packs)}
@@ -997,6 +1045,9 @@ def main(argv=None):
     legacy_help = ('Build what kits before 0.9.0 built by default: the boltgun mesh and the bolter shot on the default pistol, '
                    'no gun added to the case. Reproduces those builds byte for byte.')
     p.add_argument('--legacy-pistol-swap', action='store_true', help=legacy_help)
+    menus_help = ('EXPERIMENTAL, not played in a headset: draw the death and pause menus in front of level scenery (menus_on_top, '
+                  'kit/pw_menus.py). Off by default; Quest 1.6.0.2 only.')
+    p.add_argument('--menus-on-top', action='store_true', help=menus_help)
     p.add_argument('--gun-entry', action='store_true', help='Accepted for 0.8 callers: the default (the gun case).')
     p.add_argument('--gun-case', action='store_true', help='Accepted for 0.8 callers: the default (the gun case).')
     packs_help = ('Asset packs to apply: folders, zips, "builtin" or "builtin:NAME". Default: every built-in pack. '
@@ -1017,6 +1068,7 @@ def main(argv=None):
     q = actions.add_parser('key', help='The build key a set of packs would give, without building.')
     q.add_argument('--packs', nargs='*', default=None, metavar='PACK', help=packs_help)
     q.add_argument('--legacy-pistol-swap', action='store_true', help=legacy_help)
+    q.add_argument('--menus-on-top', action='store_true', help=menus_help)
     q.add_argument('--gun-entry', action='store_true')
     q.add_argument('--gun-case', action='store_true')
     actions.add_parser('bases', help='The allow-list a pack chooses from: slots, bases, bones, options.')

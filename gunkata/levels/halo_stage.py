@@ -88,110 +88,7 @@ def flame(parent, name, signal, p, at, size, seconds):
     return fire
 
 
-# ---------------------------------------------------------------- the ring
-RING_RADIUS, RING_CENTRE, RING_HALF = 24.0, 2.0, 6.4
-RING_LOW, RING_SHORT, RING_END, RING_STEP = 7.5, 27.0, 172.5, 5.5     # degrees up from dead ahead: where each form starts
-RING_FOOT = ((5.6, 4.1), (2.0, 3.6), (-2.2, 3.2), (-6.5, 3.2))        # (degrees, half width): the foot, down into the ground
-
-
-def ring_points(low=True):
-    """The band's middle line and half width: [(y, z ahead, half width)] in the frame that rides with the player."""
-    points, angle = [], RING_LOW if low else RING_SHORT
-    end = 180.0 - angle                                                             # it comes down as far behind as ahead
-    while angle <= end + .01:
-        f = (angle - RING_LOW) / (RING_END - RING_LOW)
-        half = RING_HALF - 13.6 * f + 13.6 * f * f                                   # broad ahead, 3 m overhead, broad again behind
-        points.append((RING_CENTRE + RING_RADIUS * sin(radians(angle)), RING_RADIUS * cos(radians(angle)), half))
-        angle += RING_STEP
-    return points
-
-
-def ring_foot():
-    """The band from its low form's edge down past the horizon and into the ground, twenty-four metres ahead: the same
-    [(y, z ahead, half width)], top first. It narrows to the width of the lane, where no scenery stands."""
-    return [(RING_CENTRE + RING_RADIUS * sin(radians(angle)), RING_RADIUS * cos(radians(angle)), half) for angle, half in RING_FOOT]
-
-
-def ring_half_at(y):
-    """Half the band's width where it passes height `y` ahead of the player (None above its broadest, the low edge)."""
-    line = [ring_points(True)[0], *ring_foot()]
-    for (y0, _, w0), (y1, _, w1) in zip(line, line[1:]):
-        if y1 <= y <= y0:
-            return w1 + (w0 - w1) * (y - y1) / (y0 - y1)
-    return None if y > line[0][0] else line[-1][2]
-
-
-def ring(world, name, start, end, low=True, flares=(), finale=None):
-    """The ring: a bright band that rises from the horizon dead ahead, climbs over the lane and comes down behind.
-
-    It is drawn in the unlit materials (white haze, blue sea, with green land), which do not take the palette. It
-    stands twenty-four metres off all round: the distance at which the first build's ring was seen in the headset.
-    With `low` it runs down past the horizon into the ground ahead (seen in the headset: a band that stops in the air
-    does not read as a ring). It is 6.4 m to either side at 5 m up, inside the rows of tall scenery, and from there
-    down it narrows to the lane's own width, which the dressing keeps clear; a pillar or a pad in the lane is in
-    front of it from twenty-four metres in. Without `low` it stops at 12.6 m, above everything in the level: the form
-    for the last metres before a gate, which by then hides everything under that. It keeps pace with the player from
-    `start` to `end` (one tween, 3 m/s).
-    `flares` are seconds on which one more stretch of it blazes, from the horizon up; `finale` the second it breaks.
-    """
-    p = world.p
-    root = Node(name)
-    travel = (end - start) * SPEED
-    ride = root.child(name + 'Ride', at=AWAY)
-    sea, rim, land, haze = ride.shape(p.blue), ride.shape(p.pale), ride.shape(p.green), ride.shape(p.pale)
-    points = ring_points(low)
-    if low:
-        foot = [points[0], *ring_foot()]
-        for index, ((y0, z0, w0), (y1, z1, w1)) in enumerate(zip(foot, foot[1:])):
-            haze.plate([(-w1, y1, z1), (w1, y1, z1), (w0, y0, z0), (-w0, y0, z0)], .14)
-            for sign in (-1, 1):
-                rim.tube((sign * w1, y1, z1), (sign * w0, y0, z0), .2, sides=3)
-            lo, hi = (-.8, .1) if index % 2 else (-.3, .75)
-            sea.plate([(lo * w1, y1, z1 - .3), (hi * w1, y1, z1 - .3), (hi * w0, y0, z0 - .3), (lo * w0, y0, z0 - .3)], .06)
-            if index != 1:
-                land.plate([(hi * w1 - 1.1, y1, z1 - .32), (hi * w1 - .1, y1, z1 - .32), (hi * w0 - .1, y0, z0 - .32), (hi * w0 - 1.1, y0, z0 - .32)], .1)
-    for index, ((y0, z0, w0), (y1, z1, w1)) in enumerate(zip(points, points[1:])):
-        haze.plate([(-w0, y0, z0), (w0, y0, z0), (w1, y1, z1), (-w1, y1, z1)], .14)
-        for sign in (-1, 1):
-            rim.tube((sign * w0, y0, z0), (sign * w1, y1, z1), .2, sides=3)
-        # Seas and land on the inner face, in a pattern that does not repeat.
-        inward = (0, (RING_CENTRE - (y0 + y1) / 2) * .012, -(z0 + z1) / 2 * .012)
-        a, b = ((index * 7) % 5 - 2) * .3, ((index * 3) % 4 - 1.5) * .4
-        quad = lambda lo, hi: [(lo * w0, y0 + inward[1], z0 + inward[2]), (hi * w0, y0 + inward[1], z0 + inward[2]),
-                               (hi * w1, y1 + inward[1], z1 + inward[2]), (lo * w1, y1 + inward[1], z1 + inward[2])]
-        sea.plate(quad(max(-.92, a - .7), min(.92, a + .55)), .06)
-        if index % 3 != 1:
-            edge = max(-.92, a - .7 + (index % 2) * .8)
-            land.plate(quad(edge, edge + .4), .1)
-        if index % 4 == 0:
-            land.plate(quad(min(.5, b + .1), min(.9, b + .45)), .1)
-    steps = [('T', AWAY, (0, 0, -travel), .01), ('T', (0, 0, -travel), (0, 0, 0), end - start - .02), ('T', (0, 0, 0), AWAY, .01)]
-    ride.tween(name + 'Rides', steps)
-    for index, at in enumerate(flares):
-        # One more stretch of the band blazes on each hit, from the horizon upward, and stays lit.
-        lit = ride.child(f'{name}Flare{index}', scale=.001)
-        for (y0, z0, w0), (y1, z1, w1) in zip(points[index * 2:index * 2 + 2], points[index * 2 + 1:index * 2 + 3]):
-            pull = .96                                                               # a little inside the band, toward the eye
-            lit.shape(p.pale).plate([(-w0 * 1.12, y0 * pull, z0 * pull), (w0 * 1.12, y0 * pull, z0 * pull), (w1 * 1.12, y1 * pull, z1 * pull), (-w1 * 1.12, y1 * pull, z1 * pull)], .1)
-            for sign in (-1, 1):
-                lit.shape(p.hot).tube((sign * w0 * 1.12, y0 * pull, z0 * pull), (sign * w1 * 1.12, y1 * pull, z1 * pull), .5, sides=4)
-                lit.shape(p.amber).tube((sign * w0 * 1.1, y0 * pull, z0 * pull), (sign * (w0 * 1.1 + 4.5), y0 * pull + 1.2, z0 * pull), .35, .04, sides=4)
-        signal = f'{name}Flare{index}Goes'
-        lit.tween(signal, [('S', TINY, FULL, .06)])
-        world.events.append((round(at, 4), signal))
-    if finale is not None:
-        y, z, w = points[2]
-        sun = ride.child(name + 'Break', at=(0, y * .9, z * .9), scale=.001)
-        sun.shape(p.pale).dome((0, 0, 0), (3.0, 3.0, 3.0), sides=9, bands=3, sweep=180)
-        sun.shape(p.amber).dome((0, 0, 0), (5.0, 2.0, 5.0), sides=9, bands=2, sweep=180)
-        sun.tween(name + 'Breaks', [('S', TINY, FULL, .12), ('S', FULL, (2.6, 2.6, 2.6), 2.4), ('S', (2.6, 2.6, 2.6), (3.6, 3.6, 3.6), 6.0)])
-        world.events.append((round(finale, 4), name + 'Breaks'))
-        y, z, w = points[5]                                                          # a stretch of the band comes away and falls
-        shard = ride.child(name + 'Shard', at=AWAY)
-        shard.shape(p.blue).box((0, 0, 0), (w * 2, .25, 2.6))
-        shard.shape(p.pale).box((0, 0, 0), (w * 2 + .2, .08, .3))
-        fly(shard, name + 'Breaks', [(0, y * .93, z * .93), (2.5, y * .93 - 5, z * .93 - 1), (5, y * .93 - 15, z * .93 - 3)], [1.6, 2.2], wait=.3)
-    world.stage(root, name + 'Rides', start, 0, end * SPEED, wake=1.0, until=end + 2)
+# The ring in the sky is in halo_finale.
 
 
 # ---------------------------------------------------------------- 1. the crash site
@@ -385,16 +282,21 @@ def scout_car(node, p, gun_yaw=0.0):
     return gun
 
 
-def car_pass(world, name, at, side, lane=7.3, speed=10.5, behind=22.0, seconds=6.2, snow=False):
-    """The scout car overtakes on one side, bouncing, its gunner firing ahead; level with the player at `at`."""
+def car_pass(world, name, at, side, lane=7.3, speed=10.5, behind=22.0, seconds=6.2, snow=False, crowd=(), hits=()):
+    """The scout car overtakes on one side, bouncing, its gunner firing ahead; level with the player at `at`.
+
+    With `crowd` (halo_crowd.crowd_spots: invaders massed beside its path ahead) the gunner swings the gun across
+    them in bursts on `hits` (the drums), tracer streaming from the muzzle, and each falls as its burst reaches it;
+    whoever the car reaches first is run over. A few of them fire back before they fall."""
     p = world.p
     root = Node(name)
     lead = behind / (speed - SPEED)
     start = -behind * speed / (speed - SPEED)
+    cue = at - lead
     away = (side * 90, -40, start)
     run = root.child(name + 'Run', at=away)
     hop = run.child(name + 'Hop')
-    scout_car(hop, p, gun_yaw=-side * 12)
+    gun = scout_car(hop, p, gun_yaw=-side * 12)
     xs = [lane + 2.2, lane, lane + .5, lane - .2, lane + .4, lane + 1.5]
     legs = len(xs) - 1
     steps = [('T', away, (side * xs[0], 0, start), .01)]
@@ -405,14 +307,104 @@ def car_pass(world, name, at, side, lane=7.3, speed=10.5, behind=22.0, seconds=6
     steps.append(('T', steps[-1][2], away, .01))
     run.tween(name + 'Goes', steps)
     hop.tween(name + 'Goes', [('R', (0, 0, 0), (-5, side * 4, 0), .5), ('R', (-5, side * 4, 0), (3, -side * 5, 0), .6)] * int(seconds / 1.1))
-    for index in range(6):                                                        # tracer from its gun, ahead and up the canyon
-        shot = hop.child(f'{name}Tracer{index}', at=AWAY)
-        shot.shape(p.amber).tube((0, 0, -1.3), (0, 0, 1.3), .06, sides=4)
-        a, b = (-side * .2, 2.6, .5), (-side * 3.5, 3.6, 26.0)
-        fly(shot, name + 'Goes', [a, b], [.2], wait=1.6 + index * .52)
     spray = hop.child(name + 'Spray', at=(0, .1, -3.2))
     spray.shape(p.white if snow else p.bone).lathe((0, 0, 0), (0, 1.3, -1.6), ((0, .9), (1, .2)), sides=6)
-    world.stage(root, name + 'Goes', at - lead, 0, at * SPEED, wake=1.5, until=at + seconds)
+    if not crowd:
+        for index in range(6):                                                    # tracer from its gun, ahead and up the canyon
+            shot = hop.child(f'{name}Tracer{index}', at=AWAY)
+            shot.shape(p.amber).tube((0, 0, -1.3), (0, 0, 1.3), .06, sides=4)
+            a, b = (-side * .2, 2.6, .5), (-side * 3.5, 3.6, 26.0)
+            fly(shot, name + 'Goes', [a, b], [.2], wait=1.6 + index * .52)
+        world.stage(root, name + 'Goes', cue, 0, at * SPEED, wake=1.5, until=at + seconds)
+        return
+
+    from . import halo_crowd as K
+    base = at * SPEED
+
+    def car(seconds_now):
+        """(x, z) of the car's middle, in the prop's frame, at an absolute second."""
+        tau = min(max(seconds_now - cue, 0.0), seconds - 1e-6)
+        f = tau / (seconds / legs)
+        i = min(int(f), legs - 1)
+        u = f - i
+        return side * (xs[i] + (xs[i + 1] - xs[i]) * u), start + speed * tau
+
+    front = lambda z: cue + (z - base - 2.7 - start) / speed
+    plan = K.schedule(crowd, hits, front)
+    mount = U.GUN_MOUNT
+    # The gun: it turns onto each figure as its round leaves, and back when the last is down.
+    rounds = sorted((leaves, index) for index, (_, how, out) in enumerate(plan) for leaves in out)
+    turns, clock, yaw0 = [], 0.0, -side * 12
+    yaw = yaw0
+    for leaves, index in rounds:
+        cx, cz = car(leaves)
+        x, z = crowd[index][0], crowd[index][1] - base
+        to = degrees(atan2(x - cx, z - (cz + mount[2])))
+        turns.append(('R', (0, yaw, 0), (0, to, 0), max(.02, leaves - cue - clock)))
+        clock, yaw = max(clock + .02, leaves - cue), to
+    turns.append(('R', (0, yaw, 0), (0, yaw0, 0), .5))
+    gun.tween(name + 'Goes', turns)
+    # Its muzzle flash: one fast flicker a round.
+    flash = gun.child(name + 'Muzzle', at=(0, 1.45, 2.15), scale=.001)
+    flash.shape(p.amber).dome((0, 0, 0), (.22, .22, .45), sides=5, bands=2, sweep=180)
+    for turn in (0, 60, 120):
+        flash.shape(p.hot).plate([(0, 0, 0), (.32 * cos(radians(turn)), .32 * sin(radians(turn)), .5), (0, 0, 1.0),
+                                  (-.32 * cos(radians(turn)), -.32 * sin(radians(turn)), .5)], .01)
+    blinks, clock = [], 0.0
+    for leaves, _ in rounds:
+        wait = leaves - cue - clock
+        if wait < 0:
+            continue
+        blinks += [('W', max(.01, wait)), ('S', TINY, FULL, .025), ('S', FULL, TINY, .045)]
+        clock = leaves - cue + .07 + (.01 if wait < .01 else 0)
+    flash.tween(name + 'Goes', blinks)
+    # The tracer: a round from the muzzle to its figure, flying a ninth of a second.
+    for number, (leaves, index) in enumerate(rounds):
+        cx, cz = car(leaves)
+        x, z = crowd[index][0], crowd[index][1] - base
+        to = atan2(x - cx, z - (cz + mount[2]))
+        muzzle = (cx + 2.1 * sin(to), 2.78, cz + mount[2] + 2.1 * cos(to))
+        target = (x + .12 * ((number % 3) - 1), .75 + .2 * (number % 2), z)
+        bolt = root.child(f'{name}Round{number}', at=AWAY)
+        bolt.shape(p.amber).tube((0, 0, -1.0), (0, 0, 1.0), .07, sides=4, rot=aim(*(b - a for a, b in zip(muzzle, target))))
+        fly(bolt, name + 'Goes', [muzzle, target], [.11], wait=leaves - cue)
+    # The crowd. Each stands from the moment the prop wakes; it falls back, or is thrown up and apart, and is gone.
+    for index, ((x, z, kind, pose), (dies, how, _)) in enumerate(zip(crowd, plan)):
+        here = (x, 0, z - base)
+        body = root.child(f'{name}Foe{index}', at=here)
+        tip = body.child(f'{name}Foe{index}Tip')
+        face = 180 + side * (18 + 9 * (index % 3))                          # toward the road and the car coming up it
+        turn = tip.child(f'{name}Foe{index}Turn', rot=euler(y=face))
+        tank = turn.child(f'{name}Foe{index}Tank') if kind == 'grunt' else None
+        K.figure(turn, p, kind, pose, tank=tank)
+        wait = max(.01, dies - cue)
+        if how == 'shot':
+            knocked = (x + side * .35, .3, z - base + .8)
+            down = (x + side * .6, 0, z - base + 1.4)
+            body.tween(name + 'Goes', [('W', wait), ('T', here, knocked, .13), ('T', knocked, down, .15), ('S', FULL, TINY, .14)])
+            tip.tween(name + 'Goes', [('W', wait), ('R', (0, 0, 0), (82, 0, -side * 14), .28)])
+        else:
+            thrown = (x + side * 1.6, 2.3, z - base + 3.0)
+            down = (x + side * 2.8, .4, z - base + 5.2)
+            body.tween(name + 'Goes', [('W', wait), ('T', here, thrown, .2), ('T', thrown, down, .18), ('S', FULL, TINY, .08)])
+            tip.tween(name + 'Goes', [('W', wait), ('R', (0, 0, 0), (150, 0, -side * 70), .4)])
+        if tank is not None:
+            tank.tween(name + 'Goes', [('W', wait), ('T', (0, 0, 0), (side * .4, 1.5, -.9), .2), ('T', (side * .4, 1.5, -.9), (side * .9, .9, -1.8), .15)])
+        hit = root.child(f'{name}Foe{index}Hit', at=(x, 1.0, z - base - .2), scale=.001)
+        hit.shape(p.hot).dome((0, 0, 0), (.5, .5, .5), sides=5, bands=2, sweep=180)
+        hit.tween(name + 'Goes', [('W', wait), ('S', TINY, FULL, .05), ('S', FULL, TINY, .14)])
+    # Three of them fire back at the car before they fall: plasma, on their side of the road.
+    shooters = [index for index, (_, _, _, pose) in enumerate(crowd) if pose == 'aim' and plan[index][1] == 'shot'][-3:]
+    for number, index in enumerate(shooters):
+        x, z = crowd[index][0], crowd[index][1] - base
+        leaves = min(plan[index][0] - .35, hits[0] - .3 + .32 * number)
+        cx, cz = car(leaves + .25)
+        a, b = (x - side * .2, 1.15, z - .4), (cx, 1.6, cz + 1.0)
+        bolt = root.child(f'{name}Plasma{number}', at=AWAY)
+        bolt.shape(p.glow).dome((0, 0, 0), (.16, .16, .16), sides=5, bands=2, sweep=180)
+        bolt.shape(p.hot).tube((0, 0, 0), (0, 0, -.6), .12, .02, sides=4, rot=aim(*(u - v for u, v in zip(b, a))))
+        fly(bolt, name + 'Goes', [a, b], [.25], wait=leaves - cue)
+    world.stage(root, name + 'Goes', cue, 0, base, wake=4.0, until=at + seconds)
 
 
 def car_jump(world, name, cue, side=-1):
@@ -937,24 +929,3 @@ def rockfall(world, name, at, side, ahead=13.0):
         fly(block, name + 'Falls', [a, b, c], [.35, .3], wait=.1 + .12 * index, stay=True)
     burst(root, name + 'Blast', name + 'Falls', p, (side * 10.8, 7.5, ahead + 3), .02, size=3.2, debris=1)
     world.stage(root, name + 'Falls', at, 0, at * SPEED, wake=3.0, until=at + 9)
-
-
-def dropship_escort(world, start, end, ahead=12.5, high=3.1):
-    """The dropship comes down ahead with its ramp lowered toward the player and holds there, backing up the canyon
-    at the player's pace, until `end`; then it climbs away."""
-    p = world.p
-    root = Node('RingEvac')
-    seconds = end - start
-    craft = root.child('RingEvacFly', at=AWAY)
-    rock = craft.child('RingEvacRock')
-    U.dropship(rock, p)
-    ramp = rock.child('RingEvacRamp', at=U.RAMP_HINGE, rot=euler(x=-24))
-    U.dropship_ramp(ramp, p)
-    rock.shape(p.glow).box((0, 2.0, -2.2), (1.9, 1.4, .1))                          # the lit bay
-    a = (24.0, 15.0, ahead + 9.0)
-    b = (0, high, ahead + 2.4)
-    c = (0, high, ahead + SPEED * (seconds - 1.6) + 2.4)
-    d, e = (-16.0, 9.0, c[2] + 9.0), (-34.0, 24.0, c[2] + 40.0)                    # away to the side, clear of the ring
-    fly(craft, 'RingEvacComes', [a, b, c, d, e], [1.6, seconds - 1.6, 1.3, 1.6])
-    rock.tween('RingEvacComes', [('R', (0, 0, 0), (2, 0, 3), .8), ('R', (2, 0, 3), (-1, 0, -3), 1.0), ('R', (-1, 0, -3), (0, 0, 0), .8)] * int(seconds / 2.6 + 1))
-    world.stage(root, 'RingEvacComes', start, 0, start * SPEED, wake=2.0, until=end + 5)

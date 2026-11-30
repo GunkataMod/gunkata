@@ -16,6 +16,9 @@ local-data/
 *.mp3
 *.ogg
 *.wav
+# The three public-domain (CC0) recordings the kit's guns are built from (modkit/kit/gun_sounds.py names their sources):
+# the only audio in the repository.
+!modkit/kit/*_cc0.wav
 *.flac
 *.m4a
 # Build outputs (app/.gitignore covers the app's own).

@@ -57,14 +57,29 @@
         </video>
         <figcaption>Captured in the headset: Hotel After Hours, Grid Pursuit and Scrap Basilica. Sound removed.</figcaption>
       </figure>
-      <p class="early"><strong>Steam support is experimental.</strong> It was tested on the real Steam game in a Windows virtual machine with a simulated headset: the patched game starts, lists custom levels, plays them and shows the kit’s enemies, gun and colours. Nobody has played it in a headset on a PC yet. <a href="https://github.com/mikecerisano/gunkata/issues">Tell us how it goes</a>.</p>
+      <p class="early"><strong>Steam support is experimental.</strong> It was tested on the real Steam game in a Windows virtual machine with a simulated headset: the patched game starts, lists custom levels, plays them and shows the kit’s enemies, guns and colours. Nobody has played it in a headset on a PC yet. <a href="https://github.com/mikecerisano/gunkata/issues">Tell us how it goes</a>.</p>
     </section>
 
     <section id="play" aria-labelledby="play-h">
       <h2 id="play-h"><svg class="lt" viewBox="0 0 361 100" role="img" aria-label="Play" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L56,0 L76,20 L76,42 L56,62 L18,62 L18,100 L0,100Z M18,18 L48.54,18 L58,27.46 L58,34.54 L48.54,44 L18,44Z M97,0 L115,0 L115,82 L161,82 L161,100 L97,100Z M182,100 L220,0 L232,0 L270,100 L250,100 L242.78,81 L209.22,81 L202,100Z M215.68,64 L236.32,64 L226,36.84Z M277,0 L298,0 L319,40 L340,0 L361,0 L328,58 L328,100 L310,100 L310,58Z"/></svg></h2>
       <p class="lede">Four levels so far.</p>
 
-      <article class="level" aria-labelledby="grid-h">
+      <div class="carousel" id="levels" role="region" aria-roledescription="carousel" aria-label="Levels">
+        <div class="car-bar">
+          <nav class="car-tabs" aria-label="Choose a level">
+          <a href="#level-grid">Grid Pursuit</a>
+          <a href="#level-hotel">Hotel After Hours</a>
+          <a href="#level-basilica">Scrap Basilica</a>
+          <a href="#level-halo">Ring Assault</a>
+          </nav>
+          <div class="car-step">
+            <button class="car-btn" type="button" data-step="-1" aria-controls="level-track" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M13 3 L6 10 L13 17" fill="none" stroke="currentColor" stroke-width="2.5"/></svg><span class="vh">Previous level</span></button>
+            <button class="car-btn" type="button" data-step="1" aria-controls="level-track" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M7 3 L14 10 L7 17" fill="none" stroke="currentColor" stroke-width="2.5"/></svg><span class="vh">Next level</span></button>
+          </div>
+        </div>
+        <div class="track" id="level-track" tabindex="0" role="group" aria-label="Level slides, scroll sideways">
+
+      <article class="level slide" id="level-grid" role="group" aria-roledescription="slide" aria-label="1 of 4: Grid Pursuit">
         <header>
           <div><h3 id="grid-h"><svg class="lt" viewBox="0 0 973 100" role="img" aria-label="Grid pursuit" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L77,0 L77,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L52.54,82 L62,72.54 L62,59 L40,59 L40,41 L80,41 L80,80 L60,100 L20,100 L0,80 L0,20Z M101,0 L157,0 L177,20 L177,42 L157,62 L151,62 L179,100 L156,100 L128,62 L119,62 L119,100 L101,100Z M119,18 L149.54,18 L159,27.46 L159,34.54 L149.54,44 L119,44Z M198,0 L216,0 L216,100 L198,100Z M237,0 L297,0 L317,20 L317,80 L297,100 L237,100Z M255,18 L289.54,18 L299,27.46 L299,72.54 L289.54,82 L255,82Z M363,0 L419,0 L439,20 L439,42 L419,62 L381,62 L381,100 L363,100Z M381,18 L411.54,18 L421,27.46 L421,34.54 L411.54,44 L381,44Z M460,0 L478,0 L478,72.54 L487.46,82 L512.54,82 L522,72.54 L522,0 L540,0 L540,80 L520,100 L480,100 L460,80Z M561,0 L617,0 L637,20 L637,42 L617,62 L611,62 L639,100 L616,100 L588,62 L579,62 L579,100 L561,100Z M579,18 L609.54,18 L619,27.46 L619,34.54 L609.54,44 L579,44Z M678,0 L731,0 L731,18 L685.46,18 L676,27.46 L676,31.54 L685.46,41 L714,41 L734,61 L734,80 L714,100 L661,100 L661,82 L706.54,82 L716,72.54 L716,68.46 L706.54,59 L678,59 L658,39 L658,20Z M755,0 L773,0 L773,72.54 L782.46,82 L807.54,82 L817,72.54 L817,0 L835,0 L835,80 L815,100 L775,100 L755,80Z M856,0 L874,0 L874,100 L856,100Z M895,0 L973,0 L973,18 L943,18 L943,100 L925,100 L925,18 L895,18Z"/></svg></h3><p class="song">Charted to “Derezzed”. 1 min 45 s.</p></div>
           <p>A neon grid chase: light cycles, landing ships, a carrier overhead.</p>
@@ -75,11 +90,10 @@
           </video>
           <a href="assets/capture-grid-3.jpg"><img src="assets/capture-grid-3.jpg" width="1280" height="720" loading="lazy" alt="A light cycle on a red road, the pistol aimed at it"></a>
           <a href="assets/capture-grid-4.jpg"><img src="assets/capture-grid-4.jpg" width="1280" height="720" loading="lazy" alt="Enemies standing on the wings of a landed ship"></a>
-          <a href="assets/capture-grid-5.jpg"><img src="assets/capture-grid-5.jpg" width="1280" height="720" loading="lazy" alt="A light cycle passing close on the right as the pistol turns to it"></a>
         </div>
       </article>
 
-      <article class="level" aria-labelledby="hotel-h">
+      <article class="level slide" id="level-hotel" role="group" aria-roledescription="slide" aria-label="2 of 4: Hotel After Hours">
         <header>
           <div><h3 id="hotel-h"><svg class="lt" viewBox="0 0 1469 100" role="img" aria-label="Hotel after hours" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L18,0 L18,41 L62,41 L62,0 L80,0 L80,100 L62,100 L62,59 L18,59 L18,100 L0,100Z M120,0 L162,0 L182,20 L182,80 L162,100 L120,100 L100,80 L100,20Z M127.46,18 L154.54,18 L164,27.46 L164,72.54 L154.54,82 L127.46,82 L118,72.54 L118,27.46Z M198,0 L276,0 L276,18 L246,18 L246,100 L228,100 L228,18 L198,18Z M293,0 L361,0 L361,18 L311,18 L311,41 L353,41 L353,59 L311,59 L311,82 L361,82 L361,100 L293,100Z M382,0 L400,0 L400,82 L446,82 L446,100 L382,100Z M492,100 L530,0 L542,0 L580,100 L560,100 L552.78,81 L519.22,81 L512,100Z M525.68,64 L546.32,64 L536,36.84Z M601,0 L667,0 L667,18 L619,18 L619,41 L657,41 L657,59 L619,59 L619,100 L601,100Z M686,0 L764,0 L764,18 L734,18 L734,100 L716,100 L716,18 L686,18Z M781,0 L849,0 L849,18 L799,18 L799,41 L841,41 L841,59 L799,59 L799,82 L849,82 L849,100 L781,100Z M870,0 L926,0 L946,20 L946,42 L926,62 L920,62 L948,100 L925,100 L897,62 L888,62 L888,100 L870,100Z M888,18 L918.54,18 L928,27.46 L928,34.54 L918.54,44 L888,44Z M992,0 L1010,0 L1010,41 L1054,41 L1054,0 L1072,0 L1072,100 L1054,100 L1054,59 L1010,59 L1010,100 L992,100Z M1112,0 L1154,0 L1174,20 L1174,80 L1154,100 L1112,100 L1092,80 L1092,20Z M1119.46,18 L1146.54,18 L1156,27.46 L1156,72.54 L1146.54,82 L1119.46,82 L1110,72.54 L1110,27.46Z M1195,0 L1213,0 L1213,72.54 L1222.46,82 L1247.54,82 L1257,72.54 L1257,0 L1275,0 L1275,80 L1255,100 L1215,100 L1195,80Z M1296,0 L1352,0 L1372,20 L1372,42 L1352,62 L1346,62 L1374,100 L1351,100 L1323,62 L1314,62 L1314,100 L1296,100Z M1314,18 L1344.54,18 L1354,27.46 L1354,34.54 L1344.54,44 L1314,44Z M1413,0 L1466,0 L1466,18 L1420.46,18 L1411,27.46 L1411,31.54 L1420.46,41 L1449,41 L1469,61 L1469,80 L1449,100 L1396,100 L1396,82 L1441.54,82 L1451,72.54 L1451,68.46 L1441.54,59 L1413,59 L1393,39 L1393,20Z"/></svg></h3><p class="song">Charted to “Genesis”. 3 min 55 s.</p></div>
           <p>An action film in a grand hotel: a limousine, a helicopter, a lot of glass.</p>
@@ -89,12 +103,11 @@
             <source src="assets/loop-hotel.mp4" type="video/mp4">
           </video>
           <a href="assets/capture-hotel-2.jpg"><img src="assets/capture-hotel-2.jpg" width="1280" height="720" loading="lazy" alt="A black limousine sliding across a purple ballroom, a guard with a red shield beyond it"></a>
-          <a href="assets/capture-hotel-3.jpg"><img src="assets/capture-hotel-3.jpg" width="1280" height="720" loading="lazy" alt="A guard behind a red shield, a grand piano behind him"></a>
           <a href="assets/capture-hotel-4.jpg"><img src="assets/capture-hotel-4.jpg" width="1280" height="720" loading="lazy" alt="A black helicopter outside a gallery window, a guard on a ledge above it"></a>
         </div>
       </article>
 
-      <article class="level" aria-labelledby="basilica-h">
+      <article class="level slide" id="level-basilica" role="group" aria-roledescription="slide" aria-label="3 of 4: Scrap Basilica">
         <header>
           <div><h3 id="basilica-h"><svg class="lt" viewBox="0 0 1160 100" role="img" aria-label="Scrap basilica" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L73,0 L73,18 L27.46,18 L18,27.46 L18,31.54 L27.46,41 L56,41 L76,61 L76,80 L56,100 L3,100 L3,82 L48.54,82 L58,72.54 L58,68.46 L48.54,59 L20,59 L0,39 L0,20Z M117,0 L169,0 L169,18 L124.46,18 L115,27.46 L115,72.54 L124.46,82 L169,82 L169,100 L117,100 L97,80 L97,20Z M190,0 L246,0 L266,20 L266,42 L246,62 L240,62 L268,100 L245,100 L217,62 L208,62 L208,100 L190,100Z M208,18 L238.54,18 L248,27.46 L248,34.54 L238.54,44 L208,44Z M283,100 L321,0 L333,0 L371,100 L351,100 L343.78,81 L310.22,81 L303,100Z M316.68,64 L337.32,64 L327,36.84Z M389,0 L445,0 L465,20 L465,42 L445,62 L407,62 L407,100 L389,100Z M407,18 L437.54,18 L447,27.46 L447,34.54 L437.54,44 L407,44Z M511,0 L565,0 L585,20 L585,39 L589,45 L589,80 L569,100 L511,100Z M529,18 L557.54,18 L567,27.46 L567,41 L529,41Z M529,59 L569,59 L571,63 L571,72.54 L561.54,82 L529,82Z M610,100 L648,0 L660,0 L698,100 L678,100 L670.78,81 L637.22,81 L630,100Z M643.68,64 L664.32,64 L654,36.84Z M739,0 L792,0 L792,18 L746.46,18 L737,27.46 L737,31.54 L746.46,41 L775,41 L795,61 L795,80 L775,100 L722,100 L722,82 L767.54,82 L777,72.54 L777,68.46 L767.54,59 L739,59 L719,39 L719,20Z M816,0 L834,0 L834,100 L816,100Z M855,0 L873,0 L873,82 L919,82 L919,100 L855,100Z M940,0 L958,0 L958,100 L940,100Z M999,0 L1051,0 L1051,18 L1006.46,18 L997,27.46 L997,72.54 L1006.46,82 L1051,82 L1051,100 L999,100 L979,80 L979,20Z M1072,100 L1110,0 L1122,0 L1160,100 L1140,100 L1132.78,81 L1099.22,81 L1092,100Z M1105.68,64 L1126.32,64 L1116,36.84Z"/></svg></h3><p class="song">Charted to “For The Emperor”. 4 min 20 s.</p></div>
           <p>A gothic trench siege under a walking Warhound.</p>
@@ -105,21 +118,25 @@
           </video>
           <a href="assets/capture-basilica-3.jpg"><img src="assets/capture-basilica-3.jpg" width="1280" height="720" loading="lazy" alt="Marines on raised platforms, the pistol firing at one"></a>
           <a href="assets/capture-basilica-4.jpg"><img src="assets/capture-basilica-4.jpg" width="1280" height="720" loading="lazy" alt="A Marine standing between the Warhound’s red legs"></a>
-          <a href="assets/capture-basilica-5.jpg"><img src="assets/capture-basilica-5.jpg" width="1280" height="720" loading="lazy" alt="Close under the Warhound: its skull and eagle banner"></a>
         </div>
       </article>
 
-      <article class="level" aria-labelledby="halo-h">
+      <article class="level slide" id="level-halo" role="group" aria-roledescription="slide" aria-label="4 of 4: Ring Assault">
         <header>
-          <div><h3 id="halo-h"><svg class="lt" viewBox="0 0 1033 100" role="img" aria-label="Ring assault" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L56,0 L76,20 L76,42 L56,62 L50,62 L78,100 L55,100 L27,62 L18,62 L18,100 L0,100Z M18,18 L48.54,18 L58,27.46 L58,34.54 L48.54,44 L18,44Z M97,0 L115,0 L115,100 L97,100Z M136,100 L136,0 L157,0 L200,70.49 L200,0 L218,0 L218,100 L197,100 L154,29.51 L154,100Z M259,0 L316,0 L316,18 L266.46,18 L257,27.46 L257,72.54 L266.46,82 L291.54,82 L301,72.54 L301,59 L279,59 L279,41 L319,41 L319,80 L299,100 L259,100 L239,80 L239,20Z M365,100 L403,0 L415,0 L453,100 L433,100 L425.78,81 L392.22,81 L385,100Z M398.68,64 L419.32,64 L409,36.84Z M494,0 L547,0 L547,18 L501.46,18 L492,27.46 L492,31.54 L501.46,41 L530,41 L550,61 L550,80 L530,100 L477,100 L477,82 L522.54,82 L532,72.54 L532,68.46 L522.54,59 L494,59 L474,39 L474,20Z M591,0 L644,0 L644,18 L598.46,18 L589,27.46 L589,31.54 L598.46,41 L627,41 L647,61 L647,80 L627,100 L574,100 L574,82 L619.54,82 L629,72.54 L629,68.46 L619.54,59 L591,59 L571,39 L571,20Z M668,100 L706,0 L718,0 L756,100 L736,100 L728.78,81 L695.22,81 L688,100Z M701.68,64 L722.32,64 L712,36.84Z M777,0 L795,0 L795,72.54 L804.46,82 L829.54,82 L839,72.54 L839,0 L857,0 L857,80 L837,100 L797,100 L777,80Z M878,0 L896,0 L896,82 L942,82 L942,100 L878,100Z M955,0 L1033,0 L1033,18 L1003,18 L1003,100 L985,100 L985,18 L955,18Z"/></svg></h3><p class="song">Charted to “Halo Theme (Drum &amp; Bass Version)”. 3 min 58 s.</p></div>
-          <p>A crash-site beach, a landing zone, a light bridge, a snow canyon under a walker. Its own enemies, with plasma shots.</p>
+          <div><h3 id="halo-h"><svg class="lt" viewBox="0 0 1033 100" role="img" aria-label="Ring assault" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L56,0 L76,20 L76,42 L56,62 L50,62 L78,100 L55,100 L27,62 L18,62 L18,100 L0,100Z M18,18 L48.54,18 L58,27.46 L58,34.54 L48.54,44 L18,44Z M97,0 L115,0 L115,100 L97,100Z M136,100 L136,0 L157,0 L200,70.49 L200,0 L218,0 L218,100 L197,100 L154,29.51 L154,100Z M259,0 L316,0 L316,18 L266.46,18 L257,27.46 L257,72.54 L266.46,82 L291.54,82 L301,72.54 L301,59 L279,59 L279,41 L319,41 L319,80 L299,100 L259,100 L239,80 L239,20Z M365,100 L403,0 L415,0 L453,100 L433,100 L425.78,81 L392.22,81 L385,100Z M398.68,64 L419.32,64 L409,36.84Z M494,0 L547,0 L547,18 L501.46,18 L492,27.46 L492,31.54 L501.46,41 L530,41 L550,61 L550,80 L530,100 L477,100 L477,82 L522.54,82 L532,72.54 L532,68.46 L522.54,59 L494,59 L474,39 L474,20Z M591,0 L644,0 L644,18 L598.46,18 L589,27.46 L589,31.54 L598.46,41 L627,41 L647,61 L647,80 L627,100 L574,100 L574,82 L619.54,82 L629,72.54 L629,68.46 L619.54,59 L591,59 L571,39 L571,20Z M668,100 L706,0 L718,0 L756,100 L736,100 L728.78,81 L695.22,81 L688,100Z M701.68,64 L722.32,64 L712,36.84Z M777,0 L795,0 L795,72.54 L804.46,82 L829.54,82 L839,72.54 L839,0 L857,0 L857,80 L837,100 L797,100 L777,80Z M878,0 L896,0 L896,82 L942,82 L942,100 L878,100Z M955,0 L1033,0 L1033,18 L1003,18 L1003,100 L985,100 L985,18 L955,18Z"/></svg></h3><p class="song">Charted to “Halo Theme (Drum &amp; Bass Version)”. 3 min 52 s.</p></div>
+          <p>A crash-site beach, a landing zone, a light bridge, a snow canyon under a walker, and an escape beneath a cruiser to a waiting dropship. Its own enemies, with plasma shots.</p>
         </header>
-        <!-- HEADSET CAPTURE GOES HERE: replace this cover-only block with a .shots grid (loop-halo.mp4 and three capture-halo-*.jpg) once Ring Assault has been recorded in a headset. Do not use simulator renders here. -->
-        <figure class="cover-only">
-          <img src="assets/cover-halo.png" width="180" height="320" loading="lazy" alt="The level’s cover: a four-legged walker over a dark purple canyon">
-          <figcaption>The level’s cover, drawn by the project’s tools. No headset capture yet.</figcaption>
-        </figure>
+        <div class="shots">
+          <video class="loop" controls muted loop playsinline preload="none" poster="assets/capture-halo-escape.jpg" width="960" height="540" aria-label="Five seconds captured in the headset, without sound: the escape down a snow canyon under an orange sky, a green dropship holding ahead, enemies running in and shot down">
+            <source src="assets/loop-halo.mp4" type="video/mp4">
+          </video>
+          <a href="assets/capture-halo-walker.jpg"><img src="assets/capture-halo-walker.jpg" width="1280" height="720" loading="lazy" alt="A pink four-legged walker standing over the road in a snow canyon under an orange sky, with enemies on hovering pads round its legs and one firing a green plasma shot"></a>
+          <a href="assets/capture-halo-bridge.jpg"><img src="assets/capture-halo-bridge.jpg" width="1280" height="720" loading="lazy" alt="A bridge of blue light through a tall shaft of white and grey ledges, enemies on pads beside it firing green plasma shots, and a floating monitor with a blue eye"></a>
+        </div>
       </article>
+
+        </div>
+      </div>
 
       <div class="how2">
         <div><h3>Quest</h3><ol><li>Plug in your Quest</li><li>Set up once</li><li>Pick a level, send it</li></ol></div>
@@ -142,12 +159,15 @@
         <figure><a href="assets/capture-grid-2.jpg"><img src="assets/capture-grid-2.jpg" width="1280" height="720" loading="lazy" alt="Two Programs behind orange shields on a dark neon road, a three-legged walker beside them"></a><figcaption>Programs, in the headset.</figcaption></figure>
         <figure><a href="assets/capture-grid-6.jpg"><img src="assets/capture-grid-6.jpg" width="1280" height="720" loading="lazy" alt="A black ship under a blue carrier deck, debris in the air, the boltgun firing at a Program on a far platform"></a><figcaption>A level’s own world, in the headset.</figcaption></figure>
       </div>
-      <div class="sheets">
+      <details class="more">
+        <summary>More models: every enemy in both sets <span>(model sheets, desk renders)</span></summary>
+        <div class="sheets">
         <figure><a href="assets/models-marines.png"><img class="cut" src="assets/models-marines.png" width="2400" height="700" loading="lazy" alt="Model sheet of the Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun"></a></figure>
         <figure><a href="assets/models-programs.png"><img class="cut" src="assets/models-programs.png" width="2400" height="700" loading="lazy" alt="Model sheet of the Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire"></a>
         <figcaption>Model sheets, drawn by the project’s model viewer. They are desk renders: in the headset enemies appear as tinted silhouettes.</figcaption></figure>
-      </div>
-      <p class="small wide" style="margin-top:18px">A level is a small file. It can bring its own enemies as a data-only pack, which the app adds to your game the first time you install the level (on Quest, one to two minutes). “Restore original game” puts your backup back. <a href="https://github.com/mikecerisano/gunkata/blob/main/modkit/README.md">What setup changes</a>.</p>
+        </div>
+      </details>
+      <p class="small wide after-more">A level is a small file. It can bring its own enemies as a data-only pack, which the app adds to your game the first time you install the level (on Quest, one to two minutes). “Restore original game” puts your backup back. <a href="https://github.com/mikecerisano/gunkata/blob/main/modkit/README.md">What setup changes</a>.</p>
     </section>
 
     <section id="make" aria-labelledby="make-h">
@@ -239,7 +259,7 @@
         </ul>
       </div>
     </div>
-  <p class="render-note">Videos and level pictures on this page were captured in a Quest 3 headset, with the sound removed. The diagrams, the model sheets and the Ring Assault cover are drawn by the project’s own tools and are labelled.</p>
+  <p class="render-note">Videos and level pictures on this page were captured in a Quest 3 headset, with the sound removed. The diagrams and the model sheets are drawn by the project’s own tools and are labelled.</p>
 </footer>
 </div>
 <script src="site.js" defer></script>

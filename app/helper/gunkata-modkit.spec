@@ -43,10 +43,13 @@ analysis = Analysis(
            # pw_meshpatch.py is loaded from its path, and the kit looks for it and every gun's OBJ (pw_gun.GUNS: the
            # Boltgun, the Magnum) beside its modules. A gun added to the list adds its OBJ here.
            (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'), (os.path.join(KIT, 'magnum.obj'), '.'),
+           (os.path.join(KIT, 'boltgun_mk2.obj'), '.'),
+           # The guns' recorded sounds (gun_sounds.SOUND_FILES: CC0 recordings), read beside the modules too.
+           (os.path.join(KIT, 'magnum_shot_cc0.wav'), '.'), (os.path.join(KIT, 'magnum_reload_cc0.wav'), '.'), (os.path.join(KIT, 'boltgun_reload_cc0.wav'), '.'),
            # The "sequences" command loads the level package's sequence reader from its path.
            (os.path.join(ROOT, 'gunkata', 'sequences.py'), '.')]
           + collect_data_files('UnityPy') + collect_data_files('archspec'),
-    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pw_fx', 'pw_gun', 'packs', 'pack_bases', 'pw_packs', 'pinned_models',
+    hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pw_fx', 'pw_gun', 'gun_sounds', 'pw_menus', 'packs', 'pack_bases', 'pw_packs', 'pw_menus', 'pinned_models',
                    'pinned_models.imperium', 'pinned_models.modelkit'] + PLATFORMS + [
                    'numpy', 'zlib', 'copy', 'zipfile', 'struct', 'hashlib', 'time', 'argparse', 'tempfile', 'importlib.util']
                   + [name for name in collect_submodules('UnityPy') if '.export.' not in name],

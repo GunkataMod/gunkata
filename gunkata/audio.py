@@ -108,6 +108,14 @@ def analyze_audio(path):
                          round(offset, 3), confidence, waveform)
 
 
+def cut_short(source, output, ends, fade=1.2):
+    """Write `source` up to `ends` seconds as a WAV, faded out over its last `fade` seconds: the song of a level that
+    ends before its recording does (Level.ends)."""
+    _ffmpeg("-y", *INPUT_OPTIONS, "-i", source, "-map", "0:a:0", "-t", f"{ends:.3f}", "-af",
+            f"afade=t=out:st={max(ends - fade, 0):.3f}:d={fade}", "-map_metadata", "-1", "-vn", "-ar", 48000, "-ac", 2,
+            "-c:a", "pcm_s16le", output, stdout=subprocess.DEVNULL)
+
+
 def convert_to_ogg(source, output):
     options = ("-y", *INPUT_OPTIONS, "-i", source, "-map", "0:a:0", "-t", MAX_SECONDS,
                "-map_metadata", "-1", "-vn", "-ar", 48000, "-ac", 2)

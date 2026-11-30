@@ -16,6 +16,11 @@ The Windows app sets Gunkata up on a Steam copy of Pistol Whip and installs leve
 2. **Set up Gunkata**: one button. Close Pistol Whip first; the app never closes it. It takes a minute or two.
 3. **Library**: pick a level, press **Install in Pistol Whip**. Start the game from Steam (the app offers "Start Pistol Whip"); the level is under **Remixes > Local**.
 
+### While Gunkata is set up
+
+- **Play local custom levels only.** Do not play the game's own scenes on a patched game: their scores go to the game's online leaderboards, and a modified game should not post there. To play them, restore the original files first (below), then set Gunkata up again.
+- **Remixes needs the mod.io consent once** (next section). Until it is accepted, no local level is listed, Gunkata's included.
+
 ### The mod.io screen
 
 The first time you open REMIXES on Steam, the game asks whether you agree to mod.io (the game's mod service) creating an account for you from your Steam display name, avatar and ID, and to Cloudhead Games' EULA and Privacy Policy, with NO THANKS and I AGREE. Local levels are listed only after I AGREE. That choice is between you and the game. The app says this after setup and after your first level, and does nothing about it.
@@ -48,7 +53,7 @@ The app works only on a copy Steam installed in a Steam library and finished ins
 
 **The game on Windows**: a Windows 11 virtual machine with the real Steam game installed and signed in, and a scripted virtual headset and controllers. The patched game boots, plays stock scenes, and lists and runs a custom level from the Sideloads folder. The game showed the mod.io screen the first time REMIXES was opened.
 
-**The app**: its Steam logic is tested against a made-up Steam library (every state on the Setup page, setup and restore cut off and finished, Steam restoring the files, another version, the game running, installing and removing levels, levels with their own enemies) and against the real Steam files through the frozen helper; it type-checks for Windows. An end-to-end run of the Windows app on that virtual machine is the next step.
+**The app**: its Steam logic is tested against a made-up Steam library (every state on the Setup page, setup and restore cut off and finished, Steam restoring the files, another version, the game running, installing and removing levels, levels with their own enemies) and against the real Steam files through the frozen helper; it type-checks for Windows. The installed Windows app has also been run end to end on that virtual machine against the real Steam game; that run found two failures of setup the tests on fakes had not ("For developers" below), since fixed in the kit.
 
 **Not yet**: a person playing a Gunkata level in a PC VR headset. Whether culling, timing, materials and the new guns look and feel right on PC is for a player to say. Reports are welcome as issues on the repository, with the game's log if something went wrong: `%USERPROFILE%\AppData\LocalLow\Cloudhead Games, Ltd_\Pistol Whip\Player.log`.
 
@@ -57,4 +62,5 @@ The app works only on a copy Steam installed in a Steam library and finished ins
 - The build description is `modkit/kit/platforms/steam_windows_1_6_0_3.py` (status "supported", experimental); the in-place installer is `modkit/kit/platforms/loose.py`. The helper commands, all with `--platform steam-windows-1.6.0.3`: `status GAME_DIR`, `patch GAME_DIR --work DIR [--packs …] [--legacy-pistol-swap]`, `restore GAME_DIR`, `sequences GAME_DIR OUT`.
 - The app's side is `app/core/src/steam.rs` and `app/core/src/target.rs`; `app/README.md`, "Steam on this PC", has the details and the tests.
 - `tools/probe_game.py` and `tools/compare_probe.py` still describe any copy of the game you point them at. A new game version needs a new description, made from a probe report (`tools/compare_probe.py quest.json yours.json --draft FILE`). The Meta PC and Viveport copies are not supported.
+- **Never require float data to be byte-identical across machines, and close every handle before replacing a file.** Both failed one-click setup on the first run on Windows; unit tests on fakes found neither. [modkit/README.md](../modkit/README.md) has the rules ("The same input gives the same output", and the rules of "A game folder"), and [app/RELEASING.md](../app/RELEASING.md) the end-to-end run that found them ("Before a release that touches setup").
 - Under Proton on Linux the levels folder would be inside the game's compatibility prefix; the app does not offer Steam there.

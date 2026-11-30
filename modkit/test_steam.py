@@ -181,7 +181,7 @@ class Folder(unittest.TestCase):
         self.patch()
         (self.backup / 'installed.json').unlink()
         self.assertEqual(run('status', str(self.game))[2]['state'], 'unknown')
-        self.extra_known.append({'platform': self.build.id, 'label': 'Gunkata 0.9.0 default', 'kit_version': '0.9.0', 'gun_layout': 'gun-case',
+        self.extra_known.append({'platform': self.build.id, 'label': 'Gunkata %s default' % cli.KIT_VERSION, 'kit_version': cli.KIT_VERSION, 'gun_layout': 'gun-case',
                                  'files': {rel: sha(self.read(rel)) for rel in REPLACED}})
         status, _, result = run('status', str(self.game))
         self.assertEqual((result['state'], result['source'], result['older']), ('patched', 'known_builds', False))

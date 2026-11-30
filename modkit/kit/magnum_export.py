@@ -3,13 +3,12 @@
 
   python magnum_export.py [out.obj]          (default: magnum.obj beside this file)
 
-A big, front-heavy scoped sci-fi sidearm of our own design. What it is in outline: a long, tall, flat-sided slab
-of an upper that runs well forward of the hand; under the barrel the frame carries on as a deep block almost to
-the muzzle, so the nose is a tall face in two tiers; a large angular hand guard that leaves that block in front
-of the trigger, drops and sweeps back into the foot of the grip, closing a loop round the whole hand; a low boxy
-sight housing built onto the rear half of the upper, with a lens face at each end; a long, thick, steeply raked
-grip on a flared base plate. Modelled here from extruded outlines and boxes (pinned_models/modelkit.py). Nothing
-is taken from any game.
+A big, blocky sci-fi service pistol of our own modelling. What it is in outline: a long flat receiver with a raised,
+round-nosed hood over the barrel and a taller vented block at the back; a slotted lip under the muzzle; a thin
+rail of a frame; a large square trigger guard made of thin bar, leaving the frame well forward and running back
+to the foot of the grip; a big, slightly raked grip with a thumb shelf; and a long magazine standing well out of
+the grip on a base plate. Modelled here from extruded outlines and boxes (pinned_models/modelkit.py). Nothing is
+taken from any game.
 
 The OBJ is written as boltgun.obj is: raw Unity mesh space (left-handed, +Z muzzle, +Y up, a face is seen from the
 side cross(b-a, c-a) points to), in metres, for pw_meshpatch.py replace --no-flip --bone-map magazine=0,default=2.
@@ -20,7 +19,10 @@ skin texture's dark corner, the frame tint (nine tenths of the default pistol is
 pattern and takes the base tint through it. So the two finishes of this gun are two groups, not two colours:
   body      frame zone: grip, sight housing, trigger, ports and ribs (meant as the dark parts)
   magazine  frame zone, on the magazine bone, so it drops on a reload: the base plate and the magazine in the grip
-  lumen     pattern zone, planar uv: the upper, the frame block, the hand guard and the two lenses (the light parts)
+  lumen     pattern zone, planar uv: the frame rail and the trigger guard (the light parts that stay still)
+  slide     pattern zone, on the default pistol's SLIDE bone: the whole upper. It runs back and forward on each shot
+            with the game's own slide animation, leaving the barrel standing in the frame
+  slide_dark  frame zone, on the slide bone: the vents, seams, port and sights that ride on the upper
 Under a plain one-colour skin the whole gun is one colour; which zone is the lighter one is the skin's choice.
 
 Where things have to be, so that the gun sits in the hand and fires from the barrel (all in mesh space, read from
@@ -41,46 +43,56 @@ GRIP = (0.0, -0.021, -0.059)          # grip pivot of the default pistol: where 
 BARREL_Y = 0.052                      # its barrel axis
 STOCK_MUZZLE = (0.0, 0.052, 0.106)    # its muzzle (TrueMuzzle / BulletSpawn)
 AMMO = (0.0, 0.040, -0.100)           # the ammunition counter, facing back at the player
-MUZZLE = (0.0, BARREL_Y, 0.152)       # the Magnum's barrel end: 4.6 cm in front of the stock pistol's
+MUZZLE = (0.0, BARREL_Y, 0.112)       # the Magnum's barrel end: 6 mm in front of the stock pistol's
 UV_CENTRE = np.array([0.0, 0.030, 0.027])   # mesh-space point mapped to uv (.5, .5) of the skin's pattern
 UV_PER_M = 3.2                        # so the whole length of the gun lies inside the pattern
 
 
 def magnum():
     """-> {'body': Shape, 'magazine': Shape, 'lumen': Shape}"""
-    body, mag, steel = Shape(), Shape(), Shape()
-    # The upper: one long, tall, flat-sided slab. Outlines are (z, y); x is the extrusion.
-    steel.profile(((-.096, .034), (-.096, .068), (-.091, .072), (.144, .072), (.150, .066), (.150, .034)),
-                  -.0165, .0165, bevel=.0025)
-    # The frame under it: shallow over the hand, then a deep block under the barrel almost to the muzzle, so the
-    # nose is two tiers. The tang reaches back over the hand.
-    steel.profile(((-.098, .034), (.143, .034), (.143, .010), (.133, -.001), (.014, -.001), (.004, .016),
-                   (-.086, .016), (-.098, .027)), -.0176, .0176, bevel=.0025)
-    # The hand guard: out of the block in front of the trigger, down, and swept back into the foot of the grip.
-    steel.profile(((.051, .004), (.045, -.054), (.017, -.088), (-.044, -.093),
-                   (-.050, -.073), (.008, -.077), (.031, -.047), (.036, .004)), -.0100, .0100)
-    # Barrel: a dark crown in the upper tier of the nose.
-    body.tube((0, BARREL_Y, .148), (0, BARREL_Y, MUZZLE[2]), .0100, .0092, sides=8)
-    # Long, thick, steeply raked grip, centred on the hand at GRIP.
-    body.profile(((-.015, .018), (-.079, .018), (-.110, -.078), (-.046, -.078)), -.0172, .0172, bevel=.0045)
-    # Trigger blade.
-    body.profile(((-.003, .018), (.006, .018), (.003, -.012), (-.003, -.012)), -.0030, .0030)
-    # The sight: a low box built onto the rear half of the upper, narrower than it, sloped at the front.
-    body.profile(((-.090, .0715), (-.090, .090), (-.083, .095), (.000, .095), (.019, .083), (.019, .0715)),
-                 -.0120, .0120, bevel=.0025)
-    steel.box((0, .0835, -.0905), (.0150, .0100, .0014))                     # lens face towards the player
-    steel.box((0, .0775, .0192), (.0130, .0070, .0014))                      # lens face towards the target
-    body.box((0, .0745, .138), (.0050, .0050, .0100), taper=(1, .5), top_shift=(0, -.002))      # front sight
-    # Dark detail on the light parts: cocking ribs, the ejection port, a groove along the block.
+    body, mag, steel, slide, slide_dark = Shape(), Shape(), Shape(), Shape(), Shape()
+    W = .0165                                                                  # half width of the upper
+    # The upper is the slide (the game moves it on each shot). Outlines are (z, y) and x is the extrusion: a long flat receiver; over the barrel a raised hood
+    # with a rounded nose; at the back a taller block (the vented one); under the muzzle a lip with a slot above it.
+    slide.profile(((-.098, .013), (-.098, .051), (-.092, .057), (-.046, .057), (-.041, .049), (.028, .049),
+                   (.042, .066), (.098, .066), (.105, .061), (.107, .054), (.107, .036), (.099, .036), (.099, .030),
+                   (.107, .030), (.107, .020), (.101, .013)), -W, W, bevel=.0025)
+    # The frame: a thin rail under the receiver, from in front of the trigger guard to the back.
+    steel.profile(((.054, .013), (.049, .002), (-.098, .002), (-.098, .013)), -.0150, .0150, bevel=.0015)
+    # The trigger guard: a thin bar that leaves the frame well forward, drops almost straight and runs back to
+    # the foot of the grip. A big square loop, open to the hand.
+    steel.profile(((.043, .004), (.033, -.070), (-.040, -.070), (-.040, -.063), (.027, -.063), (.036, .004)),
+                  -.0045, .0045, bevel=.0012)
+    # Barrel crown in the hood's nose, and the slot under it.
+    body.tube((0, BARREL_Y, .060), (0, BARREL_Y, MUZZLE[2]), .0085, .0078, sides=8)   # runs back inside the hood: it shows when the slide is back
+    body.box((0, .033, .1050), (.0240, .0050, .0040))
+    # The grip: a tapered slab, nearly upright, narrower than the receiver and stopping short of its back end, so
+    # the vented block overhangs the hand. Its front edge is cut back under the
+    # trigger guard for the second finger, its back swells into the palm, its foot is cut on a slant.
+    body.profile(((-.030, .004), (-.030, -.004), (-.036, -.012), (-.039, -.058), (-.042, -.091), (-.062, -.089),
+                  (-.082, -.085), (-.086, -.050), (-.087, -.018), (-.085, .004)), -.0150, .0150, bevel=.0050)
+    for side in (-1, 1):                                   # a raised cheek on each side, the shape of the grip, set in from its edges
+        body.profile(((-.044, -.012), (-.047, -.074), (-.076, -.071), (-.080, -.022), (-.077, -.006), (-.050, -.006)),
+                     side * .0147, side * .0166, bevel=.0012)
+    # Trigger: a curved blade close in front of the grip, its tip swept forward.
+    body.profile(((-.016, .004), (-.007, .004), (-.003, -.010), (.005, -.024), (.001, -.027), (-.008, -.013)), -.0028, .0028)
+    # Sights: a blade on the hood, a notch block on the rear.
+    slide_dark.box((0, .0685, .090), (.0040, .0050, .0100), taper=(1, .5), top_shift=(0, -.002))
     for side in (-1, 1):
-        for z in (-.080, -.071, -.062):
-            body.box((side * .0166, .050, z), (.0012, .024, .0045))
-        body.box((side * .0166, .061, .060), (.0012, .012, .0420))
-        body.box((side * .0177, .0170, .082), (.0012, .0035, .0980))
-    # Magazine: the body inside the grip and the flared base plate under it. On the magazine bone.
-    mag.profile(((-.027, .000), (-.073, .000), (-.097, -.078), (-.051, -.078)), -.0105, .0105)
-    mag.profile(((-.043, -.078), (-.113, -.078), (-.119, -.093), (-.040, -.093)), -.0195, .0195, bevel=.0040)
-    return {'body': body, 'magazine': mag, 'lumen': steel}
+        slide_dark.box((side * .0080, .0595, -.090), (.0050, .0050, .0080))
+    # Dark detail on the light metal.
+    slide_dark.box((0, .0495, -.012), (.0200, .0012, .0300))                         # ejection port, on top
+    for side in (-1, 1):
+        for z in (-.089, -.081, -.073, -.065, -.057):                          # the vents of the rear block
+            slide_dark.box((side * (W + .0001), .037, z), (.0012, .028, .0042))
+        slide_dark.box((side * (W + .0001), .045, .074), (.0012, .0030, .0500))      # the hood's seam
+        slide_dark.box((side * (W + .0001), .031, .010), (.0012, .0030, .0560))      # the receiver's groove
+        slide_dark.box((side * (W + .0001), .020, -.010), (.0012, .0060, .0110))     # slide catch
+        slide_dark.box((side * (W + .0001), .046, .036), (.0012, .0070, .0070))      # the hood's pin
+    # Magazine: inside the grip and well out of its foot, on a base plate. On the magazine bone.
+    mag.profile(((-.046, -.010), (-.076, -.010), (-.078, -.112), (-.049, -.112)), -.0095, .0095)
+    mag.profile(((-.045, -.112), (-.082, -.112), (-.082, -.120), (-.045, -.120)), -.0115, .0115, bevel=.0020)
+    return {'body': body, 'magazine': mag, 'lumen': steel, 'slide': slide, 'slide_dark': slide_dark}
 
 
 def write(groups, path, header):
@@ -97,7 +109,7 @@ def write(groups, path, header):
             n = np.cross(t[1] - t[0], t[2] - t[0]); ln = np.linalg.norm(n)
             if ln < 1e-12: continue
             n /= ln
-            if g == 'lumen':
+            if g in ('lumen', 'slide'):
                 u_ax, v_ax = [(2, 1), (2, 0), (0, 1)][int(np.argmax(np.abs(n)))]
                 uv = np.clip(0.5 + (t[:, [u_ax, v_ax]] - UV_CENTRE[[u_ax, v_ax]]) * UV_PER_M, 0.08, 0.92)
             else:

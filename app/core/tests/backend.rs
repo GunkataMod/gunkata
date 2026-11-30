@@ -2990,7 +2990,7 @@ fn the_frozen_helper_carries_the_kits_own_packs_and_reads_a_pack() {
 }
 
 /// The frozen helper builds the default game file (the base and the kit's own two packs, with the Boltgun and the Magnum
-/// in the gun case: kit 0.9.0, desktop-verified, not played) from the real original, byte for byte, and says which packs
+/// in the gun case: kit 0.9.1, desktop-verified, not played) from the real original, byte for byte, and says which packs
 /// are in it. `--legacy-pistol-swap` still makes the build that was played in a headset (every kit before 0.9.0).
 ///   GUNKATA_ORIGINAL_OBB=/path/to/main.2105.com.cloudheadgames.pistolwhip.obb cargo test -p gunkata-core --test backend the_frozen_helper_builds
 /// Needs the frozen helper, about 4 GB of scratch space and a minute.
@@ -3005,7 +3005,7 @@ fn the_frozen_helper_builds_the_proven_game_file_and_lists_its_packs() {
     let work = dir.path().join("work");
     let built = helper_result(&helper, &["build".as_ref(), original.as_os_str(), out.as_os_str(), "--work".as_ref(), work.as_os_str()]);
     assert!(built["ok"] == true, "{built}");
-    const PROVEN: &str = "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1";
+    const PROVEN: &str = "74c4b437a197ff63b766f25b6e08f291d92e0d2fb7df6a04a55288eab652629a";
     const PLAYED: &str = "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d";
     assert_eq!(built["output_sha256"], PROVEN);
     assert_eq!(sha256_file(&out).unwrap(), PROVEN);

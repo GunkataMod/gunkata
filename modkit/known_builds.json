@@ -4,18 +4,18 @@
  "reference_builds": {
   "note": "What this kit's source builds from the original file, and the digest of kit/pinned_models/ they were built from. modkit/test_cli.py and modkit/test_guns.py check them. Since kit 0.9.0 the default is the gun case: the default pistol stock, the Boltgun and the Magnum at the end of the pistols in the gun case.",
   "pinned_models_sha256": "1807ccdadc9bba68d39f65fe4b8aaa6fc632c1cc250b9037ed3284a221962e21",
-  "default": "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1",
+  "default": "74c4b437a197ff63b766f25b6e08f291d92e0d2fb7df6a04a55288eab652629a",
   "default_status": "desktop-verified",
   "default_note": "desktop-verified, not played: built twice to the same bytes and passes verify with the deep check. The gun case, its icons and both guns' sounds have not been seen or heard in a headset.",
   "by_packs": {
    "note": "The default build (the gun case) for these sets of pack ids. \"\" is the base alone; the default is the two built-in packs. All desktop-verified, none played.",
-   "": "55d43944058ff9589537255874c80bae9041e39a2171ed955730b23f9aa7f907",
-   "gunkata.marines": "17d37a0934e128e632e5ca37cedca4f002c79dc2de2da199743c644e4c16bda3",
-   "gunkata.programs": "027600a80cc74d15e6645c8077be1b6326d483a96de7dfd7d09c16bc1a14fc25",
-   "gunkata.marines gunkata.programs": "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1",
-   "example.sentinels": "3814358891122ca78e9d3eb94942dbb998d26d541aa871ca0c53f9608c0f1ee4",
-   "gunkata.marines gunkata.programs example.sentinels": "0c07f744066dc67e417b627ddcffd9de128f76adcdd2965c66c06092fb2d6513",
-   "gunkata.marines gunkata.programs ringassault.covenant": "a3fb24c6fea6bbb09ec86e79cf0c0e4c7e3d4230d836a50b962286aff6f21852"
+   "": "e200f13bd63007c4a7dabc6f8eb6cb470a83e7929ea71a82f2e41e426d7f1029",
+   "gunkata.marines": "7a83eca211b01da8f277b582fcb15e377d5f3023b9f9b42a6e2cc5c4aa7af1f6",
+   "gunkata.programs": "b27e3eca34ee2f5e4b7f1c70694a42fc8d7ed16fc59e82b17812abc1630d79f7",
+   "gunkata.marines gunkata.programs": "74c4b437a197ff63b766f25b6e08f291d92e0d2fb7df6a04a55288eab652629a",
+   "example.sentinels": "b0b0d109aa378850e19fa98afc7aca7fce3460e7bcf329280ce34975410ec794",
+   "gunkata.marines gunkata.programs example.sentinels": "72e6bbe1db6dfa6a3a967700b59974da6f78b4af97a859d2167864e2494771b0",
+   "gunkata.marines gunkata.programs ringassault.covenant": "aefad11e7599c7e8c4b25f5cf0ead39ca6c04d7aedb1af04282afef3688073b4"
   },
   "legacy_pistol_swap": {
    "note": "--legacy-pistol-swap: what every kit before 0.9.0 built by default (the boltgun mesh and the bolter shot on the default pistol), reproduced byte for byte by this kit. These are the builds players may have installed; status calls them older builds (older: true) and the app offers the update.",
@@ -250,10 +250,46 @@
     "gunkata.programs"
    ],
    "status": "desktop-verified"
+  },
+  {
+   "sha256": "74c4b437a197ff63b766f25b6e08f291d92e0d2fb7df6a04a55288eab652629a",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Gunkata 0.9.1: complete enemy sets and effects, the stock pistol, and the Boltgun and Magnum in the gun case (desktop-verified, not played)",
+   "kit_version": "0.9.1",
+   "gun_layout": "gun-case",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs"
+   ],
+   "status": "desktop-verified",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ]
   }
  ],
  "folder_builds_note": "Gunkata builds of a game installed as a folder (PC), by the sha256 of each file they replace. status names a folder that holds one of these and has an intact backup as that build even without the installed record; patch may replace them.",
  "folder_builds": [
+  {
+   "platform": "steam-windows-1.6.0.3",
+   "label": "Gunkata 0.9.1 default for Steam 1.6.0.3: the gun case (desktop-verified, not played)",
+   "kit_version": "0.9.1",
+   "gun_layout": "gun-case",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs"
+   ],
+   "status": "desktop-verified",
+   "files": {
+    "Pistol Whip_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows/English(US)/Global.bnk": "3c7c0907c05754cdab3d150826e326ccd6a6274ac05d420059da24200e737090",
+    "Pistol Whip_Data/level1": "ecec0181325bce1b207532616198e5da8856cd12a0263912ba38183e34d8ab2b",
+    "Pistol Whip_Data/sharedassets1.assets": "1128accce8f52a8959be98f44051a83cf79ca10521912ba147876a8a4dc49cca"
+   }
+  },
   {
    "platform": "steam-windows-1.6.0.3",
    "label": "Gunkata 0.9.0 default for Steam 1.6.0.3: the gun case (desktop-verified, not played)",

@@ -315,6 +315,7 @@ class CommandLine(unittest.TestCase):
     def test_the_kit_source_names_no_machine(self):
         kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
         for name in sorted(name for name in os.listdir(kit) if os.path.isfile(os.path.join(kit, name))):
+            if name.endswith('.wav'): continue                 # the guns' recordings (gun_sounds.SOUND_FILES): audio, no text
             with open(os.path.join(kit, name), encoding='utf-8') as file:
                 text = file.read()
             for word in ('/Users/', '/home/', 'C:\\Users'):

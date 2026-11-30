@@ -55,7 +55,7 @@ echo "gunkata-modkit: packs ok"
 "$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"default": "quest-1.6.0.2"' || { echo "gunkata-modkit does not carry the build descriptions (kit/platforms)" >&2; exit 1; }
 "$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"id": "steam-windows-1.6.0.3", "status": "supported"' || { echo "gunkata-modkit does not carry the Steam description as supported" >&2; exit 1; }
 # Every gun of the kit's list (pw_gun.GUNS) is built from its OBJ, which travels as data beside the kit's modules.
-for obj in boltgun.obj magnum.obj; do
+for obj in boltgun.obj magnum.obj boltgun_mk2.obj magnum_shot_cc0.wav magnum_reload_cc0.wav boltgun_reload_cc0.wav; do
   [ -f "$HERE/dist/gunkata-modkit/_internal/$obj" ] || { echo "gunkata-modkit is missing $obj" >&2; exit 1; }
 done
 "$HERE/dist/gunkata-modkit/gunkata-modkit" guns | grep -q '"default": \["Boltgun", "Magnum"\]' || { echo "gunkata-modkit cannot list its guns" >&2; exit 1; }

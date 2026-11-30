@@ -40,10 +40,17 @@ class Level:
     modkit_enemy_set: str = None    # what the default (Gunkata) build uses instead; --stock keeps enemy_set
     modkit_shell_style: str = None
     modkit_perch_style: str = None
+    ends: float = 0                 # seconds: the level ends here, before the recording does (0 = the whole recording).
+                                    # The build cuts the song there with a short fade; a shared level's audio is
+                                    # fitted to that length when it is installed
     version: str = '1.0.0'          # the level's own version, for the share manifest; raise it when you revise
     packs: tuple = ()               # asset packs the Gunkata build needs (docs/packs.md): a built-in pack's id, or a
                                     # pack folder relative to this folder ('KEY/packs/<id>'). The kit's own two
                                     # sets need no entry. The pack that provides modkit_enemy_set must be here.
+    checks_allow: tuple = ()        # findings of tools/check_world.py made on purpose: (check, name pattern, reason)
+                                    # triples, e.g. ('rides', 'RingEvac/RingEvacFly', 'the player is inside it, in the
+                                    # dark'). The pattern is matched (fnmatch) against the line's subject or, for a
+                                    # ride, the scenery it meets. Give a reason the next person can check.
 
 
 def discover():
@@ -79,6 +86,12 @@ def _problem(level, module):
         return f'the version {level.version!r} must be three numbers, like 1.0.0.'
     if isinstance(level.packs, str) or not all(isinstance(ref, str) and ref for ref in level.packs):
         return 'LEVEL.packs must be a tuple of pack ids or pack folders, like (\'KEY/packs/yourname.pack\',).'
+    from_checks = ('depth', 'rides', 'detached', 'menu', 'ending')
+    for item in level.checks_allow:
+        if (not isinstance(item, tuple) or len(item) != 3 or item[0] not in from_checks
+                or not all(isinstance(part, str) and part.strip() for part in item)):
+            return ('each entry of LEVEL.checks_allow must be (check, name pattern, reason), the check one of '
+                    + ', '.join(from_checks) + ', and every part written out.')
     if preview != int(preview):
         return 'the preview time in LEVEL.briefing must be a whole number of seconds (docs/format.md, "The level list").'
     return None
@@ -103,6 +116,8 @@ def install():
         scenes.BUILDERS[key] = level.builder
         scenes.ENEMY_SETS[key] = level.enemy_set
         scenes.DOWNBEATS[key] = level.downbeat
+        if level.ends:
+            scenes.ENDS[key] = level.ends
         for table, value in ((scenes.PERCH_STYLES, level.perch_style), (scenes.SHELL_STYLES, level.shell_style),
                              (scenes.OBSTACLE_SETS, 'Rocks' if level.shell_style else None),
                              (scenes.MODKIT_ENEMY_SETS, level.modkit_enemy_set),
@@ -112,6 +127,8 @@ def install():
             if value is not None:
                 table[key] = value
         scenes.LEVEL_PACKS[key] = tuple(level.packs)
+        if level.checks_allow:
+            scenes.WORLD_ALLOW[key] = tuple(level.checks_allow)
         productions.BRIEFINGS[key] = (int(level.briefing[0]), level.briefing[1])
         productions.PALETTE_CUES[key] = tuple(level.palette_cues)
 

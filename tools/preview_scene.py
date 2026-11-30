@@ -222,6 +222,7 @@ class Scene:
             print(f'Enemy models are not available ({reason}): drawing the stand-ins.', file=sys.stderr)
             self.enemy_models = False
         self.show_colliders = True      # the red boxes for the game's pillars and bars
+        self.draw_depth = DRAW_DEPTH    # nothing deeper is drawn, as in the headset; 0 draws everything
         self.pop_grace = .55        # a pop-in is written a beat ahead of the beat it is shot on (two at fast tempos)
         with zipfile.ZipFile(package) as archive:
             self.level = record(archive, 'level.pw')
@@ -578,6 +579,12 @@ def hex_rgb(value):
 
 
 FOG_DISTANCE = 17.0
+# The game draws nothing deeper than this along the line of sight (metres). Seen in the headset, not read from the
+# game: a ring-world band 55 m off vanished from the middle of the view and still showed at its edges, where the
+# same distance is less depth; at 32 m it was drawn whole (docs/worlds.md, "Fog and distance"). The figure is the
+# depth at which the band's middle was cut, so treat it as about 47 m, not an exact far plane.
+# tools/check_world.py and the frames below use it.
+DRAW_DEPTH = 47.0
 HEADER = 'Gunkata simulator'
 # Printed by --help: what the lines on stdout mean, and how the camera moves.
 LEGEND = """\
@@ -611,7 +618,9 @@ are not drawn.
 
 the picture (with --encounters): red boxes are the game's pillars and bars at collider size, amber
 figures are enemies (every kind is the same figure), and the fog is fitted to playtest reports
-(about 17 m), not read from the game. Desktop frames do not show how it looks in the headset.
+(about 17 m), not read from the game. Nothing
+deeper than about 47 m along the line of sight is drawn, as in the headset (--no-draw-depth draws it).
+Desktop frames do not show how it looks in the headset.
 With --enemy-models a level that uses the mod kit's Marines or Programs gets the kit's own model for
 each kind of enemy, in a standing aim pose and the kit's colours; any other level gets a plain grey
 figure, because the game's own enemy art is not in the repository. The models are built on a stand-in
@@ -619,8 +628,20 @@ skeleton, so sizes are close to the game's, not exact. It is slower: leave it of
 --best N picks the N frames that show the level off (see preview_moments) instead of --times."""
 
 
-def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
+def clip_far(points, far):
+    """The part of a camera-space triangle no deeper than `far`: [] or a list of triangles."""
+    if np.min(points[:, 2]) > far:
+        return []
+    if np.max(points[:, 2]) <= far:
+        return [points]
+    flipped = points * (1, 1, -1)
+    return [piece * (1, 1, -1) for piece in clip_triangle(flipped, -far)]
+
+
+def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=None):
     width, height = size
+    # The draw depth: the scene's own (DRAW_DEPTH unless --no-draw-depth set it to 0), or the caller's.
+    far = getattr(scene, 'draw_depth', DRAW_DEPTH) if far is None else far
     frame = np.zeros((height, width, 3), dtype=np.uint8)
     depth = np.zeros((height, width), dtype=np.float32)
     normals = np.zeros((height, width, 3), dtype=np.float32)
@@ -643,7 +664,8 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
             np.all(np.max(camera, axis=1) >= (-0.17, -0.20, -0.24), axis=1)
         if volume.any():
             hits.append(label)
-        valid = (z.max(1) >= 0.12) & (z.min(1) <= 180)
+        # Nothing deeper than the game's draw depth is drawn (far=None turns the cut off).
+        valid = (z.max(1) >= 0.12) & (z.min(1) <= (far if far else 180))
         valid &= ~((x < -z * max_relative_x).all(1) | (x > z * max_relative_x).all(1) |
                    (y < -z * max_relative_y).all(1) | (y > z * max_relative_y).all(1))
         material_name = material.casefold()
@@ -703,7 +725,8 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False):
                     haze *= .8 if 'glow' in material_name or model_part and shade == 1 else 1   # lights carry a little further
                 face_color = np.clip(np.asarray(base) * shade * (1 - haze) + fog * .48 * haze, 0, 255)
             for inside in clip_triangle(triangle, 0.12):
-                raster(frame, depth, normals, inside, focal, face_color, normal, kinds, kind)
+                for drawn in (clip_far(inside, far) if far else (inside,)):
+                    raster(frame, depth, normals, drawn, focal, face_color, normal, kinds, kind)
     covered = int(np.count_nonzero(depth))
     close = int(np.count_nonzero(depth > 1 / 2.2))          # depth holds 1 / distance
     # Geometry-only overlay. Darken a pixel where the depth or surface normal jumps.
@@ -955,6 +978,8 @@ def main():
     parser.add_argument('--clip-range', type=float, nargs=2, metavar=('START', 'STOP'))
     parser.add_argument('--fps', type=int, default=10, help='Video frame rate, 1 to 60')
     parser.add_argument('--overwrite', action='store_true', help='Replace existing preview outputs')
+    parser.add_argument('--no-draw-depth', action='store_true',
+                        help=f'Draw everything. By default nothing deeper than {DRAW_DEPTH:g} m is drawn, as in the headset.')
     args = parser.parse_args()
     if (args.clip is None) != (args.clip_range is None):
         parser.error('Use --clip and --clip-range together.')
@@ -973,6 +998,8 @@ def main():
                       enemy_models=args.enemy_models, packs=args.packs)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         parser.error(str(error))
+    if args.no_draw_depth:
+        scene.draw_depth = 0
     if args.enemy_models and not args.encounters:
         parser.error('--enemy-models draws enemies: use it with --encounters.')
     if args.best is not None and (not args.encounters or not 1 <= args.best <= 12):

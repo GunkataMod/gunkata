@@ -47,6 +47,7 @@ Verified on the desktop only: a scaffolded level built from the command line (th
 | `palette_cues` | hand-written cues `(start, end, main, fog, glow, fade)`: the fallback | `()` |
 | `districts` | for `terrain.street_geometry`: one `(half width of the road, bank height, skyline height)` per phase | none |
 | `modkit_enemy_set`, `modkit_shell_style`, `modkit_perch_style` | what the default (Gunkata, mod-kit) build uses instead; a `--stock` build keeps the plain ones | none |
+| `ends` | seconds: the level stops here, before the recording does. The build cuts the song there with a 1.2 s fade (`cut_short` in `gunkata/audio.py`) and an installed shared copy is cut to the same length ([Ending the level](#ending-the-level)) | `0`: the whole recording |
 | `version` | the level's own version, three numbers; raise it when a released level is revised. It is not part of the title | `'1.0.0'` |
 | `packs` | asset packs the default build needs: a pack folder relative to `gunkata/levels/` (`'KEY/packs/yourname.packname'`) or a built-in pack's id. The kit's own `Marines` and `Programs` need no entry. The pack that provides `modkit_enemy_set` must be listed ([A level's own enemy set](#a-levels-own-enemy-set)) | `()` |
 
@@ -167,6 +168,21 @@ def _demo(duration, modkit=False):
 `placement`, `lamp_post` and `gate` are the examples in the sections below (`gunkata.levels.placement` is the same function with a yaw and a scale). Inside the package use relative imports (`from ..chartkit import Chart` in a module of `gunkata/levels/`). `street_geometry(plan, 'demo', ...)` needs districts for `demo`: `districts=` in the `Level`, one tuple per phase. With too few it stops with `DISTRICTS['demo'] has 1 entries and the level has 2 phases`.
 
 The scaffold writes this same shape with one phase and no set piece. Verified on the desktop only: this builder, registered as `demo` with a perch style and a shell style, went through `song_scene` (stock and `modkit=True`, all three difficulties) and `gunkata.export.build_scene` with a synthetic Ogg header (`ogg_identification_fixture` in `tests/test_export.py`), and the ZIP rendered in `tools/preview_scene.py` and passed `tools/check_sightlines.py`. It has not been played in a headset.
+
+## A theme is a journey
+
+A level approved from a table of metrics (density, flow, sightlines all in range) came back from its first headset run as "barren" and "doesn't feel like the theme". One corridor with themed textures is not a theme. Before modelling, write the level down as a route through distinct places, one for each section or two of the song (a beach, a canyon, a bridge, a hangar, the ship home), each with its own ground, its own scenery and at least one set piece the player would recognise from its outline alone: a vehicle, a ship overhead, a gate, a creature. Change the place where the music changes. Then check each place in the simulator at the second the player enters it: if two frames from different sections could be swapped without anyone noticing, the places are not distinct yet. `gunkata/levels/halo_places.py` is a worked example of a level built as a route of places.
+
+## Working from a reference
+
+An assistant cannot see the headset, and a model built from a description alone misses what makes the thing recognisable: a gun modelled from words was "lacklustre" in the hand. For anything modelled after something real or a known design (a vehicle, a creature, a gun, a building):
+
+1. **Get a reference picture** from the person. Ask for it at the start, with the theme (CLAUDE.md, step 0).
+2. **List its parts**, the outline first (what the silhouette is at a glance), then the proportions as numbers: length to height, where the widest point is, how big the cockpit or head is against the body.
+3. **Render your model beside it at the same angle** (`tools/model_view.py`; for a gun `modkit/tools/preview_gun.py`) and compare the outline before any detail.
+4. **Send the render to the person before building the level.** A round of changes on a desk render took minutes; a round through a headset install took an hour.
+
+Desk metrics prove a level is well formed; whether it looks like its theme is for the person to say, from renders first and from the headset after.
 
 ## The scenery kit
 
@@ -343,6 +359,23 @@ def gate(signal='DemoGateDrops'):
 
 `gunkata/hotel_dressing.py` is the example of static dressing at scale: `Dresser.put` refuses any prop in the lane, in a column an enemy runs down, or between the eye and an enemy.
 
+### A battle the player watches
+
+The game's enemies die only to the player's shots. A set piece that kills a crowd (a vehicle's gunner mowing down a mass of invaders) is therefore all scenery. Worked example: `gunkata/levels/halo_crowd.py`, staged by `car_pass` in `gunkata/levels/halo_stage.py`.
+
+- **The figures are props, not enemies.** Build them from the level's own enemy-pack builders with less detail (`_Low` draws every tube with three sides, every lathe with four, every dome with five), posed, and painted in scenery paints. Call the builders with a stand-in that only collects shapes; the pack itself is not touched. One figure is about 500 triangles at that detail (470 for the small kind, 800 for the large), so a crowd of sixteen is about 8 300: count it against everything else in view.
+- **Show the cause.** A tracer from the muzzle to each figure in turn, a flickering muzzle flash, one round at a time. Each figure is knocked down, or thrown up and apart, as its burst reaches it, then scaled to nothing within half a second. Stagger the deaths so the line of them travels away with the fire (`schedule`), on the drums (`drum_hits`).
+- **Keep them out of the fight.** Stand them off the lane (`LANE` 6.6 m to `OUTER` 9.6 m from the middle) and clear of every spot a charted enemy stands on or runs in from (`crowd_spots` keeps 1.15 m from each through the world's `free`), so nobody takes them for targets. Then run `tools/check_sightlines.py`: no figure may stand between the eye and a real enemy.
+
+## Ending the level
+
+A level lasts exactly as long as its audio. A recording's long fade-out leaves the player standing in a finished world, or in black, for many seconds, and that reads as broken.
+
+- **Set `ends=` on the `Level`** (seconds). The build cuts the song there with a 1.2 s fade (`cut_short` in `gunkata/audio.py`; the build prints `The level ends at … s`), and an installed shared copy is cut to the length the level was packed with. End about 2 s after the last event.
+- **Keep the cut within 45 s of the recording's end.** The installer refuses a player's copy whose length differs from the charted one by more than that (`GROSS_LENGTH_SECONDS` in `tools/share_level.py` and `app/core/src/audio/share.rs`) as a different recording.
+- **Finish the picture; do not just stop.** An ending that worked: the vehicle that carried the theme lands ahead with its door open toward the player and **waits**; the player's path runs into it; the lighting family's last act is black (main, fog and glow all `000000`, `halo.py`); a black lining faced both ways closes round the eye (`halo_finale.py`, the evacuation). A vehicle that arrives, leaves again and lets the level run on read as broken.
+- The built-in charts stop charting a median 7.6 s before the audio ends ([charting.md](charting.md#method), step 6). With `ends`, that silence is yours to fill with the ending or to cut.
+
 ## Enemies arriving through events
 
 The enemy itself is an ordinary chart entry. Write it as a pop-in (`'bs'`, or `:drop` from above), record where and when it appears, and stage a prop there. A pop-in at Middle range appears `c.pop_lead` beats early at z = `c.time(beat - c.pop_lead) * 3 + 12`.
@@ -370,6 +403,18 @@ All of this is from [charting.md](charting.md#things-that-cost-a-playtest-to-lea
 - Walls more than 9 m from the lane are not seen. Line the route with bays that repeat every 6 to 8 m and furnish the strips the chart leaves free.
 - Columns are 3 m apart: check that ±2 is inside your scenery, and keep ±3 for open ground. In a corridor build the chart with `Chart(..., side_entry=False)`.
 - A prop on an obstacle that cannot rise is in place four seconds or more before the player arrives.
+- **The game draws nothing deeper than about 47 m along the line of sight** (seen in the headset). Depth, not distance, is what is cut: a sky object 55 m off vanished in the middle of the view and still showed at the edges, where the same distance is less depth. Keep everything within about 32 m, sky objects that ride with the player included.
+- The fog is not the same for every material. The mod kit's `FLAT_*` and `PAINT_*` materials showed crisp through it at 24 to 32 m in the headset, where the palette-tinted ones are gone past 15 m: use them for what must read far off (a sky object, a ship overhead).
+
+### Sky objects
+
+A ring world's band, a moon, a capital ship: things that should look infinitely far away. Worked example: `gunkata/levels/halo_finale.py` (the band over the level).
+
+- **Put them in a frame that rides with the player** (a node tweened along +z at the player's 3 m/s for as long as it is in view, as `ring()` does with its `…Rides` tween), so they show no parallax. A thing that keeps pace with the player looks infinitely far, but only if nothing gives its nearness away.
+- **A riding object sits at one fixed distance, and every piece of scenery the player approaches passes through that distance.** So it must lie wholly above the elevation the tallest scenery reaches at the riding distance: for scenery 20 m tall and a frame 32 m off, about 30° above the horizon. Below that, mountains and towers visibly cut through it as the player nears them (seen in the headset: cliffs and towers sliced through the low end of a band and through the clouds that rode with it, and the clouds slid through objects).
+- **Nothing low may ride.** No riding clouds, no riding hills or banks to hide a foot behind: they are cut through the same way. A band that should "rise from the horizon" cannot be drawn low: let its lower end taper to a point high in the sky instead. A band drawn 24 m off, 30° wide, whose foot stood in the lane read as a slab standing on the road and sliding along it.
+- **Keep it thin in angle, with small detail**: a few degrees wide, flecks of land a fraction of a degree across, well out to the side of the road.
+- **Size everything in the frame in angles**: every width, offset and detail scales with its distance. Sizes written in metres break the moment the distance has to change, and it did change, from 55 m to 32 m, because of the draw depth above.
 
 ## Obstacle shells
 
@@ -382,7 +427,11 @@ All of this is from [charting.md](charting.md#things-that-cost-a-playtest-to-lea
 
 **Why Rocks and Hidden.** A prop the player dodges needs an obstacle that stays buried until the last half second. Only the Rocks set's pillars and bars do that ([format.md](format.md#how-the-game-reads-a-scene)), and Rocks obstacles are boulders, so a level that wants rising obstacles sets a shell style (`shell_style` in its `Level`, which selects `Rocks`; `SHELL_STYLES` and `OBSTACLE_SETS` for the examples) to hide every ordinary boulder. The mod kit's `Hidden` set is Rocks with its renderers off: it collides and rises but draws nothing, so the shell is exactly the collider. Scrap Basilica's stock build has no shell style and keeps the Castle set's stone, which cannot rise: its props are down early.
 
+**A shell can hide the game's menu.** The death and pause menus are world-space panels about 6.3 m ahead of the player. When the player dies against a shell or pauses beside one, the shell (or any scenery between them and the menu) can hide the menu completely, and the game looks frozen: leaning aside shows it. Seen twice in a headset. The mod kit does not change this yet: a fix that draws those menus in front of all scenery is written but parked unfinished ([modkit/README.md](../modkit/README.md)).
+
 **Adding a style.** Add the name to `STYLES`, and branch on it in `_pillar(style, WIDE)` and `_bar(style, kind)` (or return your own model from them as `_basilica_pillar` and `_basilica_bar` do). Keep the pillar `wide` across, the bar's posts and underside where the existing styles have them, and a lit edge on the lip the player ducks under. Then set `shell_style` in the level's `Level`.
+
+**Adding parts to a shell.** Every part you add (an antenna, a dish, a banner) must be rooted in the shell: touching it, or carried by something that does. A dish on a mast whose foot started 0.35 m beyond the end of the beam floated in mid-air in the headset. And anything that stands above a shell can hide a raised enemy beyond it: a dish made taller hid an enemy 4 m up. **Rerun `tools/check_sightlines.py` after any change to a shell or a set piece**, not only after a change to the chart.
 
 ### Building a prop round an obstacle
 
@@ -593,6 +642,23 @@ Desktop checks prove a scene is well formed. Only a headset run shows whether it
 | add `--clip OUT.mp4 --clip-range START STOP [--fps 10]` | a moving clip (needs `ffmpeg`); the two options go together |
 | add `--motion-event EVENT_ID` | four frames around that event: 1 s before, and 0.5, 1.5 and 3 s after |
 | `python3 tools/check_sightlines.py SCENE.zip --lean 0.4` | a legend, one line per enemy that is not clear, then a summary. `MUST FIX`: hidden, partly hidden with no lean that clears it, or no surface at its feet. `acceptable`: beside an obstacle and clear with the lean it asks for. `RUN-IN`: a runner whose start point is inside scenery (advice; stage it as an entrance or move it). Exit status 1 only for must-fix lines. [charting.md](charting.md) has the criterion |
+
+### Checking the world
+
+`python3 tools/check_world.py SCENE.zip` turns faults that cost a headset run into lines that name the object, the time and the number. It reads only the ZIP (about 30 s for Ring Assault); `--only depth rides ending` runs part of it, `--json` prints the findings.
+
+| Line | Means | Do |
+| --- | --- | --- |
+| `MUST FIX depth` … rides with the player … reaches N m | A part that keeps pace with the player has geometry past `DRAW_DEPTH` (47 m, in `tools/preview_scene.py`, with its evidence): the game cuts it where the player looks at it | Bring the frame inside about 32 m ([Sky objects](#sky-objects)) |
+| `note depth` … moves … never nearer than N m / stands … never nearer | A moving part is never inside the draw depth while its tween runs, or a still prop never while it exists: it is never drawn | Move it nearer or take it out. Still scenery far ahead is not flagged: it is drawn as the player nears it |
+| `WARN rides` … and X passes through it at x, y | A part that keeps pace with the player (a `T` step of 2 s or more within 0.5 m/s of the player's 3 m/s, found from the tween data) is crossed by still scenery as the player passes it | Raise or move the rider, or the scenery. If it is meant, allow it (below) |
+| `WARN ending` | More than 3 s from the last chart row, event, tween step or colour change to the end of the level (a long ride in the sky does not count) | Set `ends` on the `Level` about 2 s after it ([Ending the level](#ending-the-level)) |
+| `note detached` … touches nothing else of it: N m | A part of a model that no tween moves stands N m off the rest of its rigid body (parts at ground level are left out). `FLOATING` at 0.1 m or more | Look at it in `tools/model_view.py`. Root it, or allow it if it floats on purpose (a capstone) or another model holds it |
+| `note menu` | When the player dies against each obstacle (eye at its near face), how much of a 2 m × 1.2 m panel 3 m ahead at eye height scenery hides, and how much besides the obstacle's own shell. The panel's place and size are estimates (`MENU_*` in the tool) | A report until it is known whether the game draws its menu over scenery |
+
+**Allowing a finding on purpose.** In the level's `Level`, `checks_allow=(('rides', 'RingEvac/RingEvacFly', 'the player is inside it, in the dark'),)`: the check, a pattern matched against the line's subject (or a ride's scenery), and a reason someone else can check. The line is then printed as `allowed` with the reason and does not count. The example levels use `WORLD_ALLOW` in `gunkata/scenes.py`.
+
+The simulator (`tools/preview_scene.py`) cuts its frames at the same draw depth; `--no-draw-depth` draws everything.
 
 Both scene tools take `--difficulty Easy|Normal|Hard`. `preview_scene.py` refuses to overwrite without `--overwrite`. So does the build: add `--overwrite` to `python3 -m gunkata cinematic` while you rebuild the same ZIP in the fix loop, and raise the version in the title for every build you send.
 

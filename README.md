@@ -119,13 +119,18 @@ A gothic far-future trench siege (`emperor`): shellfire on the band's dead stops
 
 ### Ring Assault
 
-The Halo theme in drum and bass (`halo`, John B's "Halo Theme (Drum & Bass Version)"): from a crash-site beach through a Covenant landing zone, a Forerunner gate, a light bridge over a shaft and a control room, out to a snow canyon under a walker. It brings its own enemy pack: Grunt, Elite, Brute, Jackal with shield, a Ghost rider and a floating monitor, with plasma shots.
+The Halo theme in drum and bass (`halo`, John B's "Halo Theme (Drum & Bass Version)"): from a crash-site beach through a Covenant landing zone, a Forerunner gate, a light bridge over a shaft and a control room, out to a snow canyon under a walker, then an escape beneath a Covenant cruiser to a dropship that lands and takes you aboard. The ring hangs in the sky, and twice a Warthog's gunner clears a crowd off the road. It brings its own enemy pack: Grunt, Elite, Brute, Jackal with shield, a Ghost rider and a floating monitor, with plasma shots.
 
-<img src="docs/media/cover-halo.png" width="180" alt="The level's cover: a four-legged walker over a dark purple canyon">
+<p>
+  <img src="docs/media/capture-halo-walker.jpg" width="100%" alt="A pink four-legged walker standing over the road in a snow canyon under an orange sky, with enemies on hovering pads round its legs">
+</p>
+<p>
+  <img src="docs/media/capture-halo-canyon.jpg" width="32%" alt="The escape: a cruiser overhead, a rider on a hover bike, two enemies on the road and a green armed car with its gunner">
+  <img src="docs/media/capture-halo-bridge.jpg" width="32%" alt="A bridge of blue light through a tall shaft, enemies on pads firing green plasma shots, and a floating monitor with a blue eye">
+  <img src="docs/media/capture-halo-1.jpg" width="32%" alt="The crash site: a grey cruiser's hull overhead, pale cliffs and green bulkhead sections stood in the sand">
+</p>
 
-<sub>The level's cover, drawn by the project's tools. There is no headset capture of this level yet.</sub>
-
-Apart from the Ring Assault cover, all of the pictures above were captured in a Quest 3 headset. The Scrap Basilica recording is eleven seconds long, so its Thunderhawk, drop pods and trench are not shown yet.
+All of the pictures above were captured in a Quest 3 headset. The Scrap Basilica recording is eleven seconds long, so its Thunderhawk, drop pods and trench are not shown yet.
 
 How the pictures are made: the scripts in [docs/media/src/](docs/media/src/).
 
@@ -245,7 +250,7 @@ Some things a level might want are not in the game. The kit (`modkit/`) adds the
 - two enemy sets, *Marines* and *Programs*, with their own projectiles, muzzle flashes and deaths;
 - an obstacle set that collides but draws nothing, so a prop can be the obstacle;
 - flat and painted prop materials;
-- two guns, a Boltgun and a Magnum, added at the end of the gun case; the default pistol stays as the game ships it.
+- two guns, a Boltgun and a Magnum, added at the end of the gun case, each with its own shot and reload (the reloads and the Magnum's shot use public-domain recordings, credited in `modkit/kit/gun_sounds.py`); the default pistol stays as the game ships it.
 
 The patch is made once per game, not once per level: a level names the enemy set and obstacles it uses, and installing a level on the built-in sets changes nothing in the game. A level with enemies of its own carries them as an asset pack, plain data that the kit reads and checks ([docs/packs.md](docs/packs.md)); the app then builds the game file again from your backup with that pack added, once per pack. Only what a pack cannot express (a new mechanism, player guns, sounds) is added to the kit here in the repository and reaches players with an app update.
 
@@ -287,7 +292,7 @@ Owners of Pistol Whip: the Meta Quest Store version (1.6.0.2) on a Meta Quest he
 
 ## Steam: experimental — tell us how it goes
 
-The Windows app finds Pistol Whip on Steam, sets it up in one click, installs and removes levels, and restores the original game. It was tested on the real Steam game in a Windows virtual machine with a simulated headset: the patched game starts, lists custom levels, plays them and shows the kit's enemies, gun and colours. It has not yet been played by a person in a headset on a PC. If you play it, please [open an issue](https://github.com/mikecerisano/gunkata/issues) and say what worked and what did not. Details: [docs/steam.md](docs/steam.md).
+The Windows app finds Pistol Whip on Steam, sets it up in one click, installs and removes levels, and restores the original game. It was tested on the real Steam game in a Windows virtual machine with a simulated headset: through the installed app, setup, a level with its own enemy pack, restore, update and the "Steam restored your files" case all work, and the patched game starts, lists custom levels, plays them and shows the kit's enemies, guns and colours. It has not yet been played by a person in a headset on a PC. If you play it, please [open an issue](https://github.com/mikecerisano/gunkata/issues) and say what worked and what did not. Details: [docs/steam.md](docs/steam.md).
 
 ## Help wanted
 
@@ -301,7 +306,7 @@ The Windows app finds Pistol Whip on Steam, sets it up in one click, installs an
 Early, and honest about it:
 
 - **Tested on one Quest 3 with Pistol Whip 1.6.0.2, by one player.** The example levels have been played there through several rounds of feedback. The newest changes to each have desktop checks only.
-- **The mod kit** builds and verifies byte for byte on a desktop. An earlier build (enemy sets and effects) was played in the headset; the latest additions and the separate gun-case entry have not been.
+- **The mod kit** builds and verifies on a desktop. On the Quest it has been played with everything in it: the enemy sets and effects, a level's own enemy pack, and the Boltgun and Magnum in the gun case with their own shots and reloads. On Steam the same build has only the virtual-machine test above.
 - **The desktop app** runs on macOS (Apple silicon). It has been driven against one real Quest 3: finding the headset, the store-copy check, patch, restore, recovery from an interrupted transfer, fetching a song from its link and sending a level. Version 0.1.0 updated itself to 0.1.1 on that Mac. The Windows build installs on Windows 11 (checked on a real machine); with Steam it was tested in a virtual machine as above. Linux has not been built, and Intel Macs are not supported.
 - **The automatic first draft** has been compared with the built-in charts at a desk and has never been played.
 - A game update will stop the mod kit and the sequence extraction until they are re-derived for the new version, and with them the app. Stock-game builds (`--stock`) already on a headset should keep working.

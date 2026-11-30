@@ -2,7 +2,7 @@
 
 Gunkata levels use things Pistol Whip does not ship. The mod kit adds them to **your own copy** of the game's data file. It is for Pistol Whip on Quest, version **1.6.0.2**, and, **experimentally**, Steam 1.6.0.3 on Windows (seen to run in a Windows VM, not yet played in a headset): see "Other builds of the game" below and [docs/steam.md](../docs/steam.md).
 
-This folder is source code and data of our own. It contains no game files, no patched files, and no audio or meshes taken from the game. Everything derived from the game is produced on your computer, from your file, when you run it. The enemies it adds come from **asset packs**: folders of plain data (our own geometry, colours and options) in `packs/`. The guns' sounds are synthesised and their icons drawn from their models.
+This folder is source code and data of our own. It contains no game files, no patched files, and no audio or meshes taken from the game. Everything derived from the game is produced on your computer, from your file, when you run it. The enemies it adds come from **asset packs**: folders of plain data (our own geometry, colours and options) in `packs/`. The guns' sounds are synthesised here or cut from public-domain (CC0) recordings whose sources are named in `kit/gun_sounds.py`, and their icons are drawn from their models.
 
 A build is the **base kit** plus a set of packs. The base is what the kit's code does. A pack is data the kit reads and applies, so a new enemy set needs a pack and no new kit. [docs/packs.md](../docs/packs.md) is the pack format.
 
@@ -17,6 +17,7 @@ The desktop app in `app/` carries this kit as a frozen helper and does the whole
 | Eight shaded prop paints that keep their colour whatever the level palette does | base | `(DoNotEdit)LiveMat_Paint_Blue`, `_Red`, `_Gold`, `_Bone`, `_Gunmetal`, `_Black`, `_Green`, `_White` |
 | The kit's guns, **Boltgun** and **Magnum**, at the end of the pistols in the gun case, each with its own sound and icon; the default pistol stays the game's own, mesh and sound | base, the default since 0.9.0 | nothing: the player picks a gun in the gun case. Built and checked on the desktop; **not yet played in a headset** ("The guns" below) |
 | `--legacy-pistol-swap`: the boltgun mesh and the bolter shot on the default pistol, no gun added to the case | base, instead of the row above | nothing. What every build before 0.9.0 did: the build players installed, reproduced byte for byte so it can be recognised and replaced |
+| **PARKED, unfinished, refused by this kit:** `--menus-on-top`, the game's death and pause menus drawn in front of all level scenery ("Menus on top" below). Never part of a default build; Quest 1.6.0.2 only | base, only with `--menus-on-top` | nothing |
 | Enemy set **Marines**, with its projectiles, muzzle flash and deaths | pack `gunkata.marines` (`packs/marines/`) | `"enemySet": "Marines"` |
 | Enemy set **Programs**, with its projectiles, muzzle flash and deaths | pack `gunkata.programs` (`packs/programs/`) | `"enemySet": "Programs"` |
 | Any other enemy set or prop material | a pack you name with `--packs`: a level's own, made with `python3 -m gunkata pack` ([docs/packs.md](../docs/packs.md), "Making your own enemies"), which the desktop app adds when it sends the level | the names in its `provides` |
@@ -52,18 +53,31 @@ python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt
 
 The game file is `/sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb` on the headset. Copy it off with `adb pull`, **keep that copy**, and copy the built file back to the same place with the game closed. The kit itself never talks to a headset and never writes to its input.
 
+Copying a game file to a headset by hand (only when the person has asked for their game to be patched):
+
+```sh
+OBB=/sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb
+adb shell am force-stop com.cloudheadgames.pistolwhip           # never replace the file under a running game
+adb push out/main.2105….obb "$OBB.gunkata-new"                  # a temporary name beside it, not the file itself
+adb shell sha256sum "$OBB.gunkata-new"                          # must equal output_sha256 in out/main.2105….obb.json
+adb shell mv "$OBB.gunkata-new" "$OBB"                          # only after the hashes agree
+adb shell sha256sum "$OBB"
+```
+
+A copy cut off half way leaves the temporary file, not a game that will not start. Then say what was and was not checked: a file whose hash matches has been copied, not run. Until the person has started the game on it, tell them the build has not been booted.
+
 Every command prints JSON lines: `{"event": "progress", …}` while it works and one `{"event": "result", "ok": …}` at the end. Exit status 0 is success, 2 a refusal with a `code` (`not_original`, `no_space`, `hash_mismatch`, …), 1 anything else.
 
 - **`status FILE`** hashes the file and says `original`, `patched` (a build in `known_builds.json`, or one described by the JSON beside it) or `unknown`. For a Gunkata build it adds `kit_version`, `gun_layout` (`gun-case`, `pistol-swap` or `gun-entry`) and `older`: true for a build made by a kit older than this one or without the gun case, which is what the app offers to update.
 - **`build ORIGINAL OUT [--packs PACK …] [--legacy-pistol-swap]`** refuses anything but the original 1.6.0.2 file, reads and checks the packs before it writes anything, writes `OUT`, and writes `OUT.json` beside it:
 
   ```json
-  {"format": 1, "tool": "gunkata-modkit", "kit_version": "0.9.0", "kit_source_sha256": "…",
+  {"format": 1, "tool": "gunkata-modkit", "kit_version": "0.9.1", "kit_source_sha256": "…",
    "game_version": "1.6.0.2",
    "input_sha256": "a82f…", "input_bytes": 1635634376,
    "output_sha256": "d633…", "output_bytes": …,
    "options": {"gun_entry": false, "gun_case": true},
-   "base": {"kit_version": "0.9.0", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint"]},
+   "base": {"kit_version": "0.9.1", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint"]},
    "packs": [{"id": "gunkata.marines", "version": "1.0.0", "sha256": "7ad5…", "name": "Marines", "provides": {"enemy_sets": ["Marines"], "prop_materials": []}},
              {"id": "gunkata.programs", "version": "1.0.0", "sha256": "2cdc…", "name": "Programs", "provides": {"enemy_sets": ["Programs"], "prop_materials": []}}],
    "build_key": "…",
@@ -100,6 +114,7 @@ The rules (`kit/platforms/loose.py`, `test_steam.py`):
 - The **backup is written and hashed before any game file changes**. It is never overwritten and never deleted by the tool; a saved file that no longer has its recorded hash stops patch and restore with `backup_damaged` and is not touched either.
 - Each file is replaced **atomically**: copied to a temporary name beside it and renamed over it. After replacing, every file is hashed again; on any failure the originals are put back before the error is reported.
 - **While `Pistol Whip.exe` runs**, patch and restore refuse with `game_running`. The caller checks first (the app does); the kit checks again on Windows (the task list). On Windows a file the game holds open cannot be replaced anyway, and the originals are then put back.
+- **Close every handle of your own first.** On Windows a file that any process has open cannot be replaced, the kit's own process included: UnityPy keeps the originals open to read them lazily, and the patch failed on this on the real Steam game. `cmd_patch` calls `_release_game_files` in `gunkata_modkit.py` before it installs anything; code that reads a game file and then replaces it must do the same.
 - The work folder may not be inside the game folder (`bad_work`). Paths may not leave the game folder and may not go through links.
 
 ## How it works
@@ -107,7 +122,7 @@ The rules (`kit/platforms/loose.py`, `test_steam.py`):
 The game file is a ZIP. Two entries in it are replaced and everything else is copied byte for byte:
 
 - `assets/bin/Data/data.unity3d`, the Unity data. The kit loads it with UnityPy, clones existing prefabs (the "Rocks" obstacles with their renderers off; for each pack the henchman, robot, turret, rider and other enemy prefabs it names, with the pack's meshes on the game's own skeletons; projectiles and ragdolls), builds the new meshes, appends the new sets to the game's tables of obstacle sets, enemy sets, ragdolls and materials, and saves.
-- `…/Global.bnk`, the Wwise sound bank. Each of the kit's guns gets sixteen synthesised PCM samples and a branch of its own under the pistol switch; the default pistol's sound objects are left alone. (With `--legacy-pistol-swap` the default pistol's sound objects are pointed at the bolter samples instead.) No stock sample is overwritten.
+- `…/Global.bnk`, the Wwise sound bank. Each of the kit's guns gets sixteen synthesised PCM samples and a branch of its own under the pistol switch, and its state of the five other switches a pistol reaches (reload, melee hit, melee swing, weapon swap, deflection hand impact) points at what the default pistol plays there; the default pistol's sound objects are left alone. (With `--legacy-pistol-swap` the default pistol's sound objects are pointed at the bolter samples instead.) No stock sample is overwritten.
 
 The kit's modules are in `kit/`: `platforms/` (the build descriptions), `pw_modkit.py` (obstacles, materials, sound bank, the ZIP rewrite, the build and verify commands), `packs.py` (the one reader of asset packs: strict, data only), `pack_bases.py` (the allow-list of stock objects a pack may build on), `pw_packs.py` (applies packs: the one path that adds enemy sets), `pw_marine.py` and `pw_fx.py` (the cloning machinery that path uses: prefab clones, script layouts, projectiles, flashes, deaths), `pw_gun.py` (the gun list, the gun-case entries, their sound sets and the Magnum's synthesiser), `pw_meshpatch.py` (mesh replacement), and the two gun meshes: `boltgun.obj`, the Gunkata boltgun exported by `bolter_export.py`, and `magnum.obj`, written by `magnum_export.py`. `pw_marine.py`, `pw_models.py` and `kit/pinned_models/` also hold the model code the kit's own two packs were generated from; a build does not run it.
 
@@ -146,6 +161,12 @@ Two runs on the same machine give byte-identical files, whatever the working fol
 
 The output depends on the kit's source (`kit_source_sha256` covers `kit/`), on the packs (each named by the sha256 of its `pack.json`, which covers its data files) and on numpy's arithmetic. The Marine and Program meshes are data now: `packs/marines/` and `packs/programs/` hold the vertices that `kit/pinned_models/` and the kit's model code produced, in 64-bit, and the kit derives UVs, tangents and bounds from them exactly as it did from the code. So the kit's own two packs reproduce the build the kit made before it had packs, byte for byte, and editing `gunkata/imperium.py` or `gunkata/modelkit.py` for level art still changes nothing. To change the kit's own models, change the pinned code, run `tools/export_packs.py` and record the new pack hashes and build hashes in `known_builds.json` (`kit/pinned_models/__init__.py`; `test_cli.py` and `test_packs.py` fail until they agree). Builds on another operating system or numpy version may differ in the last bit of a float and so in hash. This is why a build is identified by its JSON and not only by a list of known hashes.
 
+**Never require float data to be byte-identical across machines.** BLAS rounding in dot products and matrix products differs by CPU and library, macOS's `cbrt` is not correctly rounded, and compilers differ in their use of fused multiply-add. One-click setup failed on the first real Windows run because `verify` compared regenerated meshes byte for byte. So:
+
+- `verify` compares a regenerated mesh with the written one structurally (`_tree_close` in `kit/pw_meshpatch.py`): the same counts, indices and every value that is not a float exactly; floats within `MESH_ATOL` (1e-6) plus two units in the last place of their own type; and a face whose normal sits exactly on a 45° tie (`TIE`) may take either UV projection. The noise measured between Windows x64 and macOS was at most 6.6e-16; a vertex moved by 0.1 mm is 1e-4.
+- A game folder patched on the PC is recognised by the record written at patch time (`installed.json` in the backup, `kit/platforms/loose.py`), not by a published hash list.
+- A new platform, or a new generated asset that `verify` regenerates, follows the same pattern: hash what is copied, compare structurally what is computed.
+
 ### Which build is on a headset
 
 With packs there is no fixed list of builds, so a file is recognised from the record of the build that made it:
@@ -165,8 +186,8 @@ The owner's decision: **guns belong in the gun case**, "the bolter and Magnum ne
 
 | Gun | In the case as | Model | Sound | Icon | Muzzle |
 |---|---|---|---|---|---|
-| Boltgun | "Boltgun", key `gun_boltgun`, pistol 23 | `kit/boltgun.obj`: the boltgun the pre-0.9 builds put on the pistol, 0.28 m | the bolter shot of those builds, as sound set SFX_07 | its own, drawn from its OBJ | where the default pistol has it (6 cm short of the barrel end) |
-| Magnum | "Magnum", key `gun_magnum`, pistol 24 | `kit/magnum.obj`: a big front-heavy scoped sidearm of our own design, 0.27 m (1.33 times the stock pistol), 440 triangles (`kit/magnum_export.py`): a long slab of an upper, a deep frame block under the barrel, a hand guard that closes a loop from that block to the foot of the grip, a boxy sight built onto the rear of the upper | its own three-part report (crack, low thump, short tail), synthesised in `kit/pw_gun.py`, as sound set SFX_08 | its own, drawn from its OBJ | moved to its own barrel end, 4.6 cm in front of the stock pistol's, on the stock barrel axis |
+| Boltgun | "Boltgun", key `gun_boltgun`, pistol 23 | `kit/boltgun_mk2.obj` (`kit/boltgun_export.py`): a short, square boltgun of our own design; its action is internal, so it has no slide and stays solid on purpose. (`kit/boltgun.obj`, the long first boltgun, is what `--legacy-pistol-swap` puts on the pistol.) | its own shot, synthesised in `kit/gun_sounds.py`, as sound set SFX_07, and its own reload, a public-domain recording | its own, drawn from its OBJ | where the default pistol has it |
+| Magnum | "Magnum", key `gun_magnum`, pistol 24 | `kit/magnum.obj` (`kit/magnum_export.py`): a big, blocky service pistol of our own design, about as long as the stock pistol, whose upper runs back on each shot | a public-domain recording of a pistol shot under a synthesised noise blast (`kit/gun_sounds.py`), as sound set SFX_08, and its own reload, a public-domain recording | its own, drawn from its OBJ | moved to its own barrel end, 6 mm in front of the stock pistol's, on the stock barrel axis |
 
 `python modkit/tools/preview_gun.py OUT_FOLDER [--game ORIGINAL.obb]` draws every gun from its OBJ with the kit's rasteriser: side on as in the case, from the player's eye, from above, and one sheet of all of them at one scale with the hand, the stock muzzle and the ammunition counter marked (with `--game`, the stock pistol's silhouette too, read from your own file), and each gun side on as a black shape.
 
@@ -176,7 +197,7 @@ The owner's decision: **guns belong in the gun case**, "the bolter and Magnum ne
 
 The gun case is filled from thirteen `GunSkinDatabase` objects, in order; the last is "Fantasy Pack". Each holds a list of `GunSkinUnlockData` objects (the key the save file uses, the title, the gun type, the prefab the player holds, the prefab the case displays, a default skin, an optional sprite) and the serialized lists the case actually reads (`guns`, `unlockData`). For each gun of the list the kit adds, in one block of new object ids:
 
-- a mesh: the default pistol's mesh object with the gun's OBJ in it, on the pistol's four bones (the `magazine` group on the magazine bone, so it drops on a reload; everything else on the body);
+- a mesh: the default pistol's mesh object with the gun's OBJ in it, on the pistol's four bones by OBJ group (`BONE_MAP` in `kit/pw_gun.py`: `magazine` on bone 0, so it drops on a reload; `slide` and `slide_dark` on bone 3, so they run back and forward on every shot; everything else on bone 2, the body; bone 1 is the trigger);
 - a copy of "Player Gun (Glock 22)" (124 objects, 24 scripts) and of "Display Glock (Inert)" (15 objects) under the gun's names. Only the mesh and bounds of the renderer differ, and, where the gun gives a muzzle point, the position of the two muzzle nodes (`BulletSpawn`, `TrueMuzzle`). So the gun handles, reloads and aims as the default pistol does;
 - an icon: a `Texture2D` "Gunkata_Icon_NAME" (256 × 256 RGBA32, pixels inline, no stream file) and a `Sprite` of it built like the default pistol's icon sprite. It is drawn from the gun's OBJ in the stock icons' flat style: a white side-on silhouette, muzzle to the right, on an opaque dark square (the two grey levels of the stock icons, nothing else of theirs);
 - a `GunSkinUnlockData` copied from the default pistol's: type Pistol, not unlockable (so it shows unlocked, as 59 of the 61 stock guns), tied to no achievement, the default pistol's default skin, its own icon.
@@ -184,6 +205,8 @@ The gun case is filled from thirteen `GunSkinDatabase` objects, in order; the la
 It then grows two stock objects: the last database gets the gun after its last gun (no stock gun changes its place in any list), and `GunParameters.defaultGunSounds` gets "this gun starts on this sound set". With 22 stock pistols and six to a page, the Boltgun is pistol 23 (page 4, slot 5) and the Magnum pistol 24 (page 4, slot 6).
 
 The sound: both hands' shot events go to one switch container, which picks a branch by the state of `PlayerWeaponSoundSet`. Six branches exist (SFX_01 to SFX_06), each some stock gun's default. The container also names SFX_07 to SFX_24 with no branch behind them. For each gun the kit creates one: a copy of the 47 items of the SFX_01 branch under new ids, playing sixteen new PCM samples (one trigger, five kicks, five booms, five tails: the game's own layering, 20 ms and 100 ms apart). The Boltgun takes SFX_07 and the Magnum SFX_08. Nothing a stock gun plays is changed.
+
+The shot is not the only sound keyed by that state. `Global.bnk` has 36 switch containers on `PlayerWeaponSoundSet`, and a gun of type Pistol reaches six of them: the shot switch, and under five switches on `PlayerWeaponType` (which pick a child per gun type) the Pistol child for **reload**, **melee hit** (the gun type's layer over the base impact), **melee swing**, **weapon swap** and the **deflection mod's hand impact**. Since 0.9.1 the kit points each kit gun's state of those five at exactly the node SFX_01 has there (no copy, no new media), so a kit gun reloads, hits, swings and swaps as the default pistol does. Kit 0.9.0 did not, and a headset found it: under Pistol the stock bank has the synth gun's reload and melee layers on SFX_07 and a drum gun's crash and kick on SFX_08's melee hit, and nothing on SFX_08's reload and swap, so the Magnum hit with a drum crash and reloaded in silence. The other 30 switches belong to other gun types (in four of them SFX_07 and SFX_08 are the sounds of the melee weapons Coffee Break and It's a Banana) and are never touched. The build proves this split from the bank before it changes anything (`sound_set_switches`: the 36 switches, which `PlayerWeaponType` switch picks which for Pistol, which events play them, each event id checked as the FNV-1 hash of its name); the evidence is pinned in the build description (`wwise.pistol_sound_switches`, `other_gun_shot_switches`, `sound_set_note`), the same on Quest and Steam.
 
 The selected gun is a saved choice keyed by the gun's key; no level names a gun.
 
@@ -195,28 +218,51 @@ The selected gun is a saved choice keyed by the gun's key; no level names a gun.
 - **Preview.** The case shows an instance of the gun's display prefab ("Display Boltgun (Inert)"), which carries the gun's own mesh, painted with its default skin.
 - **Icon.** `unlockableSprite` is shown only by the board that lists what an achievement just unlocked (`QueuedUnlocksUIController` → `UnlockableDisplay.ConfigureAsGunIcon`); the case itself shows the 3D display. 16 of the 61 stock guns carry one (the older pistols: `PW_Icons_BackGround_*`, 205 px cells of a 2048 atlas), 45 none. Ours carry their own, so they are complete where any stock pistol is, although that board will not list them (no achievement unlocks them).
 - **Skin.** Selecting a gun applies the player's chosen skin through the frame and base tints and the pattern; the mesh only says which faces take which (uv (0, 1) frame, anything else base through the pattern).
-- **Sound.** On every gun change the game sets `PlayerWeaponSoundSet` to the new gun's own saved or default state (`PlayerGunManager.SetGun` → `SetGunSound`). So picking the Boltgun sets SFX_07 and picking the stock pistol again sets its own SFX_01. The kit never changes a stock gun's row of `defaultGunSounds` and never changes a stock sound object: `verify` checks that every stock HIRC item is byte-identical and SFX_01 untouched. (Before 0.9.0 the default build pointed SFX_01's sound objects at the bolter samples; the 0.9.0 default leaves them stock.)
+- **Sound.** On every gun change the game sets `PlayerWeaponSoundSet` to the new gun's own saved or default state (`PlayerGunManager.SetGun` → `SetGunSound`). So picking the Boltgun sets SFX_07 and picking the stock pistol again sets its own SFX_01. The kit never changes a stock gun's row of `defaultGunSounds` and never changes what a stock gun plays: `verify` checks that every stock HIRC item is byte-identical except the switches the guns grow or point, that in those only the kit guns' states differ (each the gun's own branch or SFX_01's nodes), and that SFX_01 to SFX_06 are untouched. (Before 0.9.0 the default build pointed SFX_01's sound objects at the bolter samples; the 0.9.0 default leaves them stock.)
 
-### The Magnum's shot
+### Making a gun's sounds
 
-Synthesised from nothing but arithmetic (`synth_magnum`, seeded, numpy only): the boom layer is the crack (a sub-millisecond pulse, a broadband burst gone in 5 ms, a 500 to 2600 Hz bark, four quiet inharmonic steel partials), the kick layer the thump (150 to 50 Hz with a strong second harmonic), the tail layer one slap and a 60 ms wash. Five takes of each. Numbers, with the bolter (the one kit sound that has been played) beside them:
+**An assistant cannot hear.** Gun shots synthesised and approved by measurement alone (length, peaks, loudness, spectral centroid all matching a sound that had been played) were rejected in the headset as "really bad", twice. So:
 
-| | Magnum | Bolter |
+1. **Send every sound to the person as an audio file before it goes into a build**: a short sequence in rhythm, such as four shots, a reload, four shots, at the levels the game will play them (the layers summed with their delays, as in the table below). When there is a reference recording, also send an A/B file: reference, draft, reference, draft, at matched loudness. Build only what the person has approved by ear.
+2. **Measurement finds what differs; it never approves.** Use it to answer "why does the draft sound thin": the length, and the level of each octave band over time against the reference.
+3. **Where the sound comes from.** Only public-domain (CC0) recordings or the person's own, with the source and licence written beside the file (the header of `kit/gun_sounds.py` is the pattern), and nothing from Pistol Whip or any other game. A reference recording the person supplies to match is a target to compare with, never an ingredient.
+
+What made the rejected shots wrong, so the next one starts right:
+
+- **Too short.** A 0.34 s shot with a 5 ms burst read as a pop. A real pistol hangs for about a second: strong for about 0.3 s, a tail to about 1 s. The game's own tails ring for 7 s, so there is no need to end a shot by 0.4 s (`MAX_SHOT` in `gun_sounds.py` allows 1.25 s).
+- **A pitched sine thump reads as a drum**, and sustained pure sine partials meant as "metal" read as wind chimes.
+- **A gap of 20 ms before the blast is audible.** Start the body of the shot at once.
+- **What was accepted:** for a big pistol, a dense noise-only blast shaped per octave band over time (`MAGNUM_SHAPE`, `_magnum_blast`) under a recorded shot. Mechanical sounds (reloads) were accepted only as real recordings, cut and closed up; no synthesised reload was.
+
+### A gun's own sounds
+
+A gun may bring its own media for a switch the kit knows (`SLOTS` in `kit/pw_gun.py`): the shot always, the reload when its sound says so, `sound=dict(..., own={'reload': {'synth': 'NAME'}})`. The kit then copies the SFX_01 branch of that switch under new ids (the shot: its reserved ids; any other slot: `node_base(gun, slot)` and on, 64 per gun, and a parameter entry like SFX_01's node's), its Sounds play the gun's own PCM media, and the gun's state points at the copy. Wwise keeps playing it as it plays the stock branch: the delays, volumes, pitch, random containers and custom states of the copy are the stock ones. A synthesiser is a function `synth(layer, variant, channels, sample_rate)` that returns int16 samples shaped `(n, channels)`, registered in `SYNTHS` as `(function, durations or None, peaks or None)`. Every sample has to end in silence and have no DC (`verify` refuses one that does not); for a shot the durations and peaks are checked as well.
+
+| Slot | Stock SFX_01 branch | Layers the synthesiser is asked for |
 |---|---|---|
-| Whole shot, from the trigger | 0.34 s | 0.35 s |
-| Peak of each sample (trigger / kick / boom / tail), full scale 1.0 | 0.70 / 0.72 / 0.92 / 0.30 | 0.70 / 0.71 / 0.92 / 0.30 |
-| Level of the layers summed as the game times them, five takes | −10.9 to −12.2 dBFS RMS | −11.0 to −12.5 dBFS RMS |
-| The same, A-weighted | −16.3 to −17.5 dB | −15.7 to −17.1 dB |
-| Spectral centroid | 1.0 to 1.3 kHz | 1.9 to 2.5 kHz |
+| `shot` (switch 666154170) | 68393303: a switch on `GameState` (menu / gameplay), each a blend of the trigger and a switch on `AmmoState` (only `HasAmmo` is mapped: an empty gun plays no shot) over kick, boom and tail | `trigger` mono ×1 at once (−5 dB menu, −7 dB gameplay, −3 to 0 dB random); `kick` stereo ×5 and `boom` mono ×5 after 20 ms; `tail` stereo ×5 after 100 ms (the stock tails ring for about 7 s) |
+| `reload` (switch 381371464) | 603298613 "Reload_Pistol_Standard_Plus_3D", a blend at −6 dB, shared by SFX_01, 02, 03, 05, 06 and 13 | `reload` stereo ×5 (stock 0.34 to 0.42 s), played at once at −5 dB, **pitched −150 cents with ±100 cents random** (a sample sounds 0.5 to 2.5 semitones lower), +3 dB in gameplay; `reload3d` mono ×6 (stock 0.15 to 0.30 s), **0.3 s later**, at −8 dB, both muted when `WeaponMixState` is SFX_04 |
 
-No sample clips, none has DC, each ends in silence, and `verify` checks all of that on the file. The stock pistol's own samples are Wwise Vorbis and were not decoded here, so "as loud as the stock shot" rests on the bolter having the stock samples' places and levels, not on a measurement of the stock shot. Nobody has listened to the Magnum: the synthesis was judged by numbers only.
+All stock samples are 48 kHz; the gun's take the stock channel counts and rate. A reload is one event (`Play_Pistol_Reload_P`): no separate magazine-out, magazine-in or slide events and no left or right; the game plays it once per reload. So put the whole reload in the stereo `reload` sample and store it 150 cents sharp (the game plays it 150 cents down, ±100 at random); the kit's guns leave `reload3d` silent, because it starts 0.3 s later and the randomly pitched first sample would drift against it (`gun_sounds.py`). The new media count must keep DATA 16-byte aligned: when it is not a multiple of four, `BKHD` takes zero padding at its end, as Wwise pads its own headers (the stock `Init.bnk` carries 8 more zero bytes there). That padding has not yet been loaded by the game: no build so far needs it.
 
 ### Adding a gun
 
-1. Model it in the default pistol's mesh space (metres, +Z muzzle, +Y up; `kit/magnum_export.py` is the worked example and says where the hand, the barrel axis and the ammunition counter are). Keep it under 2.2 cm from the centre line, or it reaches the HUD beside the gun. Write the OBJ beside the kit's modules with groups `body`, `magazine`, `lumen`.
-2. Append an entry to `GUNS` in `kit/pw_gun.py`: the next `slot`, a new `key`, names, the OBJ, the muzzle point, the icon (`'render'`: its own, drawn from the OBJ; `'pistol'` or `None` are also understood), and a sound: a `PlayerWeaponSoundSet` state with no branch, a node id for it (the switch's parameter list has one spare, 558452882; after that the kit would have to add a parameter entry, which it does not do yet), and a synthesiser registered in `SYNTHS`.
-3. Add the OBJ to `KIT_SOURCES` in `gunkata_modkit.py`, to the frozen helper's data files (`app/helper/gunkata-modkit.spec`) and to the OBJ checks of `app/helper/build.sh` and `build.ps1`.
-4. `python modkit/tools/preview_gun.py OUT` and look at it. Build (the default), run `verify`, and record the new hashes in `known_builds.json`: `reference_builds.default` and `by_packs`, a `files` entry for the new default with its `kit_version` and `gun_layout`, and for Steam a `folder_builds` entry. Raise `KIT_VERSION`: a player's build without the new gun is then `older` and the app offers the update. `test_guns.py` checks the list, the fit in the hand, the icons and the hashes.
+0. **Start from a reference and get the look approved at the desk.** A gun modelled from a description alone came back from the headset as "lacklustre". Get a reference picture from the person, list its parts (the outline first, then the proportions as numbers: length, depth of the grip, where the slide ends), render your model side on beside it at the same angle (`python modkit/tools/preview_gun.py OUT`), and send the render to the person before anything is built. A round at the desk took minutes; a round through a headset install took an hour ([docs/worlds.md](../docs/worlds.md#working-from-a-reference)).
+1. Model it in the default pistol's mesh space (metres, +Z muzzle, +Y up). `kit/magnum_export.py` is the worked example; the constants at its top are fixed by the default pistol's prefab and `test_guns.py` checks a gun against them:
+   - the hand is at `GRIP`, so the grip has to be round it;
+   - the barrel axis is at `BARREL_Y`, and the **barrel crown is the frontmost point of the gun and sits on that axis** (the muzzle point in `GUNS` goes there);
+   - the ammunition counter floats at `AMMO`, behind the gun, facing the player: nothing of the upper may reach back over it;
+   - the HUD sits beside the gun: keep every point within 22 mm of the centre line (2.2 cm half width).
+   
+   **Decide which parts move.** The stock pistol mesh has four bones: 0 magazine, 1 trigger, 2 body, 3 slide (`BONE_MAP` in `kit/pw_gun.py`). An OBJ group `slide` or `slide_dark` goes on bone 3 and cycles on every shot with the game's own animation; `magazine` goes on bone 0 and drops on a reload; everything else is the body. A gun with everything on the body is a dead solid block in the hand. Let the fixed barrel run back inside the slide, so that it shows when the slide is back (the Magnum's barrel tube does). A gun whose action is internal (the Boltgun) stays solid on purpose.
+   
+   **Colours are the player's skin.** The mesh only assigns each face to the frame tint (uv (0, 1)) or to the base tint through the pattern (any other uv); see "The guns" above. Write the OBJ beside the kit's modules with groups from `body`, `magazine`, `lumen`, `slide`, `slide_dark`.
+2. Append an entry to `GUNS` in `kit/pw_gun.py`: the next `slot`, a new `key`, names, the OBJ, the muzzle point, the icon (`'render'`: its own, drawn from the OBJ; `'pistol'` or `None` are also understood), and a sound: a `PlayerWeaponSoundSet` state with no branch, a node id for it (the switch's parameter list has one spare, 558452882; after that the kit would have to add a parameter entry, which it does not do yet), and a synthesiser registered in `SYNTHS`; optionally `own` (above) for its own reload. Its states of the other switches a pistol reaches are pointed at what SFX_01 plays there by the build itself (`add_pistol_sound_sets`). **Go through that path and nothing else.** A state is the gun's sound everywhere `PlayerWeaponSoundSet` is read, not only for the shot: a gun given a state with only the shot switch filled reloads, swaps and hits with whatever stock weapon owns that state (0.9.0, heard in a headset: a drum-kit crash on every melee hit, a silent reload). Never touch the other 30 switches: they belong to other gun types, and SFX_07 and SFX_08 are two stock melee weapons' sounds there. `test_guns.py` (`SoundSwitches`) checks the split for every gun of the list; keep it passing.
+3. Add the OBJ, and any recording the sound uses, to `KIT_SOURCES` in `gunkata_modkit.py`, to the frozen helper's data files (`app/helper/gunkata-modkit.spec`) and to the file checks of `app/helper/build.sh` and `build.ps1`.
+4. `python modkit/tools/preview_gun.py OUT` and look at it. Build (the default), run `verify`, and record the new hashes in `known_builds.json` with `python modkit/tools/reference_builds.py ORIGINAL --work DIR [--steam FOLDER] [--pack ID=PATH] --write`: it builds every reference build, verifies the default and writes `reference_builds.default` and `by_packs`, a `files` entry for the new default with its `kit_version` and `gun_layout`, and for Steam a `folder_builds` entry. Raise `KIT_VERSION`: a player's build without the new gun is then `older` and the app offers the update. `test_guns.py` checks the list, the fit in the hand, the icons and the hashes.
+
+**One recorded reference build per kit version.** `older` is decided by `kit_version`, so two recorded builds that carry the same version break it: during development every rebuild carried the same version, and the "older builds" logic misjudged installed builds until the intermediate entries were taken out of `known_builds.json`. `reference_builds.py --write` appends a `files` and a `folder_builds` entry for every new hash and never removes one. So run it with `--write` once, on the build you release; for anything after that, raise `KIT_VERSION` first, or delete the entries of the build it replaces (same `kit_version`, a hash no player has) by hand.
 
 A gun's object ids and sound-bank ids depend on its `slot` alone, so adding a gun moves nothing of the guns before it. A gun is always a Pistol: the gun type is an enum in the game's code.
 
@@ -226,14 +272,39 @@ None of this can be decided on a desk:
 
 - **New sound-bank items.** The played 0.7/0.8 build (now `--legacy-pistol-swap`) only repointed existing sound objects; the 0.9.0 default adds 47 items per gun and children to the pistol switch. If the engine rejects the bank, all sound effects may be missing.
 - **The state entry of SFX_08.** For SFX_07 the switch already named a node; for SFX_08 the kit writes the node into an empty state entry. One more kind of edit than the Boltgun needs.
-- **SFX_07 and SFX_08 are not free states.** They are the default sounds of two melee weapons and the selectable "Gun Sound 07" and "08". Anything that fires a pistol shot in those states now plays the bolter or the Magnum where the game was silent.
+- **SFX_07 and SFX_08 are not free states.** They are the default sounds of two melee weapons (Coffee Break, It's a Banana) and the selectable "Gun Sound 07" and "08". The kit changes them only where a pistol reaches: there anything in those states now plays the bolter or the Magnum shot and the default pistol's reload, swing, swap and (no) melee layer, where the stock bank had the synth gun's and a drum gun's leftovers or silence. No stock pistol defaults to either state.
+- **A gun type for the kit guns.** That a kit gun's reload, swing, hit and swap go through the Pistol child rests on the game setting `PlayerWeaponType` from the gun's type (Pistol, as the Glock 22 it is copied from); read from the bank and the data, not seen in the code.
 - **Choosing another sound.** A pistol may select six sounds. Once another is chosen for a kit gun, its own cannot be picked again in the case.
 - **An existing save** has no record of the new keys. Expected to be cosmetic (no "new" marker).
 - **The cloned player prefab.** Its 24 scripts are the default pistol's with same-prefab references remapped by a pinned scan, not field by field.
-- **The Magnum's moved muzzle points.** The Boltgun's are where the pistol's are; the Magnum's are 4.6 cm further forward. Whether shots, flash and aim still line up is seen only in the headset.
+- **The Magnum's moved muzzle points.** The Boltgun's are where the pistol's are; the Magnum's are 6 mm further forward. Whether shots, flash and aim still line up is seen only in the headset.
 - **The icons.** A `Texture2D` and `Sprite` of the kit's own are new kinds of object for the kit (written with the stock types' layouts and read back on the desktop). The achievement board that shows such a sprite will not list our guns, so they may never be seen.
 - **Skins** on a kit gun, and other menus that list guns.
 - **The model in the hand:** size, whether the sight housing is in the way, whether the ammunition counter behind the upper is clear, how the hand guard sits round the controller, and what the two colour zones look like under real skins.
+
+## Menus on top (experimental, opt-in)
+
+**Why.** In a Gunkata level the obstacles are invisible and the level's scenery stands round them. When the player dies against an obstacle or pauses beside one, the game's death or pause menu (a world-space canvas about 6.3 m ahead) can be completely hidden by that scenery, and the player thinks the game froze (seen in a headset, twice). Scenery is made by code and cannot be put on another layer in data, and it cannot react to death or pause.
+
+**Parked.** This kit refuses `--menus-on-top`: the change below is written and was proven on a desk copy of the game data, but the accounting of its changed objects does not pass yet and nobody has seen it in a headset. What follows describes the work as it stands, for whoever finishes it.
+
+**What `--menus-on-top` changes** (`kit/pw_menus.py`; stock objects change, nothing is added). In `resources.assets`, for each of the rigs `OVRQuest1_`, `OVRQuest2_` and `OVRQuest3_VRCameraRig`, the overlay camera the rig already carries in its main camera's URP camera stack (`TrackingSpace/CenterEyeAnchor/OverlayCamera`): GameObject `m_IsActive` 0 → 1; Camera `m_Enabled` 0 → 1 and `m_CullingMask` 0x8000 → 0x80000000 (layer 31 alone; the main camera's mask 0x7FFFFFFF already leaves layer 31 out); its URP camera data `m_ClearDepth` (the int at byte 96) 0 → 1. In `level1`, `m_Layer` → 31 on the 325 GameObjects under the death, pause and soft-pause canvases that carry no Collider or Rigidbody; the 24 button triggers keep layer 5, so the laser pointer still hits them. The menus are then drawn after the world with depth cleared.
+
+**How it is pinned and checked.** The section `menus_on_top` of each build description holds the names it starts from (layer, URP script, the rigs the game may use on that build with the evidence, the three canvas paths) and what `modkit/tools/describe_menus.py` found from the original data by path and class: every camera of every possible rig, a verdict per rig (`overlay`: its overlay camera can be switched on; `draws`: it draws layer 31 already; `cannot`), every menu object that moves (with its old layer) or stays, and whether the feature applies. A build derives that again from the player's file and stops on any difference. The canvases move only when every possible rig draws layer 31 after the patch; a description that says otherwise is refused (`plan`), and the build and `verify` check it on the data. `verify` accounts for each changed stock object exactly: a typetree object (GameObject, Camera) must round-trip byte for byte and differ in the named fields alone, from the named value to the named value; the URP camera data must differ in its four bytes at offset 96 alone. A menu object changed in a build without the option fails too.
+
+**Steam 1.6.0.3 does not get it** (`--menus-on-top` is refused). Its data has the same rigs, and the game's rig loader names nine of them; which one Steam uses depends on the PC's VR runtime, and no `Player.log` of a real run was available. The OpenXR rig's overlay camera is in no camera stack (its main camera's stack is empty) and its main camera leaves layer 31 out, so menus on layer 31 would be invisible there (Pico4 and PSVR2 are the same). So nothing of Steam changes.
+
+**Headset risks: unproven until played.** A headset test must check:
+
+1. Die on a pillar shell and on a duck-bar shell: the menu shows in front, and Retry and Exit work.
+2. Pause beside a shell; the soft pause; the settings pages of the pause menu.
+3. Stock levels: the menus look and work as before.
+4. No menu hanging over a fade on Restart or Back to main.
+5. Hands and the laser pointer draw under the menu (expected: they are scenery to the overlay camera).
+6. The main menu and song selection are unchanged.
+7. Frame rate: the overlay camera adds a pass while it is on.
+
+Also unproven: that a Quest never loads another rig than OVRQuest1, 2 or 3 (read from the rig names and one Quest 3 log, not from the game's code).
 
 ### Older builds and the update
 
@@ -263,7 +334,7 @@ packs/programs/
 examples/sentinels/   an example pack by a third party's rules: one enemy, 14 kB
 tools/                developer tools, never part of a build: export_packs.py (the kit's packs from its model code),
                       make_sentinels.py (the example pack), preview_pack.py (draw a pack without a game file),
-                      preview_gun.py (draw the kit's guns)
+                      preview_gun.py (draw the kit's guns), reference_builds.py (build and record the reference builds)
 test_cli.py           python3 -m unittest discover -s modkit -p 'test_*.py'. test_packs.py breaks a good pack in every
 test_packs.py         way the format forbids and needs no game file. With GUNKATA_ORIGINAL_OBB set, test_cli.py also
 test_guns.py          builds: the default build's hash, and the base with the example pack, built and verified;
@@ -281,4 +352,4 @@ Tested on a desktop, from source (kit 0.9.0): the default build (the gun case) o
 
 The frozen helper (`app/helper/build.sh`) carries the packs, both gun models and the build descriptions, and gives the same bytes: its default build is `reference_builds.default`, and with `--legacy-pistol-swap` it gives `57a87be0…`.
 
-Not tested in a headset: the gun case (the Boltgun and the Magnum as guns of their own, their sounds, their icons, their place in the case), the base alone, a single pack, and any build with a third pack. The 0.7 and 0.8 default (`--legacy-pistol-swap` now) is the only build that has been played on Quest. Steam has been run in a Windows VM, not played in a headset. Nobody has heard the Magnum's shot or held the Magnum.
+Played in a headset: the 0.7 and 0.8 default (`--legacy-pistol-swap` now) on Quest, and development builds of the gun case, which is how the first synthesised shots were rejected and the 0.9.0 melee, reload and swap sounds were found wrong. The Magnum's current shot and the recorded reloads were accepted by ear ("Making a gun's sounds"). Not played in a headset: the recorded reference builds themselves (desktop-verified, as `known_builds.json` says), the base alone, a single pack, and any build with a third pack. Steam has been run in a Windows VM, not played in a headset.

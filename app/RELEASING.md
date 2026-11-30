@@ -74,7 +74,25 @@ target/release/examples/real_device packs-sync
 - `--library` names the level library for that run only; the settings file is not written. With the real data folder, a level sent for a test leaves its song choice in `songs.json`, its ZIP in `builds/` and its pack in `packs/`: take them out afterwards (`remove-pack <sha256>` for the pack).
 - Read the sha256 of the game file back after every job (`adb shell sha256sum /sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb`), and end on the default build: `known_builds.json` lists it, so every copy of the app recognises it.
 - Timings on the owner's Mac and Quest 3: the default build from an unknown file 88 s; a send that adds a pack 73 to 92 s; the same send again 3 to 7 s; taking a pack out 75 to 120 s. The 1.5 GB copy is about 35 s of each.
-- The default build can be checked without a headset: `helper/dist/gunkata-modkit/gunkata-modkit build ORIGINAL OUT --work DIR` gives sha256 `d6332506…` (kit 0.9.0, the gun case; `57a87be0…` was the pistol-swap default of kits up to 0.8.0) in about 25 seconds, from the original 1.6.0.2 file.
+- The default build can be checked without a headset: `helper/dist/gunkata-modkit/gunkata-modkit build ORIGINAL OUT --work DIR` gives sha256 `547e0637…` (kit 0.9.1, the gun case; 0.9.0 gave `d6332506…`; `57a87be0…` was the pistol-swap default of kits up to 0.8.0) in about 25 seconds, from the original 1.6.0.2 file.
+
+## Before a release that touches setup
+
+Unit tests run on fakes: a made-up Steam library, a fake adb, a stand-in helper. Two failures of one-click setup on Windows passed every one of them and were found only by running the real installer against the real Steam game in a Windows virtual machine: the kit compared regenerated meshes byte for byte across platforms, and it replaced game files its own process still held open ([../modkit/README.md](../modkit/README.md), "The same input gives the same output" and "A game folder"). So before any release that changes setup, restore, the kit or the helper, run this end to end with the built installer, on each target the release changes (Steam on Windows; a headset for Quest, "Checking a release against a real headset" above):
+
+1. Install the new version **over the previous one**, as a player's update would.
+2. **Set up** on the original game files.
+3. **Install a level that brings its own pack**, so setup runs again with a third pack.
+4. **Put the original files back by hand** (on Steam, copy the originals over the patched ones: the state Steam's "Verify integrity of game files" leaves) and check that the app says "Steam restored your game files" and sets up again.
+5. **Restore** from the app.
+6. **Update from the previous kit**: set up with the previous version, install the new one, accept the update.
+7. **Finish with the originals verified**: every file the kit replaces hashes to the original.
+
+Also check the states with no way back: a build copied in by hand has no backup record, so the only answer is Steam's own "Verify integrity of game files". The app must offer that, not buttons that cannot work. Write down what was run and on what in "What was checked for Windows" below.
+
+## Keep release material somewhere durable
+
+Everything a release needs (the staged installers and update files, `latest.json` and its pieces, notes, logs, the hashes you will compare against) lives in the checkout or another folder that survives a reboot, never only in a temporary or scratch folder. A reboot emptied such a folder half way through one release; it was finished only because a copy had been kept elsewhere. The scripts write into `app/target/release/dist/` for this reason: keep it until the release is published and checked.
 
 ## The remote config
 

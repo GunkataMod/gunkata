@@ -35,6 +35,10 @@ MODKIT_SHELL_STYLES = {'emperor': 'basilica'}
 MODKIT_PERCH_STYLES = {'emperor': 'reliquary'}
 # The beat index of a bar line in each chart, for Chart.thinned: which cues are downbeats.
 DOWNBEATS = {'derezzed': 2, 'genesis': 3, 'emperor': 0}
+ENDS = {}                            # key -> seconds where a level ends before its recording does (Level.ends)
+# key -> ((check, name pattern, reason), ...): findings of tools/check_world.py a level makes on purpose
+# (Level.checks_allow; docs/worlds.md, "Checking the world"). Empty for the example levels.
+WORLD_ALLOW = {}
 
 # The shared vocabulary, each phrase eight beats unless noted. They are shapes the
 # built-in charts return to: one thing moves at a time, heavy enemies get air,
