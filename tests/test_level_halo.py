@@ -1,0 +1,499 @@
+import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
+from io import BytesIO
+from itertools import combinations
+import json
+from math import atan2, cos, dist, radians, sin
+import unittest
+from zipfile import ZipFile
+
+from test_export import ogg_identification_fixture
+from gunkata.export import build_scene
+from gunkata.scenes import SONGS, song_scene
+
+KEY = 'halo'
+FULL = 238.336           # the recording's length: the chart is written to the whole song and builds at no other
+DURATION = FULL
+REACH = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+# The body of each kind in the level's own pack, as the player sees it: (width, feet, top) in metres. Arms and guns
+# are left out; a guard's is its shield. Measured on the pack's meshes (tools/enemy_models.py).
+BODY = {'Normal': (.65, 0.0, 1.57), 'Tough': (1.08, 0.0, 2.49), 'ChuckNorris': (1.19, 0.0, 2.24), 'Shield': (1.0, 0.0, 2.09),
+        'Mounted Enemy': (1.5, 0.0, 2.26), 'FlyingBomb': (.5, 0.0, .5)}
+
+
+def bunches(chart, step=.05, fog=17.0, eye=1.65):
+    """Enemies bunched as the player sees them, by kind: {kind: [(seconds, seconds), ...]} (when each of a pair is due).
+
+    Every enemy is followed from the moment it appears (its sequence's own run or drop) to the moment it is dealt
+    with, and drawn as a rectangle the size of its body on the player's view. `covered`: a shooter a quarter or more
+    behind somebody who is dealt with later, on the moment it is due. `shooters`, `guards`, `guard and shooter`: a
+    pair overlapping by a quarter of the smaller for a quarter second or more. `crowd`: four or more inside a cone of
+    fifteen degrees for a quarter second. `same spot`: two within two metres of each other.
+    """
+    from gunkata.sequences import load
+    moves = {}
+    for sequence in load():
+        steps, ends = [], []
+        for action in sequence['enemySequence']:
+            own = action['properties']
+            start, length = float(own.get('SequenceStartTime', 0)), float(own.get('Duration', 0))
+            ends.append(start + length)
+            if action['enemyAction'] == 'EnemyActionMove':
+                point = lambda key: [float(v) for v in own.get(key, '0,0,0').split(',')]
+                steps.append((start, length, point('LocalStartingPoint'), point('LocalEndingPoint' if 'LocalEndingPoint' in own else 'destinationPoint')))
+        steps.sort()
+        # An enemy is at its place on its cue: a rider that far into its gallop, anybody else at the end of the first
+        # run or drop (1.25 s for a runner and a guard; a pop-in does not move).
+        lead = float(sequence.get('playerActionLerp', 0)) * max(ends, default=0) if sequence['name'].startswith('Gallop') \
+            else steps[0][0] + steps[0][1] if steps else 0.0
+        moves[sequence['name']] = (steps, lead)
+
+    def pose(steps, seconds):
+        at = [0.0, 0.0, 0.0]
+        for start, length, first, last in steps:
+            if start > seconds:
+                break
+            part = min(1.0, (seconds - start) / length) if length > 0 else 1.0
+            at = [a + (b - a) * part for a, b in zip(first, last)]
+            if part < 1:
+                break
+        return at
+
+    foes = []
+    for cue, row in sorted(chart.rows.items()):
+        for target, act in zip(row['targets'], row.get('acts', ())):
+            col, level = (int(v) for v in target['placement'].split(','))
+            offset = [float(v) for v in target['enemyOffset'].split(',')]
+            steps, lead = moves[target['enemySequence']]
+            foes.append({'kind': target['enemyType'], 'cue': cue, 'due': act[0], 'from': cue - lead, 'steps': steps, 'lead': lead,
+                         'yaw': 2 * atan2(offset[4], offset[6]),
+                         'at': (col * 3 + offset[0], level * 4 + offset[1], cue * 3 + REACH[target['distance']] + offset[2])})
+    foes.sort(key=lambda foe: foe['from'])
+
+    def seen(foe, at):
+        """(left, right, bottom, top) on the view, distance ahead and the feet, or None when it is not in view."""
+        now, rest = pose(foe['steps'], at - foe['from']), pose(foe['steps'], foe['lead'])
+        dx, dy, dz = (a - b for a, b in zip(now, rest))
+        x = foe['at'][0] + cos(foe['yaw']) * dx + sin(foe['yaw']) * dz
+        y = foe['at'][1] + dy
+        z = foe['at'][2] - sin(foe['yaw']) * dx + cos(foe['yaw']) * dz
+        ahead = z - 3 * at
+        if not .8 <= ahead <= fog:
+            return None
+        width, low, top = BODY[foe['kind']]
+        low = top - .5 if foe['kind'] == 'FlyingBomb' else low
+        return ((x - width / 2) / ahead, (x + width / 2) / ahead, (y + low - eye) / ahead, (y + top - eye) / ahead, ahead, (x, y, z))
+
+    def overlap(a, b, of=None):
+        wide, high = min(a[1], b[1]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[2], b[2])
+        if wide <= 0 or high <= 0:
+            return 0.0
+        area = lambda r: (r[1] - r[0]) * (r[3] - r[2])
+        return wide * high / (area(of) if of else min(area(a), area(b)))
+
+    held, crowds, spots = {}, {}, set()
+    first = 0
+    for tick in range(int(chart.duration / step)):
+        at = tick * step
+        while first < len(foes) and foes[first]['due'] < at - 6:
+            first += 1
+        live = [(index, view) for index, view in ((i, seen(foes[i], at)) for i in range(first, len(foes))
+                                                    if foes[i]['from'] <= at <= foes[i]['due'] + .05) if view]
+        for (i, a), (j, b) in combinations(live, 2):
+            if overlap(a, b) >= .25:
+                held[(i, j)] = held.get((i, j), 0) + step
+            if 'Shield' not in (foes[i]['kind'], foes[j]['kind']) and dist(a[5], b[5]) < 2.0:
+                spots.add((i, j))
+        rays = [(index, (((v[0] + v[1]) / 2), ((v[2] + v[3]) / 2))) for index, v in live]
+        for index, (x, y) in rays:
+            near = frozenset(j for j, (u, v) in rays
+                             if (x * u + y * v + 1) / ((x * x + y * y + 1) * (u * u + v * v + 1)) ** .5 >= cos(radians(15)))
+            if len(near) >= 4:
+                crowds[near] = crowds.get(near, 0) + step
+    found = {'covered': [], 'shooters': [], 'guards': [], 'guard and shooter': [], 'crowd': [], 'same spot': []}
+    pair = lambda i, j: (round(foes[i]['due'], 2), round(foes[j]['due'], 2))
+    for (i, j), seconds in held.items():
+        if seconds >= .25 - 1e-6:
+            guards = (foes[i]['kind'] == 'Shield') + (foes[j]['kind'] == 'Shield')
+            found[('shooters', 'guard and shooter', 'guards')[guards]].append(pair(i, j))
+    for i, foe in enumerate(foes):
+        if foe['kind'] in ('Shield', 'Mounted Enemy', 'FlyingBomb'):
+            continue
+        own = seen(foe, foe['due'])
+        for j, other in enumerate(foes):
+            later = other['cue'] > foe['due'] if other['kind'] == 'Shield' else other['due'] > foe['due'] + 1e-6
+            if own and j != i and later and other['from'] <= foe['due']:
+                view = seen(other, foe['due'])
+                if view and view[4] <= own[4] + .3 and overlap(own, view, of=own) >= .25:
+                    found['covered'].append(pair(i, j))
+    found['crowd'] = [tuple(sorted(round(foes[i]['due'], 2) for i in group)) for group, seconds in crowds.items() if seconds >= .25 - 1e-6]
+    found['same spot'] = [pair(i, j) for i, j in sorted(spots)]
+    return found
+
+
+class HaloLevelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from gunkata.levels import halo, halo_chart, halo_places, halo_stage
+        cls.halo, cls.places, cls.stage_kit = halo, halo_places, halo_stage
+        cls.chart = halo_chart.halo_chart(FULL)
+        cls.bars = halo_chart.BARS
+        cls.what = halo.plan(cls.chart)
+        cls.where = cls.what['where']
+        cls.world = halo.world_of(cls.chart, modkit=True)
+        cls.stage = song_scene(KEY, FULL, modkit=True)[1]
+
+    def t(self, bar, beat=1.0):
+        return self.chart.time(self.chart.bar(bar, beat))
+
+    def bar_of(self, seconds):
+        return int(self.chart.beat_at(seconds) // 4) + 1
+
+    def enemies(self):
+        """(row seconds, x, y, z, target) of every enemy, where it stands when it appears."""
+        for seconds, row in self.chart.rows.items():
+            for target in row['targets']:
+                col, level = (int(v) for v in target['placement'].split(','))
+                offset = [float(v) for v in target['enemyOffset'].split(',')]
+                yield seconds, col * 3 + offset[0], level * 4 + offset[1], seconds * 3 + REACH[target['distance']] + offset[2], target
+
+    def spans(self, name):
+        """Bounds of a model in its own frame: ((min x, y, z), (max x, y, z))."""
+        points = [point for _, triangle in self.world.models[name].world_triangles() for point in triangle]
+        return tuple(min(p[i] for p in points) for i in range(3)), tuple(max(p[i] for p in points) for i in range(3))
+
+    def test_every_difficulty_builds_for_both_games(self):
+        for modkit in (False, True):
+            for difficulty in ('Hard', 'Normal', 'Easy'):
+                with self.subTest(modkit=modkit, difficulty=difficulty):
+                    draft, stage, _ = song_scene(KEY, DURATION, modkit=modkit, difficulty=difficulty)
+                    scene = build_scene(draft, title=SONGS[KEY][0], artist=SONGS[KEY][1],
+                                        audio=ogg_identification_fixture(DURATION), stage=stage)
+                    with ZipFile(BytesIO(scene)) as archive:
+                        level = json.loads(archive.read('level.pw'))
+                        self.assertEqual(level['sceneDisplayName'], SONGS[KEY][0])
+                        self.assertIsInstance(level['previewTime'], int)
+                        self.assertEqual(level['obstacleSet'], 'Hidden' if modkit else 'Rocks')
+                        art = json.loads(archive.read(level['sharedLevelArt']))
+                    for ranges in ('staticCullingRanges', 'dynamicCullingRanges'):
+                        self.assertTrue(all(group['members'] for group in art[ranges]))
+
+    # ---- the chart
+    def test_the_chart_has_no_problems_and_is_balanced(self):
+        _, problems = self.chart.report()
+        self.assertEqual(problems, [])
+        _, flags = self.chart.workout()
+        self.assertEqual(flags, [])
+
+    def test_the_bar_before_each_jump_holds_no_enemy(self):
+        # Bars 20, 36, 68, 108, 114, 116 and 132 come before the strings, the drums, the drop, the roll, the hit,
+        # the return and the last drop (tools/listen.py). Obstacles are allowed there; enemies and strikes are not.
+        busy = {self.bar_of(hit[0] + 1e-3) for hit in self.chart.hits}
+        for bar in (20, 36, 68, 108, 114, 116, 132):
+            self.assertNotIn(bar, busy, f'bar {bar}')
+
+    def test_nobody_is_shot_while_there_is_nothing_to_hear(self):
+        # The chant (to bar 20) and the hush (bars 101 to 108) have no drums and no notes strong enough to shoot on.
+        for hit in self.chart.hits:
+            bar = self.bar_of(hit[0] + 1e-3)
+            self.assertFalse(bar <= 20 or 101 <= bar <= 108, f'{hit[0]:.2f}s')
+
+    def test_each_drop_lands_on_a_guard_for_each_hand(self):
+        for name in ('break', 'drop', 'hit', 'last'):
+            at = self.t(self.bars[name])
+            guards = [hit for hit in self.chart.hits if hit[1] == 's' and abs(hit[0] - at) < .02]
+            self.assertEqual(len(guards), 2, name)
+
+    def test_opposite_leans_are_never_closer_than_the_built_in_charts_allow(self):
+        leans = []
+        for seconds, row in sorted(self.chart.rows.items()):
+            sides = {o['placement'] for o in row['obstacles'] if o['type'] == 'Sidestep'}
+            if len(sides) == 1:
+                leans.append((seconds, sides.pop()))
+        for (a, left), (b, right) in zip(leans, leans[1:]):
+            if left != right:
+                self.assertGreaterEqual(b - a, .46)
+
+    def test_the_body_and_the_hands_are_never_idle_for_six_seconds(self):
+        moments = sorted({round(hit[0], 2) for hit in self.chart.hits} |
+                         {round(s, 2) for s, row in self.chart.rows.items() if row['obstacles'] or row.get('dynamic')})
+        self.assertLess(moments[0], 6.0)
+        self.assertLess(max(b - a for a, b in zip(moments, moments[1:])), 6.0)
+
+    def test_it_works_the_body_at_least_as_hard_as_the_hotel(self):
+        # Hotel After Hours, the favourite on the body: 21.4 strikes a minute over the song, 1.5 squats, 5.9 leans.
+        minutes = FULL / 60
+        strikes = sum(hit[1] == 's' for hit in self.chart.hits)
+        self.assertGreaterEqual(strikes / minutes, 21.4)
+        run, longest = 0, 0
+        for hit in sorted(self.chart.hits):
+            run = run + 1 if hit[1] == 's' else 0
+            longest = max(longest, run)
+        self.assertLessEqual(longest, 4)                          # a run of strikes is four at most (two of them a pair)
+
+    def test_the_song_ends_on_a_heavy_and_then_a_guard_for_each_hand_on_the_last_kick(self):
+        hits = sorted(self.chart.hits)
+        self.assertEqual([hit[1] for hit in hits[-3:]], ['c', 's', 's'])
+        self.assertAlmostEqual(hits[-1][0], hits[-2][0], places=3)
+        self.assertGreater(FULL - hits[-1][0], 7.0)
+
+    def test_nobody_is_bunched_on_top_of_anybody_else(self):
+        # The first headset run: "a few too many enemies bunched up on top of each other". Measured from the eye, with
+        # the pack's own body widths (a guard's shield is a metre across), against the three example levels, which
+        # were played and liked: the Basilica is the densest of them in every kind below.
+        found = bunches(self.chart)
+        minutes = FULL / 60
+        # Nobody the player must shoot is behind a guard who is still coming, or behind anybody due later (take 2
+        # had thirty: a shooter in the centre, or on a guard's own side, one beat before that guard arrives).
+        self.assertEqual(found['covered'], [])
+        self.assertEqual(found['shooters'], [])                   # no two shooters over one another
+        self.assertEqual(found['crowd'], [])                      # never four in one fifteen-degree cone
+        self.assertEqual(found['same spot'], [])                  # nobody arrives where somebody still stands
+        # A guard that runs in behind another on the same side: at most 2.0 a minute (the hotel).
+        self.assertLessEqual(len(found['guards']) / minutes, 2.05, found['guards'])
+        # A shooter hidden by the guard before it until that guard is struck: at most 5.3 a minute (the Basilica).
+        self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
+
+    # ---- where enemies come from
+    def test_every_raised_enemy_and_every_one_off_the_bridge_stands_on_a_pad(self):
+        pads = [tuple(float(v) for v in member['point'].split(',')[:3]) for member in self.world.static
+                if member['name'] in ('RingGravPad', 'RingFloatPad')]
+        asked = [(x, y, z) for _, x, y, z, target in self.enemies()
+                 if abs(y) > .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy', 'Shield')]
+        self.assertGreater(len(asked), 40)
+        for x, y, z in asked:
+            self.assertTrue(any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for a, b, c in pads), (x, y, z))
+        self.assertEqual(self.chart.perches, [])                  # the level stands its own pads: nothing is left to perches.py
+
+    def test_nobody_stands_or_runs_on_thin_air_over_the_shaft(self):
+        # Between the ledge and the far door the only floor is the bridge (2.3 m either side) and the island.
+        ledge, far = self.where['ledge'], self.where['far_door']
+        pads = {(round(x, 1), round(z, 1)) for x, y, z in self.chart.pads}
+        for seconds, x, y, z, target in self.enemies():
+            if not ledge + 1 < z < far - 1 or target['enemyType'] in ('FlyingBomb', 'Mounted Enemy', 'Shield') or y > .5:
+                continue
+            on_island = abs(z - self.where['island']) < 6 and -11 < x < 2.6
+            if abs(x) > self.places.BRIDGE_HALF and not on_island:
+                self.assertIn((round(x, 1), round(z, 1)), pads, f'{seconds:.2f}s')
+                self.assertTrue(target['enemySequence'].startswith('BeatSpawn'), f'{seconds:.2f}s runs in over the shaft')
+
+    def test_the_gates_are_open_before_anyone_beyond_them_is_seen(self):
+        for name, gate_z, opens in self.what['gates']:
+            for seconds, x, y, z, target in self.enemies():
+                if z > gate_z and seconds < opens + 1.2:
+                    # Standing beyond a gate that is still shut: only if the gate is still out of sight in the fog.
+                    self.assertGreater(gate_z - seconds * 3, 17.0, f'{name} {seconds:.2f}s')
+            self.assertLess(opens + 1.2, gate_z / 3 - .2, name)   # and open before the player is at it
+
+    def test_a_carrier_is_over_whoever_drops_from_it_and_gone_before_the_player_is_under_it(self):
+        self.assertEqual(sorted(self.chart.bays), [1, 2, 4])
+        for number, passengers in self.chart.bays.items():
+            middle = sum(z for _, _, z in passengers) / len(passengers)
+            for appears, x, z in passengers:
+                self.assertLessEqual(abs(x), 3.0)
+                self.assertLess(abs(z - middle), 4.5)             # inside the length of its bays
+
+    def test_whoever_drops_from_the_walker_lands_under_it(self):
+        path = self.what['walker']
+        self.assertEqual(len(self.chart.belly), 3)
+        for appears, x, z in self.chart.belly:
+            _, middle, _ = self.stage_kit.walker_at(path, appears)
+            self.assertLess(abs(z - middle), 9.0, f'{appears:.2f}s')
+            self.assertLessEqual(abs(x), 3.0)
+
+    # ---- the walker
+    def test_the_walker_never_puts_a_foot_in_the_lane_near_the_player(self):
+        path = self.what['walker']
+        at = path[0][0]
+        while at < path[-1][0]:
+            for x, z in self.stage_kit.walker_feet(path, at):
+                ahead = z - at * 3
+                if abs(x) < 4.6:                                  # a foot is three and a half metres across
+                    self.assertGreater(ahead, 12.0, f'{at:.2f}s')
+            at += .05
+
+    def test_the_player_passes_under_the_walker_from_tail_to_head(self):
+        path = self.what['walker']
+        start, end = self.t(self.bars['last']), self.t(self.bars['out'])
+        _, tail, _ = self.stage_kit.walker_at(path, start)
+        _, head, _ = self.stage_kit.walker_at(path, end)
+        self.assertAlmostEqual(tail - start * 3, 8.0, delta=.5)
+        self.assertAlmostEqual(head - end * 3, -8.5, delta=.5)
+        at = start
+        while at < end:
+            x, _, yaw = self.stage_kit.walker_at(path, at)
+            self.assertEqual((x, yaw), (0.0, 0))
+            self.assertTrue(all(abs(fx) > 7.0 for fx, _ in self.stage_kit.walker_feet(path, at)))
+            at += .25
+
+    def test_the_walkers_beams_have_an_obstacle_rising_inside_each(self):
+        self.assertEqual((len(self.chart.beams), len(self.chart.lances), len(self.chart.volleys)), (1, 1, 1))
+        for at in [*self.chart.beams, *(at for at, _ in self.chart.lances), *self.chart.volleys]:
+            self.assertIn(round(at, 5), self.chart.prop_rows)     # kept at every difficulty
+        for at in [*self.chart.beams, *(at for at, _ in self.chart.lances)]:
+            self.assertIsNotNone(self.stage_kit.walker_at(self.what['walker'], at))
+        piers = [float(member['point'].split(',')[2]) for member in self.world.static if member['name'] == 'ShellPiersRing']
+        for at in [*self.chart.beams, *self.chart.volleys]:
+            self.assertTrue(any(abs(z - (at * 3 + .5)) < .01 for z in piers))
+
+    # ---- the world
+    def test_every_ordinary_obstacle_has_a_shell_in_the_style_of_its_place(self):
+        shells = {}
+        for member in self.world.static:
+            if member['name'].startswith('ShellRing'):
+                x, _, z = (float(v) for v in member['point'].split(',')[:3])
+                shells[(round(x, 3), round(z, 2))] = member['name']
+        count = 0
+        for row in self.chart.beat_data():
+            for obstacle in row['obstacles']:
+                count += 1
+                z = round(float(row['time']) * 3 + .5, 2)
+                found = [name for (x, at), name in shells.items() if abs(at - z) < .02]
+                self.assertTrue(found, row['time'])
+                self.assertIn(self.places.shell_style(self.where, z), found[0], row['time'])
+        self.assertEqual(count, len(shells))
+        self.assertEqual({name[9:].rstrip('LimboShortTallPillar') for name in shells.values()}, {'Wreck', 'Cov', 'Fore', 'Ice'})
+        for style in ('Wreck', 'Cov', 'Fore', 'Ice'):
+            # The Gunkata build: up to its height a pillar's shell is the collider (0.75 m square, relief 12 mm proud at
+            # most); a bar's beam and posts are the collider's, and what is added is above the beam or beyond the posts.
+            points = [p for _, tri in self.world.models[f'ShellRing{style}Pillar'].world_triangles() for p in tri if p[1] < 3.99]
+            for axis in (0, 2):
+                self.assertAlmostEqual(max(p[axis] for p in points) - min(p[axis] for p in points), .75, delta=.03, msg=style)
+            points = [p for _, tri in self.world.models[f'ShellRing{style}LimboShort'].world_triangles() for p in tri]
+            beam = [p for p in points if abs(p[0]) < 2.01 and p[1] < 2.12]
+            self.assertGreaterEqual(min(p[1] for p in points if abs(p[0]) < 1.24), 1.374, style)     # nothing hangs lower than the bar
+            self.assertAlmostEqual(max(p[2] for p in beam) - min(p[2] for p in beam), .75, delta=.03, msg=style)
+
+    def test_the_ring_runs_into_the_ground_ahead_and_touches_no_scenery(self):
+        # The ring rides twenty-four metres off. Seen in the headset: a band that stops in the air does not read as a
+        # ring, so wherever there is sky it runs down past the horizon into the ground. It is 6.4 m to either side at
+        # 5 m up and narrows below that to the lane's own width, where no scenery stands. Its short form, for the last
+        # metres before the gate in the cliff, stops at 12.6 m.
+        kit = self.stage_kit
+        for name, low_edge in (('RingArc', None), ('RingArcLast', None), ('RingArcShort', 12.4)):
+            ride = self.world.models[name].children[0]            # the band itself, in the frame that rides with the player
+            band = [p for shape in ride.shapes.values() for tri in shape.triangles for p in tri]
+            if low_edge is None:
+                self.assertLess(min(p[1] for p in band if p[2] > 0), -.3, name)       # into the ground, ahead
+                self.assertGreaterEqual(min(p[1] for p in band if p[2] < 0), 4.9, name)
+                for x, y, z in band:
+                    half = kit.ring_half_at(y) if z > 0 else None
+                    self.assertLessEqual(abs(x), (kit.RING_HALF if half is None else half) + .6, name)       # its rim is a tube
+            else:
+                self.assertGreaterEqual(min(p[1] for p in band), low_edge, name)
+                self.assertLessEqual(max(abs(p[0]) for p in band), kit.RING_HALF + .25, name)
+            self.assertGreaterEqual(min((p[1] - kit.RING_CENTRE) ** 2 + p[2] ** 2 for p in band) ** .5, kit.RING_RADIUS - 1.0, name)
+        self.assertNotIn('RingArcOver', self.world.models)        # it is whole over the walker: the walker is nearer
+        first, short, last = self.what['ring']
+        self.assertEqual([low for _, _, low in (first, short, last)], [True, False, True])
+        gate = self.where['door']
+        self.assertAlmostEqual(short[0], first[1])
+        # The short form takes over where the gate hides everything below its edge, and before the gate parts.
+        y, z, _ = kit.ring_points(False)[0]
+        ahead = gate - short[0] * 3
+        self.assertGreater((self.places.GATE_TOP - 1.65) / ahead, (y - 1.65) / z)
+        self.assertLess(short[0], dict((name, opens) for name, _, opens in self.what['gates'])['RingVaultGate'])
+        self.assertLessEqual(last[0], self.what['walker'][0][0])                 # there from the door of the control room
+        self.assertGreater(last[1], self.t(self.bars['end']))                    # to the end
+        outdoors = lambda z: z < gate - 3 or z > self.where['exit'] + 3
+        heights, clear = {}, 0
+        for member in self.world.static:
+            x, y, z = (float(v) for v in member['point'].split(',')[:3])
+            if not outdoors(z):
+                continue
+            if member['name'] not in heights:
+                low, high = self.spans(member['name'])
+                heights[member['name']] = (high[1], max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2])))
+            top, reach = heights[member['name']]
+            self.assertLess(y + top, 12.4, member['name'])        # under the short ring everywhere
+            if member['name'].startswith(('Shell', 'RingGravPad', 'RingFloatPad')) or 'Ground' in member['name']:
+                continue                                          # what the chart stands in the lane is in front of it
+            if abs(x) - reach < kit.RING_HALF:
+                self.assertLess(y + top, 4.9, member['name'])     # under the ring's broad part
+            if abs(x) - reach < 4.3:                              # and beside its foot: no point of it inside the band
+                clear += 1
+                for _, triangle in self.world.models[member['name']].world_triangles():
+                    for px, py, pz in triangle:
+                        half = kit.ring_half_at(y + py)
+                        self.assertTrue(half is None or abs(x + px) > half + .1, (member['name'], round(x + px, 2), round(y + py, 2)))
+        self.assertGreater(clear, 50)
+        for name in ('ShellRingWreckPillar', 'ShellRingCovPillar', 'ShellRingIcePillar'):
+            self.assertLess(self.spans(name)[1][1], 5.3, name)
+
+    def test_the_route_is_lined_every_eight_metres_on_both_sides(self):
+        # docs/worlds.md: something inside nine metres of the lane every six to eight metres, the whole way.
+        near = {-1: [], 1: []}
+        for member in self.world.static:
+            x, _, z = (float(v) for v in member['point'].split(',')[:3])
+            if member['name'].startswith(('Shell', 'RingGravPad', 'RingFloatPad')) or 'Ground' in member['name']:
+                continue
+            low, high = self.spans(member['name'])
+            reach = max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2]))
+            if abs(x) - reach < 9.0 and reach > 2.0 or x and abs(x) - reach < 9.0:
+                for side in ((-1,) if x < -.1 else (1,) if x > .1 else (-1, 1)):      # a thing astride the lane lines both sides
+                    near[side].append(z)
+        near[-1] += [at * 3 + 12.0 for at in self.what['lifeboats']]      # the lifeboats that come down and stay
+        near[-1].append(self.what['dropship']['z'])                       # the dropship sets down in the gap left for it
+        near[self.what['turret'][1]].append(self.what['turret'][0])       # and the turret's nest in its
+        for _, z, _ in self.what['gates']:                                # a gate's piers stand either side of the lane
+            near[-1].append(z)
+            near[1].append(z)
+        for z, side, _ in self.what['tanks']:                             # a hover tank fills its bay of the wall
+            near[side] += [z - 3.0, z + 3.0]
+        end = self.t(self.bars['end']) * 3
+        for side, marks in near.items():
+            marks = sorted(z for z in marks if 0 <= z <= end)
+            gaps = [(b - a, a) for a, b in zip([0.0, *marks], [*marks, end])]
+            self.assertLessEqual(max(gaps)[0], 9.0, f'side {side} at z {max(gaps)[1]:.0f}')
+
+    def test_no_stretch_of_the_song_goes_long_without_something_happening_in_the_world(self):
+        happen = {seconds for seconds, name in self.stage.events if name.startswith('Ring')}
+        for _, _, lands in self.what['tanks']:                             # each mortar shell that lands, and each
+            happen.update(lands)
+        for _, _, _, shots in self.what['escorts']:                        # sentinel's shot, is a moment of its own
+            happen.update(shots)
+        times = sorted(happen)
+        gaps = [(b - a, a) for a, b in zip([0.0, *times], [*times, self.t(self.bars['end'])])]
+        self.assertLess(max(gaps)[0], 6.0, f'{max(gaps)[1]:.1f}s')
+
+    def test_every_place_has_its_own_look_and_its_signature_moment_is_fired(self):
+        acts = [look for _, look in self.halo.FAMILY.acts]
+        self.assertEqual(len({look.main for look in acts}), len(acts))
+        fired = dict((name, seconds) for seconds, name in self.stage.events)
+        for signal, at in (('RingCruiserPasses', self.t(9) - 2.6), ('RingCarrier1Comes', None), ('RingVaultGateParts', self.t(51)),
+                           ('RingBridge0Lights', self.t(61) - .9), ('RingWake0Climbs', self.t(69)), ('RingFarGateParts', self.t(84)),
+                           ('RingHallWaveWakes', self.t(86, 2) - 1.9), ('RingHologramWakes', self.t(101)), ('RingWalkerComes', self.t(109)), ('RingEvacComes', self.t(157)),
+                           ('RingArcLastBreaks', self.t(165))):
+            self.assertIn(signal, fired)
+            if at is not None:
+                self.assertAlmostEqual(fired[signal], at, delta=.02, msg=signal)
+
+    def test_the_default_build_brings_its_own_enemies_and_the_stock_build_does_not(self):
+        from gunkata.scenes import LEVEL_PACKS
+        level = self.halo.LEVEL
+        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Covenant', 'Robots'))
+        self.assertEqual(LEVEL_PACKS[KEY], ('halo/packs/ringassault.covenant',))
+        self.assertEqual(self.stage.enemy_set, 'Covenant')
+        _, stage, _ = song_scene(KEY, FULL, modkit=False)
+        self.assertEqual(stage.enemy_set, 'Robots')
+
+    def test_every_moving_prop_wakes_before_its_event_and_has_a_model_of_its_own(self):
+        fired = {}
+        for seconds, name in self.stage.events:
+            if name.startswith('Ring'):
+                fired.setdefault(name, seconds)
+        placed = {}
+        for group in self.stage.art['dynamicCullingRanges']:
+            for member in group['members']:
+                self.assertNotIn(member['name'], placed)          # one firing reaches one listener: no model is placed twice
+                placed[member['name']] = group['range']
+        for signal, at in fired.items():
+            owners = [name for name in placed if signal.startswith(name)]
+            self.assertTrue(owners, signal)
+            key = max(owners, key=len)                            # RingCarJumpJumps is RingCarJump's, not RingCar's
+            lo, hi = (int(v) for v in placed[key].split(','))
+            self.assertLessEqual(lo, int(at * 3 // 16), key)
+            self.assertGreaterEqual(hi, int(at * 3 // 16), key)
+
+
+if __name__ == '__main__':
+    unittest.main()
