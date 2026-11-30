@@ -8,7 +8,7 @@
 # signature is made here:
 #
 #   1. download Gunkata-<version>-windows-x64-setup.exe and latest.json from the release;
-#   2. check the installer: a 64-bit Windows program, an NSIS installer, of this version, and the very file the
+#   2. check the installer: a Windows program, an NSIS installer, of this version, and the very file the
 #      workflow built (its sha256 is in the log of a successful run of that workflow);
 #   3. sign it with the updater key, for this version (`tauri signer sign --app-version`), as release.sh signs
 #      the macOS update file. The key is named by its path; its contents are never printed or copied;

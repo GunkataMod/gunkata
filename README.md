@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <b>Early release.</b> Mac (Apple silicon) and Meta Quest only for now; tested on Quest 3 with game version 1.6.0.2. Windows is not available yet.
+  <b>Early release.</b> Mac (Apple silicon) and Meta Quest; tested on Quest 3 with game version 1.6.0.2. There is an experimental Windows build that nobody has tried with a headset yet.
 </p>
 
 Gunkata is a desktop app that puts levels on your headset, a kit of enemies and effects it adds to your own copy of the game, and a level builder your AI assistant can drive. It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
@@ -46,7 +46,9 @@ Gunkata is a desktop app that puts levels on your headset, a kit of enemies and 
 2. **Plug in your Quest and set up once.** Gunkata adds its enemies, colours and effects to your own copy of the game, and keeps a backup.
 3. **Pick a level and send it.** Every level then just works.
 
-You need an Apple-silicon Mac, a Meta Quest in developer mode with a USB cable, and Pistol Whip 1.6.0.2 from the Meta Quest Store. The app gets each level's song from the level itself when its audio is cleared for sharing, and otherwise from your own copy.
+**Windows (experimental):** download `Gunkata-…-windows-x64-setup.exe` from the [latest release](https://github.com/mikecerisano/gunkata/releases/latest). The installer is not signed with a Windows certificate, so Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**. This build was made and tested on a build server and has not been tried by a person with a headset; if you try it, please [open an issue](https://github.com/mikecerisano/gunkata/issues) and say what worked and what did not.
+
+You need an Apple-silicon Mac (or, experimentally, a 64-bit Windows 10 or 11 PC), a Meta Quest in developer mode with a USB cable, and Pistol Whip 1.6.0.2 from the Meta Quest Store. The app gets each level's song from the level itself when its audio is cleared for sharing, and otherwise from your own copy.
 
 **Turning on developer mode.** In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app's first-run guide covers this, and [Meta's own guide](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup) has the details.
 
@@ -220,7 +222,7 @@ The builder checks a level at a desk before anyone puts a headset on. These are 
   <img src="docs/media/app-make.png" alt="The app's Make a level page, with the steps and a starter prompt filled in from two fields" width="49%">
 </p>
 
-**Download:** the Mac build (Apple silicon) is the [latest release](https://github.com/mikecerisano/gunkata/releases/latest). Windows and Linux builds have not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
+**Download:** the Mac build (Apple silicon) is the [latest release](https://github.com/mikecerisano/gunkata/releases/latest), which also has an experimental, untested Windows installer (see [Play the levels](#play-the-levels)). A Linux build has not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
 
 ## The mod kit and what it changes
 
@@ -273,7 +275,8 @@ Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest
 
 - **Steam (PC VR), first.** Not supported yet. The kit now builds and verifies a patch for the Steam build (1.6.0.3) on a desktop, but nobody has run it. If you own the game on Steam: a 5-minute read-only probe tells us whether your copy is the one described, and a half-hour test tells us whether it works. [docs/steam.md](docs/steam.md) has the status and the steps.
 - **Other platforms.** The app's checks are written for the Quest build only.
-- **The app on Windows and Linux.** It has only ever been built and run on a Mac.
+- **The app on Windows.** There is an experimental build, made and tested on a build server; nobody has used it with a headset. Try it and [report](https://github.com/mikecerisano/gunkata/issues) what worked and what did not.
+- **The app on Linux.** It has never been built there.
 - **More worlds and enemy sets.** How the worlds are built is in [docs/worlds.md](docs/worlds.md). A world travels inside its level, and so can its enemies, as an asset pack made with `python3 -m gunkata pack` ([docs/packs.md](docs/packs.md)).
 - **Playtests.** Headset reports on the example levels, with the game version and what felt off and where.
 
