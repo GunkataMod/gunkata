@@ -228,6 +228,23 @@ class CommandLine(unittest.TestCase):
         self.assertIn('headset', run('sequences', fake, out)[2]['message'])
         self.assertFalse(os.path.exists(out))
 
+    def test_tangents_do_not_depend_on_the_blas_or_the_memory_layout(self):
+        """The Windows helper built other bytes than the Mac one: the tangents went through the BLAS dot kernel, whose
+        rounding differs by CPU and, on x64, by the arrays' alignment. They are plain arithmetic now: the same input
+        at another address gives the same bytes, and the dot is the unfused left-to-right sum."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit'))
+        import numpy as np
+        import pw_meshpatch as pm
+        rng = np.random.default_rng(7)
+        P = rng.normal(size=(60, 3)); N = rng.normal(size=(60, 3)); N /= np.linalg.norm(N, axis=1)[:, None]
+        UV = rng.random(size=(60, 2)); I = rng.integers(0, 60, size=(80, 3))
+        first = pm.tangents(P, N, UV, I).astype('f4').tobytes()
+        for shift in (1, 3):
+            buffer = np.zeros(60 * 3 + shift); moved = buffer[shift:].reshape(60, 3); moved[:] = N
+            self.assertEqual(pm.tangents(P.copy(), moved, UV, I).astype('f4').tobytes(), first)
+        a, b = (0.1, -0.2, 0.3), (1e-3, 4.0, 2.7)
+        self.assertEqual(pm._dot3(a, b), (0.1 * 1e-3 + -0.2 * 4.0) + 0.3 * 2.7)
+
     def test_the_kit_source_names_no_machine(self):
         kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
         for name in sorted(name for name in os.listdir(kit) if os.path.isfile(os.path.join(kit, name))):

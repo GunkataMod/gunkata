@@ -17,6 +17,7 @@ Needs: UnityPy 1.25, numpy.   All commands take the big data.unity3d taken from 
   obb     <orig.obb> <new data.unity3d> <out.obb>           (byte-level splice, entry stays STORED, CRC fixed)
 """
 import sys, os, struct, time, hashlib, zlib, argparse
+import math
 import numpy as np
 
 FMT = {0: ('<f4', 4), 1: ('<f2', 2), 2: ('u1', 1), 3: ('i1', 1), 4: ('<u2', 2), 5: ('<i2', 2), 6: ('u1', 1), 7: ('i1', 1),
@@ -175,6 +176,19 @@ def read_obj(path, flip=True):
     return P, N, UV, I, G
 
 
+def _dot3(a, b):
+    """a . b of two 3-vectors as plain IEEE double arithmetic, left to right, never fused: the same bits on every
+    computer. `a @ b` goes through the BLAS dot kernel, which rounds differently from one platform to the next (and
+    on x64 OpenBLAS even with the arrays' alignment); the tangents of near-perpendicular vectors are cancellation
+    noise around 1e-17 that float32 keeps, so that changed the bytes of a build. On macOS (Accelerate) `a @ b` is
+    exactly this sum for every input tried, so the reference builds are unchanged."""
+    return (float(a[0]) * float(b[0]) + float(a[1]) * float(b[1])) + float(a[2]) * float(b[2])
+
+
+def _norm3(a):
+    return math.sqrt(_dot3(a, a))
+
+
 def tangents(P, N, UV, I):
     T = np.zeros((len(P), 3))
     uv = np.nan_to_num(UV)
@@ -186,10 +200,10 @@ def tangents(P, N, UV, I):
             T[a] += t; T[b] += t; T[c] += t
     out = np.zeros((len(P), 4)); out[:, 3] = -1
     for i in range(len(P)):
-        t = T[i] - N[i] * (N[i] @ T[i])
-        if np.linalg.norm(t) < 1e-9:
+        t = T[i] - N[i] * _dot3(N[i], T[i])
+        if _norm3(t) < 1e-9:
             t = np.cross(N[i], [0, 1, 0] if abs(N[i][1]) < 0.9 else [1, 0, 0])
-        out[i, :3] = t / np.linalg.norm(t)
+        out[i, :3] = t / _norm3(t)
     return out
 
 
