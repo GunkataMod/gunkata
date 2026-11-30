@@ -41,7 +41,7 @@ def refuse(code, message, status=2, **extra):
     sys.exit(status)
 
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'modkit', 'known_builds.json')) as file:
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'modkit', 'known_builds.json'), encoding='utf-8') as file:
     BUILTIN = [dict(id=entry['id'], version=entry['version'], sha256=entry['sha256'], name=entry['folder'].capitalize(), author='Gunkata',
                     provides={'enemy_sets': [entry['folder'].capitalize()], 'prop_materials': []}, builtin=True)
                for entry in json.load(file)['builtin_packs']]
@@ -108,14 +108,14 @@ while '--known-sha256' in args:
     del args[at:at + 2]
 command = args[0]
 if command == 'packs':
-    with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
+    with open(os.environ['FAKE_PATCHER_LOG'], 'a', encoding='utf-8', newline='\n') as log:
         log.write('packs ' + args[1] + '\n')
     if args[1] == 'validate':
         say(event='result', ok=True, packs=[read_pack(path) for path in args[2:]], pack_format=1, kit_version=KIT_VERSION)
     elif args[1] == 'list':
         wanted = args[args.index('--sha256') + 1] if '--sha256' in args else None
         try:
-            record = json.load(open(args[2] if args[2].endswith('.json') else args[2] + '.json'))
+            record = json.load(open(args[2] if args[2].endswith('.json') else args[2] + '.json', encoding='utf-8'))
             assert record.get('tool') == 'gunkata-modkit' and isinstance(record.get('output_sha256'), str)
         except (OSError, ValueError, AssertionError):
             refuse('no_description', f'{args[2]} is not the JSON this kit writes beside a build.')
@@ -130,7 +130,7 @@ if command == 'packs':
     sys.exit(0)
 packs = take_packs(args)
 extra = [pack for pack in (packs or []) if not pack['builtin']]
-with open(os.environ['FAKE_PATCHER_LOG'], 'a') as log:
+with open(os.environ['FAKE_PATCHER_LOG'], 'a', encoding='utf-8', newline='\n') as log:
     log.write(command + (' --gun-entry' if gun_entry else '') + (' --packs ' + ' '.join(pack['id'] for pack in extra) if extra else '') + '\n')
 if command == 'version':
     say(event='result', ok=True, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version=os.environ.get('FAKE_PATCHER_GAME', '1.6.0.2'),
@@ -141,14 +141,14 @@ if command == 'sequences':
     # The real helper reads the game file; this one checks it was given the stand-in original and
     # hands over the synthetic cache FAKE_PATCHER_SEQUENCES names. It records whether the input was there.
     body = open(source, 'rb').read() if os.path.isfile(source) else b''
-    with open(os.environ['FAKE_PATCHER_LOG'] + '.sequences', 'a') as log:
+    with open(os.environ['FAKE_PATCHER_LOG'] + '.sequences', 'a', encoding='utf-8', newline='\n') as log:
         log.write(source + '\n')
     if not body.startswith(b'ORIGINAL') or (MARKER in body and sha(body) not in known):
         say(event='result', ok=False, code='not_original', message='This is neither the original Pistol Whip 1.6.0.2 game file nor a file Gunkata patched from it. Nothing was written.')
         sys.exit(2)
     say(event='progress', message='Reading the enemy sequences from your game file')
-    cache = json.load(open(os.environ['FAKE_PATCHER_SEQUENCES']))
-    json.dump(cache, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
+    cache = json.load(open(os.environ['FAKE_PATCHER_SEQUENCES'], encoding='utf-8'))
+    json.dump(cache, open(out, 'w', encoding='utf-8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
     say(event='result', ok=True, output=out, count=len(cache['sequences']), game_version='1.6.0.2', read_from='patched' if MARKER in body else 'original')
     sys.exit(0)
 if os.environ.get('FAKE_PATCHER_FAIL') == command:
@@ -169,10 +169,10 @@ if command == 'build':
     record = dict(format=1, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version='1.6.0.2', input_sha256=sha(original),
                   output_sha256=sha(patched), options={'gun_entry': gun_entry}, features=FEATURES,
                   packs=[record_of(pack) for pack in applied], build_key=build_key)
-    json.dump(record, open(out + '.json', 'w'))
+    json.dump(record, open(out + '.json', 'w', encoding='utf-8', newline='\n'))
     say(event='result', ok=True, **record)
 elif command == 'verify':
-    record = json.load(open(out + '.json'))
+    record = json.load(open(out + '.json', encoding='utf-8'))
     if [pack['sha256'] for pack in record.get('packs', [])] != [pack['sha256'] for pack in applied]:
         refuse('packs_mismatch', 'This file was built with other asset packs than the ones given.')
     body = open(out, 'rb').read()

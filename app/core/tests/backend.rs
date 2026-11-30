@@ -1,8 +1,10 @@
 //! The backend against a fake adb (tests/fake_adb.py) and a fake patcher. No device is ever contacted.
-#![cfg(unix)]
+//!
+//! The stand-in programs are Python files behind a launcher: a shell script on macOS and Linux, a copy of
+//! tests/support/shim.rs on Windows (`script` below). The fake headset runs its shell lines with `sh`, which on
+//! Windows is the one Git for Windows installs (`FAKE_ADB_SH` names another).
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -21,9 +23,61 @@ struct World {
     env: Env,
 }
 
-fn script(path: &Path, body: &str) {
-    fs::write(path, body).unwrap();
+/// The Python the stand-in programs and the repository's own tools are run with.
+fn python() -> String {
+    std::env::var("GUNKATA_TEST_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into())
+}
+
+/// `name` in `dir`, with the ending a program has on this system.
+fn program(dir: &Path, name: &str) -> PathBuf {
+    dir.join(gunkata_core::platform::exe(name))
+}
+
+fn text(path: &Path) -> String {
+    path.to_string_lossy().to_string()
+}
+
+/// Write a small program at `path` that does what `spec` says: `{"run": [program, arguments...], "env": {NAME: value},
+/// "env_files": {NAME: [file, value without the file]}}` runs that with the arguments it is given itself, the
+/// variables set, and those of `env_files` read from their files each time; `{"print": line}` prints a line.
+#[cfg(unix)]
+fn script(path: &Path, spec: serde_json::Value) {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("GUNKATA_TEST_SHIM").is_some() {
+        shim(path, &spec);
+    } else {
+        let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
+        let mut body = String::from("#!/bin/sh\n");
+        if let Some(line) = spec["print"].as_str() {
+            body += &format!("echo {}\n", quote(line));
+        } else {
+            for (name, value) in spec["env"].as_object().into_iter().flatten() {
+                body += &format!("export {name}={}\n", quote(value.as_str().unwrap()));
+            }
+            for (name, entry) in spec["env_files"].as_object().into_iter().flatten() {
+                body += &format!("export {name}=\"$(cat {} 2>/dev/null || echo {})\"\n", quote(entry[0].as_str().unwrap()), quote(entry[1].as_str().unwrap()));
+            }
+            let run: Vec<String> = spec["run"].as_array().unwrap().iter().map(|part| quote(part.as_str().unwrap())).collect();
+            body += &format!("exec {} \"$@\"\n", run.join(" "));
+        }
+        fs::write(path, body).unwrap();
+    }
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(not(unix))]
+fn script(path: &Path, spec: serde_json::Value) {
+    shim(path, &spec);
+}
+
+/// The launcher of tests/support/shim.rs with `spec` appended: one file that is a program.
+fn shim(path: &Path, spec: &serde_json::Value) {
+    let mut bytes = fs::read(env!("CARGO_BIN_EXE_gunkata-test-shim")).unwrap();
+    let spec = spec.to_string().into_bytes();
+    bytes.extend_from_slice(&spec);
+    bytes.extend_from_slice(&(spec.len() as u64).to_le_bytes());
+    bytes.extend_from_slice(b"GKSHIM01");
+    fs::write(path, bytes).unwrap();
 }
 
 impl World {
@@ -34,12 +88,14 @@ impl World {
         let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
         fs::create_dir_all(home.join(SERIAL).join("sdcard/Android/obb").join(PACKAGE)).unwrap();
         fs::create_dir_all(home.join(SERIAL).join("sdcard/Android/data").join(PACKAGE).join("files/CustomLevels")).unwrap();
-        let adb = dir.path().join("adb");
-        script(&adb, &format!("#!/bin/sh\nFAKE_ADB_HOME='{}' exec python3 '{}' \"$@\"\n", home.display(), tests.join("fake_adb.py").display()));
+        let adb = program(dir.path(), "adb");
+        script(&adb, serde_json::json!({ "run": [python(), text(&tests.join("fake_adb.py"))], "env": { "FAKE_ADB_HOME": text(&home) } }));
         // A stand-in for the frozen mod-kit helper, with the same interface.
-        let helper = dir.path().join("gunkata-modkit");
-        script(&helper, &format!("#!/bin/sh\nexport FAKE_PATCHER_LOG='{0}/patcher.log'\nexport FAKE_PATCHER_FAIL=\"$(cat '{0}/patcher-fail' 2>/dev/null)\"\nexport FAKE_PATCHER_GAME=\"$(cat '{0}/patcher-game' 2>/dev/null || echo 1.6.0.2)\"\nexport FAKE_PATCHER_KIT=\"$(cat '{0}/patcher-kit' 2>/dev/null)\"\nexport FAKE_PATCHER_SEQUENCES=\"$(cat '{0}/patcher-sequences' 2>/dev/null)\"\nexec python3 '{1}' \"$@\"\n",
-                                 dir.path().display(), tests.join("fake_patcher.py").display()));
+        let helper = program(dir.path(), "gunkata-modkit");
+        let said = |name: &str| text(&dir.path().join(name));
+        script(&helper, serde_json::json!({ "run": [python(), text(&tests.join("fake_patcher.py"))], "env": { "FAKE_PATCHER_LOG": said("patcher.log") },
+            "env_files": { "FAKE_PATCHER_FAIL": [said("patcher-fail"), ""], "FAKE_PATCHER_GAME": [said("patcher-game"), "1.6.0.2"],
+                           "FAKE_PATCHER_KIT": [said("patcher-kit"), ""], "FAKE_PATCHER_SEQUENCES": [said("patcher-sequences"), ""] } }));
         let data = dir.path().join("data");
         fs::create_dir_all(data.join("modkit")).unwrap();
         // The real original's hash is bundled; the test's stand-in is declared here.
@@ -564,17 +620,18 @@ fn the_bundled_tools_are_found_in_the_resource_folder() {
     let dir = tempfile::tempdir().unwrap();
     let resources = dir.path().join("Resources");
     fs::create_dir_all(resources.join("platform-tools")).unwrap();
-    script(&resources.join("platform-tools/adb"), "#!/bin/sh\necho 'Android Debug Bridge version 1.0.41 (bundled)'\n");
+    let adb_name = format!("platform-tools/{}", gunkata_core::platform::exe("adb"));
+    script(&resources.join(&adb_name), serde_json::json!({ "print": "Android Debug Bridge version 1.0.41 (bundled)" }));
     let dirs = [dir.path().join("nowhere"), resources.clone()];
-    let bundled = gunkata_core::platform::find_resource(&dirs, "platform-tools/adb");
-    assert_eq!(bundled, Some(resources.join("platform-tools/adb")));
+    let bundled = gunkata_core::platform::find_resource(&dirs, &adb_name);
+    assert_eq!(bundled, Some(resources.join(&adb_name)));
     assert_eq!(gunkata_core::platform::find_resource(&dirs, "helper/gunkata-modkit/gunkata-modkit"), None);
     // A system adb is preferred (one adb server, the user's own version); the bundled one is the fallback;
     // a file the user chose wins over both, and a wrong choice is reported instead of silently replaced.
     let system = dir.path().join("system-adb");
     assert_eq!(gunkata_core::tools::pick_adb("", Some(system.clone()), bundled.clone()), Some((system.clone(), false)));
-    assert_eq!(gunkata_core::tools::pick_adb("", None, bundled.clone()), Some((resources.join("platform-tools/adb"), true)));
-    let chosen = resources.join("platform-tools/adb").to_string_lossy().to_string();
+    assert_eq!(gunkata_core::tools::pick_adb("", None, bundled.clone()), Some((resources.join(&adb_name), true)));
+    let chosen = resources.join(&adb_name).to_string_lossy().to_string();
     assert_eq!(gunkata_core::tools::pick_adb(&chosen, Some(system.clone()), None), Some((PathBuf::from(&chosen), false)));
     assert_eq!(gunkata_core::tools::pick_adb("/nonexistent/adb", Some(system), bundled), None);
     assert_eq!(gunkata_core::tools::pick_adb("", None, None), None);
@@ -636,7 +693,7 @@ fn the_real_helper_reads_the_sequences_from_the_real_game_file() {
     assert!(built.contains("\"name\":\"__DefaultEnemySequence\"") && built.contains("\"enemyAction\":\"EnemyActionMove\""));
     // The same bytes share_level.py writes from the same cache.
     fs::write(world.dir.path().join("stub.json"), dictionary(&fixture.join("library/stock-song-arena/level.gunkata.zip"))).unwrap();
-    let python = std::process::Command::new("python3").arg("-c").arg(
+    let python = std::process::Command::new(python()).arg("-c").arg(
         "import importlib.util,sys;s=importlib.util.spec_from_file_location('s',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);c=m.load_sequence_cache(sys.argv[2]);sys.stdout.buffer.write(m.embed_sequences('x',open(sys.argv[3],'rb').read(),c)[0])")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/share_level.py")).arg(gunkata_core::sequences::cache_path(&world.env.data))
         .arg(world.dir.path().join("stub.json")).output().unwrap();
@@ -676,13 +733,14 @@ fn fixture() -> Option<&'static Path> {
     static FIXTURE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     FIXTURE.get_or_init(|| {
         let works = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().map(|output| output.status.success()).unwrap_or(false);
-        if !works("python3", &["-c", "import numpy"]) || !works("ffmpeg", &["-version"]) {
+        if !works(&python(), &["-c", "import numpy"]) || !works("ffmpeg", &["-version"]) {
+            assert!(std::env::var_os("GUNKATA_REQUIRE_TEST_TOOLS").is_none(), "building the test library needs python3 with numpy, and ffmpeg, and GUNKATA_REQUIRE_TEST_TOOLS is set");
             eprintln!("SKIPPED: building the test library needs python3 with numpy, and ffmpeg");
             return None;
         }
         let out = std::env::temp_dir().join(format!("gunkata-app-fixture-{}", std::process::id()));
         let _ = fs::remove_dir_all(&out);
-        let made = std::process::Command::new("python3")
+        let made = std::process::Command::new(python())
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/make_fixture.py")).arg(&out).output().unwrap();
         assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
         Some(out)
@@ -1329,9 +1387,10 @@ fn only_plain_https_links_and_github_threads_are_ever_opened() {
 /// A program that answers like yt-dlp and copies local files (tests/fake_ytdlp.py). Returns its path.
 fn fake_ytdlp(world: &World, fixture: &Path, name: &str, version: &str) -> PathBuf {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let path = world.dir.path().join(name);
-    script(&path, &format!("#!/bin/sh\nexport FAKE_YTDLP_LOG='{0}/ytdlp.log' FAKE_YTDLP_VERSION='{3}' FAKE_YTDLP_RIGHT='{1}/right.wav' FAKE_YTDLP_WRONG='{1}/wrong.wav'\nexec python3 '{2}' \"$@\"\n",
-                           world.dir.path().display(), fixture.display(), tests.join("fake_ytdlp.py").display(), version));
+    let path = program(world.dir.path(), name);
+    script(&path, serde_json::json!({ "run": [python(), text(&tests.join("fake_ytdlp.py"))],
+        "env": { "FAKE_YTDLP_LOG": text(&world.dir.path().join("ytdlp.log")), "FAKE_YTDLP_VERSION": version,
+                 "FAKE_YTDLP_RIGHT": text(&fixture.join("right.wav")), "FAKE_YTDLP_WRONG": text(&fixture.join("wrong.wav")) } }));
     path
 }
 
@@ -1401,7 +1460,11 @@ fn the_helper_is_installed_from_its_release_only_when_the_checksum_matches() {
     // The stages it names are the steps the window shows; the rest is detail (the size and a percentage for the bar).
     assert!(fetcher::INSTALL_STAGES.iter().all(|stage| said.lock().unwrap().iter().any(|line| line == stage)), "{:?}", said.lock().unwrap());
     assert_eq!(fs::read(&own).unwrap(), program);
-    assert_eq!(fs::metadata(&own).unwrap().permissions().mode() & 0o777, 0o755);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&own).unwrap().permissions().mode() & 0o777, 0o755);
+    }
     assert!(said.lock().unwrap().iter().any(|line| line.contains("Downloading")));
     assert_eq!(fetcher::status(&world.env), status);
     assert!(server.log.lock().unwrap().iter().all(|line| line.starts_with("SHA2-256SUMS") || line.starts_with(asset)), "only the two release files are asked for");
@@ -1576,9 +1639,9 @@ fn a_level_with_cleared_audio_installs_with_no_fetch_and_no_file() {
 /// The share helper for tests: the real tools/share_level.py, with the preview drawing stood in for.
 fn share_helper(world: &World, preview: Option<&Path>) -> String {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let path = world.dir.path().join(if preview.is_some() { "gunkata-share" } else { "gunkata-share-bare" });
-    script(&path, &format!("#!/bin/sh\nexport FAKE_SHARE_PREVIEW='{}'\nexec python3 '{}' \"$@\"\n",
-                           preview.map(|path| path.display().to_string()).unwrap_or_default(), tests.join("fake_share.py").display()));
+    let path = program(world.dir.path(), if preview.is_some() { "gunkata-share" } else { "gunkata-share-bare" });
+    script(&path, serde_json::json!({ "run": [python(), text(&tests.join("fake_share.py"))],
+        "env": { "FAKE_SHARE_PREVIEW": preview.map(text).unwrap_or_default() } }));
     path.to_string_lossy().into()
 }
 
@@ -1627,7 +1690,7 @@ fn a_built_level_becomes_one_checked_submission_file() {
     assert!(!zip_names(&Path::new(&made.folder).join("level.gunkata.zip")).iter().any(|name| name.ends_with(".ogg")), "the song stays behind");
     assert!(stages.lock().unwrap().iter().any(|stage| stage.contains("Checking")));
     // The maintainer's script (index repository, tools/review.py) accepts the file as a submission.
-    let read = std::process::Command::new("python3").arg("-c").arg(
+    let read = std::process::Command::new(python()).arg("-c").arg(
         "import importlib.util,sys;s=importlib.util.spec_from_file_location('r',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);slug,files=m.read_submission(open(sys.argv[2],'rb').read());print(slug,' '.join(sorted(files)))")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/index-repo/tools/review.py")).arg(file).output().unwrap();
     assert!(read.status.success(), "{}", String::from_utf8_lossy(&read.stderr));
@@ -2839,7 +2902,7 @@ fn a_real_pack_goes_from_a_built_level_to_a_submission_and_from_a_library_to_the
 
 /// The helper as it ships inside the app (`sh app/helper/build.sh` makes it), when it has been built here.
 fn frozen_helper() -> Option<PathBuf> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../helper/dist/gunkata-modkit/gunkata-modkit");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../helper/dist/gunkata-modkit").join(gunkata_core::platform::exe("gunkata-modkit"));
     path.is_file().then_some(path)
 }
 
@@ -2855,6 +2918,7 @@ fn helper_result(helper: &Path, args: &[&std::ffi::OsStr]) -> serde_json::Value 
 #[test]
 fn the_frozen_helper_carries_the_kits_own_packs_and_reads_a_pack() {
     let Some(helper) = frozen_helper() else {
+        assert!(std::env::var_os("GUNKATA_REQUIRE_FROZEN_HELPER").is_none(), "no frozen helper at app/helper/dist, and GUNKATA_REQUIRE_FROZEN_HELPER is set");
         println!("SKIPPED: no frozen helper at app/helper/dist (sh app/helper/build.sh)");
         return;
     };

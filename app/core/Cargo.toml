@@ -18,6 +18,13 @@ base64 = "0.22"
 vorbis_rs = { version = "0.5", default-features = false }
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
+# The launcher the tests' stand-in programs use on Windows (tests/support/shim.rs). Never part of the app.
+[[bin]]
+name = "gunkata-test-shim"
+path = "tests/support/shim.rs"
+test = false
+doc = false
+
 [features]
 # For source builds only: lets GUNKATA_SKIP_OWNERSHIP_CHECK=1 switch the ownership check off (src/ownership.rs).
 # A release build is made without it, so the released app ignores the variable.

@@ -13,7 +13,7 @@ import sys
 from urllib.parse import urlsplit
 
 args = sys.argv[1:]
-with open(os.environ['FAKE_YTDLP_LOG'], 'a') as log:
+with open(os.environ['FAKE_YTDLP_LOG'], 'a', encoding='utf-8', newline='\n') as log:
     log.write(' '.join(args) + '\n')
 if args == ['--version']:
     print(os.environ.get('FAKE_YTDLP_VERSION', '2026.11.01'))

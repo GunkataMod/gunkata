@@ -1,0 +1,235 @@
+# Build the Windows (x64) installer on a GitHub runner, test it there, and attach it to a release.
+#
+#   gh workflow run windows-build.yml -f tag=v0.2.1        (or the "Run workflow" button; empty tag: the latest release)
+#
+# It uses no secrets. In particular it never sees the updater signing key, which stays on the release Mac:
+# what this job uploads is the installer, unsigned. `sh app/release-windows-sign.sh <tag>` on that Mac then
+# downloads it, signs it for the updater and adds the Windows entry to the release's latest.json
+# (app/RELEASING.md, "Windows"). Until that is done, Windows installs are simply not offered the update.
+#
+# Nothing is kept in Actions artifact storage: the installer goes straight to the release with the job's own
+# token. A `tag` that is not the tag of a release (a branch, a commit) is built and tested, and nothing is uploaded.
+name: Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build, like v0.2.1. Empty: the latest release. A branch or commit: build and test only."
+        required: false
+        default: ""
+
+permissions:
+  contents: write        # to attach the installer to the release; nothing else is written
+
+concurrency:
+  group: windows-build-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+      # Python as the frozen helper runs it: UTF-8 whatever the system's code page is.
+      PYTHONUTF8: "1"
+      # The fake headset of the tests runs its shell lines with this sh (app/core/tests/fake_adb.py).
+      FAKE_ADB_SH: C:\Program Files\Git\bin\sh.exe
+      # A test that needs Python, numpy or ffmpeg fails without them instead of passing with "SKIPPED".
+      GUNKATA_REQUIRE_TEST_TOOLS: "1"
+      GUNKATA_REQUIRE_FROZEN_HELPER: "1"
+    steps:
+      - name: Which tag, and is it a release
+        id: ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.tag }}
+        run: |
+          ref="$WANTED"
+          if [ -z "$ref" ]; then ref="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"; fi
+          echo "$ref" | grep -Eq '^[A-Za-z0-9._/-]+$' || { echo "Not a tag, branch or commit: $ref"; exit 1; }
+          if gh release view "$ref" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null 2>&1; then release=true; else release=false; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Building \`$ref\`. A release with that tag: $release." >> "$GITHUB_STEP_SUMMARY"
+
+      # The mod kit recognises its own asset packs by their sha256: the files must arrive byte for byte.
+      - name: Keep line endings as they are in the repository
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust (stable, MSVC)
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -vV
+
+      # A cache that cannot be read or written (a full quota, say) must not stop the build.
+      - name: Cache of downloaded crates (optional)
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: windows-cargo-${{ hashFiles('app/Cargo.lock') }}
+          restore-keys: windows-cargo-
+
+      - name: The version in the source
+        id: version
+        shell: bash
+        env:
+          REF: ${{ steps.ref.outputs.ref }}
+          RELEASE: ${{ steps.ref.outputs.release }}
+        run: |
+          version="$(node -p 'require("./app/src-tauri/tauri.conf.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Source version $version at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$RELEASE" = true ] && [ "v$version" != "$REF" ]; then echo "The release is $REF but the source says $version."; exit 1; fi
+
+      - name: adb for Windows, from Google
+        shell: pwsh
+        run: ./app/vendor/fetch-adb.ps1
+
+      - name: Freeze the mod-kit helper and the share helper
+        shell: pwsh
+        run: ./app/helper/build.ps1 -Python (Get-Command python).Source
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+
+      - name: What the tests need (numpy, Pillow, ffmpeg with libvorbis, sh)
+        shell: pwsh
+        run: |
+          python -m pip install --quiet --disable-pip-version-check -r requirements.txt
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg --no-progress -y }
+          $encoders = (& ffmpeg -hide_banner -encoders) -join "`n"
+          if ($encoders -notmatch "libvorbis") { throw "this ffmpeg has no libvorbis encoder" }
+          python -c "import numpy, PIL; print('numpy', numpy.__version__)"
+          & $env:FAKE_ADB_SH -c "uname -a && command -v stat sha256sum od head tail wc"
+          if ($LASTEXITCODE -ne 0) { throw "sh or one of its tools is missing" }
+
+      - name: Rust tests (core and app)
+        working-directory: app
+        shell: pwsh
+        run: |
+          cargo test --no-fail-fast -p gunkata-core -p gunkata-app 2>&1 | Tee-Object -FilePath $env:RUNNER_TEMP\rust-tests.txt
+          $status = $LASTEXITCODE
+          $lines = Get-Content $env:RUNNER_TEMP\rust-tests.txt
+          "### Rust tests on Windows" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          $lines | Select-String -Pattern "^test result|SKIPPED|\.\.\. FAILED|\.\.\. ignored|Running " | ForEach-Object { $_.Line } >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          exit $status
+
+      - name: UI tests
+        working-directory: app
+        run: node --test ui/
+
+      - name: Build the app and the NSIS installer
+        working-directory: app
+        run: npx tauri build --bundles nsis
+
+      - name: Check and name the installer
+        id: installer
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd app
+          # The developer override of the ownership check is a compile-time feature no release enables.
+          if grep -aq "GUNKATA_SKIP_OWNERSHIP_CHECK" target/release/gunkata-app.exe; then echo "This build contains the ownership override."; exit 1; fi
+          # The song helper (yt-dlp) is never part of the app.
+          if find target/release/bundle helper/dist -iname "*yt-dlp*" | grep -q .; then echo "yt-dlp must not be inside the app"; exit 1; fi
+          built="$(ls target/release/bundle/nsis/*-setup.exe | head -1)"
+          [ "$(head -c 2 "$built")" = "MZ" ] || { echo "$built is not a Windows program"; exit 1; }
+          mkdir -p target/release/dist
+          name="Gunkata-$VERSION-windows-x64-setup.exe"
+          cp "$built" "target/release/dist/$name"
+          sum="$(sha256sum "target/release/dist/$name" | cut -d' ' -f1)"
+          size="$(wc -c < "target/release/dist/$name" | tr -d ' ')"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          { echo "### Installer"; echo "\`$name\`, $size bytes, sha256 \`$sum\`"; echo; echo "Not signed with a Windows certificate, and not yet signed for the updater."; } >> "$GITHUB_STEP_SUMMARY"
+          echo "$name  $size bytes  sha256 $sum"
+
+      # Not a test of the app with a headset: only that the installer installs, that what it installed starts,
+      # and that installing over itself the way the updater does (passive, /UPDATE) works.
+      - name: Install it here, start it, install over it
+        shell: pwsh
+        env:
+          INSTALLER: app/target/release/dist/${{ steps.installer.outputs.name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = (Resolve-Path $env:INSTALLER).Path
+          $first = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($first.ExitCode -ne 0) { throw "the silent install ended with $($first.ExitCode)" }
+          $home_ = Join-Path $env:LOCALAPPDATA "Gunkata"
+          Get-ChildItem $home_ | Format-Table Name, Length
+          $app = Join-Path $home_ "gunkata-app.exe"
+          foreach ($file in $app, "$home_\helper\gunkata-modkit\gunkata-modkit.exe", "$home_\helper\gunkata-modkit\gunkata-share.exe",
+                            "$home_\platform-tools\adb.exe", "$home_\platform-tools\AdbWinApi.dll", "$home_\platform-tools\AdbWinUsbApi.dll",
+                            "$home_\platform-tools\NOTICE.txt", "$home_\THIRD_PARTY.md") {
+            if (-not (Test-Path $file)) { throw "not installed: $file" }
+          }
+          & "$home_\helper\gunkata-modkit\gunkata-modkit.exe" version
+          if ($LASTEXITCODE -ne 0) { throw "the installed helper does not start" }
+          & "$home_\platform-tools\adb.exe" version
+          if ($LASTEXITCODE -ne 0) { throw "the installed adb does not start" }
+
+          # Start the app as a person would. At start it reads its config and looks for an update; both leave a line in its log.
+          $log = Join-Path $env:APPDATA "Gunkata\gunkata.log"
+          $running = Start-Process -FilePath $app -PassThru
+          $seen = $false
+          foreach ($second in 1..90) {
+            Start-Sleep -Seconds 1
+            if ($running.HasExited) { throw "the app left by itself after $second s with code $($running.ExitCode)" }
+            if ((Test-Path $log) -and (Select-String -Path $log -Pattern "update:" -Quiet)) { $seen = $true; break }
+          }
+          if (Test-Path $log) { Get-Content $log }
+          Get-ChildItem (Join-Path $env:APPDATA "Gunkata") -ErrorAction SilentlyContinue | Format-Table Name, Length
+          if (-not $seen) { throw "the app wrote no update line to $log in 90 s" }
+          "### Started on the runner" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Get-Content $log >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Stop-Process -Id $running.Id -Force
+          Start-Sleep -Seconds 2
+
+          # The updater runs the installer in passive mode with /UPDATE (and /R to start the app again, left out here).
+          $again = Start-Process -FilePath $installer -ArgumentList "/P", "/UPDATE" -Wait -PassThru
+          if ($again.ExitCode -ne 0) { throw "installing over the installed copy ended with $($again.ExitCode)" }
+          if (-not (Test-Path $app)) { throw "the app is gone after installing over it" }
+          & "$home_\helper\gunkata-modkit\gunkata-modkit.exe" version
+          if ($LASTEXITCODE -ne 0) { throw "the helper does not start after installing over it" }
+
+      - name: Attach the installer to the release
+        if: steps.ref.outputs.release == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ steps.ref.outputs.ref }}
+          NAME: ${{ steps.installer.outputs.name }}
+        run: |
+          gh release upload "$REF" "app/target/release/dist/$NAME" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Attached to release $REF. Next, on the release Mac: \`sh app/release-windows-sign.sh $REF\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Nothing uploaded
+        if: steps.ref.outputs.release != 'true'
+        shell: bash
+        run: echo "No release has this tag, so the installer was built and tested but not uploaded." >> "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -44,8 +45,13 @@ analysis = Analysis(
     excludes=EXCLUDED,
     noarchive=False,
 )
+# On Windows a Python whose output is a pipe writes in the system's code page, and opens files in it: a name with
+# a letter outside that page would stop the helper, and the app reads its lines as UTF-8. UTF-8 mode makes the
+# Windows helper behave like the macOS one. (macOS and Linux are left as they were built and tested.)
+OPTIONS = [('X utf8', None, 'OPTION')] if sys.platform == 'win32' else []
+
 pyz = PYZ(analysis.pure)
-exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name='gunkata-modkit', console=True, strip=False, upx=False,
+exe = EXE(pyz, analysis.scripts, OPTIONS, exclude_binaries=True, name='gunkata-modkit', console=True, strip=False, upx=False,
           # The app signs every file itself (app/helper/sign-macos.sh); PyInstaller's ad-hoc signature is replaced.
           codesign_identity=None, entitlements_file=None, target_arch=None)
 
@@ -70,7 +76,7 @@ share = Analysis(
     noarchive=False,
 )
 share_pyz = PYZ(share.pure)
-share_exe = EXE(share_pyz, share.scripts, [], exclude_binaries=True, name='gunkata-share', console=True, strip=False,
+share_exe = EXE(share_pyz, share.scripts, OPTIONS, exclude_binaries=True, name='gunkata-share', console=True, strip=False,
                 upx=False, codesign_identity=None, entitlements_file=None, target_arch=None)
 COLLECT(exe, share_exe, analysis.binaries + share.binaries, analysis.datas + share.datas, strip=False, upx=False,
         name='gunkata-modkit')

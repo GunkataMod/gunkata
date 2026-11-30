@@ -141,11 +141,16 @@ mod tests {
 
         /// Publish a release: the artifact and a manifest that names it.
         fn publish(&self, version: &str, artifact: &[u8], signature: &str) {
+            self.publish_as(TARGET, "Gunkata.app.tar.gz", version, artifact, signature)
+        }
+
+        /// The same, for the platform `target` (a key of the manifest's `platforms`) and under the file's own name.
+        fn publish_as(&self, target: &str, name: &str, version: &str, artifact: &[u8], signature: &str) {
             let manifest = serde_json::json!({ "version": version, "notes": "Faster installs.\nA new level filter.", "pub_date": "2026-12-01T10:00:00Z",
-                "platforms": { TARGET: { "signature": signature, "url": format!("{}/Gunkata.app.tar.gz", self.address) } } });
+                "platforms": { target: { "signature": signature, "url": format!("{}/{name}", self.address) } } });
             let mut files = self.files.lock().unwrap();
             files.insert("latest.json".into(), manifest.to_string().into_bytes());
-            files.insert("Gunkata.app.tar.gz".into(), artifact.to_vec());
+            files.insert(name.into(), artifact.to_vec());
         }
     }
 
@@ -246,31 +251,52 @@ mod tests {
         gate.begin_job().unwrap();
     }
 
-    /// What `app/release.sh` runs on the files it made, before it tells the owner to upload them:
+    /// What `app/release.sh` and `app/release-windows-sign.sh` run on the files they made, before anything is uploaded:
     ///   GUNKATA_RELEASE_ARTIFACT=<file> GUNKATA_RELEASE_SIGNATURE=<file>.sig cargo test -p gunkata-app a_release_artifact -- --ignored
     /// The artifact is served from a local server and taken through the same check, download and signature
     /// verification an installed app performs, with the public key the app is built with.
+    ///
+    /// `GUNKATA_RELEASE_TARGET` names the platform the file is for, as the manifest does (`windows-x86_64`): the
+    /// manifest then has that entry and the app is asked for it, as the app on that system asks. A Windows file
+    /// must also be what the updater there can run: a program (it is written out as an `.exe` and started as the
+    /// NSIS installer). `GUNKATA_RELEASE_VERSION` is the version the file was signed for, when it is not this
+    /// source's. Verification is the same code on every system, so a Windows file is proven on the Mac that signs it.
     #[test]
     #[ignore]
     fn a_release_artifact_is_accepted_by_the_app_as_built() {
-        let artifact = std::fs::read(std::env::var("GUNKATA_RELEASE_ARTIFACT").expect("GUNKATA_RELEASE_ARTIFACT")).unwrap();
+        let path = std::path::PathBuf::from(std::env::var("GUNKATA_RELEASE_ARTIFACT").expect("GUNKATA_RELEASE_ARTIFACT"));
+        let artifact = std::fs::read(&path).unwrap();
         let signature = std::fs::read_to_string(std::env::var("GUNKATA_RELEASE_SIGNATURE").expect("GUNKATA_RELEASE_SIGNATURE")).unwrap();
+        let target = std::env::var("GUNKATA_RELEASE_TARGET").unwrap_or_else(|_| TARGET.into());
+        let version = std::env::var("GUNKATA_RELEASE_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").into());
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        if target.starts_with("windows-") {
+            // What the plugin looks at on Windows (`infer`): a zip is unpacked, a program is run as the installer.
+            assert!(artifact.starts_with(b"MZ") && name.ends_with("-setup.exe"), "{name} is not a Windows installer");
+            let header = u32::from_le_bytes(artifact[0x3c..0x40].try_into().unwrap()) as usize;
+            assert_eq!(&artifact[header..header + 4], b"PE\0\0", "{name} is not a Windows program");
+            let machine = u16::from_le_bytes(artifact[header + 4..header + 6].try_into().unwrap());
+            assert!(matches!((target.as_str(), machine), ("windows-x86_64", 0x8664 | 0x014c) | ("windows-aarch64", 0xaa64)), "{name} is for machine {machine:#x}, not for {target}");
+        }
         let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let app = app(config["plugins"]["updater"]["pubkey"].as_str().unwrap());
         let server = Server::start();
-        let version = env!("CARGO_PKG_VERSION");
-        server.publish(version, &artifact, signature.trim());
-        let update = wait(check(app.handle(), &server.manifest(), "0.0.0", Some(TARGET))).unwrap().expect("offered to an older app");
+        server.publish_as(&target, &name, &version, &artifact, signature.trim());
+        let update = wait(check(app.handle(), &server.manifest(), "0.0.0", Some(&target))).unwrap().expect("offered to an older app");
+        assert_eq!(update.version, version);
         assert!(wait(download(&update, |_, _| {})).unwrap() == artifact, "the artifact verifies against the app's public key and is signed for {version}");
+        // An app on another system is not offered this file.
+        let other = if target == "darwin-aarch64" { "windows-x86_64" } else { "darwin-aarch64" };
+        assert!(wait(check(app.handle(), &server.manifest(), "0.0.0", Some(other))).is_err());
         // The same file with one byte changed, or announced as another version, is refused.
         let mut changed = artifact.clone();
         let middle = changed.len() / 2;
         changed[middle] ^= 1;
-        server.publish(version, &changed, signature.trim());
-        let update = wait(check(app.handle(), &server.manifest(), "0.0.0", Some(TARGET))).unwrap().unwrap();
+        server.publish_as(&target, &name, &version, &changed, signature.trim());
+        let update = wait(check(app.handle(), &server.manifest(), "0.0.0", Some(&target))).unwrap().unwrap();
         assert!(wait(download(&update, |_, _| {})).is_err());
-        server.publish("99.0.0", &artifact, signature.trim());
-        let update = wait(check(app.handle(), &server.manifest(), "0.0.0", Some(TARGET))).unwrap().unwrap();
+        server.publish_as(&target, &name, "99.0.0", &artifact, signature.trim());
+        let update = wait(check(app.handle(), &server.manifest(), "0.0.0", Some(&target))).unwrap().unwrap();
         assert!(wait(download(&update, |_, _| {})).is_err());
     }
 

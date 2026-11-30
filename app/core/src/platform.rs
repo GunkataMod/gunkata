@@ -3,10 +3,12 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const HOME_VARS: [&str; 2] = ["HOME", "USERPROFILE"];
+/// Where the home folder is named. Windows sets USERPROFILE; a HOME there comes from some other program
+/// (Git Bash, an editor) and may not even be a Windows path, so it is only the fallback.
+pub const HOME_VARS: [&str; 2] = if cfg!(windows) { ["USERPROFILE", "HOME"] } else { ["HOME", "USERPROFILE"] };
 
 pub fn home() -> Option<PathBuf> {
-    HOME_VARS.iter().find_map(|name| env::var_os(name)).map(PathBuf::from)
+    HOME_VARS.iter().find_map(|name| env::var_os(name).filter(|value| !value.is_empty())).map(PathBuf::from)
 }
 
 /// `adb` on Unix, `adb.exe` on Windows.
@@ -48,7 +50,64 @@ pub fn downloads_dir() -> PathBuf {
     if let Some(custom) = env::var_os("GUNKATA_DOWNLOADS") {
         return PathBuf::from(custom);
     }
+    #[cfg(windows)]
+    if let Some(folder) = windows::downloads() {
+        return folder;
+    }
     home().unwrap_or_else(|| PathBuf::from(".")).join("Downloads")
+}
+
+/// Stop `child` and every process it started. On Windows a program made with PyInstaller as one file (yt-dlp.exe
+/// is one) is two processes, a small one that unpacks and the real one it starts; ending only the first leaves the
+/// second running, still downloading. `taskkill /T` ends the whole tree. Elsewhere the child is the program itself.
+pub fn kill_tree(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let system = env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        let _ = command(&system.join("System32").join("taskkill.exe")).args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    }
+    let _ = child.kill();
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::PathBuf;
+
+    #[repr(C)]
+    struct Guid(u32, u16, u16, [u8; 8]);
+
+    /// FOLDERID_Downloads, {374DE290-123F-4565-9164-39C4925E467B}.
+    const DOWNLOADS: Guid = Guid(0x374D_E290, 0x123F, 0x4565, [0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B]);
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHGetKnownFolderPath(id: *const Guid, flags: u32, token: *mut c_void, path: *mut *mut u16) -> i32;
+    }
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoTaskMemFree(memory: *mut c_void);
+    }
+
+    /// The Downloads folder as Windows knows it: it can be moved (to another drive, say), and then it is not
+    /// `%USERPROFILE%\Downloads`. None when Windows does not say.
+    pub fn downloads() -> Option<PathBuf> {
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: the call writes one pointer to a NUL-terminated wide string into `text`, which is read up to
+        // its terminator and then freed with CoTaskMemFree, as its documentation asks, whether or not it succeeded.
+        unsafe {
+            let status = SHGetKnownFolderPath(&DOWNLOADS, 0, std::ptr::null_mut(), &mut text);
+            let found = (status >= 0 && !text.is_null()).then(|| {
+                let length = (0..).take_while(|&at| *text.add(at) != 0).count();
+                PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(text, length)))
+            });
+            CoTaskMemFree(text.cast());
+            found.filter(|folder| folder.is_absolute())
+        }
+    }
 }
 
 /// The ending of the file "Submit a level" writes.
@@ -207,10 +266,16 @@ pub fn reveal_file(file: &Path) -> std::io::Result<()> {
         if cfg!(target_os = "macos") {
             return quiet(Command::new("open").arg("-R").arg(file));
         }
-        if cfg!(windows) {
-            let mut select = std::ffi::OsString::from("/select,");
-            select.push(file);
-            return quiet(command(Path::new("explorer")).arg(select));
+        #[cfg(windows)]
+        {
+            // Explorer reads its own command line: the path goes in quotes after "/select,", not the whole
+            // argument in quotes (which is what passing it as one argument would give for a path with a space).
+            // Explorer also wants backslashes. A file name cannot hold a quote, so none needs escaping.
+            use std::os::windows::process::CommandExt;
+            let mut select = std::ffi::OsString::from("/select,\"");
+            select.push(file.to_string_lossy().replace('/', "\\"));
+            select.push("\"");
+            return quiet(command(Path::new("explorer.exe")).raw_arg(select));
         }
     }
     open_external(&file.parent().unwrap_or(Path::new(".")).to_string_lossy())

@@ -6,6 +6,9 @@ FAKE_ADB_HOME/<serial>/sdcard is that device's storage. Shell lines are run by t
 /bin/sh with /sdcard mapped into that folder, so quoting mistakes fail here as they would
 on a headset. Every call is appended to FAKE_ADB_HOME/calls.log.
 
+On Windows the shell is the `sh` of Git for Windows (FAKE_ADB_SH names another, or one on the PATH is used),
+and the folder is written with forward slashes, which that shell and its tools read.
+
 state.json:
   {"devices": [{"serial": "QUEST1", "state": "device", "model": "Quest_3", "product": "eureka",
                 "version": "1.6.0.2",           # Pistol Whip version, null when not installed
@@ -34,6 +37,39 @@ import subprocess
 import sys
 
 HOME = Path(os.environ['FAKE_ADB_HOME'])
+WINDOWS = os.name == 'nt'
+
+
+def shell_program():
+    choices = [os.environ.get('FAKE_ADB_SH'), None if WINDOWS else '/bin/sh', shutil.which('sh'),
+               r'C:\Program Files\Git\bin\sh.exe', r'C:\Program Files\Git\usr\bin\sh.exe']
+    for choice in choices:
+        if choice and os.path.isfile(choice):
+            return choice
+    print('fake adb: no sh to run the headset\'s shell lines with (set FAKE_ADB_SH)', file=sys.stderr)
+    sys.exit(1)
+
+
+def run_shell(script, log):
+    """Run `script` with sh. -> (status, stdout, stderr). On Windows it goes through a file: a command line there
+    is one string that each program splits for itself, and a script with quotes in it does not survive that."""
+    env = {**os.environ, 'FAKE_LOG': log}
+    if not WINDOWS:
+        result = subprocess.run([shell_program(), '-c', script], capture_output=True, text=True, env=env)
+        return result.returncode, result.stdout, result.stderr
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / 'line.sh'
+        file.write_bytes(script.encode('utf-8'))
+        result = subprocess.run([shell_program(), file.as_posix()], capture_output=True, env=env)
+    return result.returncode, result.stdout.decode('utf-8', 'replace'), result.stderr.decode('utf-8', 'replace')
+
+
+def emit(stream, text):
+    """Write as a headset does: the bytes as they are, with no line endings of this system's put in."""
+    stream.flush()
+    stream.buffer.write(text.encode('utf-8', 'replace'))
+    stream.flush()
 PACKAGE = 'com.cloudheadgames.pistolwhip'
 PRELUDE = '''
 sha256sum() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$@"; else command sha256sum "$@"; fi; }
@@ -64,8 +100,8 @@ def dump(device, installer):
 
 def main():
     args = sys.argv[1:]
-    state = json.loads((HOME / 'state.json').read_text())
-    with open(HOME / 'calls.log', 'a') as log:
+    state = json.loads((HOME / 'state.json').read_text(encoding='utf-8'))
+    with open(HOME / 'calls.log', 'a', encoding='utf-8', newline='\n') as log:
         log.write(' '.join(args) + '\n')
     serial = None
     if args[:1] == ['-s']:
@@ -124,12 +160,11 @@ getprop() {{ case "$1" in ro.product.manufacturer) echo {shlex.quote(device.get(
 pm() {{ if [ "$1 $2 $3" = "list packages -i" ]; then {('echo "package:' + PACKAGE + '  installer=' + str(listed if listed is not None else 'null') + '"; echo "package:' + PACKAGE + '.demo  installer=com.android.shell"') if has_game else 'true'};
   elif [ "$1" = "path" ]; then {('echo "package:' + apk + '"') if has_game and device.get('apk') else 'return 1'}; fi; }}
 '''
-        script = PRELUDE + functions + line.replace('/sdcard/', str(sdcard) + '/').replace(apk, str(root / 'data/app/base.apk'))
-        result = subprocess.run(['/bin/sh', '-c', script], capture_output=True, text=True,
-                                env={**os.environ, 'FAKE_LOG': str(HOME / 'calls.log')})
-        sys.stdout.write(result.stdout.replace(str(sdcard) + '/', '/sdcard/'))
-        sys.stderr.write(result.stderr.replace(str(sdcard) + '/', '/sdcard/'))
-        return result.returncode
+        script = PRELUDE + functions + line.replace('/sdcard/', sdcard.as_posix() + '/').replace(apk, (root / 'data/app/base.apk').as_posix())
+        status, out, error = run_shell(script, (HOME / 'calls.log').as_posix())
+        emit(sys.stdout, out.replace(sdcard.as_posix() + '/', '/sdcard/'))
+        emit(sys.stderr, error.replace(sdcard.as_posix() + '/', '/sdcard/'))
+        return status
     if args[:1] == ['push'] and len(args) == 3:
         target = local(args[2])
         if not target.parent.is_dir():

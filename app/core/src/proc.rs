@@ -84,7 +84,7 @@ pub fn run(command: &mut Command, limits: Limits) -> Result<Output> {
             stopped = Some("timeout");
         }
         if stopped.is_some() {
-            let _ = child.kill();
+            crate::platform::kill_tree(&mut child);
             break;
         }
     }

@@ -30,9 +30,9 @@ if args and args[0] == 'pack':
     if status == 0 and preview:
         folder = Path(result['folder'])
         shutil.copy(preview, folder / 'preview-1.png')
-        manifest = json.loads((folder / 'manifest.json').read_text())
+        manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
         manifest['files']['previews'] = ['preview-1.png']
-        (folder / 'manifest.json').write_text(json.dumps(manifest, indent=1) + '\n')
+        (folder / 'manifest.json').write_bytes((json.dumps(manifest, indent=1) + '\n').encode('utf-8'))
         result['previews'] = 1
     print(json.dumps(result))
     sys.exit(status)

@@ -2,7 +2,6 @@
 //!
 //! The first half needs nothing but this crate. The second half asks the Python tool what it makes
 //! of the same files; it needs python3 with numpy, and ffmpeg, and says SKIPPED without them.
-#![cfg(unix)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,6 +13,11 @@ use gunkata_core::settings::Settings;
 use gunkata_core::Env;
 
 const RATE: u32 = 48000;
+
+/// The Python the repository's own tools are run with.
+fn python_program() -> String {
+    std::env::var("GUNKATA_TEST_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into())
+}
 
 struct Random(u64);
 
@@ -394,13 +398,14 @@ fn oracle() -> Option<&'static (PathBuf, serde_json::Value)> {
     static ORACLE: std::sync::OnceLock<Option<(PathBuf, serde_json::Value)>> = std::sync::OnceLock::new();
     ORACLE.get_or_init(|| {
         let works = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().map(|output| output.status.success()).unwrap_or(false);
-        if !works("python3", &["-c", "import numpy"]) || !works("ffmpeg", &["-version"]) {
+        if !works(&python_program(), &["-c", "import numpy"]) || !works("ffmpeg", &["-version"]) {
+            assert!(std::env::var_os("GUNKATA_REQUIRE_TEST_TOOLS").is_none(), "the comparison with tools/share_level.py needs python3 with numpy, and ffmpeg, and GUNKATA_REQUIRE_TEST_TOOLS is set");
             eprintln!("SKIPPED: the comparison with tools/share_level.py needs python3 with numpy, and ffmpeg");
             return None;
         }
         let out = std::env::temp_dir().join(format!("gunkata-audio-oracle-{}", std::process::id()));
         let _ = fs::remove_dir_all(&out);
-        let made = std::process::Command::new("python3").arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/audio_oracle.py")).arg(&out).output().unwrap();
+        let made = std::process::Command::new(python_program()).arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/audio_oracle.py")).arg(&out).output().unwrap();
         assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
         let oracle = serde_json::from_str(&fs::read_to_string(out.join("oracle.json")).unwrap()).unwrap();
         Some((out, oracle))
@@ -537,7 +542,7 @@ fn every_format_ends_up_lined_up_by_the_python_tools_measure() {
         let song = dir.path().join("song.ogg");
         fs::write(&song, entries.iter().find(|entry| entry.name == "song.ogg").unwrap().content().unwrap()).unwrap();
         let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/share_level.py");
-        let checked = std::process::Command::new("python3").arg(tool).arg("check").arg(&level).arg("--audio").arg(&song).arg("--json").output().unwrap();
+        let checked = std::process::Command::new(python_program()).arg(tool).arg("check").arg(&level).arg("--audio").arg(&song).arg("--json").output().unwrap();
         let line = String::from_utf8_lossy(&checked.stdout).lines().last().unwrap_or("").to_string();
         let report: serde_json::Value = serde_json::from_str(&line).unwrap_or_else(|_| panic!("{name}: {line} {}", String::from_utf8_lossy(&checked.stderr)));
         eprintln!("{name:22} built by the app, checked by Python: offset {:+.4} s, rhythm {}, tone {}", report["offset_seconds"].as_f64().unwrap_or(9.0), report["onset_score"], report["band_score"]);
