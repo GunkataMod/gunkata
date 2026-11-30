@@ -835,28 +835,22 @@ fn serve_logged(folder: PathBuf) -> (String, Server) {
             let mut stream = stream;
             let forced = seen.status.load(Ordering::SeqCst);
             if forced != 0 {
-                write!(stream, "HTTP/1.1 {forced} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
                 seen.log.lock().unwrap().push(format!("{path} {forced}"));
+                write!(stream, "HTTP/1.1 {forced} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
                 continue;
             }
-            let status = match fs::read(folder.join(&path)) {
-                Ok(body) => {
-                    let etag = format!("\"{}\"", &sha256_bytes(&body)[..16]);
-                    if held == etag {
-                        write!(stream, "HTTP/1.1 304 Not Modified\r\nETag: {etag}\r\nConnection: close\r\n\r\n").unwrap();
-                        304
-                    } else {
-                        write!(stream, "HTTP/1.1 200 OK\r\nETag: {etag}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
-                        stream.write_all(&body).unwrap();
-                        200
-                    }
-                }
-                Err(_) => {
-                    write!(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
-                    404
-                }
-            };
+            // The request is logged before it is answered: a client that has its answer may look at the log at once.
+            let found = fs::read(folder.join(&path)).ok().map(|body| { let etag = format!("\"{}\"", &sha256_bytes(&body)[..16]); (body, etag) });
+            let status = match &found { Some((_, etag)) if held == *etag => 304, Some(_) => 200, None => 404 };
             seen.log.lock().unwrap().push(format!("{path} {status}"));
+            match (status, found) {
+                (304, Some((_, etag))) => write!(stream, "HTTP/1.1 304 Not Modified\r\nETag: {etag}\r\nConnection: close\r\n\r\n").unwrap(),
+                (200, Some((body, etag))) => {
+                    write!(stream, "HTTP/1.1 200 OK\r\nETag: {etag}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                    stream.write_all(&body).unwrap();
+                }
+                _ => write!(stream, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap(),
+            }
         }
     });
     (address, server)
