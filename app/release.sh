@@ -1,6 +1,8 @@
 #!/bin/sh
-# Make everything a Gunkata release needs for the system this runs on, up to but not including publishing it:
-# the installer, the signed update file the app's updater downloads, and the update manifest (latest.json).
+# Make everything a Gunkata release needs for the system this runs on (macOS, Linux), up to but not including
+# publishing it: the installer, the signed update file the app's updater downloads, and the update manifest
+# (latest.json). Windows is not built here: .github/workflows/windows-build.yml builds its installer, and
+# release-windows-sign.sh signs that on this computer and adds it to the published manifest.
 # It creates no GitHub release and uploads nothing: it leaves the files in target/release/dist/ and prints
 # the `gh release create` command for the owner to run. RELEASING.md explains each step.
 #
@@ -15,8 +17,8 @@
 #                    (after copying in the pieces and files built on other systems)
 #
 # Environment:
-#   TAURI_SIGNING_PRIVATE_KEY            the updater private key itself (CI). Otherwise the key file below is used.
-#   TAURI_SIGNING_PRIVATE_KEY_PATH       default ~/.gunkata/updater/gunkata-updater.key
+#   TAURI_SIGNING_PRIVATE_KEY_PATH       default ~/.gunkata/updater/gunkata-updater.key. The key stays on the release
+#                                        computer: it is never given to CI or stored anywhere else (RELEASING.md).
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   default: the contents of <key file>.password
 #   GUNKATA_RELEASE_REPO                 owner/name the files will be uploaded to. Default mikecerisano/gunkata
 #   APPLE_SIGNING_IDENTITY, GUNKATA_TIMESTAMP, GUNKATA_HELPER_PYTHON   passed on to release-macos.sh
@@ -107,22 +109,19 @@ if [ "$MERGE_ONLY" = 1 ]; then
   exit 0
 fi
 
-# ---- the updater key: outside the repository, never printed
+# ---- the updater key: outside the repository, on this computer only, named by its path, never printed
+unset TAURI_SIGNING_PRIVATE_KEY || true
 KEY_PATH="${TAURI_SIGNING_PRIVATE_KEY_PATH:-$HOME/.gunkata/updater/gunkata-updater.key}"
-if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  [ -f "$KEY_PATH" ] || { echo "The updater private key is not at $KEY_PATH. Restore it from your backup (RELEASING.md); without it no update can be signed." >&2; exit 1; }
-  export TAURI_SIGNING_PRIVATE_KEY_PATH="$KEY_PATH"
-  if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
-    [ -f "$KEY_PATH.password" ] || { echo "No password for the updater key: set TAURI_SIGNING_PRIVATE_KEY_PASSWORD or restore $KEY_PATH.password." >&2; exit 1; }
-    TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$KEY_PATH.password")"
-    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-  fi
-  if [ -f "$KEY_PATH.pub" ]; then
-    [ "$(tr -d '\n' < "$KEY_PATH.pub")" = "$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey')" ] \
-      || { echo "The public key in src-tauri/tauri.conf.json is not the one beside $KEY_PATH. Installed copies would refuse this release." >&2; exit 1; }
-  fi
-else
-  : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?Set TAURI_SIGNING_PRIVATE_KEY_PASSWORD with TAURI_SIGNING_PRIVATE_KEY}"
+[ -f "$KEY_PATH" ] || { echo "The updater private key is not at $KEY_PATH. Restore it from your backup (RELEASING.md); without it no update can be signed." >&2; exit 1; }
+export TAURI_SIGNING_PRIVATE_KEY_PATH="$KEY_PATH"
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
+  [ -f "$KEY_PATH.password" ] || { echo "No password for the updater key: set TAURI_SIGNING_PRIVATE_KEY_PASSWORD or restore $KEY_PATH.password." >&2; exit 1; }
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$KEY_PATH.password")"
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+fi
+if [ -f "$KEY_PATH.pub" ]; then
+  [ "$(tr -d '\n' < "$KEY_PATH.pub")" = "$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey')" ] \
+    || { echo "The public key in src-tauri/tauri.conf.json is not the one beside $KEY_PATH. Installed copies would refuse this release." >&2; exit 1; }
 fi
 
 # ---- test, then build for this system
@@ -160,16 +159,9 @@ case "$(uname -s)" in
     cp "$BUILT" "$ARTIFACT"
     ;;
   MINGW*|MSYS*|CYGWIN*)
-    TARGET="windows-$ARCH"
-    if [ "$BUILD" = 1 ]; then
-      [ -f helper/dist/gunkata-modkit/gunkata-modkit.exe ] || powershell -ExecutionPolicy Bypass -File helper/build.ps1
-      [ -f vendor/platform-tools/adb.exe ] || sh vendor/fetch-adb.sh
-      npx tauri build --bundles nsis
-    fi
-    BUILT="$(ls target/release/bundle/nsis/*-setup.exe | head -1)"
-    ARTIFACT="$DIST/Gunkata-$VERSION-windows-$ARCH-setup.exe"
-    cp "$BUILT" "$ARTIFACT"
-    ;;
+    echo "Windows is not released from a Windows computer: the updater key stays on the release Mac." >&2
+    echo "Run the workflow (gh workflow run windows-build.yml -f tag=v$VERSION), then sh app/release-windows-sign.sh v$VERSION on that Mac. See RELEASING.md." >&2
+    exit 1 ;;
   *) echo "No release recipe for $(uname -s)." >&2; exit 1 ;;
 esac
 

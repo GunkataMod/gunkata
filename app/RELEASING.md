@@ -8,12 +8,12 @@ One download per system, with adb and the mod-kit patcher inside. The player ins
 |---|---|---|
 | The app (Rust + the system web view), with audio decoding and Ogg Vorbis encoding compiled in | `npx tauri build` | the program itself |
 | `gunkata-modkit`, the mod kit frozen with its Python | `helper/build.sh` (`build.ps1` on Windows) | `helper/gunkata-modkit/` in the app's resources |
-| `adb` | `vendor/fetch-adb.sh`, copied from the Android SDK on the build machine | `platform-tools/` in the app's resources |
+| `adb` | `vendor/fetch-adb.sh`, copied from the Android SDK on the build machine (`fetch-adb.ps1` on Windows, which downloads Google's own archive) | `platform-tools/` in the app's resources |
 | `THIRD_PARTY.md` | hand-kept | the app's resources |
 
 `helper/dist/` and `vendor/platform-tools/` are not in the repository; both scripts must have run before `tauri build`, or the bundle step fails because the folders are missing.
 
-A release is made with `release.sh` ("Making a release" below), which bumps the version, runs the tests, builds, signs the update file and writes the update manifest. It publishes nothing.
+A release is made with `release.sh` ("Making a release" below), which bumps the version, runs the tests, builds, signs the update file and writes the update manifest. It publishes nothing. The Windows installer is built afterwards by a GitHub Actions workflow and signed for the updater on the release Mac ("Windows" below).
 
 ## The updater key
 
@@ -24,6 +24,8 @@ Installed copies update themselves (Tauri's updater plugin). They accept a downl
 | `~/.gunkata/updater/gunkata-updater.key` | The private key, encrypted with a password. Mode 600. |
 | `~/.gunkata/updater/gunkata-updater.key.password` | Its password (random, 48 characters). Mode 600. |
 | `~/.gunkata/updater/gunkata-updater.key.pub` | The public key: the same text as in `tauri.conf.json`. Not secret. |
+
+**The private key never leaves the release Mac.** It is not a GitHub secret, it is not given to GitHub Actions or any other build service, and no script here copies it, prints it or sends it anywhere: `release.sh` and `release-windows-sign.sh` pass the key's *path* to the Tauri command-line tool, on this computer. That is why the Windows build has two halves: a runner that holds no secret builds the installer, and this Mac signs it. Anything that would need the key somewhere else is the wrong design; change the design, not this rule.
 
 **Back up the first two files now**, somewhere that survives this computer: a password manager entry holding both, or an encrypted disk kept elsewhere. Keep the key and the password apart from the repository and out of any chat, issue or commit.
 
@@ -38,7 +40,7 @@ Installed copies update themselves (Tauri's updater plugin). They accept a downl
 - **What the user sees.** A small banner, not a dialog: "Gunkata X.Y is available", with "Install and restart", "Later" and "What's new" (the notes from the manifest). Nothing is downloaded until they choose to install.
 - **Installing.** The download runs in the background. The plugin verifies the signature against the public key, and (`requireSignedVersion`) that the signature was made for the version the manifest announces, so an old signed release cannot be served as a new one. The install then waits until no level is being sent and no game file is being patched or restored (`gunkata_core::jobs::Gate`); while it installs, no such job can start. Then the app restarts.
 - **Failures are quiet.** A look or an install that fails is written to `gunkata.log` in the data folder and shown on the Settings page ("The last look did not work: ..."). Nothing else changes.
-- **The update file per platform.** macOS: `Gunkata-<version>-macos-<arch>.app.tar.gz`, the signed app bundle, which replaces the installed one. Windows: the NSIS `-setup.exe`, run in passive mode. Linux: the AppImage.
+- **The update file per platform.** macOS: `Gunkata-<version>-macos-<arch>.app.tar.gz`, the signed app bundle, which replaces the installed one. Windows: the installer itself, `Gunkata-<version>-windows-x64-setup.exe` (NSIS). The updater downloads it, verifies the signature, starts it with `/P /R /UPDATE` (passive: a progress bar and no questions; then it starts the app again) and leaves. Linux: the AppImage.
 
 What is tested: against a local update server, with a throwaway key, the real plugin offers a newer version, does not offer the same or an older one, rejects a changed file, a file signed with another key, a missing signature and an old release under a new version number; the install waits for a running job; and `release.sh` takes the file it built through the same verification with the real public key.
 
@@ -48,7 +50,7 @@ What is tested: against a local update server, with a throwaway key, the real pl
 
 To repeat that check after a release: install the previous version's DMG from its release page, open it, read the two files above, press the button, then run `defaults read /Applications/Gunkata.app/Contents/Info.plist CFBundleShortVersionString` and the `spctl` and `codesign` lines from the notarisation section against `/Applications/Gunkata.app`. There is no way to start the install without the window: the button can be pressed by hand or through macOS accessibility scripting (the banner's buttons are ordinary `AXButton` elements of the process `gunkata-app`).
 
-**What is not tested.** An install that has to wait for a running transfer or patch on a real headset, an update across more than one version, and everything on Windows, Linux and Intel Macs.
+**What is not tested.** An install that has to wait for a running transfer or patch on a real headset, an update across more than one version, an update installed by a real Windows install ("Windows" below says what has and has not been checked there), and everything on Linux and Intel Macs.
 
 ## Checking a release against a real headset
 
@@ -81,15 +83,15 @@ The compiled-in library address is `https://mikecerisano.github.io/gunkata-level
 ## Making a release
 
 ```sh
-sh app/release.sh --bump 0.2.0 --notes notes.txt      # on each system you release for
+sh app/release.sh --bump 0.2.0 --notes notes.txt      # on the release Mac
 ```
 
 1. **Version.** `--bump` writes the version into `src-tauri/tauri.conf.json`, `package.json`, `package-lock.json` and both `Cargo.toml` files (and so `Cargo.lock`). Without it the script only checks that the four agree. Commit the bump and tag it `v<version>` yourself. To bump without building, add `--merge-only`: it sets the version, then stops because no manifest piece of that version exists yet, which is harmless.
 2. **Tests.** The Rust and UI suites (`--skip-tests` leaves them out).
-3. **Build for this system.** macOS: `release-macos.sh` (below), so `APPLE_SIGNING_IDENTITY`, `GUNKATA_TIMESTAMP` and `GUNKATA_HELPER_PYTHON` apply. Windows (in Git Bash) and Linux: the helper, adb, then `tauri build`. Each platform is built on that platform; nothing is cross-compiled.
-4. **The update file.** The script packs it (on macOS a `.tar.gz` of the signed `Gunkata.app`) into `target/release/dist/` and signs it with the updater key: `tauri signer sign --app-version <version>`, reading the key from `~/.gunkata/updater/` (or from `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in CI). It refuses to go on if the public key in `tauri.conf.json` is not the one beside the private key.
+3. **Build for this system.** macOS: `release-macos.sh` (below), so `APPLE_SIGNING_IDENTITY`, `GUNKATA_TIMESTAMP` and `GUNKATA_HELPER_PYTHON` apply. Linux: the helper, adb, then `tauri build`. Each platform is built on that platform; nothing is cross-compiled. Windows is not built by this script: see "Windows" below.
+4. **The update file.** The script packs it (on macOS a `.tar.gz` of the signed `Gunkata.app`) into `target/release/dist/` and signs it with the updater key: `tauri signer sign --app-version <version>`, with the key named by its path under `~/.gunkata/updater/`. It refuses to go on if the public key in `tauri.conf.json` is not the one beside the private key.
 5. **Proof.** It serves that file from a local server and takes it through the app's own check, download and signature verification with the app's public key (`cargo test -p gunkata-app a_release_artifact -- --ignored`). A file an install would refuse stops the script here.
-6. **The manifest.** It writes this platform's piece, `latest-<platform>.json`, and joins every piece of the same version in `target/release/dist/` into `latest.json`. For more than one platform, run the script on each, copy the other systems' `Gunkata-*` files and `latest-*.json` pieces into one `target/release/dist/`, and run `sh app/release.sh --merge-only`. A platform missing from `latest.json` simply gets no update.
+6. **The manifest.** It writes this platform's piece, `latest-<platform>.json`, and joins every piece of the same version in `target/release/dist/` into `latest.json`. A platform missing from `latest.json` simply gets no update. Windows joins the published manifest later (`release-windows-sign.sh`, below), which leaves the other entries as they are and also writes its piece into `target/release/dist/`, so `sh app/release.sh --merge-only` gives the same manifest again.
 7. **Publishing is yours.** The script creates no release and uploads nothing. It prints the command, of this shape:
 
 ```sh
@@ -100,8 +102,6 @@ gh release create v0.2.0 --repo mikecerisano/gunkata --title "Gunkata 0.2.0" --n
 Add `--target <commit>` so the tag lands on the pushed commit that holds the version bump; push that commit first. The file names in `latest.json` and on the release must match, and the release must be published as the latest one (not a draft, not a pre-release) for `releases/latest/download/latest.json` to resolve to it. The repository must be public: the app sends no credentials.
 
 **macOS and notarisation.** Notarise before publishing (below). Stapling changes the app bundle, and the update file must hold the stapled app, so after `xcrun stapler staple .../Gunkata.app` run `sh app/release.sh --package-only`: it packs, signs and verifies again without building.
-
-**On every platform at once.** `docs/release-workflow.yml` is a GitHub Actions workflow that would build macOS (Apple silicon and Intel) and Windows when a tag is pushed and open a draft release, taking the updater key and, optionally, the Apple certificate from repository secrets. It is **untested and not active** (it is not under `.github/`); its header says what it needs.
 
 A release build never contains the developer override of the ownership check: that is the `dev-override` cargo feature, which neither `release-macos.sh` nor `release.sh` enables.
 
@@ -121,7 +121,7 @@ The script builds the helper and the app, then signs inside out with the "Develo
 
 Tauri's own signing is switched off (`--no-sign`) because it does not sign programs kept in resources.
 
-The script also keeps this machine's folders out of the program. rustc writes the paths of source files into panic messages, which put the builder's home folder and the checkout's path into the binary; the script passes `--remap-path-prefix` (through `CARGO_ENCODED_RUSTFLAGS`, since the paths may hold spaces) so they read `/build/cargo/...` and `/build/gunkata/...`, and it stops if the home folder still appears in the program. The helper's libraries carry only the paths of the machines their wheels were built on (`/Users/runner/...`). The Windows and Linux recipes in `release.sh` do not remap yet.
+The script also keeps this machine's folders out of the program. rustc writes the paths of source files into panic messages, which put the builder's home folder and the checkout's path into the binary; the script passes `--remap-path-prefix` (through `CARGO_ENCODED_RUSTFLAGS`, since the paths may hold spaces) so they read `/build/cargo/...` and `/build/gunkata/...`, and it stops if the home folder still appears in the program. The helper's libraries carry only the paths of the machines their wheels were built on (`/Users/runner/...`). The Windows workflow and the Linux recipe in `release.sh` do not remap: a Windows build carries the runner's folder names (`D:\a\gunkata\...`, `C:\Users\runneradmin\.cargo\...`), which say nothing about anyone.
 
 The build is for Apple silicon. An Intel or universal build needs the `x86_64-apple-darwin` Rust target and a helper frozen with an x86_64 (or universal2) Python and wheels; that has not been set up.
 
@@ -188,22 +188,78 @@ What notarisation is most likely to object to, and where to look: a Mach-O file 
 
 ## Windows
 
-Not built or run yet. On a Windows machine with Rust, Node, Python 3.12 and the Android SDK platform-tools:
+**Experimental.** The Windows build is made and tested on a GitHub runner and has never been used by a person with a headset. It is one file, `Gunkata-<version>-windows-x64-setup.exe`: an NSIS installer for 64-bit Windows 10 and 11 that installs for the current user, without administrator rights, into `%LOCALAPPDATA%\Gunkata`, and is also what the updater downloads.
 
-```powershell
-powershell -File app\helper\build.ps1
-sh app/vendor/fetch-adb.sh            # in Git Bash; copies adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll, NOTICE.txt
-cd app; npx tauri build               # NSIS installer and MSI in target\release\bundle\
+It is made in two halves, because the updater key never leaves the release Mac:
+
+| Half | Where | Holds the key | Does |
+|---|---|---|---|
+| `.github/workflows/windows-build.yml` | a GitHub `windows-latest` runner | no (it has no secrets at all) | builds, tests, installs the result on the runner, attaches the installer to the release |
+| `app/release-windows-sign.sh` | the release Mac | yes, by path | downloads the installer, signs it for the updater, verifies it, adds `windows-x86_64` to the release's `latest.json` |
+
+### The procedure
+
+After the macOS release is published (the tag exists and the release has its `latest.json`):
+
+```sh
+gh workflow run windows-build.yml --repo mikecerisano/gunkata -f tag=v0.2.1
+gh run watch --repo mikecerisano/gunkata        # about 16 minutes
+sh app/release-windows-sign.sh v0.2.1          # on the release Mac; --dry-run uploads nothing
 ```
 
-Signing needs an Authenticode code-signing certificate, which is separate from the Apple account:
+Between the two, the release already offers the installer for download, and Windows installs are not offered the update (their platform is not in `latest.json` yet, which the app logs as a failed look and shows nowhere else). macOS installs are not affected at any point: the script changes nothing in the manifest but the Windows entry, and stops if anything else would change.
 
-- **Which certificate.** Since June 2023 new code-signing certificates keep their key on a hardware token or in a cloud HSM. The practical choices are Azure Trusted Signing (now "Artifact Signing"; a monthly fee, identity validation, works from CI), or an OV or EV certificate from a certificate authority on a USB token or a cloud signing service. EV used to give immediate SmartScreen reputation; Microsoft has since said both kinds build reputation with downloads, so an unknown publisher's first releases may still show the SmartScreen prompt.
-- **What to sign.** Every `.exe` and `.dll` the installer carries: the app, `gunkata-modkit.exe` and the `.pyd`/`.dll` files beside it, then the installer itself. `adb.exe` and its DLLs are already signed by Google; leave them.
-- **How.** Tauri signs the app and the installer when `bundle.windows.signCommand` is set (for example to a `trusted-signing-cli` or `signtool sign /fd SHA256 /tr <timestamp URL> /td SHA256 ...` command), or when `certificateThumbprint`, `digestAlgorithm` and `timestampUrl` are set for a certificate in the Windows store. It does not sign files in resources, so sign the helper folder with the same command before `tauri build`.
-- Unsigned builds run, behind a SmartScreen warning ("More info" > "Run anyway"), and some antivirus products flag PyInstaller programs that are not signed.
+**What the workflow does** (started by hand only; `tag` empty means the latest release):
 
-The headset also needs Meta's Oculus ADB driver on some Windows installs; the Device page says so.
+1. Checks out the tag with line endings untouched (`core.autocrlf false`: the mod kit knows its own asset packs by their sha256), and refuses a release tag that is not the version in the source.
+2. `vendor/fetch-adb.ps1`: downloads Google's "SDK Platform-Tools" for Windows from `dl.google.com`, requires `adb.exe` to carry a valid signature of Google's, keeps `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `NOTICE.txt` and `source.properties`, and starts adb from that folder alone.
+3. `helper/build.ps1`: freezes `gunkata-modkit.exe` and `gunkata-share.exe` with Python 3.12 and the pinned numpy, UnityPy and PyInstaller, then makes the checks `build.sh` makes (the helper answers, carries and reads the kit's two packs, names the default build; the share helper starts and has its drawing files).
+4. Runs the Rust tests of `gunkata-core` and `gunkata-app` and the UI tests, on Windows, and stops if one fails. `GUNKATA_REQUIRE_TEST_TOOLS` and `GUNKATA_REQUIRE_FROZEN_HELPER` are set, so a test that would pass with "SKIPPED" for want of Python, numpy, ffmpeg or the frozen helper fails instead.
+5. `npx tauri build --bundles nsis`, then checks the program does not contain the ownership override and that yt-dlp is nowhere in the build.
+6. Installs the installer silently on the runner, checks the installed files, runs the installed helper and adb, starts the app and waits for its log to say it looked for an update, then runs the installer over the installed copy the way the updater does (`/P /UPDATE`).
+7. If the tag is a release's, uploads the installer to it with `gh release upload --clobber` and the job's own token (`permissions: contents: write`). A branch or commit as `tag` is built and tested and nothing is uploaded: that is how the workflow itself is tried out.
+
+It uses only GitHub's own actions (`checkout`, `setup-node`, `setup-python`, `cache`), keeps nothing in Actions artifact storage, and goes on if the crate cache cannot be read or written.
+
+**What the script does:** the six steps at the top of `app/release-windows-sign.sh`. Before it signs, it requires the installer to be a Windows program, an NSIS installer and of the release's version, to be the file GitHub lists for the release, and to have the sha256 that a successful run of the workflow printed in its log. After it signs, the file and signature go through the app's own check, download and verification with the public key in `tauri.conf.json` (`a_release_artifact_is_accepted_by_the_app_as_built`, which also refuses the same file with one byte changed or announced as another version). Signature verification is the same code on every system, so this proves on the Mac what a Windows install will check.
+
+What the signature covers: the installer is exactly the one the workflow built from the tagged source. It does not make the runner trustworthy; whoever can change the workflow on the default branch decides what gets built, as whoever can push a tag decides what the Mac builds.
+
+### Not signed with a Windows certificate
+
+The installer and the programs in it are not Authenticode-signed (adb is: Google signs it). On the first start of the downloaded installer Windows shows "Windows protected your PC" (Microsoft Defender SmartScreen): choose **More info**, then **Run anyway**. The publisher is shown as unknown. Some antivirus products flag unsigned programs made with PyInstaller, which is what the two helpers are. The updater does not go through the browser, so an update does not show the SmartScreen page.
+
+What signing would take, for whoever takes it on: an Authenticode code-signing certificate, which is separate from the Apple account. Since June 2023 the key of a new certificate lives on a hardware token or in a cloud HSM, so the choices are Azure Trusted Signing ("Artifact Signing": a monthly fee, identity validation, usable from a runner) or an OV or EV certificate from a certificate authority on a USB token or a cloud signing service. Every `.exe`, `.dll` and `.pyd` the installer carries would be signed except Google's, then the installer; Tauri signs the app and the installer when `bundle.windows.signCommand` is set, and does not sign files in resources, so the helper folder is signed before `tauri build`. Reputation with SmartScreen then builds with downloads; a new publisher's first releases can still show the page. A certificate on a runner would be a secret on a runner: that is a separate decision from the updater key, which stays where it is.
+
+### What was checked for Windows, and how
+
+"Runner" means the workflow did it on `windows-latest` (Windows Server 2025, 10.0.26100); "read" means the code was read and nothing ran it on Windows.
+
+| What | How it was checked |
+|---|---|
+| The Rust tests: 80 of the backend against the fake adb and the fake helper, 14 of the audio code, 5 of the updater, and the 63 UI tests | Runner. All pass, none skipped for want of a tool. Ignored as everywhere: the three tests that need a real game file or level, and the release-artifact check, which the signing script runs. `the_frozen_helper_builds_the_proven_game_file` needs the original game file and returns at once without it. The repository's Python tests (`tests/`) are not run on Windows. |
+| The frozen helpers | Runner. `gunkata-modkit.exe version` gives the same `source_sha256` as the macOS helper of the same commit; it reads and validates the kit's two packs and a third from the repository; `gunkata-share.exe` starts. They run in Python's UTF-8 mode (`X utf8` in the spec, Windows only), so their output and the files they open do not depend on the system's code page. Building a real game file with the Windows helper has not been done: numpy's arithmetic may give other bytes there than on macOS, which the app allows for (it recognises a build from the JSON the helper writes). |
+| The installer | Runner. Silent install into `%LOCALAPPDATA%\Gunkata`; `gunkata-app.exe`, `helper\gunkata-modkit\`, `platform-tools\` and `THIRD_PARTY.md` are there; the installed helper and adb start; installing over the copy with `/P /UPDATE` works. |
+| The app starts | Runner. Started from the installed copy, it stayed up, made `%APPDATA%\Gunkata`, read the remote config and logged its look for an update. Nobody looked at the window. |
+| Data folder under `%APPDATA%`; resources beside the program; `.exe` names for adb, the helpers and yt-dlp | Runner for the data folder and the bundled files (above); the names by the tests, which run stand-ins called `adb.exe`, `gunkata-modkit.exe`, `gunkata-share.exe` and `yt-dlp.exe`. |
+| Finding an installed adb (`ANDROID_HOME`, PATH, the SDK, SideQuest, scoop, chocolatey and winget folders, `C:\platform-tools`), then the bundled copy | Read. The order (chosen file, installed, bundled) is tested on the runner. |
+| Child processes without a console window (`CREATE_NO_WINDOW`) | Read: every program is started through `platform::command`. The runner cannot show whether a window flashes. |
+| Arguments of `adb shell`: one argument holding the whole line, paths in single quotes | Runner, against the fake adb, whose shell lines go to a real `sh`: a quoting mistake fails there. Real `adb.exe` splitting its command line the same way is read, not run. |
+| Paths with spaces and drive letters | Runner in part: the tests run in the runner's temporary folder (`C:\Users\RUNNER~1\...`). A user name with a space or a letter outside ASCII has not been tried. |
+| Stopping a job (cancel, time limit) | Read. On Windows the child and everything it started are ended with `taskkill /T /F` (`platform::kill_tree`): `yt-dlp.exe` is two processes, and ending only the first left the second downloading. The tests that cancel pass on the runner. |
+| The Downloads folder | Read. Windows is asked for it (`SHGetKnownFolderPath`, `FOLDERID_Downloads`), since it can be moved; `%USERPROFILE%\Downloads` is the fallback. `USERPROFILE` is read before `HOME`, which on Windows belongs to other programs. |
+| "Show the file" | Read. `explorer.exe /select,"<path>"`, with the quotes around the path only and backslashes, which is what Explorer needs for a path with a space. |
+| Opening an address in the browser | Read. `rundll32 url.dll,FileProtocolHandler <address>`. Very long addresses (the filled-in submission form) may be cut by Windows; not tried. |
+| The 1.5 GB copy of the game file | Read. `adb pull` into the data folder with a one-hour limit, sizes as 64-bit numbers, the backup then marked read-only and never renamed over or deleted. Not run: it needs a headset. |
+
+### What is not known until a person tries it
+
+- Whether a real Windows computer sees the headset through the bundled adb (some installs need Meta's "Oculus ADB Drivers"; the Device page says so), and every step that follows: the 1.5 GB copy of the game file, the patch with the frozen helper on the real file, sending a level.
+- Whether an installed copy updates itself: the banner, "Install and restart", the installer taking over and the app starting again. The parts are proven separately (the signature, the passive install over an installed copy, the app starting), not the whole.
+- SmartScreen and antivirus behaviour on real computers, the look of the window in WebView2, Windows 10, and a computer without the WebView2 runtime (the installer downloads Microsoft's bootstrapper for it).
+- The song helper: `yt-dlp.exe` downloaded, started and stopped by the app.
+
+Reports are wanted as issues on the repository.
 
 ## Linux
 

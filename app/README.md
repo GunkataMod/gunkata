@@ -35,8 +35,21 @@ sh vendor/fetch-adb.sh           # once: copy adb from the Android SDK on this c
 npm run dev                      # run from source
 sh release-macos.sh              # macOS: build, sign with your Developer ID, verify, make the DMG
 sh release.sh                    # a release for this system: the above, the signed update file and the update manifest (publishes nothing)
-npx tauri build                  # Windows, Linux: installers in target/release/bundle/
+npx tauri build                  # Linux: installers in target/release/bundle/
 ```
+
+On Windows the two "once" steps are PowerShell scripts, and the installer is NSIS:
+
+```powershell
+cd app
+npm install
+pwsh -File helper\build.ps1        # once: freeze the two helpers (needs Python 3.12)
+pwsh -File vendor\fetch-adb.ps1    # once: download Google's platform-tools and keep adb.exe and its two DLLs
+npm run dev                       # run from source
+npx tauri build --bundles nsis    # the installer, in target\release\bundle\nsis\
+```
+
+Clone with `git config core.autocrlf false`: the mod kit recognises its own asset packs by their sha256, and a checkout that rewrites line endings changes them. The released Windows installer is built this way by `.github/workflows/windows-build.yml` on a GitHub runner, and signed for the updater on the release Mac (`release-windows-sign.sh`); the updater key is never on the runner. The Windows build is experimental: it is tested on the runner and has not been used by a person with a headset. `RELEASING.md`, "Windows", has the procedure and what is and is not known.
 
 The two "once" steps fill folders the bundle needs; they are not in the repository. Tauri builds for the system it runs on. `RELEASING.md` has the release steps for each system, signing, and the notarisation commands.
 
@@ -51,7 +64,7 @@ node --test ui/                  # the window's pure helpers
 
 `ui/app.test.js` runs the window's own code (`app.js`) against a small stand-in document (`ui/testdom.js`) and a stand-in backend: the song dialog (no helper: both ways offered; Install chosen: later sends go straight through; a file with "don't ask again": later sends open the picker; a failed fetch: the file half with the reason), the single progress bar, a library of 250 levels drawn as a window of cards with search, filters and sorting, the level page, the Submit and Maintainer pages, the helper controls in Settings, and the welcome note. `ui/view.test.js` covers the pure helpers.
 
-`core/tests/fake_adb.py` stands in for adb. Its "headset" is a temporary folder, and shell lines run in the local `/bin/sh` with `/sdcard` mapped into it, so a quoting mistake fails in the test as it would on a headset. `core/tests/fake_patcher.py` stands in for the mod-kit helper and speaks the same JSON lines; its `sequences` command hands over the synthetic sequences of `tests/sequence_fixture.py`. The tests never start the real adb. `tests/backend.rs` covers: device listing and its problem states, game version detection, choosing between an installed and the bundled adb, listing and removing levels, names that could escape the level folder, hash verification of pushes (including a damaged copy), the whole patch and restore flow with resume, cancel, a refused game version, a wrong or missing original, a failing or missing helper, a helper for another game version, rebuilding when the gun option changes, the library from a folder and from a local HTTP server, level installs with real audio matching, and the enemy sequences: read once from the pulled game file, which is then gone; read from the backup when the game is patched; not read again; refused for a file that is not the original; and the built level's dictionary equal to the one the level was built with. Also: the index kept and asked about with its ETag, served from a local port (fresh, unchanged, changed, offline), ratings, audio hosted with a level; the song helper against `core/tests/fake_ytdlp.py` and a stand-in release page on a local port (install only with a matching checksum, update, remove, a user's own copy left alone; a song fetched once into the cache; each failure named); a send that fetches its song, one that needs the user, one whose link is dead or gives another recording, one whose level includes its audio; a submission packed, checked and wrapped by `core/tests/fake_share.py` (the real `tools/share_level.py`, with only the preview drawing stood in for) and read back by the index repository's `review.py`; a submission under review sent as `REVIEW – …`; and the welcome note's first-launch rule. **No test downloads anything from the internet or starts a real yt-dlp**: the test settings point the helper at a file that does not exist unless a test writes a fake one.
+`core/tests/fake_adb.py` stands in for adb. Its "headset" is a temporary folder, and shell lines run in the local `/bin/sh` with `/sdcard` mapped into it, so a quoting mistake fails in the test as it would on a headset. The suites also run on Windows (the workflow runs them before it builds): there the shell is the `sh` of Git for Windows (`FAKE_ADB_SH` names another), Python is `python` (`GUNKATA_TEST_PYTHON` names another), and each stand-in program, a three-line shell script elsewhere, is a copy of a small launcher with its instructions appended (`core/tests/support/shim.rs`; `GUNKATA_TEST_SHIM=1` uses it on macOS and Linux too). `core/tests/fake_patcher.py` stands in for the mod-kit helper and speaks the same JSON lines; its `sequences` command hands over the synthetic sequences of `tests/sequence_fixture.py`. The tests never start the real adb. `tests/backend.rs` covers: device listing and its problem states, game version detection, choosing between an installed and the bundled adb, listing and removing levels, names that could escape the level folder, hash verification of pushes (including a damaged copy), the whole patch and restore flow with resume, cancel, a refused game version, a wrong or missing original, a failing or missing helper, a helper for another game version, rebuilding when the gun option changes, the library from a folder and from a local HTTP server, level installs with real audio matching, and the enemy sequences: read once from the pulled game file, which is then gone; read from the backup when the game is patched; not read again; refused for a file that is not the original; and the built level's dictionary equal to the one the level was built with. Also: the index kept and asked about with its ETag, served from a local port (fresh, unchanged, changed, offline), ratings, audio hosted with a level; the song helper against `core/tests/fake_ytdlp.py` and a stand-in release page on a local port (install only with a matching checksum, update, remove, a user's own copy left alone; a song fetched once into the cache; each failure named); a send that fetches its song, one that needs the user, one whose link is dead or gives another recording, one whose level includes its audio; a submission packed, checked and wrapped by `core/tests/fake_share.py` (the real `tools/share_level.py`, with only the preview drawing stood in for) and read back by the index repository's `review.py`; a submission under review sent as `REVIEW – …`; and the welcome note's first-launch rule. **No test downloads anything from the internet or starts a real yt-dlp**: the test settings point the helper at a file that does not exist unless a test writes a fake one.
 
 `tests/audio.rs` covers the audio code. Nine tests need nothing but Rust. Four more use `tools/share_level.py` with numpy and ffmpeg, when the test machine has them, as an independent check: the same files must give the same offsets and scores in both, and a level built by the app must check as aligned in the Python tool. They print `SKIPPED` otherwise. The backend tests run on macOS and Linux only (`#![cfg(unix)]`).
 
@@ -65,7 +78,8 @@ These prove the app's logic against the fakes. Nothing here has been run against
 
 ```text
 core/                 Rust library with no window: all logic and all tests
-  src/platform.rs       the only file with per-system code (tool and resource locations, data folder, no console window on Windows)
+  src/platform.rs       the only file with per-system code (tool and resource locations, data and Downloads folders, showing a file,
+                        no console window and stopping a whole process tree on Windows)
   src/proc.rs           run a program with a time limit, cancellation and line output
   src/adb.rs            adb wrapper, shell quoting, adb's errors turned into advice
   src/device.rs         devices, game version, levels on the headset, push and verify
@@ -88,9 +102,10 @@ core/                 Rust library with no window: all logic and all tests
 src-tauri/            the window: thin commands over core, one event stream for job progress
 ui/                   index.html, style.css, view.js (pure helpers), app.js, welcome.js (the welcome note's text: edit it there)
 helper/               freezes ../modkit into the helper program (PyInstaller spec and build scripts)
-vendor/               fetch-adb.sh copies adb from this computer's Android SDK
+vendor/               fetch-adb.sh copies adb from this computer's Android SDK; fetch-adb.ps1 downloads Google's for Windows
 release-macos.sh      build, sign and verify the macOS app
 release.sh            everything for a release except publishing it: build, signed update file, update manifest
+release-windows-sign.sh   sign the Windows installer a GitHub runner built, on the release Mac, and add it to latest.json
 remote-config.json    the remote config the app reads from the repository's default branch
 ```
 
@@ -148,14 +163,14 @@ Setup is unchanged: "Patch my game" on a headset with no such levels builds the 
 - **No game file with a third pack has been played.** The pack path (fetch, check, rebuild, copy, record) is tested against the stand-in helper and adb. With the real helper, a build with the kit's own packs and one more has been built and verified on a desktop only.
 
 - **The song helper has never been downloaded or run for real.** Tests use a stand-in release page and a stand-in program. Unconfirmed: that the project's release file names and `SHA2-256SUMS` format are still as written here; that the macOS program starts when launched by a signed, hardened app (its first start unpacks itself and is slow); that the audio-only formats it saves from a real site (fragmented MP4 in particular) are read by the app's decoder; that current sites work without the JavaScript runtime newer yt-dlp versions ask for; how its real error messages map onto the app's five reasons.
-- **No update has ever been installed.** No release exists. The updater plugin is tested against a local server; downloading from GitHub, replacing the installed app, the restart, and all of it on Windows and Linux are unproven. `docs/release-workflow.yml` has never run.
+- **Updates are proven on macOS (Apple silicon) only** (`RELEASING.md`, "How updates work"). On Windows the signature, the passive install over an installed copy and the start of the app are each checked; no Windows install has updated itself yet. Linux is unproven.
 - **The ownership check has not been run by the app against a real headset.** Its reference values were read from one purchased copy on one Quest 3 (Horizon OS as of late 2026). Unconfirmed: that other Quest models and other system versions print the same fields (the parser reads them by name and falls back to `pm list packages -i`); that every store install records `com.oculus.ocms` (an install through the phone app or a family-shared copy may differ, and would be refused until its installer is added to `ownership.json`); that the signing-block read works on a real 110 MB APK through the headset's `tail`, `head` and `od`. The remote config's two addresses do not exist until the repositories are public.
 - The app's decoder does not read Opus: a level hosting `audio.opus`, or a link that only offers Opus, cannot be used.
 - The submission flow was rehearsed once against GitHub (2026-11-29, docs/sharing.md): the Submit page in the installed app, the filled-in form, the attachment, the submission workflow, `review.py` and `ratings.py`. Not exercised: a submission with audio included, the Maintainer page's send to a headset, and the Pages workflow, which is disabled.
 - The window has been tested through its code and a stand-in document, not looked at: the new pages, the dialog, the virtualised grid and drag and drop in a real window are unseen.
 - Not run against a real headset: every adb interaction is tested against the fake only. Unconfirmed on a device: the exact text of `adb devices -l` and `dumpsys package` on current Horizon OS, `sha256sum` and `stat -c` in the headset's shell, write access to the game's `obb` and `CustomLevels` folders over adb, how long hashing and copying the 1.5 GB game file take, that the game imports a ZIP into `mix/<ZIP name without .zip>`, and that deleting that folder removes the level cleanly.
 - The real helper has been run from a terminal on the real game file (it reproduces the kit's reference builds), and the app has been run against the fake helper. The app has not yet driven the real helper through a whole patch.
-- Windows and Linux builds have not been made or run; only macOS (Apple silicon) was built here. The per-system code is in `platform.rs`; the helper and adb are picked up by the same two scripts on each system.
+- The Windows build is experimental: built, tested and started on a GitHub runner, never used by a person with a headset (`RELEASING.md`, "Windows"). A Linux build has not been made or run. The per-system code is in `platform.rs`.
 - The macOS build is signed but not notarised (`RELEASING.md`).
 - The audio code has been measured on generated songs and against the Python tool, not yet on a catalogue of real recordings.
 - Levels already on the headset are checked for mod-kit obstacle and enemy sets only; prop materials are not scanned there.
