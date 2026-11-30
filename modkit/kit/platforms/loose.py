@@ -112,6 +112,20 @@ def _write_json(path, value):
     os.replace(part, path)
 
 
+def _replace(part, target, tries=5):
+    """os.replace, tried again for a few seconds when Windows says the target is in use (a virus scanner that has just
+    opened it, say). A file that stays in use fails as before."""
+    import time
+    for attempt in range(tries):
+        try:
+            os.replace(part, target)
+            return
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.5 * (attempt + 1))
+
+
 def _copy_into_place(source, target):
     """Copy `source` to a temporary name beside `target`, then rename it over `target`."""
     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -121,7 +135,7 @@ def _copy_into_place(source, target):
             shutil.copyfileobj(src, dst, 1 << 22)
             dst.flush()
             os.fsync(dst.fileno())
-        os.replace(part, target)
+        _replace(part, target)
     finally:
         if os.path.exists(part):
             os.remove(part)

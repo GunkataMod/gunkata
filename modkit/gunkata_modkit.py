@@ -614,6 +614,23 @@ def folder_status(game_dir, build):
     return answer
 
 
+def _release_game_files(game_dir):
+    """Close every file object of this process that reads from the game folder. The build and its check read the
+    originals through UnityPy, which keeps each file open to read it lazily; Windows will not replace a file that is
+    open, so they are closed before anything is installed. -> how many were open."""
+    import gc, io
+    gc.collect()
+    root = os.path.normcase(os.path.abspath(game_dir)) + os.sep
+    closed = 0
+    for obj in gc.get_objects():
+        try:
+            if isinstance(obj, io.IOBase) and not obj.closed and os.path.normcase(os.path.abspath(str(getattr(obj, 'name', '')))).startswith(root):
+                obj.close(); closed += 1
+        except Exception:                            # noqa: BLE001 - an object that cannot say what it is, is not ours
+            continue
+    return closed
+
+
 def cmd_patch(args):
     """Build the patch for the game folder itself, verify it, save the originals beside the folder and replace the files."""
     build = platform_build()
@@ -657,6 +674,7 @@ def cmd_patch(args):
         for rel in now['replaced']:
             replacements.setdefault(rel, os.path.join(originals, *rel.split('/')))
     _refuse_running()
+    _release_game_files(game_dir)
     progress('Saving the originals beside the game folder and replacing the files')
     record = {key: built[key] for key in ('kit_version', 'kit_source_sha256', 'platform', 'game_version', 'input_sha256', 'options',
                                           'packs', 'build_key', 'features', 'names', 'gun_layout')}
