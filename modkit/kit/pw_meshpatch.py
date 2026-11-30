@@ -18,6 +18,7 @@ Needs: UnityPy 1.25, numpy.   All commands take the big data.unity3d taken from 
 """
 import sys, os, struct, time, hashlib, zlib, argparse
 import math
+from fractions import Fraction
 import numpy as np
 
 FMT = {0: ('<f4', 4), 1: ('<f2', 2), 2: ('u1', 1), 3: ('i1', 1), 4: ('<u2', 2), 5: ('<i2', 2), 6: ('u1', 1), 7: ('i1', 1),
@@ -187,6 +188,50 @@ def _dot3(a, b):
 
 def _norm3(a):
     return math.sqrt(_dot3(a, a))
+
+
+def _fma(a, b, c):
+    """a * b + c rounded once (IEEE fused multiply-add), exactly, in plain Python: the same bits everywhere."""
+    exact = Fraction(a) * Fraction(b) + Fraction(c)
+    if exact == 0:
+        return -0.0 if math.copysign(1.0, a * b) < 0 and math.copysign(1.0, c) < 0 else 0.0
+    return float(exact)
+
+
+def matvec(M, v):
+    """M @ v for a 3x3 (or 4x4) matrix and a vector, row by row as plain left-to-right sums, never fused: on macOS
+    that is exactly what `@` gives for a matrix times a vector."""
+    M = np.asarray(M, dtype=float); v = [float(x) for x in np.asarray(v, dtype=float)]
+    out = np.empty(M.shape[0])
+    for i in range(M.shape[0]):
+        acc = float(M[i, 0]) * v[0]
+        for k in range(1, len(v)):
+            acc = acc + float(M[i, k]) * v[k]
+        out[i] = acc
+    return out
+
+
+def matmul(A, B):
+    """A @ B for the small matrices of a build (bind poses, a piece's corners), as the same numbers on every computer.
+    `@` goes through the BLAS, whose arithmetic differs by platform: on macOS (Accelerate) a product of rows by a 3x3
+    (or a translation by a bind pose) gives each element as the fused chain fma(a[k], b[k], ... fma(a[1], b[1],
+    a[0] * b[0])), which this reproduces exactly (tested for those shapes; a general 4x4 product is not the same
+    chain), so the reference builds are unchanged; on Windows `@` rounded differently and the meshes differed."""
+    A = np.asarray(A, dtype=float); B = np.asarray(B, dtype=float)
+    if B.ndim == 1:
+        return matvec(A, B)
+    vector = False
+    B2 = B[:, None] if vector else B
+    out = np.empty((A.shape[0], B2.shape[1]))
+    for i in range(A.shape[0]):
+        row = [float(x) for x in A[i]]
+        for j in range(B2.shape[1]):
+            col = [float(x) for x in B2[:, j]]
+            acc = row[0] * col[0]
+            for k in range(1, len(row)):
+                acc = _fma(row[k], col[k], acc)
+            out[i, j] = acc
+    return out[:, 0] if vector else out
 
 
 def tangents(P, N, UV, I):

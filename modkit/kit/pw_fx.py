@@ -520,11 +520,11 @@ def attach_pieces(f, c, pieces, arrays, sub_tris, mesh_name):
                                           m_Center=p.v3(pc['box'][0]), m_Size=p.v3(pc['box'][1]))
         for o, d, i in ((go_o, g, go), (tr_o, t, tr), (rb_o, r, rb), (bc_o, b, bc)): K.add_object(f, o, K.write_tree(o, d), i)
         kids.setdefault(ptr, []).append(tr)
-        Tm = np.eye(4); Tm[:3, 3] = -np.array(pc['local'], float); new_bps.append(Tm @ bp)
+        Tm = np.eye(4); Tm[:3, 3] = -np.array(pc['local'], float); new_bps.append(p.matmul(Tm, bp))
         # parentBody: the Rigidbody the piece rides on (first one at or above its parent bone)
         x = ptr
         while trees[x]['m_GameObject']['m_PathID'] not in c['rb_of_go']: x = trees[x]['m_Father']['m_PathID']; assert x
-        d_local = bp[:3, :3] @ np.array(pc['impulse'], float)
+        d_local = p.matvec(bp[:3, :3], np.array(pc['impulse'], float))
         made.append(dict(go=go, tr=tr, rb=rb, bc=bc, parent_rb=c['rb_of_go'][trees[x]['m_GameObject']['m_PathID']], impulse=d_local, pc=pc))
     for ptr, ch in kids.items():
         d = trees[ptr]; d['m_Children'] = d['m_Children'] + [{'m_FileID': 0, 'm_PathID': x} for x in ch]; wtree(f.objects[ptr], d)
@@ -543,7 +543,7 @@ def attach_pieces(f, c, pieces, arrays, sub_tris, mesh_name):
     for i, bpm in enumerate(allbp):
         sel = bi[:, 0] == i
         if sel.any():
-            Q = P[sel] @ bpm[:3, :3].T + bpm[:3, 3]; boxes.append({'m_Min': p.v3(Q.min(0)), 'm_Max': p.v3(Q.max(0))})
+            Q = p.matmul(P[sel], bpm[:3, :3].T) + bpm[:3, 3]; boxes.append({'m_Min': p.v3(Q.min(0)), 'm_Max': p.v3(Q.max(0))})
         else: boxes.append({'m_Min': p.v3([np.inf] * 3), 'm_Max': p.v3([-np.inf] * 3)})
     md['m_BonesAABB'] = boxes
     if md['m_BoneNameHashes']:                                    # CRC32 of the bone's path below the animated root (the stock skull mesh carries them)
@@ -599,9 +599,9 @@ def cube_layout(c, n=CUBES, seed=7, edge_range=CUBE_EDGE):
         # remaining cube glows as well, as before.
         glow = int(np.argmax(share[1:])) + 1 if share[1:].max() >= 0.2 else (j % 2 if nsub == 2 else 0)
         ext = P[sel].max(0) - P[sel].min(0); edge = float(np.clip(np.cbrt(max(np.prod(np.maximum(ext, 0.03)), 1e-9)) * 0.9, *edge_range))
-        bp = c['bps'][b]; local = bp[:3, :3] @ cen[k] + bp[:3, 3]
-        d = (cen[k] - body) * np.array([1.0, 0.35, 1.0]) + np.array([0, 0.25, 0]); d /= max(np.linalg.norm(d), 1e-6)
-        d = d * 0.8 + np.array([0, 0.6, 0]); d *= CUBE_IMPULSE / np.linalg.norm(d)
+        bp = c['bps'][b]; local = p.matvec(bp[:3, :3], cen[k]) + bp[:3, 3]
+        d = (cen[k] - body) * np.array([1.0, 0.35, 1.0]) + np.array([0, 0.25, 0]); d /= max(p._norm3(d), 1e-6)
+        d = d * 0.8 + np.array([0, 0.6, 0]); d *= CUBE_IMPULSE / p._norm3(d)
         uvs = m['uv0'][sel & (sub == glow)]; uv = uvs.mean(0) if len(uvs) else m['uv0'][sel].mean(0)
         pieces.append(dict(name='DerezCube_%02d' % j, parent=b, local=local, box=((0, 0, 0), (edge,) * 3), impulse=d, spin=CUBE_SPIN,
                            variance=CUBE_VARIANCE, mass=CUBE_MASS, drag=CUBE_DRAG, edge=edge, centre=cen[k], sub=glow, uv=uv, share=share))
@@ -616,10 +616,10 @@ def cube_layout(c, n=CUBES, seed=7, edge_range=CUBE_EDGE):
             if pc['sub'] != want: continue
             bp = c['bps'][pc['parent']]; R = bp[:3, :3].T          # bone space -> bind space
             corners = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)]) * pc['edge']
-            W = (pc['local'] + corners - bp[:3, 3]) @ R.T
+            W = p.matmul(pc['local'] + corners - bp[:3, 3], R.T)
             for a, b_, c_ in CUBE_TRIS:
-                t = W[[a, b_, c_]]; nrm = np.cross(t[1] - t[0], t[2] - t[0]); nrm /= np.linalg.norm(nrm)
-                if nrm @ (t.mean(0) - pc['centre']) < 0: t = t[::-1]; nrm = -nrm
+                t = W[[a, b_, c_]]; nrm = np.cross(t[1] - t[0], t[2] - t[0]); nrm /= p._norm3(nrm)
+                if p._dot3(nrm, t.mean(0) - pc['centre']) < 0: t = t[::-1]; nrm = -nrm
                 base = len(Pn); Pn.extend(t); Nn.extend([nrm] * 3); UVn.extend([pc['uv']] * 3); Bn.extend([nb + j] * 3)
                 tris[want].append((base, base + 1, base + 2))
     Pn, Nn, UVn = np.array(Pn), np.array(Nn), np.array(UVn); allI = np.array(sum((tris[i] for i in range(nsub)), []))
@@ -632,14 +632,14 @@ def bone_pieces(c, specs):
     """for each spec: everything skinned to the bone spec['bone'] moves to a new bone that sits exactly on it; the
     index buffer and the submeshes stay as they are, so every triangle keeps its material.
     -> (pieces, arrays, sub_tris), or None if a bone is missing or carries (almost) nothing"""
-    m = c['m']; names = c['bone_names']; bi = m['bi'].copy(); pieces = []
+    p = pm(); m = c['m']; names = c['bone_names']; bi = m['bi'].copy(); pieces = []
     T = m['idx'].astype(int).reshape(-1, 3); I = m['idx'].astype(int); cuts = np.cumsum([0] + [sm['indexCount'] for sm in c['md']['m_SubMeshes']])
     for j, spec in enumerate(specs):
         if spec['bone'] not in names: return None
         h = names.index(spec['bone']); sel = m['bi'][:, 0] == h
         if sel.sum() < 12: return None
         on = sel[T]; assert (on.all(1) | ~on.any(1)).all(), 'a triangle straddles the piece'
-        bp = c['bps'][h]; Q = m['pos'][sel].astype('f8') @ bp[:3, :3].T + bp[:3, 3]; lo, hi = Q.min(0), Q.max(0)
+        bp = c['bps'][h]; Q = p.matmul(m['pos'][sel].astype('f8'), bp[:3, :3].T) + bp[:3, 3]; lo, hi = Q.min(0), Q.max(0)
         bi[sel, 0] = len(names) + j
         pieces.append(dict(name=spec['name'], parent=h, local=np.zeros(3), box=((lo + hi) / 2, (hi - lo) * 0.9), impulse=np.array(spec['impulse']),
                            spin=spec['spin'], variance=spec['variance'], mass=spec['mass'], drag=0.0, verts=int(sel.sum()), bone=spec['bone'],
