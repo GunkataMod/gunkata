@@ -24,8 +24,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-macos-aarch64.dmg"><b>Download for Mac</b></a> ·
-  <a href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-windows-x64-setup.exe"><b>Download for Windows</b></a> ·
+  <a href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-macos-aarch64.dmg"><b>Download for Mac</b></a> ·
+  <a href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-windows-x64-setup.exe"><b>Download for Windows</b></a> ·
   <a href="https://mikecerisano.github.io/gunkata/">Website</a> ·
   <a href="#play-the-levels">Play the levels</a> ·
   <a href="#make-your-own">Make your own</a> ·
@@ -34,14 +34,14 @@
 </p>
 
 <p align="center">
-  <b>Version 0.3.0.</b> Tested on Quest 3 with game version 1.6.0.2. <b>Steam support is experimental</b>: not yet played in a headset on a PC (<a href="#steam-experimental--tell-us-how-it-goes">how it was tested</a>).
+  <b>Version 0.3.1.</b> Tested on Quest 3 with game version 1.6.0.2. <b>Steam support is experimental</b>: not yet played in a headset on a PC (<a href="#steam-experimental--tell-us-how-it-goes">how it was tested</a>).
 </p>
 
 Gunkata is a desktop app that puts levels on your headset, a kit of enemies and effects it adds to your own copy of the game, and a level builder your AI assistant can drive. It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
 
 ## Play the levels
 
-Download the app: **[Mac](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-macos-aarch64.dmg)** (Apple silicon, signed and notarized) or **[Windows](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-windows-x64-setup.exe)** (64-bit). Then:
+Download the app: **[Mac](https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-macos-aarch64.dmg)** (Apple silicon, signed and notarized) or **[Windows](https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-windows-x64-setup.exe)** (64-bit). Then:
 
 | Meta Quest, over USB (Mac or Windows) | Pistol Whip on Steam (Windows app, same PC) |
 |---|---|
@@ -241,7 +241,7 @@ The builder checks a level at a desk before anyone puts a headset on. These are 
   <img src="docs/media/app-make.png" alt="The app's Make a level page, with the steps and a starter prompt filled in from two fields" width="49%">
 </p>
 
-**Download:** [Mac](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-macos-aarch64.dmg) (Apple silicon) or [Windows](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-windows-x64-setup.exe) (64-bit), from the [latest release](https://github.com/mikecerisano/gunkata/releases/latest). A Linux build has not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
+**Download:** [Mac](https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-macos-aarch64.dmg) (Apple silicon) or [Windows](https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-windows-x64-setup.exe) (64-bit), from the [latest release](https://github.com/mikecerisano/gunkata/releases/latest). A Linux build has not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
 
 ## The mod kit and what it changes
 

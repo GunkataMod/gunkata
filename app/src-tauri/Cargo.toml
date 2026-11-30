@@ -1,6 +1,6 @@
 [package]
 name = "gunkata-app"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "Install shared Pistol Whip levels on a Quest with your own audio."
 license = "MIT"
