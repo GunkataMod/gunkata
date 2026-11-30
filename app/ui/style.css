@@ -139,3 +139,4 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 .tab, .chip { flex: none; }
 @media (max-width: 1040px) { body { grid-template-columns: 168px minmax(0, 1fr); } main { padding-left: 20px; padding-right: 20px; } }
 @media (max-height: 700px) { nav { padding-top: 12px; padding-bottom: 12px; gap: 2px; } nav h1 { margin-bottom: 8px; } .tab { padding-top: 6px; padding-bottom: 6px; } }
+.reply-text { white-space: pre-line; }

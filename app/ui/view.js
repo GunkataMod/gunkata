@@ -606,11 +606,90 @@
     });
   }
 
+  // ---------------------------------------------------------------- the Maintainer page: submissions on GitHub
+
+  // The groups of the queue, in the order the page shows them. "replace" sits with the ready ones: it passes, and
+  // only the maintainer's decision is missing.
+  const REVIEW_GROUPS = [
+    { id: 'ready', title: 'Ready to play', groups: ['ready', 'replace'] },
+    { id: 'waiting', title: 'Being checked', groups: ['waiting'] },
+    { id: 'fixes', title: 'Needs fixes', groups: ['fixes'] },
+  ];
+
+  function reviewGroups(items) {
+    return REVIEW_GROUPS.map((group) => Object.assign({}, group, { items: (items || []).filter((item) => group.groups.includes(item.group)) }));
+  }
+
+  // "30 Nov 2026" from GitHub's time, in UTC so a test reads the same anywhere.
+  function filedText(iso) {
+    const found = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!found) return '';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return Number(found[3]) + ' ' + (months[Number(found[2]) - 1] || '') + ' ' + found[1];
+  }
+
+  // New level, an update of the submitter's own, or one that replaces someone else's: from the intake comment.
+  function reviewKind(item) {
+    const facts = (item && item.facts) || {};
+    if (item && item.group === 'replace' || facts.kind === 'other update') {
+      return 'Replaces a level submitted by someone else' + (facts.whose ? ' (' + facts.whose + ')' : '') + (facts.replaces ? ': ' + facts.replaces : '');
+    }
+    if (facts.kind === 'own update') return 'An update of their own level' + (facts.replaces ? ', ' + facts.replaces : '');
+    if (facts.kind === 'update') return 'An update' + (facts.replaces ? ' of ' + facts.replaces : '');
+    if (facts.kind === 'new') return 'A new level';
+    return '';
+  }
+
+  // The short facts of a submission: from the fetched file when it is on this computer (the same rule as the
+  // library's cards), else from the intake comment (which gives no enemy count, so no intensity word yet).
+  function reviewFacts(item) {
+    const facts = (item && item.facts) || {};
+    const level = item && item.fetched && item.fetched.level;
+    const parts = [];
+    const seconds = level ? level.duration_seconds : facts.length_seconds;
+    if (seconds) parts.push(clock(seconds));
+    if (level && level.workout) parts.push(...workoutCard(level));
+    else if (typeof facts.squats_per_minute === 'number') parts.push(one(facts.squats_per_minute) + ' squats a minute');
+    const packs = level ? ownPacks(level).length > 0 : facts.brings_pack;
+    if (packs === true) parts.push('Brings its own enemies');
+    const kind = reviewKind(item);
+    if (kind) parts.push(kind);
+    return parts;
+  }
+
+  // The marker's sha256 of a submission, or ''.
+  function reviewSha(item) {
+    return (item && item.marker && item.marker.sha256) || '';
+  }
+
+  // This exact file was installed as a test level in this session (the backend's record).
+  function reviewTested(item, session) {
+    const sha = reviewSha(item);
+    return !!sha && ((session && session.tested) || []).some((entry) => entry.issue === item.issue && entry.sha256 === sha);
+  }
+
+  // Why Accept is off for a submission, in words; '' when it is on. Mirrors core/src/intake.rs, `accept_blocked`,
+  // which decides again before anything is posted.
+  function acceptBlocked(item, session) {
+    if (!item || (item.group !== 'ready' && item.group !== 'replace')) return 'It has not passed the automatic check.';
+    if (!reviewTested(item, session)) return 'Install it as a test level and play it first: Accept is offered only for the exact file you installed in this session.';
+    const pending = session && session.pending;
+    if (pending) return 'Waiting for the library’s reply to “' + pending.line + '” on #' + pending.issue + '. GitHub keeps only one waiting command, so the next one waits for that reply.';
+    return '';
+  }
+
+  // How the page can post: "gh" (the agreed GitHub CLI, with write access), or "copy" (the person pastes the line).
+  function reviewPoster(session) {
+    const account = session && session.account;
+    return account && account.can_write ? 'gh' : 'copy';
+  }
+
   const api = { chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, HARD_LEVELS, INTENSITIES, INTENSITY_RULE, MOVES_SPLIT, enemiesPerMinute, movesPerMinute, intensity,
     intensityName, intensityReason, workoutCard, workoutFacts, windowRows, ratingText, fileSize, songDecision, songFailure, sendProgress,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
-    isPullRequestLink, problemText, splitTags, welcomeParagraphs };
+    isPullRequestLink, problemText, splitTags, welcomeParagraphs,
+    REVIEW_GROUPS, reviewGroups, filedText, reviewKind, reviewFacts, reviewSha, reviewTested, acceptBlocked, reviewPoster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;
 })(typeof window !== 'undefined' ? window : globalThis);

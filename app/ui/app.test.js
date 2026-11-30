@@ -47,6 +47,10 @@ async function boot(options) {
     picked: null,            // what the next file picker returns
     remembered: {},          // slug -> file, as the backend remembers hand-chosen files
     reviews: [],
+    queue: [],               // the open submissions the Maintainer page reads (core/src/intake.rs, Submission)
+    fetched: {},             // issue -> the review folder `review_fetch` writes
+    account: null, ghAccount: null, ghFound: false, pending: null, tested: [], posted: [], replyAsked: [],
+    reply: { state: 'waiting', text: '', link: '' },
     submission: null,
     version: '0.1.0',
     tipUrl: '',
@@ -61,6 +65,7 @@ async function boot(options) {
     motd: '',
     updateRequired: false,
   }, options || {});
+  const reviewSession = () => ({ account: world.account, gh_found: world.ghFound, pending: world.pending, repository: 'o/r', tested: world.tested });
   const firstLaunch = !world.disk.seen && !world.disk.otherData;
   world.disk.seen = true;
   let welcomeGiven = false;
@@ -94,7 +99,7 @@ async function boot(options) {
     save_settings: (args) => { world.settings = Object.assign({}, args.settings); },
     song_plan: async (args) => {
       if (world.hold) await world.hold;
-      const entry = world.levels.concat(world.reviews.map((item) => item.level)).find((item) => item.slug === args.slug);
+      const entry = world.levels.concat(world.reviews.map((item) => item.level), Object.values(world.fetched).map((item) => item.level), world.queue.filter((item) => item.fetched).map((item) => item.fetched.level)).find((item) => item.slug === args.slug);
       const plan = { source_url: (entry.source && entry.source.url) || '', helper_found: false, file: '' };
       if (entry.audio_included) return Object.assign(plan, { mode: 'included' });
       if (world.remembered[args.slug]) return Object.assign(plan, { mode: 'remembered', file: world.remembered[args.slug] });
@@ -156,7 +161,24 @@ async function boot(options) {
     open_url: () => {},
     reveal: () => {},
     clear_song_cache: () => {},
-    review_list: () => world.reviews,
+    // The Maintainer page (core/src/intake.rs): the queue on GitHub and what this session holds.
+    review_queue: () => { if (world.queueFails) throw world.queueFails; return { items: world.queue, session: reviewSession() }; },
+    review_session: () => reviewSession(),
+    review_use_gh: (args) => { if (args.enable && world.ghFails) throw world.ghFails; world.account = args.enable ? world.ghAccount : null; return reviewSession(); },
+    review_fetch: (args) => { if (world.fetchFails) throw world.fetchFails; const found = world.fetched[args.issue]; world.queue.find((item) => item.issue === args.issue).fetched = found; return found; },
+    review_reject_line: (args) => {
+      const plain = String(args.reason || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').split(/\s+/).filter(Boolean).join(' ');
+      if (!plain) throw { code: 'no_reason', message: 'Write the reason first: the submitter reads it.', hint: '' };
+      return '/reject ' + plain;
+    },
+    review_post: (args) => {
+      const sub = world.queue.find((item) => item.issue === args.issue);
+      const line = args.action === 'accept' ? sub.accept_line : '/reject ' + args.reason.split(/\s+/).filter(Boolean).join(' ');
+      world.posted.push(Object.assign({ line }, args));
+      world.pending = { issue: args.issue, line, comment_id: 77, posted_at: 0, seconds_left: 600 };
+      return line;
+    },
+    review_reply: (args) => { world.replyAsked.push(args); const reply = world.reply; if (reply.state !== 'waiting') world.pending = null; return reply; },
     submit_describe: () => { if (world.describeFails) throw world.describeFails; if (world.described) return world.described; return { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] }; },
   };
   const tauri = {
@@ -165,11 +187,12 @@ async function boot(options) {
       if (!backend[command]) throw new Error('the test backend has no ' + command);
       return backend[command](args || {});
     } },
-    dialog: { open: async () => { calls.push(['dialog.open', {}]); return world.picked; }, save: async () => '/out.zip', confirm: async () => true },
+    dialog: { open: async () => { calls.push(['dialog.open', {}]); return world.picked; }, save: async () => '/out.zip',
+      confirm: async (text) => { calls.push(['dialog.confirm', { text }]); return world.confirmAnswer !== false; } },
     event: { listen: (name, handler) => { (listeners[name] = listeners[name] || []).push(handler); } },
   };
   const window = { __TAURI__: tauri, addEventListener: () => {}, navigator: { clipboard: { writeText: async (text) => { world.clipboard = text; } } } };
-  const context = vm.createContext({ window, document, console, setTimeout });
+  const context = vm.createContext({ window, document, console, setTimeout, clearTimeout });
   for (const file of ['welcome.js', 'view.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context, { filename: file });
   await flush();
   const app = {
@@ -667,31 +690,207 @@ test('the submit page says what is wrong in plain words, or hands over the file 
   assert.deepEqual(app.commands('reveal'), [{ path: app.world.submission.file }]);
 });
 
-test('the Maintainer page is hidden until switched on, and sends a submission as a labelled test level', async () => {
+// ---------------------------------------------------------------- the Maintainer page
+
+const SHA = 'd613be204ab2749e55533cd6d7fd7806ca4a142049f90ca25e8e0a96b204a3af';
+const MAINTAINER = { serial: 'Q1', setup_done: true, song_choice: 'manual', maintainer: true, index_source: '', adb_path: '', max_offset_seconds: 5 };
+
+// A submission as the backend's `review_queue` gives it (core/src/intake.rs, Submission).
+function submission(issue, extra) {
+  const group = (extra && extra.group) || 'ready';
+  return Object.assign({ issue, issue_title: 'Submission: Level ' + issue, url: 'https://github.com/o/r/issues/' + issue, submitter: 'mapper' + issue,
+    filed: '2026-11-30T19:48:46Z', labels: ['submission', group === 'replace' ? 'needs-maintainer' : group === 'fixes' ? 'needs-fixes' : 'ready-to-play'], group,
+    marker: group === 'waiting' ? null : { sha256: SHA, ok: group !== 'fixes', replace: group === 'replace' },
+    facts: { heading: 'ready to play', title: 'Level ' + issue, version: '1.0.0', slug: 'level-' + issue, song: 'Artist – Song', mapper: 'Mapper', length_seconds: 105,
+      tempo_bpm: 120, squats_per_minute: 7.4, leans_per_minute: 20.6, strikes_per_minute: 17.1, brings_pack: false, kind: 'new', replaces: '', whose: '', file_bytes: 1000, problems: [] },
+    accept_line: group === 'ready' ? '/accept d613be204ab2749e' : group === 'replace' ? '/accept d613be204ab2749e replace' : '', fetched: null, tested: false }, extra || {});
+}
+
+// What `review_fetch` returns: the review folder the install reads.
+function fetchedItem(issue, levelEntry) {
+  const folder = '/data/review/' + issue + '-' + levelEntry.slug;
+  return { folder, pack: folder + '/' + levelEntry.slug, issue, author: 'mapper' + issue, url: 'https://github.com/o/r/issues/' + issue, fetched: '2026-11-30',
+    ok: true, problems: [], level: levelEntry, sha256: SHA };
+}
+
+async function maintainerPage(options) {
+  const app = await boot(Object.assign({ settings: MAINTAINER }, options));
+  await app.document.getElementById('tab-maintainer').click();
+  await flush();
+  return app;
+}
+
+test('the Maintainer page is hidden, and never asks GitHub, until it is switched on', async () => {
   const hidden = await boot();
   assert.ok(hidden.document.getElementById('tab-maintainer').classList.contains('hidden'));
+  assert.equal(hidden.commands('review_queue').length, 0);
+  assert.ok(!hidden.page('maintainer').textContent.includes('Accept'));
+  const app = await maintainerPage();
+  assert.ok(!app.document.getElementById('tab-maintainer').classList.contains('hidden'));
+  assert.equal(app.commands('review_queue').length, 1);
+  // Nothing open: it says so.
+  assert.match(app.page('maintainer').querySelector('#review-empty').textContent, /^Nothing to review: no submission is open\.$/);
+  // GitHub cannot be read: the reason and a way to try again.
+  app.world.queueFails = { code: 'rate_limited', message: 'GitHub\'s limit for reading without signing in is reached (60 requests an hour).', hint: 'Wait a while.' };
+  await app.press('Refresh', app.page('maintainer'));
+  assert.match(app.page('maintainer').textContent, /60 requests an hour/);
+  assert.ok(app.button('Try again', app.page('maintainer')));
+});
 
-  const item = { folder: '/index/review/12-sub', pack: '/index/review/12-sub/sub', issue: 12, author: 'someone', url: 'https://github.com/o/r/issues/12', fetched: '2026-11-29',
-    ok: false, problems: [{ code: 'no_source', message: 'source is null' }], level: level('sub', { title: 'Sub - Stage' }) };
-  const app = await boot({ reviews: [item], picked: '/music/sub.mp3',
-    settings: { serial: 'Q1', setup_done: true, song_choice: 'manual', maintainer: true, review_dir: '/index/review', max_offset_seconds: 5 } });
-  const tab = app.document.getElementById('tab-maintainer');
-  assert.ok(!tab.classList.contains('hidden'));
-  await tab.click();
-  await flush();
+test('the queue groups submissions by their label and says what each one is, as text', async () => {
+  const hostile = '<img src=x onerror=alert(1)> **bold** @someone';
+  const app = await maintainerPage({ queue: [
+    submission(5, { facts: Object.assign(submission(5).facts, { title: hostile }), submitter: '<b>evil</b>' }),
+    submission(6, { group: 'replace', facts: Object.assign(submission(6).facts, { kind: 'other update', whose: 'alice', replaces: 'Old Level', brings_pack: true }) }),
+    submission(8, { group: 'waiting', facts: Object.assign(submission(8).facts, { heading: '', title: '' }) }),
+    submission(9, { group: 'fixes', facts: Object.assign(submission(9).facts, { heading: 'needs fixes', problems: ['no link (no_source): source is null'] }) })] });
   const root = app.page('maintainer');
-  assert.match(root.textContent, /Sub - Stage/);
-  assert.match(root.textContent, /#12 · someone/);
-  assert.match(root.textContent, /1 problems/);
+  assert.equal(root.querySelector('#review-group-ready').textContent, 'Ready to play (2)');
+  assert.equal(root.querySelector('#review-group-waiting').textContent, 'Being checked (1)');
+  assert.match(root.querySelector('#review-group-fixes').textContent, /^Needs fixes \(1\)/);
+  const rows = root.querySelectorAll('.review-item');
+  assert.deepEqual(rows.map((row) => row.dataset.issue), ['5', '6', '8', '9']);
+  // A stranger's title and login are text on the page, never markup.
+  assert.ok(rows[0].textContent.includes(hostile) && rows[0].textContent.includes('#5 by <b>evil</b> · filed 30 Nov 2026'));
+  assert.equal(root.querySelectorAll('img').length, 0);
+  assert.equal(rows[0].querySelector('.review-facts').textContent, '1:45 · 7.4 squats a minute · A new level');
+  assert.equal(rows[1].querySelector('.review-facts').textContent, '1:45 · 7.4 squats a minute · Brings its own enemies · Replaces a level submitted by someone else (alice): Old Level');
+  assert.match(rows[1].textContent, /Replaces someone else’s level/);
+  assert.ok(rows[2].textContent.includes('Submission: Level 8'));
+  // Only the ready ones can be installed; the others are read-only, with their link.
+  assert.ok(app.button('Install as test level', rows[0]) && app.button('Install as test level', rows[1]));
+  for (const row of [rows[2], rows[3]]) {
+    assert.ok(!app.button('Install as test level', row));
+    assert.ok(app.button('Open the submission', row));
+  }
+  assert.match(rows[3].textContent, /no link \(no_source\): source is null/);
+  assert.ok(!app.button('Accept', root) && !app.button('Reject', root) && !app.button('Copy the line', root), 'no decision in the list');
+});
+
+test('Install as test level fetches the checked file and sends it; Accept waits for that install', async () => {
+  const entry = level('level-5', { title: 'Level 5' });
+  const app = await maintainerPage({ queue: [submission(5)], fetched: { 5: fetchedItem(5, entry) }, picked: '/music/song.mp3' });
+  const root = app.page('maintainer');
+  await app.press('Install as test level', root);
+  assert.deepEqual(app.commands('review_fetch'), [{ issue: 5 }]);
+  // The ordinary send, of the fetched folder, named as a test.
+  const request = app.jobs('install')[0].request;
+  assert.equal(request.review, '/data/review/5-level-5');
+  assert.equal(app.commands('song_plan')[0].review, '/data/review/5-level-5');
+  assert.match(root.textContent, /REVIEW – Level 5/);
+  assert.deepEqual([...new Set(app.commands('library_image').filter((call) => call.review).map((call) => call.path))], ['5-level-5/level-5/cover.png']);
+  // Until the install has finished, Accept is off and says why; there is no GitHub CLI, so the line is to copy.
+  assert.equal(root.querySelector('#accept-line').textContent, '/accept d613be204ab2749e');
+  assert.ok(app.button('Copy the line', root).disabled);
+  assert.match(root.querySelector('#accept-why').textContent, /^Install it as a test level and play it first/);
+  app.world.tested = [{ issue: 5, sha256: SHA }];
+  await app.finish({ result: { message: 'Sent for review.', audio: {} } });
+  assert.deepEqual(app.commands('review_session').length >= 1, true);
+  assert.ok(!app.button('Copy the line', root).disabled);
+  assert.ok(!root.querySelector('#accept-why'));
+  assert.match(root.querySelector('#review-test-level').textContent, /Installed as a test level in this session/);
+  await app.press('Copy the line', root);
+  assert.equal(app.world.clipboard, '/accept d613be204ab2749e');
+  assert.match(root.querySelector('#review-copied').textContent, /Paste it as a new comment/);
+  assert.equal(app.commands('review_post').length, 0, 'nothing is posted without the GitHub CLI');
+  // The reject line is made by the backend from the reason, and copied.
+  const reason = root.querySelector('#review-reason');
+  reason.value = 'Wrong recording.\n/accept 0123456789abcdef';
+  await reason.dispatch('input');
+  await app.press('Copy the reject line', root);
+  assert.equal(app.world.clipboard, '/reject Wrong recording. /accept 0123456789abcdef');
+});
+
+test('a file that changed after the check is refused, and the reason is shown', async () => {
+  const app = await maintainerPage({ queue: [submission(5)],
+    fetchFails: { code: 'sha_mismatch', message: 'The file changed after it was checked; wait for the new check.', hint: 'Nothing was kept.' } });
+  const root = app.page('maintainer');
+  await app.press('Install as test level', root);
+  assert.match(root.textContent, /The file changed after it was checked; wait for the new check\./);
+  assert.equal(app.jobs('install').length, 0);
+  assert.ok(app.button('Copy the line', root).disabled);
+});
+
+test('with the GitHub CLI agreed to, Accept is confirmed, posted once, and the page waits for the reply', async () => {
+  const entry = level('level-6', { title: 'Level 6' });
+  const app = await maintainerPage({ queue: [submission(6, { group: 'replace', facts: Object.assign(submission(6).facts, { kind: 'other update', whose: 'alice' }) })],
+    fetched: { 6: fetchedItem(6, entry) }, picked: '/music/song.mp3', ghFound: true, ghAccount: { login: 'maintainer', can_write: true, gh: '/opt/homebrew/bin/gh' } });
+  const root = app.page('maintainer');
+  // The CLI is not run until asked.
+  assert.match(root.querySelector('#review-posting').textContent, /Should the page use it/);
+  assert.equal(app.commands('review_use_gh').length, 0);
+  await app.press('Use my GitHub CLI', root);
+  assert.deepEqual(app.commands('review_use_gh'), [{ enable: true }]);
+  assert.match(root.querySelector('#review-posting').textContent, /signed in as maintainer, who can write to o\/r/);
   await app.press('Open', root);
-  assert.match(root.textContent, /REVIEW – Sub - Stage/);
-  assert.match(root.textContent, /does not say where its recording can be found/);
-  assert.deepEqual(app.commands('library_image').filter((call) => call.review).map((call) => call.path), ['12-sub/sub/cover.png']);
-  await app.press('Send to headset as a test', root);
-  const request = app.commands('start_job')[0].request;
-  assert.equal(request.review, '/index/review/12-sub');
-  assert.equal(request.audio, '/music/sub.mp3');
-  assert.equal(app.commands('song_plan')[0].review, '/index/review/12-sub');
+  assert.ok(app.button('Accept', root).disabled, 'not played yet');
+  await app.press('Install as test level', root);
+  app.world.tested = [{ issue: 6, sha256: SHA }];
+  await app.finish({ result: { message: 'Sent for review.', audio: {} } });
+  assert.equal(root.querySelector('#accept-line').textContent, '/accept d613be204ab2749e replace');
+  // Asked first, with the level, the submitter and that it replaces a listed level. "No" posts nothing.
+  app.world.confirmAnswer = false;
+  await app.press('Accept', root);
+  const asked = app.commands('dialog.confirm').at(-1).text;
+  assert.match(asked, /^Accept “Level 6” by mapper6\?/);
+  assert.match(asked, /REPLACES a level submitted by someone else \(alice\)/);
+  assert.match(asked, /\/accept d613be204ab2749e replace/);
+  assert.equal(app.commands('review_post').length, 0);
+  app.world.confirmAnswer = true;
+  await app.press('Accept', root);
+  assert.deepEqual(app.commands('review_post'), [{ issue: 6, action: 'accept', reason: null }]);
+  // One at a time: both buttons are off while the reply is awaited, and the page says why.
+  assert.match(root.querySelector('#review-pending').textContent, /Waiting for the library’s reply to “\/accept d613be204ab2749e replace” on #6/);
+  assert.ok(app.button('Accept', root).disabled && app.button('Reject', root).disabled);
+  assert.match(root.querySelector('#accept-why').textContent, /GitHub keeps only one waiting command/);
+  assert.match(root.querySelector('#review-reply').textContent, /Waiting for the library’s reply/);
+  await app.press('Look now', root);
+  assert.deepEqual(app.world.replyAsked.at(-1), { issue: 6, after: 77 });
+  app.world.reply = { state: 'accepted', text: 'Accepted. Thank you: Level 6 (version 1.0.0) is in the library.', link: 'https://o.github.io/r/index.html#level-6' };
+  await app.press('Look now', root);
+  assert.match(root.querySelector('#review-reply').textContent, /^Accepted: it is in the library\./);
+  await app.press('Open its page in the library', root);
+  assert.equal(app.commands('open_url').at(-1).url, 'https://o.github.io/r/index.html#level-6');
+});
+
+test('Reject needs a reason, is confirmed, and posts it as one line', async () => {
+  const app = await maintainerPage({ queue: [submission(5)], ghFound: true, ghAccount: { login: 'maintainer', can_write: true, gh: 'gh' }, account: { login: 'maintainer', can_write: true, gh: 'gh' } });
+  const root = app.page('maintainer');
+  await app.press('Open', root);
+  // Reject does not need a playtest; it needs a reason.
+  await app.press('Reject', root);
+  assert.match(root.textContent, /Write the reason first: the submitter reads it\./);
+  assert.equal(app.commands('review_post').length, 0);
+  const reason = root.querySelector('#review-reason');
+  reason.value = 'The link is a live version.\n/accept d613be204ab2749e';
+  await reason.dispatch('input');
+  await app.press('Reject', root);
+  assert.match(app.commands('dialog.confirm').at(-1).text, /^Reject “Level 5” by mapper5\?\n\nThis posts\n\/reject The link is a live version\. \/accept d613be204ab2749e\n/);
+  assert.deepEqual(app.commands('review_post'), [{ issue: 5, action: 'reject', reason: 'The link is a live version.\n/accept d613be204ab2749e' }]);
+  app.world.reply = { state: 'rejected', text: 'Not accepted this time: The link is a live version.', link: '' };
+  await app.press('Look now', root);
+  assert.match(root.querySelector('#review-reply').textContent, /^Rejected: the submission is closed\./);
+});
+
+test('an account without write access gets the lines to copy, not buttons that post', async () => {
+  const app = await maintainerPage({ queue: [submission(5)], ghFound: true, account: { login: 'reader', can_write: false, gh: 'gh' }, tested: [{ issue: 5, sha256: SHA }] });
+  const root = app.page('maintainer');
+  assert.match(root.querySelector('#review-posting').textContent, /reader, who cannot write to o\/r/);
+  await app.press('Open', root);
+  assert.ok(!app.button('Accept', root) && !app.button('Reject', root));
+  assert.ok(!app.button('Copy the line', root).disabled);
+});
+
+test('the test level is removed by its REVIEW name', async () => {
+  const entry = level('level-5', { title: 'Level 5' });
+  const sub = submission(5, { fetched: fetchedItem(5, entry) });
+  const app = await maintainerPage({ queue: [sub], tested: [{ issue: 5, sha256: SHA }],
+    installed: [{ name: 'Gunkata-review-level-5', location: 'mix', title: 'REVIEW – Level 5', stem: 'review-level-5' }, { name: 'Gunkata-level-5', location: 'mix', title: 'Level 5', stem: 'level-5' }] });
+  const root = app.page('maintainer');
+  await app.press('Open', root);
+  await app.press('Remove test level', root);
+  assert.deepEqual(app.commands('remove_installed').map((call) => call.name), ['Gunkata-review-level-5']);
+  assert.match(root.querySelector('#review-test-level').textContent, /The test level is removed\./);
 });
 
 test('Settings installs, updates and removes the helper, clears the song cache, and takes back "don\'t ask again"', async () => {
@@ -1718,21 +1917,18 @@ test('the Submit page packs a level\'s own enemies without asking about the kit,
 });
 
 test('the Maintainer page lists a submission\'s enemy pack with its picture and figures before it is sent', async () => {
-  const item = { folder: '/index/review/14-packed', pack: '/index/review/14-packed/packed', issue: 14, author: 'someone', url: 'https://github.com/o/r/issues/14', fetched: '2026-11-29',
-    ok: true, problems: [], level: packed() };
-  const app = await boot({ reviews: [item], remembered: { packed: '/music/packed.mp3' },
-    settings: { serial: 'Q1', setup_done: true, song_choice: '', maintainer: true, review_dir: '/index/review', max_offset_seconds: 5 } });
-  await app.document.getElementById('tab-maintainer').click();
-  await flush();
+  const entry = packed();
+  const app = await maintainerPage({ queue: [submission(14, { fetched: fetchedItem(14, entry), facts: Object.assign(submission(14).facts, { brings_pack: true }) })],
+    remembered: { packed: '/music/packed.mp3' }, settings: Object.assign({}, MAINTAINER, { song_choice: '' }) });
   const root = app.page('maintainer');
   await app.press('Open', root);
   assert.match(root.querySelector('.pack-stats').textContent, /Sentinels by Someone · enemy set Sentinels · 1,234 triangles · 60 KB · test\.sentinels 1\.0\.0 · MIT/);
   assert.ok(app.commands('library_image').some((call) => call.review && call.path === '14-packed/packed/pack-test.sentinels.png'));
-  await app.press('Send to headset as a test', root);
+  await app.press('Install as test level', root);
   await app.fail({ code: 'needs_pack_rebuild', message: QUESTION, hint: '' });
   await app.press('Rebuild my game file and send the level', root);
   const request = app.jobs('install')[1].request;
-  assert.deepEqual([request.review, request.allow_rebuild], ['/index/review/14-packed', true]);
+  assert.deepEqual([request.review, request.allow_rebuild], ['/data/review/14-packed', true]);
 });
 
 test('patching when a level\'s enemy pack cannot be found stops and asks: rebuild without it, or cancel; the Installed page then marks the level', async () => {

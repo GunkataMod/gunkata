@@ -25,10 +25,14 @@ pub struct Settings {
     /// How a song the level does not carry is obtained: "" (ask), "helper" (fetch it from the level's link)
     /// or "manual" (the user always adds the file; never ask about the helper again).
     pub song_choice: String,
-    /// Show the Maintainer page: playtest submissions fetched by the index repository's tools/review.py.
+    /// Show the Maintainer page: the library's open submissions, to play and to accept or reject.
     pub maintainer: bool,
-    /// The `review` folder of a clone of the index repository.
+    /// Obsolete since 0.3.1: the Maintainer page reads the library repository on GitHub and keeps the files it
+    /// fetches in the data folder. Kept so older settings files still read. Never acted on.
     pub review_dir: String,
+    /// Empty: search for the GitHub CLI (gh). Otherwise the program to run; set by tests. The Maintainer page runs
+    /// it only after the maintainer agreed to, in that session.
+    pub gh_path: String,
     /// Empty: the share helper inside the app. Otherwise a program with the interface of tools/share_level.py.
     pub share_helper: String,
     /// Empty: `INDEX_REPOSITORY`. "owner/name" of the GitHub repository submissions are sent to.
@@ -57,7 +61,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings { adb_path: String::new(), index_source: String::new(), modkit_helper: String::new(), modkit_gun_entry: false, setup_done: false,
                    max_offset_seconds: 5.0, serial: String::new(), ytdlp_path: String::new(), song_choice: String::new(), maintainer: false,
-                   review_dir: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true,
+                   review_dir: String::new(), gh_path: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true,
                    target: String::new(), steam_game_dir: String::new() }
     }
 }

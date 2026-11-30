@@ -20,7 +20,12 @@
     pending: null,        // a send that waits for the setup step: { context, page }
     sort: 'newest',
     level: null,          // the library entry being looked at
-    review: null,         // the submission being looked at on the Maintainer page
+    review: null,         // the submission being looked at on the Maintainer page: { issue, sub, folder, name, level }
+    reviews: null,        // the open submissions on GitHub (core/src/intake.rs, Submission), or null before the first read
+    reviewSession: null,  // what this session holds: the agreed GitHub account, the files played, the command awaiting its reply
+    reviewWork: null,     // { issue, what: 'fetch' | 'gh' | 'post' | 'remove' | 'copy', error, note }
+    reviewReplies: {},    // issue -> the library workflow's reply to a posted command
+    reviewReasons: {},    // issue -> the reject reason being typed
     song: null,           // the song dialog, when it is open: { context, plan, failure, installing, note, error, never }
     job: null,            // the long operation in hand: { kind, title, steps, running, preparing, cancelling, result, error, note, context }
     modkitChecking: false,
@@ -470,14 +475,14 @@
     if (job.kind !== 'install') return true;
     if (!job.context) return false;
     return state.page === 'library' ? !!state.level && sameContext(job.context, contextOf(state.level))
-      : !!state.review && sameContext(job.context, contextOf(state.review.level, state.review));
+      : !!state.review && !!state.review.level && sameContext(job.context, contextOf(state.review.level, state.review));
   }
 
   function showJob() {
     const job = state.job;
     if (!job) return;
     if (job.kind === 'install' && job.context) {
-      if (job.context.review) state.review = (state.reviews || []).find((item) => item.folder === job.context.review) || state.review;
+      if (job.context.review) state.review = reviewByFolder(job.context.review) || state.review;
       else state.level = job.context.level;
     }
     show(jobPage(job));
@@ -534,6 +539,7 @@
     // A send that rebuilt the game file changed what the game has.
     if (job.kind === 'install' && job.result && job.steps.length === 9) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
     if (job.kind !== 'install') return rerender();
+    if (job.context && job.context.review && job.result) refreshReviewSession();
     // The game is not what the app thought (reinstalled, updated, restored by Steam): look again.
     if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
     // A send that failed over its song goes back to the one dialog, with the reason at its top.
@@ -1183,7 +1189,7 @@
     if (!path || busy() || !gameThere()) return;
     if (state.song) return useFile(path);
     if (state.page === 'library' && state.level) return sendFile(contextOf(state.level), path);
-    if (state.page === 'maintainer' && state.review) return sendFile(contextOf(state.review.level, state.review), path);
+    if (state.page === 'maintainer' && state.review && state.review.level) return sendFile(contextOf(state.review.level, state.review), path);
     return undefined;
   }
 
@@ -1290,7 +1296,7 @@
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
           h('div', { class: 'row' }, button(busy() && state.job.kind === 'install' && sameContext(state.job.context, context) ? 'Working…'
-              : steam ? (review ? 'Install in Pistol Whip as a test' : 'Install in Pistol Whip') : review ? 'Send to headset as a test' : 'Send to headset',
+              : review ? 'Install as test level' : steam ? 'Install in Pistol Whip' : 'Send to headset',
             () => send(context), 'action', busy() || !gameThere() || packsOff(level)),
             button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !gameThere() || packsOff(level)),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
@@ -1791,46 +1797,371 @@
   }
 
   // ---------------------------------------------------------------- Maintainer (hidden unless switched on in Settings)
+  //
+  // The library's open submissions, read from GitHub as its automatic check left them (core/src/intake.rs). The
+  // maintainer installs one as a test level, plays it, and accepts or rejects it. Every title, login, reason and
+  // line of the bot's text is a stranger's: it is only ever put on the page as text (h() makes text nodes).
+
+  const POLL_MS = 20000;
+  const POLL_LIMIT_MS = 600000;
+
+  // A submission as the install reads it: its review folder and level (only once its file is fetched).
+  function reviewOf(sub) {
+    const fetched = sub.fetched;
+    return { issue: sub.issue, sub, folder: fetched ? fetched.folder : null, name: fetched ? String(fetched.folder).split(/[\\/]/).filter(Boolean).pop() : '',
+      level: fetched ? fetched.level : null };
+  }
+
+  function reviewByFolder(folder) {
+    const sub = (state.reviews || []).find((item) => item.fetched && item.fetched.folder === folder);
+    return sub ? reviewOf(sub) : null;
+  }
 
   async function loadMaintainer() {
-    setChildren(page('maintainer'), h('h2', null, 'Maintainer'), h('p', { class: 'lead' }, 'Reading the review folder…'));
+    state.reviewLoading = true;
+    if (!state.reviews) setChildren(page('maintainer'), h('h2', null, 'Maintainer'), h('p', { class: 'lead' }, 'Reading the submissions on GitHub…'));
+    else renderMaintainer();
     try {
-      const items = await invoke('review_list');
-      state.reviews = items.map((item) => Object.assign(item, { name: String(item.folder).split(/[\\/]/).filter(Boolean).pop() }));
+      const queue = await invoke('review_queue');
+      state.reviews = queue.items;
+      state.reviewSession = queue.session;
       state.reviewError = null;
-      if (state.review) state.review = state.reviews.find((item) => item.folder === state.review.folder) || null;
+      if (state.review) {
+        const again = state.reviews.find((item) => item.issue === state.review.issue);
+        state.review = again ? reviewOf(again) : state.review.sub.decided ? state.review : null;
+      }
     } catch (error) {
-      state.reviews = null;
       state.reviewError = error;
+      try { state.reviewSession = await invoke('review_session'); } catch (ignored) { /* the error above says enough */ }
     }
+    state.reviewLoading = false;
     if (state.page === 'maintainer') renderMaintainer();
+  }
+
+  // What this session holds, without asking GitHub: after a test install, and while a reply is awaited.
+  async function refreshReviewSession() {
+    try { state.reviewSession = await invoke('review_session'); } catch (error) { return; }
+    if (state.page === 'maintainer') renderMaintainer();
+  }
+
+  function reviewWork(issue, what) {
+    return state.reviewWork && state.reviewWork.issue === issue && (!what || state.reviewWork.what === what) ? state.reviewWork : null;
+  }
+
+  // "Install as test level": fetch the checked file when it is not here yet, then the ordinary send.
+  async function installForReview(sub) {
+    if (busy() || reviewWork(sub.issue, 'fetch')) return;
+    state.linkError = null;
+    if (!sub.fetched) {
+      state.review = reviewOf(sub);
+      state.reviewWork = { issue: sub.issue, what: 'fetch' };
+      renderMaintainer();
+      try {
+        sub.fetched = await invoke('review_fetch', { issue: sub.issue });
+        state.reviewWork = null;
+      } catch (error) {
+        state.reviewWork = { issue: sub.issue, what: 'fetch', error };
+        return renderMaintainer();
+      }
+    }
+    state.review = reviewOf(sub);
+    if (state.page !== 'maintainer') return undefined;
+    renderMaintainer();
+    return send(contextOf(state.review.level, state.review));
+  }
+
+  // "Look at it first": the file only, to see its pictures.
+  async function fetchForReview(sub) {
+    state.review = reviewOf(sub);
+    state.reviewWork = { issue: sub.issue, what: 'fetch' };
+    renderMaintainer();
+    try {
+      sub.fetched = await invoke('review_fetch', { issue: sub.issue });
+      state.reviewWork = null;
+      state.review = reviewOf(sub);
+    } catch (error) {
+      state.reviewWork = { issue: sub.issue, what: 'fetch', error };
+    }
+    renderMaintainer();
+  }
+
+  async function useGh(enable) {
+    state.reviewWork = { issue: 0, what: 'gh' };
+    renderMaintainer();
+    try {
+      state.reviewSession = await invoke('review_use_gh', { enable });
+      state.reviewWork = null;
+    } catch (error) {
+      state.reviewWork = { issue: 0, what: 'gh', error };
+    }
+    renderMaintainer();
+  }
+
+  // The test level of a submission on the headset or the Steam game: found by the name the install gives it.
+  async function removeTestLevel(review) {
+    const where = onSteam() ? { serial: '', target: 'steam' } : { serial: state.serial };
+    state.reviewWork = { issue: review.issue, what: 'remove' };
+    renderMaintainer();
+    try {
+      const levels = await invoke('installed', where);
+      const title = 'REVIEW – ' + review.level.title;
+      const mine = levels.filter((level) => level.title === title || String(level.name || '').includes('review-' + review.level.slug));
+      if (!mine.length) {
+        state.reviewWork = { issue: review.issue, what: 'remove', note: 'No test level of it is ' + (onSteam() ? 'in Pistol Whip.' : 'on the headset.') };
+        return renderMaintainer();
+      }
+      const sure = await dialog.confirm('Remove the test level “' + title + '” from ' + (onSteam() ? 'Pistol Whip' : 'the headset') + '?',
+        { title: 'Remove test level', kind: 'warning' });
+      if (!sure) { state.reviewWork = null; return renderMaintainer(); }
+      for (const level of mine) await invoke('remove_installed', Object.assign({ name: level.name, location: level.location }, where));
+      state.reviewWork = { issue: review.issue, what: 'remove', note: 'The test level is removed.' };
+    } catch (error) {
+      state.reviewWork = { issue: review.issue, what: 'remove', error };
+    }
+    renderMaintainer();
+  }
+
+  // Accept or Reject through the maintainer's gh: a confirmation that names the level, the submitter and whether
+  // it replaces a listed level, then one line posted, then the wait for the workflow's reply.
+  async function postDecision(sub, action) {
+    const reason = action === 'reject' ? ((state.reviewReasons || {})[sub.issue] || '') : '';
+    let line;
+    try {
+      line = action === 'accept' ? sub.accept_line : await invoke('review_reject_line', { reason });
+    } catch (error) {
+      state.reviewWork = { issue: sub.issue, what: 'post', error };
+      return renderMaintainer();
+    }
+    const title = sub.facts.title || sub.issue_title;
+    const replace = sub.group === 'replace' ? '\n\nIt REPLACES a level submitted by someone else' + (sub.facts.whose ? ' (' + sub.facts.whose + ')' : '') + '.' : '';
+    const question = action === 'accept'
+      ? 'Accept “' + title + '” by ' + (sub.submitter || 'unknown') + '?' + replace + '\n\nThis posts\n' + line + '\non submission #' + sub.issue + '. The library’s workflow then checks the file again, adds the level and publishes it.'
+      : 'Reject “' + title + '” by ' + (sub.submitter || 'unknown') + '?\n\nThis posts\n' + line + '\non submission #' + sub.issue + '. The workflow quotes the reason and closes the submission.';
+    const sure = await dialog.confirm(question, { title: action === 'accept' ? 'Accept submission' : 'Reject submission', kind: 'warning' });
+    if (!sure) return undefined;
+    state.reviewWork = { issue: sub.issue, what: 'post' };
+    renderMaintainer();
+    try {
+      const posted = await invoke('review_post', { issue: sub.issue, action, reason: action === 'reject' ? reason : null });
+      state.reviewWork = null;
+      state.reviewReplies = Object.assign({}, state.reviewReplies, { [sub.issue]: { state: 'waiting', posted, text: '', link: '' } });
+      await refreshReviewSession();
+      pollReply(sub.issue);
+    } catch (error) {
+      state.reviewWork = { issue: sub.issue, what: 'post', error };
+      await refreshReviewSession();
+    }
+    return renderMaintainer();
+  }
+
+  // Ask for the workflow's reply now and then, politely, and stop after ten minutes.
+  function pollReply(issue, started, delay) {
+    started = started || Date.now();
+    clearTimeout(state.reviewPoll);
+    const look = async () => {
+      const pending = state.reviewSession && state.reviewSession.pending;
+      const after = pending && pending.issue === issue ? pending.comment_id : 0;
+      let reply;
+      try { reply = await invoke('review_reply', { issue, after }); } catch (error) { reply = { state: 'waiting', text: '', link: '', error }; }
+      const known = (state.reviewReplies || {})[issue] || {};
+      state.reviewReplies = Object.assign({}, state.reviewReplies, { [issue]: Object.assign({}, known, reply) });
+      if (reply.state !== 'waiting') {
+        // Decided: the page keeps showing it with the reply, though GitHub's list will not have it any more.
+        if (reply.state === 'accepted' || reply.state === 'rejected') {
+          for (const sub of (state.reviews || []).concat(state.review ? [state.review.sub] : [])) if (sub.issue === issue) sub.decided = reply.state;
+        }
+        await refreshReviewSession();
+        if (reply.state === 'accepted' || reply.state === 'rejected') loadMaintainer();
+        return renderMaintainer();
+      }
+      if (Date.now() - started >= POLL_LIMIT_MS) {
+        state.reviewReplies[issue].gaveUp = true;
+        await refreshReviewSession();
+        return renderMaintainer();
+      }
+      state.reviewPoll = setTimeout(look, POLL_MS);
+      if (state.reviewPoll && state.reviewPoll.unref) state.reviewPoll.unref();
+      return renderMaintainer();
+    };
+    if (delay === 0) return look();
+    state.reviewPoll = setTimeout(look, delay || 3000);
+    if (state.reviewPoll && state.reviewPoll.unref) state.reviewPoll.unref();
+    return undefined;
+  }
+
+  async function copyLine(issue, line) {
+    const copied = await copyText(line);
+    state.reviewWork = { issue, what: 'copy', note: copied ? 'Copied. Paste it as a new comment on the submission, on its own.' : 'Select the line and copy it.' };
+    renderMaintainer();
+  }
+
+  // How Accept and Reject reach GitHub: the agreed GitHub CLI, or lines to copy.
+  function postingPanel() {
+    const session = state.reviewSession || {};
+    const account = session.account;
+    const working = !!reviewWork(0, 'gh') && !reviewWork(0, 'gh').error;
+    const failed = reviewWork(0, 'gh') && reviewWork(0, 'gh').error;
+    let body;
+    if (account && account.can_write) {
+      body = [h('p', null, 'Accept and Reject are posted by your GitHub CLI, signed in as ', h('strong', null, account.login), ', who can write to ' + (session.repository || 'the library') + '.'),
+        h('div', { class: 'row' }, button('Stop using it', () => useGh(false), 'plain', working))];
+    } else if (account) {
+      body = [h('p', null, 'Your GitHub CLI is signed in as ', h('strong', null, account.login), ', who cannot write to ' + (session.repository || 'the library') + ', so a command from that account would do nothing. The page shows each line to copy instead.'),
+        h('div', { class: 'row' }, button('Stop using it', () => useGh(false), 'plain', working))];
+    } else if (session.gh_found) {
+      body = [h('p', null, 'The GitHub CLI (gh) is on this computer. Should the page use it to post Accept and Reject for you, and to read GitHub signed in? It runs as whichever account gh is signed in as; the app never sees or keeps your token. Until you agree, the page reads GitHub without signing in and shows each line to copy.'),
+        h('div', { class: 'row' }, button(working ? 'Asking gh…' : 'Use my GitHub CLI', () => useGh(true), 'action', working))];
+    } else {
+      body = [h('p', null, 'The page shows each Accept and Reject line to copy and paste as a comment on the submission. With the GitHub CLI (gh) installed and signed in (“gh auth login”), it can post them for you.')];
+    }
+    return h('div', { class: 'panel', id: 'review-posting' }, ...body, failed ? errorBox(failed) : null);
+  }
+
+  function pendingPanel() {
+    const pending = state.reviewSession && state.reviewSession.pending;
+    if (!pending) return null;
+    const minutes = Math.max(1, Math.ceil((pending.seconds_left || 0) / 60));
+    return h('div', { class: 'panel note', id: 'review-pending', 'aria-live': 'polite' },
+      h('p', null, h('strong', null, 'Waiting for the library’s reply to “' + pending.line + '” on #' + pending.issue + '.')),
+      h('p', { class: 'small' }, 'Accept and Reject stay off until it comes, for at most ' + minutes + (minutes === 1 ? ' more minute' : ' more minutes') + ': GitHub keeps only one waiting command, and a second one would cancel the first.'),
+      h('div', { class: 'row' }, button('Look now', () => pollReply(pending.issue, null, 0), 'plain')));
+  }
+
+  // One submission in the list.
+  function reviewRow(sub) {
+    const facts = View.reviewFacts(sub);
+    const playable = sub.group === 'ready' || sub.group === 'replace';
+    const working = reviewWork(sub.issue, 'fetch') && !reviewWork(sub.issue, 'fetch').error;
+    const tested = View.reviewTested(sub, state.reviewSession);
+    return h('div', { class: 'panel review-item', 'data-issue': String(sub.issue) },
+      h('div', { class: 'row spread' },
+        h('div', null, h('strong', null, sub.facts.title || sub.issue_title || 'Submission #' + sub.issue),
+          h('div', { class: 'small muted' }, '#' + sub.issue + ' by ' + (sub.submitter || 'unknown') + (sub.filed ? ' · filed ' + View.filedText(sub.filed) : ''))),
+        sub.group === 'replace' ? h('span', { class: 'status warn' }, 'Replaces someone else’s level')
+          : tested ? h('span', { class: 'status ok' }, 'Played in this session') : null),
+      facts.length ? h('p', { class: 'small review-facts' }, facts.join(' · ')) : null,
+      sub.group === 'fixes' && sub.facts.problems.length ? h('ul', { class: 'small muted' }, sub.facts.problems.slice(0, 6).map((problem) => h('li', null, problem))) : null,
+      h('div', { class: 'row' },
+        playable ? button(working ? 'Getting the file…' : 'Install as test level', () => installForReview(sub), 'action', busy() || !!working || !gameThere()) : null,
+        playable ? button('Open', () => { state.review = reviewOf(sub); if (!busy()) state.job = null; renderMaintainer(); }, 'plain') : null,
+        sub.url ? button('Open the submission', () => openUrl(sub.url), 'plain') : null));
+  }
+
+  // The decision: the exact line, Accept (only after a test install of this file), Reject with a reason.
+  function decisionPanel(sub) {
+    const reply = (state.reviewReplies || {})[sub.issue];
+    if (sub.decided) return h('div', { id: 'review-decision' }, h('h3', null, 'Your decision'), reply ? replyPanel(sub, reply) : null);
+    if (sub.group !== 'ready' && sub.group !== 'replace') return null;
+    const session = state.reviewSession || {};
+    const poster = View.reviewPoster(session);
+    const blocked = View.acceptBlocked(sub, session);
+    const posting = reviewWork(sub.issue, 'post') && !reviewWork(sub.issue, 'post').error;
+    const failure = reviewWork(sub.issue, 'post') && reviewWork(sub.issue, 'post').error;
+    const copied = reviewWork(sub.issue, 'copy');
+    const pending = !!session.pending;
+    const reason = h('textarea', { id: 'review-reason', rows: '3', maxlength: '1000', placeholder: 'Why, in plain words: the submitter reads this.' });
+    reason.value = (state.reviewReasons || {})[sub.issue] || '';
+    reason.addEventListener('input', () => { state.reviewReasons = Object.assign({}, state.reviewReasons, { [sub.issue]: reason.value }); });
+    const acceptButtons = poster === 'gh'
+      ? [button(posting ? 'Posting…' : 'Accept', () => postDecision(sub, 'accept'), 'action', !!blocked || posting || pending)]
+      : [button('Copy the line', () => copyLine(sub.issue, sub.accept_line), 'action', !!blocked), button('Open the submission', () => openUrl(sub.url), 'plain')];
+    const rejectButton = poster === 'gh'
+      ? button(posting ? 'Posting…' : 'Reject', () => postDecision(sub, 'reject'), 'danger', posting || pending)
+      : button('Copy the reject line', async () => {
+        try { await copyLine(sub.issue, await invoke('review_reject_line', { reason: reason.value })); } catch (error) { state.reviewWork = { issue: sub.issue, what: 'post', error }; renderMaintainer(); }
+      }, 'plain');
+    return h('div', { id: 'review-decision' },
+      h('h3', null, 'Your decision'),
+      h('p', null, 'After a good playtest, this line accepts it:'),
+      h('p', { class: 'mono', id: 'accept-line' }, sub.accept_line),
+      sub.group === 'replace' ? h('p', { class: 'small' }, h('span', { class: 'status warn' }, 'It replaces a level someone else submitted'), ' “replace” in the line says you mean that.') : null,
+      h('div', { class: 'row' }, ...acceptButtons),
+      blocked ? h('p', { class: 'small muted', id: 'accept-why' }, blocked) : null,
+      poster !== 'gh' ? h('p', { class: 'small muted' }, 'Paste it as a new comment on the submission, with nothing before it on its first line. Only a comment from an account with write access to the library does anything.') : null,
+      h('label', { for: 'review-reason' }, 'Or reject it, with the reason'),
+      reason,
+      h('div', { class: 'row' }, rejectButton),
+      copied && copied.note ? h('p', { class: 'small', id: 'review-copied' }, copied.note) : null,
+      failure ? errorBox(failure) : null,
+      reply ? replyPanel(sub, reply) : null);
+  }
+
+  function replyPanel(sub, reply) {
+    if (reply.state === 'waiting') {
+      return h('div', { class: 'panel', id: 'review-reply', 'aria-live': 'polite' },
+        h('p', null, reply.posted ? 'Posted “' + reply.posted + '”. ' : '', reply.gaveUp ? 'No reply after ten minutes. Look at the submission on GitHub.' : 'Waiting for the library’s reply…'),
+        reply.gaveUp ? h('div', { class: 'row' }, button('Look again', () => pollReply(sub.issue, null, 0), 'plain'), button('Open the submission', () => openUrl(sub.url), 'plain')) : null);
+    }
+    const kind = reply.state === 'accepted' ? 'success' : reply.state === 'rejected' ? '' : 'error';
+    const head = reply.state === 'accepted' ? 'Accepted: it is in the library.' : reply.state === 'rejected' ? 'Rejected: the submission is closed.' : 'The library did not do it:';
+    return h('div', { class: 'panel ' + kind, id: 'review-reply', 'aria-live': 'polite' },
+      h('p', null, h('strong', null, head)),
+      h('p', { class: 'small reply-text' }, reply.text),
+      h('div', { class: 'row' }, reply.link ? button('Open its page in the library', () => openUrl(reply.link), 'action') : null,
+        button('Open the submission', () => openUrl(sub.url), 'plain')));
+  }
+
+  function reviewDetail(review) {
+    const sub = review.sub;
+    const fetching = reviewWork(sub.issue, 'fetch');
+    const removing = reviewWork(sub.issue, 'remove');
+    const tested = View.reviewTested(sub, state.reviewSession);
+    const facts = View.reviewFacts(sub);
+    const about = [
+      h('h3', null, 'The submission'),
+      h('p', null, 'Issue #' + sub.issue + ' by ' + (sub.submitter || 'unknown') + (sub.filed ? ', filed ' + View.filedText(sub.filed) : '') + '. ',
+        sub.url ? button('Open the submission', () => openUrl(sub.url)) : null),
+      sub.facts.heading ? h('p', null, h('span', { class: 'status ' + (sub.group === 'fixes' ? 'bad' : sub.group === 'waiting' ? 'warn' : 'ok') }, 'Automatic check: ' + sub.facts.heading)) : null,
+      View.reviewKind(sub) ? h('p', { id: 'review-kind' }, View.reviewKind(sub) + '.') : null,
+      sub.marker && sub.marker.sha256 ? h('p', { class: 'small muted mono' }, 'Checked file: sha256 ' + sub.marker.sha256) : null,
+      sub.facts.problems.length ? h('div', { class: 'panel error' }, h('p', null, h('strong', null, 'What the check asks the submitter to fix:')),
+        h('ul', null, sub.facts.problems.map((problem) => h('li', null, problem)))) : null];
+    const testLevel = review.level ? h('div', { class: 'row', id: 'review-test-level' },
+      tested ? h('span', { class: 'status ok' }, 'Installed as a test level in this session') : null,
+      button(removing && !removing.error && !removing.note ? 'Removing…' : 'Remove test level', () => removeTestLevel(review), 'plain', busy() || (!!removing && !removing.error && !removing.note) || !gameThere()),
+      removing && removing.note ? h('span', { class: 'small muted' }, removing.note) : null) : null;
+    if (!review.level) {
+      return [
+        h('div', { class: 'row' }, button('← All submissions', () => { state.review = null; renderMaintainer(); })),
+        h('h2', null, sub.facts.title || sub.issue_title),
+        facts.length ? h('p', { class: 'muted' }, facts.join(' · ')) : null,
+        sub.group === 'ready' || sub.group === 'replace' ? h('div', { class: 'row' },
+          button(fetching && !fetching.error ? 'Getting the file…' : 'Install as test level', () => installForReview(sub), 'action', busy() || (!!fetching && !fetching.error) || !gameThere()),
+          button('Look at it first', () => fetchForReview(sub), 'plain', !!fetching && !fetching.error)) : null,
+        fetching && fetching.error ? errorBox(fetching.error) : null,
+        ...about, decisionPanel(sub)];
+    }
+    // The submission and the decision come after the pictures and the enemies, before the song, game and workout.
+    const parts = levelDetail(review.level, review).filter(Boolean);
+    const song = parts.findIndex((node) => node.tagName === 'H3' && node.textContent === 'The song');
+    parts.splice(song < 0 ? parts.length : song, 0, testLevel, removing && removing.error ? errorBox(removing.error) : null,
+      h('p', { class: 'small muted' }, (onSteam() ? 'In Pistol Whip' : 'On the headset') + ' it is listed as “REVIEW – ' + review.level.title + '”, so it cannot be mistaken for a library level.'),
+      ...about, decisionPanel(sub));
+    return parts;
   }
 
   function renderMaintainer() {
     const root = page('maintainer');
     if (state.review) {
-      const item = state.review;
-      return setChildren(root, ...levelDetail(item.level, item).filter(Boolean),
-        h('h3', null, 'The submission'),
-        h('p', null, 'Issue #' + item.issue + ' by ' + (item.author || 'unknown') + ', fetched ' + item.fetched + '. ',
-          item.url ? button('Open the issue', () => openUrl(item.url)) : null),
-        item.ok ? h('p', null, h('span', { class: 'status ok' }, 'Passed every check when it was fetched.'))
-          : h('div', { class: 'panel error' }, h('p', null, h('strong', null, 'It did not pass the checks:')),
-            h('ul', null, item.problems.map((problem) => h('li', null, View.problemText(problem).text, h('div', { class: 'small muted' }, problem.message))))),
-        h('p', { class: 'small muted' }, 'On the headset it is listed as “REVIEW – ' + item.level.title + '”, so it cannot be mistaken for a library level. Accept or reject it with tools/review.py in the index repository.'),
-        renderActivity());
+      setChildren(root, ...reviewDetail(state.review), pendingPanel());
+      return renderActivity();
     }
-    const parts = [h('div', { class: 'row spread' }, h('h2', null, 'Maintainer'), button('Look again', loadMaintainer)),
-      h('p', { class: 'lead' }, 'Submissions fetched with “python3 tools/review.py fetch N” in your clone of the index repository. Send one to your headset to play it before you accept it.')];
-    if (state.reviewError) parts.push(errorBox(state.reviewError, h('div', { class: 'row' }, button('Open Settings', () => go('settings'), 'action'))));
-    else if (state.reviews && !state.reviews.length) parts.push(h('p', { class: 'muted' }, 'No submissions in the review folder.'));
+    const parts = [h('div', { class: 'row spread' }, h('h2', null, 'Maintainer'), button(state.reviewLoading ? 'Refreshing…' : 'Refresh', loadMaintainer, 'plain', !!state.reviewLoading)),
+      h('p', { class: 'lead' }, 'Submissions to the library on GitHub, as its automatic check left them. Install one as a test level, play it, then accept or reject it here.'),
+      postingPanel(), pendingPanel()];
+    if (state.reviewError) parts.push(errorBox(state.reviewError, h('div', { class: 'row' }, button('Try again', loadMaintainer, 'action'))));
+    else if (state.reviews && !state.reviews.length) parts.push(h('div', { class: 'panel', id: 'review-empty' }, h('p', null, 'Nothing to review: no submission is open.')));
     else if (state.reviews) {
-      parts.push(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Submission'), h('th', null, 'From'), h('th', null, 'Checks'), h('th', null, ''))),
-        h('tbody', null, state.reviews.map((item) => h('tr', null,
-          h('td', null, h('div', null, h('strong', null, item.level.title)), h('div', { class: 'small muted' }, View.songLine(item.level) + ' · ' + View.clock(item.level.duration_seconds))),
-          h('td', null, '#' + item.issue + ' · ' + (item.author || 'unknown')),
-          h('td', null, h('span', { class: 'status ' + (item.ok ? 'ok' : 'bad') }, item.ok ? 'Passed' : item.problems.length + ' problems')),
-          h('td', null, button('Open', () => { state.review = item; if (!busy()) state.job = null; renderMaintainer(); }, 'action')))))));
+      for (const group of View.reviewGroups(state.reviews)) {
+        if (!group.items.length) continue;
+        const rows = group.items.map(reviewRow);
+        if (group.id === 'fixes') {
+          parts.push(h('details', { id: 'review-group-fixes' }, h('summary', null, group.title + ' (' + group.items.length + ')'),
+            h('p', { class: 'small muted' }, 'The submitter has to change these; the automatic check runs again when they do. Nothing here to play or to decide.'), ...rows));
+        } else {
+          parts.push(h('h3', { id: 'review-group-' + group.id }, group.title + ' (' + group.items.length + ')'), ...rows);
+        }
+      }
     }
     setChildren(root, ...parts);
     renderActivity();
@@ -1937,7 +2268,7 @@
     };
     setChildren(root, 
       h('h2', null, 'Settings'),
-      h('p', { class: 'lead' }, 'The app contacts the level library and, at start, the project’s page for a small settings file and for news of a new version. If you install the song helper, the app downloads it from the yt-dlp project, and the helper then contacts the links levels were built with. Nothing else is sent anywhere.'),
+      h('p', { class: 'lead' }, 'The app contacts the level library and, at start, the project’s page for a small settings file and for news of a new version. If you install the song helper, the app downloads it from the yt-dlp project, and the helper then contacts the links levels were built with. The Maintainer page, when it is switched on, reads the library’s submissions on GitHub. Nothing else is sent anywhere.'),
       ...field('index_source', 'Level library', 'A folder of packed levels on this computer, or the web address of an index.json. Empty: '
         + (state.overview.public_library ? 'the public library.' : 'the public library, once there is one (none yet).'), { directory: true, title: 'Choose the library folder' }),
       ...field('adb_path', 'adb', 'Leave empty to use the adb on this computer, or the copy inside the app.', { multiple: false, title: 'Choose the adb program' }),
@@ -1946,7 +2277,7 @@
       offset,
       h('label', { class: 'inline', for: 'setting-manual' }, manual, ' Always add song files myself (don’t ask about the helper)'),
       h('label', { class: 'inline', for: 'setting-maintainer' }, maintainer, ' Show the Maintainer page'),
-      ...field('review_dir', 'Review folder', 'For the Maintainer page: the “review” folder in your clone of the index repository.', { directory: true, title: 'Choose the review folder' }),
+      h('p', { class: 'small muted' }, 'For the library’s maintainer: its open submissions on GitHub, to play and to accept or reject. It changes nothing for anyone else.'),
       h('p', null, ''),
       h('div', { class: 'row' }, button('Save', save, 'action')),
       notice,

@@ -214,3 +214,27 @@ test('the list filters by intensity and by squats and leans, and sorts by them; 
   assert.deepEqual(slugs(View.sortLevels(all, 'length')), ['old', 'derezzed', 'halo', 'genesis', 'emperor']);
   assert.deepEqual(slugs(View.sortLevels(all, 'longest')), ['emperor', 'genesis', 'halo', 'derezzed', 'old']);
 });
+
+test('the Maintainer page: groups, facts, and when Accept is offered', () => {
+  const sha = 'a'.repeat(64);
+  const item = (issue, group, extra) => Object.assign({ issue, group, marker: { sha256: sha, ok: true, replace: group === 'replace' },
+    facts: { length_seconds: 125, squats_per_minute: 3.25, brings_pack: false, kind: 'new', whose: '', replaces: '' }, fetched: null }, extra || {});
+  const groups = View.reviewGroups([item(1, 'fixes'), item(2, 'ready'), item(3, 'waiting'), item(4, 'replace')]);
+  assert.deepEqual(groups.map((group) => [group.id, group.items.map((entry) => entry.issue)]), [['ready', [2, 4]], ['waiting', [3]], ['fixes', [1]]]);
+  assert.equal(View.filedText('2026-11-30T19:48:46Z'), '30 Nov 2026');
+  assert.equal(View.filedText('nonsense'), '');
+  assert.deepEqual(View.reviewFacts(item(2, 'ready')), ['2:05', '3.3 squats a minute', 'A new level']);
+  // Once fetched, the level's own numbers and the library's intensity word.
+  const level = { duration_seconds: 180, counts: { enemies: { Hard: 300 } }, workout: { squats_per_minute: 2, leans_per_minute: 30, strikes_per_minute: 1 }, packs: [{ id: 'x', builtin: false }] };
+  assert.deepEqual(View.reviewFacts(item(2, 'ready', { fetched: { level } })), ['3:00', 'High intensity', '2.0 squats a minute', 'Brings its own enemies', 'A new level']);
+  assert.equal(View.reviewKind(item(4, 'replace', { facts: { kind: 'other update', whose: 'alice', replaces: 'Old' } })), 'Replaces a level submitted by someone else (alice): Old');
+  // Accept: only a passing submission, only after this exact file was installed, and not while a command waits.
+  assert.match(View.acceptBlocked(item(1, 'fixes'), {}), /has not passed/);
+  assert.match(View.acceptBlocked(item(2, 'ready'), { tested: [{ issue: 2, sha256: 'b'.repeat(64) }] }), /^Install it as a test level/);
+  assert.match(View.acceptBlocked(item(2, 'ready'), { tested: [{ issue: 3, sha256: sha }] }), /^Install it as a test level/);
+  assert.equal(View.acceptBlocked(item(2, 'ready'), { tested: [{ issue: 2, sha256: sha }] }), '');
+  assert.match(View.acceptBlocked(item(2, 'ready'), { tested: [{ issue: 2, sha256: sha }], pending: { issue: 9, line: '/accept x' } }), /one waiting command/);
+  assert.equal(View.reviewPoster({ account: { login: 'm', can_write: true } }), 'gh');
+  assert.equal(View.reviewPoster({ account: { login: 'm', can_write: false } }), 'copy');
+  assert.equal(View.reviewPoster({}), 'copy');
+});

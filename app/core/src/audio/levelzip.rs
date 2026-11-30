@@ -15,6 +15,8 @@ pub struct Entry {
     pub uncompressed_size: u32,
     /// The entry's bytes exactly as the archive holds them.
     pub raw: Vec<u8>,
+    /// The central directory's external attributes (the Unix file type and mode in the high 16 bits). Read, never written.
+    pub external: u32,
 }
 
 fn bad(what: &str) -> crate::error::AppError {
@@ -50,6 +52,7 @@ pub fn read(data: &[u8]) -> Result<Vec<Entry>> {
         let compressed = u32_at(data, at + 20)? as usize;
         let uncompressed_size = u32_at(data, at + 24)?;
         let (name_len, extra_len, comment_len) = (u16_at(data, at + 28)? as usize, u16_at(data, at + 30)? as usize, u16_at(data, at + 32)? as usize);
+        let external = u32_at(data, at + 38)?;
         let local = u32_at(data, at + 42)? as usize;
         let name = data.get(at + 46..at + 46 + name_len).ok_or_else(|| bad("it is cut short"))?;
         let name = String::from_utf8(name.to_vec()).map_err(|_| bad("an entry name is not UTF-8"))?;
@@ -61,7 +64,7 @@ pub fn read(data: &[u8]) -> Result<Vec<Entry>> {
         }
         let start = local + 30 + u16_at(data, local + 26)? as usize + u16_at(data, local + 28)? as usize;
         let raw = data.get(start..start + compressed).ok_or_else(|| bad("it is cut short"))?.to_vec();
-        entries.push(Entry { name, method, flags, crc32, uncompressed_size, raw });
+        entries.push(Entry { name, method, flags, crc32, uncompressed_size, raw, external });
         at += 46 + name_len + extra_len + comment_len;
     }
     Ok(entries)
@@ -78,7 +81,7 @@ impl Entry {
             content.to_vec()
         };
         let flags = if name.is_ascii() { 0 } else { 0x800 };
-        Entry { name: name.to_string(), method: if method == 8 { 8 } else { 0 }, flags, crc32: crc32(content), uncompressed_size: content.len() as u32, raw }
+        Entry { name: name.to_string(), method: if method == 8 { 8 } else { 0 }, flags, crc32: crc32(content), uncompressed_size: content.len() as u32, raw, external: 0 }
     }
 
     /// The entry's content, checked against its CRC.

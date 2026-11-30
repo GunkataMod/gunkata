@@ -28,6 +28,8 @@ pub struct Item {
     pub ok: bool,
     pub problems: Vec<Problem>,
     pub level: LevelEntry,
+    /// The sha256 of the submission file, when the folder records it (the app's own fetch and `review.py fetch` do).
+    pub sha256: String,
 }
 
 fn not_a_review(folder: &Path, why: &str) -> crate::error::AppError {
@@ -50,7 +52,8 @@ pub fn read(folder: &Path) -> Result<Item> {
         code: problem["code"].as_str().unwrap_or("").to_string(), message: problem["message"].as_str().unwrap_or("").to_string() }).collect()).unwrap_or_default();
     Ok(Item { folder: folder.to_path_buf(), pack, issue: record["issue"].as_u64().unwrap_or(0), author: record["author"].as_str().unwrap_or("").to_string(),
               url: record["url"].as_str().unwrap_or("").to_string(), fetched: record["fetched"].as_str().unwrap_or("").to_string(),
-              ok: record["ok"].as_bool() == Some(true), problems, level })
+              ok: record["ok"].as_bool() == Some(true), problems, level,
+              sha256: record["sha256"].as_str().filter(|sha| sha.len() == 64 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())).unwrap_or("").to_string() })
 }
 
 /// Every submission in a `review` folder, lowest issue number first. Folders that are not submissions are left out.

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use gunkata_core::error::{err, AppError, Result};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::jobs::Gate;
-use gunkata_core::{adbserver, config, device, fetcher, install, library, modkit, ownership, packs, platform, remote, review, settings, steam, submit, target, tools, update, welcome, Env};
+use gunkata_core::{adbserver, config, device, fetcher, install, library, intake, modkit, ownership, packs, platform, remote, review, settings, steam, submit, target, tools, update, welcome, Env};
 use gunkata_core::target::Target;
 
 mod updates;
@@ -204,7 +204,7 @@ async fn library_image(path: String, review: Option<bool>) -> Result<String> {
     blocking(move || {
         let env = Env::load();
         let bytes = if review == Some(true) {
-            review::read_image(&PathBuf::from(env.settings.review_dir.trim()), &path)?
+            review::read_image(&intake::review_root(&env.data), &path)?
         } else {
             library::read_image(&library::parse_source(env.library_source())?, &path)?
         };
@@ -302,15 +302,95 @@ async fn submit_describe(level: PathBuf) -> Result<submit::Described> {
     blocking(move || submit::describe(&level)).await
 }
 
-/// Submissions fetched for review, for the Maintainer page.
+fn maintainer(env: &Env) -> Result<()> {
+    if env.settings.maintainer { Ok(()) } else { Err(err("not_maintainer", "The Maintainer page is switched off.", "Switch it on in Settings.")) }
+}
+
+fn review_session_of(env: &Env) -> intake::SessionView {
+    intake::SessionView { account: intake::account(), gh_found: intake::find_gh(&env.settings.gh_path).is_some(), pending: intake::pending(),
+                          repository: env.settings.repository().to_string(), tested: intake::tested() }
+}
+
+#[derive(Serialize)]
+struct ReviewQueue {
+    items: Vec<intake::Submission>,
+    session: intake::SessionView,
+}
+
+/// The library's open submissions, read from GitHub now, for the Maintainer page.
 #[tauri::command]
-async fn review_list() -> Result<Vec<review::Item>> {
+async fn review_queue() -> Result<ReviewQueue> {
     blocking(|| {
         let env = Env::load();
-        if !env.settings.maintainer {
-            return Err(err("not_maintainer", "The Maintainer page is switched off.", "Switch it on in Settings."));
+        maintainer(&env)?;
+        let items = intake::queue(&intake::Live::now(), env.settings.repository(), &env.data)?;
+        Ok(ReviewQueue { items, session: review_session_of(&env) })
+    }).await
+}
+
+/// What this session holds (the agreed GitHub account, the command waiting for a reply). Reads nothing from GitHub.
+#[tauri::command]
+async fn review_session() -> Result<intake::SessionView> {
+    blocking(|| {
+        let env = Env::load();
+        maintainer(&env)?;
+        Ok(review_session_of(&env))
+    }).await
+}
+
+/// The maintainer pressed "Use my GitHub CLI": run it (read-only) to learn the account and its access. `false`
+/// forgets it again.
+#[tauri::command]
+async fn review_use_gh(enable: bool) -> Result<intake::SessionView> {
+    blocking(move || {
+        let env = Env::load();
+        maintainer(&env)?;
+        if !enable {
+            intake::set_account(None);
+            return Ok(review_session_of(&env));
         }
-        review::list(&PathBuf::from(env.settings.review_dir.trim()))
+        let gh = intake::find_gh(&env.settings.gh_path).ok_or_else(|| err("no_gh", "The GitHub CLI (gh) was not found on this computer.",
+            "Install it from cli.github.com and sign in with \"gh auth login\", or copy the lines this page shows."))?;
+        intake::set_account(Some(intake::gh_account(&gh, env.settings.repository())?));
+        Ok(review_session_of(&env))
+    }).await
+}
+
+/// Download a submission's checked file and keep it as a review folder; refused unless it is the checked file.
+#[tauri::command]
+async fn review_fetch(issue: u64) -> Result<review::Item> {
+    blocking(move || {
+        let env = Env::load();
+        maintainer(&env)?;
+        intake::fetch(&intake::Live::now(), env.settings.repository(), &env.data, issue)
+    }).await
+}
+
+/// The `/reject` line a reason makes, to copy.
+#[tauri::command]
+async fn review_reject_line(reason: String) -> Result<String> {
+    blocking(move || intake::reject_line(&reason)).await
+}
+
+/// Post "/accept …" (action "accept") or "/reject <reason>" on a submission through the maintainer's gh.
+#[tauri::command]
+async fn review_post(issue: u64, action: String, reason: Option<String>) -> Result<String> {
+    blocking(move || {
+        let env = Env::load();
+        maintainer(&env)?;
+        let line = intake::post(&intake::Live::now(), env.settings.repository(), &env.data, issue, &action, reason.as_deref().unwrap_or(""))?;
+        gunkata_core::log::line(&env.data, &format!("review: posted \"{line}\" on #{issue}"));
+        Ok(line)
+    }).await
+}
+
+/// The workflow's reply to the command comment `after` (0: the newest command on the issue).
+#[tauri::command]
+async fn review_reply(issue: u64, after: u64) -> Result<intake::Reply> {
+    blocking(move || {
+        let env = Env::load();
+        maintainer(&env)?;
+        intake::reply(&intake::Live::now(), env.settings.repository(), issue, after)
     }).await
 }
 
@@ -785,7 +865,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![overview, save_settings, devices, load_library, library_image, check_audio, song_plan, song_helper,
-                                                 clear_song_cache, open_url, reveal, submit_describe, review_list,
+                                                 clear_song_cache, open_url, reveal, submit_describe, review_queue, review_session, review_use_gh, review_fetch, review_reject_line, review_post, review_reply,
                                                  installed, remove_installed, remove_older, modkit_status, enemy_packs, remove_pack, start_job, job_status, cancel_job,
                                                  steam_status, steam_choose, steam_launch, steam_validate,
                                                  update_status, update_check, update_install])

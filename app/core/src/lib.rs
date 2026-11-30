@@ -8,6 +8,7 @@ pub mod error;
 pub mod fetcher;
 pub mod hashing;
 pub mod install;
+pub mod intake;
 pub mod jobs;
 pub mod library;
 pub mod log;

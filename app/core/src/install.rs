@@ -319,7 +319,12 @@ pub fn install_to(env: &Env, dest: Dest, request: &Request, job: &mut Job) -> Re
     let entry = entry;
     let local_slug = format!("{}{}", if prefix.is_empty() { "" } else { "review-" }, device::safe_name(&entry.slug)?);
     let built = builds.join(format!("{local_slug}.zip"));
+    let played = !matches!(dest, Dest::Save);
     let result = run(env, dest, request, job, &entry, &folder, &built, &local_slug);
+    // A submission installed on a headset or game counts as played in this session: its exact file may be accepted.
+    if let (Ok(_), true, Some(review)) = (&result, played, &request.review) {
+        crate::intake::remember_tested(&env.data, review);
+    }
     if result.as_ref().is_err_and(|error| error.code == "cancelled") {
         // A cancelled send leaves no half-made level behind on this computer. (On the headset: `Adb::push_watched`.)
         let _ = std::fs::remove_file(&built);

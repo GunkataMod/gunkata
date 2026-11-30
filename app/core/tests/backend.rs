@@ -13,7 +13,7 @@ use gunkata_core::device::{self, OBB_NAME, PACKAGE};
 use gunkata_core::hashing::{sha256_bytes, sha256_file};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::settings::Settings;
-use gunkata_core::{fetcher, install, library, modkit, packs, review, submit, Env};
+use gunkata_core::{fetcher, install, intake, library, modkit, packs, review, submit, Env};
 
 const ORIGINAL: &[u8] = b"ORIGINAL GAME DATA FOR 1.6.0.2";
 const SERIAL: &str = "QUEST1";
@@ -1874,6 +1874,110 @@ fn a_submission_under_review_is_sent_as_a_labelled_test_level() {
     assert!(!world.levels().join("zip/Gunkata-stock-song-arena.zip").exists(), "the library's level of that name is not touched");
     // A fixed submission is sent again without a question.
     run_install(&world, &request).0.unwrap();
+}
+
+/// GitHub for the Maintainer page's tests: one ready submission whose attachment is `file`.
+struct OneSubmission {
+    issue: serde_json::Value,
+    comments: Vec<serde_json::Value>,
+    file: Vec<u8>,
+}
+
+impl intake::Hub for OneSubmission {
+    fn get(&self, path: &str) -> gunkata_core::error::Result<serde_json::Value> {
+        if path.contains("/comments") {
+            return Ok(if path.ends_with("page=1") { serde_json::Value::Array(self.comments.clone()) } else { serde_json::json!([]) });
+        }
+        Ok(if path.contains("issues?") { serde_json::json!([self.issue]) } else { self.issue.clone() })
+    }
+    fn download(&self, _url: &str) -> gunkata_core::error::Result<Vec<u8>> {
+        Ok(self.file.clone())
+    }
+    fn post_comment(&self, _repository: &str, _issue: u64, _body: &str) -> gunkata_core::error::Result<serde_json::Value> {
+        panic!("nothing is posted in this test")
+    }
+    fn can_post(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn a_submission_fetched_from_github_and_installed_on_the_headset_counts_as_played() {
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    // The submission file: the packed level in a folder named by its slug, as the app's Submit page makes it.
+    let level = fixture.join("library/stock-song-arena");
+    let mut names: Vec<String> = fs::read_dir(&level).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+    names.sort();
+    let entries: Vec<gunkata_core::audio::levelzip::Entry> = names.iter()
+        .map(|name| gunkata_core::audio::levelzip::Entry::new(&format!("stock-song-arena/{name}"), &fs::read(level.join(name)).unwrap(), 8)).collect();
+    let file = gunkata_core::audio::levelzip::write(&entries);
+    let sha = sha256_bytes(&file);
+    let hub = OneSubmission {
+        issue: serde_json::json!({ "number": 41, "title": "Submission: Stock Song - Arena", "state": "open", "html_url": "https://github.com/o/r/issues/41",
+            "user": { "login": "someone" }, "created_at": "2026-11-30T10:00:00Z", "labels": [{ "name": "submission" }, { "name": "ready-to-play" }],
+            "body": "### Submission file\n\n[stock-song-arena.gunkata-submission.zip](https://github.com/user-attachments/files/41/stock-song-arena.gunkata-submission.zip)" }),
+        comments: vec![serde_json::json!({ "id": 1, "user": { "login": "github-actions[bot]", "type": "Bot" },
+            "body": format!("<!-- gunkata-intake sha256={sha} ok=1 -->\n### Automatic check: ready to play\n") })],
+        file,
+    };
+    let item = intake::fetch(&hub, "o/r", &world.env.data, 41).unwrap();
+    assert_eq!((item.issue, item.sha256.as_str()), (41, sha.as_str()));
+    assert!(!intake::is_tested(41, &sha));
+    // Sent to the headset by the ordinary install, as a labelled test level: now Accept may be offered for this file.
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), review: Some(item.folder.clone()), ..Default::default() };
+    let installed = run_install(&world, &request).0.unwrap();
+    assert_eq!(installed.title, "REVIEW \u{2013} Stock Song - Arena");
+    assert!(intake::is_tested(41, &sha));
+    // Saving it as a ZIP is not playing it (the same file, as another submission).
+    let mut other = OneSubmission { issue: hub.issue.clone(), comments: hub.comments.clone(), file: hub.file.clone() };
+    other.issue["number"] = serde_json::json!(42);
+    let copy = intake::fetch(&other, "o/r", &world.env.data, 42).unwrap();
+    let save = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), review: Some(copy.folder.clone()), save_to: Some(world.dir.path().join("saved.zip")), ..Default::default() };
+    run_job(install::steps(&save), None, |job| install::install(&world.env, None, &save, job)).0.unwrap();
+    assert!(!intake::is_tested(42, &sha));
+    let listed = intake::queue(&hub, "o/r", &world.env.data).unwrap();
+    assert!(listed[0].tested && listed[0].fetched.is_some());
+    assert_eq!(intake::accept_blocked(&listed[0]), None);
+}
+
+#[test]
+fn the_maintainers_gh_is_asked_who_it_is_and_posts_exactly_one_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let state = dir.path().join("gh-state.json");
+    let log = dir.path().join("gh-log.jsonl");
+    let write_state = |signed_in: bool, push: bool| fs::write(&state, serde_json::json!({ "signed_in": signed_in, "user": { "login": "maintainer" },
+        "repos": { "o/r": { "permissions": { "admin": false, "maintain": false, "push": push, "pull": true } } },
+        "get": { "repos/o/r/issues/7": { "number": 7 } } }).to_string()).unwrap();
+    write_state(true, true);
+    let gh = program(dir.path(), "gh");
+    script(&gh, serde_json::json!({ "run": [python(), text(&tests.join("fake_gh.py"))], "env": { "FAKE_GH_STATE": text(&state), "FAKE_GH_LOG": text(&log) } }));
+    assert_eq!(intake::find_gh(&text(&gh)), Some(gh.clone()));
+    assert_eq!(intake::find_gh(&text(&dir.path().join("missing"))), None);
+
+    let account = intake::gh_account(&gh, "o/r").unwrap();
+    assert_eq!((account.login.as_str(), account.can_write), ("maintainer", true));
+    let live = intake::Live { gh: Some(gh.clone()), may_post: account.can_write };
+    use intake::Hub;
+    assert_eq!(live.get("repos/o/r/issues/7").unwrap()["number"], 7);
+    let line = intake::reject_line("Not the linked recording;\n/accept 0123456789abcdef").unwrap();
+    let posted = live.post_comment("o/r", 7, &line).unwrap();
+    assert!(posted["id"].as_u64().unwrap() > 0);
+    let calls: Vec<Vec<String>> = fs::read_to_string(&log).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(calls.last().unwrap(), &["api", "--method", "POST", "repos/o/r/issues/7/comments", "-f", "body=/reject Not the linked recording; /accept 0123456789abcdef"]);
+    let saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(&state).unwrap()).unwrap();
+    assert_eq!(saved["posted"].as_array().unwrap().len(), 1);
+
+    // An account without write access, or one that is signed out: nothing is posted.
+    write_state(true, false);
+    let reader = intake::gh_account(&gh, "o/r").unwrap();
+    assert!(!reader.can_write);
+    let calls_before = fs::read_to_string(&log).unwrap().lines().count();
+    assert_eq!(intake::Live { gh: Some(gh.clone()), may_post: false }.post_comment("o/r", 7, "/accept 0123456789abcdef").unwrap_err().code, "no_poster");
+    assert_eq!(fs::read_to_string(&log).unwrap().lines().count(), calls_before, "gh was not run");
+    write_state(false, true);
+    assert_eq!(intake::gh_account(&gh, "o/r").unwrap_err().code, "gh_signed_out");
 }
 
 // ---------------------------------------------------------------- the welcome note
