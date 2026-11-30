@@ -128,7 +128,7 @@ class Option(unittest.TestCase):
         import argparse
         with self.assertRaises(cli.Refusal) as caught:
             cli._options(argparse.Namespace(menus_on_top=True, legacy_pistol_swap=False, gun_case=False, gun_entry=False))
-        self.assertIn('unfinished', str(caught.exception))
+        self.assertIn('GUNKATA_UNFINISHED_MENUS=1', str(caught.exception))
 
     def test_it_is_off_by_default_and_only_on_with_menus_on_top(self):
         default, on, legacy = (run('packs', 'key', *flags)[2] for flags in ((), ('--menus-on-top',), ('--legacy-pistol-swap',)))
@@ -227,7 +227,6 @@ class WithTheGame(unittest.TestCase):
         import UnityPy
         return list(UnityPy.load(self.data).files.values())[0]
 
-    @unittest.skip('menus_on_top is parked unfinished: the accounting of the changed objects does not pass yet')
     def test_the_description_is_what_the_data_says_and_the_patch_is_exactly_what_it_names(self):
         A, B = self.load(), self.load()
         self.assertEqual(M.describe(A.files), M.found_of())
@@ -237,12 +236,10 @@ class WithTheGame(unittest.TestCase):
             M.account(A.files[fn].objects[pid], B.files[fn].objects[pid], fields)
         drawn = M.check_drawn(B.files)
         self.assertEqual(drawn, dict.fromkeys(M.SECTION['possible_rigs'], [LAYER]))
-        with self.assertRaises(M.MenusError):
-            M.check_drawn(A.files)          # the stock rigs do not draw layer 31: moving the menus alone would hide them
+        self.assertEqual(M.check_drawn(A.files), dict.fromkeys(M.SECTION['possible_rigs'], [0, 5]), 'stock: the menus on layers 0 and 5')
         accounted = M.verify(A, B, {fn: [(pid, '') for f, pid in changes if f == fn] for fn in {f for f, _ in changes}}, True)
         self.assertEqual(accounted, set(changes))
 
-    @unittest.skip('menus_on_top is parked unfinished: the accounting of the changed objects does not pass yet')
     def test_a_tampered_field_fails_the_accounting(self):
         A, B = self.load(), self.load()
         M.apply(B)
@@ -257,19 +254,19 @@ class WithTheGame(unittest.TestCase):
         cases.append(((platforms.active().file('lv1'), g), lambda d: d.__setitem__('m_Tag', d['m_Tag'] + 1)))
         for (fn, pid), tamper in cases:
             o = B.files[fn].objects[pid]
-            keep = o.get_raw_data()
-            d = o.read_typetree(); tamper(d); o.save_typetree(d)
+            keep = M._raw(o)
+            d = M._tree(o); tamper(d); o.save_typetree(d)
             with self.assertRaises(M.MenusError, msg=(fn, pid)):
                 M.account(A.files[fn].objects[pid], o, changes[(fn, pid)])
             o.set_raw_data(keep)
             M.account(A.files[fn].objects[pid], o, changes[(fn, pid)])
         u = B.files[res].objects[rig['urp_data']]
-        keep = u.get_raw_data(); raw = bytearray(keep); raw[100] ^= 1; u.set_raw_data(bytes(raw))
+        keep = M._raw(u); raw = bytearray(keep); raw[100] ^= 1; u.set_raw_data(bytes(raw))
         with self.assertRaises(M.MenusError):
             M.account(A.files[res].objects[rig['urp_data']], u, changes[(res, rig['urp_data'])])
         u.set_raw_data(keep)
         # a rig switched back: the menus would be on a layer that rig no longer draws
-        d = cam.read_typetree(); d['m_Enabled'] = 0; cam.save_typetree(d)
+        d = M._tree(cam); d['m_Enabled'] = 0; cam.save_typetree(d)
         with self.assertRaises(M.MenusError):
             M.check_drawn(B.files)
 

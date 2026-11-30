@@ -1,0 +1,105 @@
+# The maintainer's answer to a submission: the second half of the automatic intake (tools/intake.py).
+#
+#   /accept <first 12 or more characters of the sha256>   on an issue labelled ready-to-play
+#   /accept <prefix> replace                               on one labelled needs-maintainer: an update of a level
+#                                                          that another account submitted (submitters.json)
+#   /reject <reason>                                       on any open submission
+#
+# The command must start the comment. Only the repository owner or a collaborator with write access counts: the
+# workflow asks GitHub's API for the commenter's permission. Anyone else's command does nothing and gets no reply.
+#
+# /accept: the "accept" job fetches main as it is now, downloads the attachment AGAIN and checks that its sha256 is
+# the one the intake comment names and starts with the prefix typed, validates it strictly against the library,
+# refuses a same-slug level whose version is not higher (and, without "replace", one whose issue author is not
+# the recorded submitter), records the issue author in submitters.json, puts it under levels/ (replacing an older version), rebuilds
+# index.json and index.html with the pinned tools, validates the whole library strictly, and only then, in a later
+# step that never opens the submission, commits as the owner's GitHub no-reply address, pushes main, pushes the
+# levels/ tree to gh-pages as tools/publish_site.sh does, comments the link and closes the issue as completed.
+# /reject: comments the reason, labels "rejected" and closes the issue as not planned.
+#
+# No artifacts or caches are used. Accepts are run one at a time (concurrency "library-main"). GitHub keeps only
+# one waiting run per group: if a third /accept arrives while one runs and one waits, the waiting one is
+# cancelled without a comment. Accept one at a time, waiting for each reply.
+name: Accept
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  GUNKATA_REPOSITORY: mikecerisano/gunkata
+  GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
+
+jobs:
+  decide:
+    name: Who asked for what
+    if: >-
+      ${{ !github.event.issue.pull_request && github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'submission') &&
+      (startsWith(github.event.comment.body, '/accept') || startsWith(github.event.comment.body, '/reject')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write                     # replies, and /reject; this job never touches the submission
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+      checked: ${{ steps.decide.outputs.checked }}
+    steps:
+      - name: Get this repository's scripts (default branch)
+        run: |
+          git init -q index
+          git -C index fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -C index checkout -q FETCH_HEAD
+      - id: decide
+        name: Check the commenter's permission and the command
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 index/tools/intake.py decide --event "$GITHUB_EVENT_PATH"
+
+  accept:
+    name: Add the level and publish
+    needs: decide
+    if: needs.decide.outputs.action == 'accept'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      issues: write
+    concurrency:
+      group: library-main
+      cancel-in-progress: false
+    steps:
+      - name: Get the library's main branch as it is now (no credentials kept)
+        run: |
+          git init -q -b main library
+          git -C library remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -C library fetch -q --depth 1 origin main
+          git -C library checkout -q -B main FETCH_HEAD
+      - name: Get the pinned Gunkata tools
+        run: |
+          git init -q gunkata
+          git -C gunkata fetch -q --depth 1 "https://github.com/$GUNKATA_REPOSITORY" "$GUNKATA_REF"
+          git -C gunkata checkout -q FETCH_HEAD
+          test "$(git -C gunkata rev-parse HEAD)" = "$GUNKATA_REF"
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c    # v6.0.0
+        with:
+          python-version: '3.12'
+      - name: numpy, for the mod kit's pack reader (asset packs are checked with it)
+        run: |
+          python3 -m pip install --quiet --only-binary=:all: 'numpy==2.5.5'
+      - name: Download again, verify, validate, add under levels/, rebuild the index (no token in this step)
+        env:
+          CHECKED: ${{ needs.decide.outputs.checked }}        # 64 hex digits, from the bot's own intake comment
+        run: >-
+          python3 library/tools/intake.py accept-prepare --event "$GITHUB_EVENT_PATH"
+          --tool gunkata/tools/share_level.py --root library --checked "$CHECKED" --out "$RUNNER_TEMP/outcome.json"
+      - name: Commit, push main and gh-pages, comment, close (reads no file of the submission)
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python3 library/tools/intake.py accept-publish --event "$GITHUB_EVENT_PATH"
+          --outcome "$RUNNER_TEMP/outcome.json" --root library

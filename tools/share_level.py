@@ -1544,6 +1544,51 @@ def describe(report):
 
 # ---------------------------------------------------------------- index
 
+# Where Pistol Whip's own Hard levels lie: the 10th percentile, the median and the 90th percentile of 43 of them
+# (tools/official_study/flow_reference.json, "enemies/min" and "body moves/min"). The app's library holds the same
+# figures and the same rule (app/ui/view.js, HARD_LEVELS); a test on each side reads that file.
+HARD_LEVELS = {'enemies': (53.31, 64.54, 77.71), 'moves': (2.95, 11.36, 25.42)}
+INTENSITY_NAMES = {'light': 'Light', 'moderate': 'Moderate', 'high': 'High'}
+INTENSITY_RULE = ("The intensity word sets enemies a minute, and squats and leans a minute, against Pistol Whip's own "
+                  "Hard levels: high when either is above nine in ten of them or both are above the middle one, light "
+                  "when both are below the middle one, moderate otherwise.")
+
+
+def _figure(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def enemies_per_minute(entry):
+    # The enemies of the level's chart (of its largest, when it has several difficulties) over its length.
+    counts = [count for count in ((entry.get('counts') or {}).get('enemies') or {}).values() if _figure(count)]
+    seconds = entry.get('duration_seconds')
+    if not counts or not _figure(seconds) or seconds <= 0:
+        return None
+    return max(counts) * 60 / seconds
+
+
+def moves_per_minute(entry):
+    # Squats and leans a minute, from the workout summary: they match the reference's "body moves".
+    workout = entry.get('workout')
+    if not isinstance(workout, dict) or not all(_figure(workout.get(key)) for key in ('squats_per_minute', 'leans_per_minute')):
+        return None
+    return workout['squats_per_minute'] + workout['leans_per_minute']
+
+
+def intensity_band(entry):
+    # "high" when either figure is at or above the Hard levels' 90th percentile, or both are above their median;
+    # "light" when both are below their median; "moderate" otherwise; None without both figures.
+    enemies, moves = enemies_per_minute(entry), moves_per_minute(entry)
+    if enemies is None or moves is None:
+        return None
+    (_, enemies_mid, enemies_top), (_, moves_mid, moves_top) = HARD_LEVELS['enemies'], HARD_LEVELS['moves']
+    if enemies >= enemies_top or moves >= moves_top or (enemies > enemies_mid and moves > moves_mid):
+        return 'high'
+    if enemies < enemies_mid and moves < moves_mid:
+        return 'light'
+    return 'moderate'
+
+
 INDEX_PAGE = '''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>
@@ -1556,15 +1601,120 @@ article img.cover{{width:160px;height:160px;object-fit:cover;border-radius:6px;b
 h2{{font-size:20px;margin:0}} .meta{{color:#9aa6b5}} .tag{{display:inline-block;padding:1px 8px;border-radius:10px;
 font-size:13px;margin-right:6px;background:#22303d;color:#9fd3ff}} .tag.kit{{background:#3d2f22;color:#ffcf9f}}
 .frames img{{height:90px;border-radius:4px;margin:8px 8px 0 0}} a{{color:#9fd3ff}}
-@media(max-width:600px){{article{{grid-template-columns:1fr}}}}
+.workout{{margin:6px 0}} .high{{color:#ffcf9f}} .moderate{{color:#78d6c4}} .light{{color:#9fe3a8}} .note{{color:#9aa6b5;font-size:14px}}
+form{{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;margin:0 0 8px}} form[hidden],[hidden]{{display:none}}
+label{{display:flex;flex-direction:column;font-size:14px;color:#9aa6b5}}
+select{{font:inherit;font-size:15px;padding:5px 8px;border-radius:6px;border:1px solid #2a303a;background:#1c2128;color:#e6e9ee}}
+select:focus-visible{{outline:2px solid #78d6c4}} #shown{{color:#9aa6b5;font-size:14px;padding-bottom:6px}}
+@media(max-width:600px){{article{{grid-template-columns:1fr}} label{{flex:1 1 40%}}}}
 </style>
 <main><h1>{title}</h1>
 <p class="lead">Levels for Pistol Whip, shared without any of the game's data and, unless a level says its audio is
 included, without audio. Each level links to the recording it was charted to; the installer checks your copy is that
 recording, lines it up, and adds the enemy movements from your own copy of the game. Index for the app: <a href="index.json">index.json</a>.</p>
+<form id="choose" hidden aria-label="Sort and filter the levels" data-split="{split_exact}">
+<label>Sort<select id="sort">
+<option value="">Library order</option><option value="newest">Newest</option><option value="shortest">Shortest first</option>
+<option value="longest">Longest first</option><option value="intense">Most intense first</option>
+<option value="gentle">Gentlest first</option><option value="squats">Most squats</option><option value="leans">Most leans</option>
+</select></label>
+<label>Length<select id="length">
+<option value="">Any length</option><option value="0-120">Under 2 minutes</option><option value="120-240">2 to 4 minutes</option>
+<option value="240-">Over 4 minutes</option></select></label>
+<label>Intensity<select id="band">
+<option value="">Any intensity</option><option value="light">Light</option><option value="moderate">Moderate</option>
+<option value="high">High</option></select></label>
+<label>Squats and leans<select id="moves">
+<option value="">Any</option><option value="few">Under {split} a minute</option><option value="many">{split} or more a minute</option>
+</select></label>
+<span id="shown" role="status" aria-live="polite"></span>
+</form>
+<p class="note">{rule}</p>
+<div id="levels">
 {items}
-</main></html>
+</div>
+<p id="none" hidden>No levels match. Choose "Any" in a list above to see more.</p>
+</main>
+<script>
+{script}
+</script></html>
 '''
+
+# Sort and filter for the page above, with no library and no build step. Without JavaScript the form stays hidden
+# and the page is the plain list in library order. A level without workout figures is shown unless a workout
+# filter is chosen, and sorts last by them.
+INDEX_SCRIPT = '''(function () {
+  var form = document.getElementById('choose'), box = document.getElementById('levels');
+  if (!form || !box || !box.querySelectorAll) return;
+  var cards = Array.prototype.slice.call(box.querySelectorAll('article'));
+  var split = Number(form.getAttribute('data-split'));
+  function num(card, key) { var v = card.getAttribute('data-' + key); return v === null || v === '' ? null : Number(v); }
+  var keys = {
+    newest: function (c) { var a = c.getAttribute('data-added'); return a ? -Date.parse(a) : null; },
+    shortest: function (c) { return num(c, 'seconds'); },
+    longest: function (c) { var s = num(c, 'seconds'); return s === null ? null : -s; },
+    intense: function (c) { var r = num(c, 'rank'); return r === null ? null : -(r * 1000 + num(c, 'score')); },
+    gentle: function (c) { var r = num(c, 'rank'); return r === null ? null : r * 1000 + num(c, 'score'); },
+    squats: function (c) { var s = num(c, 'squats'); return s === null ? null : -s; },
+    leans: function (c) { var s = num(c, 'leans'); return s === null ? null : -s; }
+  };
+  function update() {
+    var sort = form.sort.value, length = form.length.value, band = form.band.value, moves = form.moves.value;
+    var low = 0, high = 0;
+    if (length) { var parts = length.split('-'); low = Number(parts[0]) || 0; high = Number(parts[1]) || 0; }
+    var order = cards.map(function (card, place) { return { card: card, place: place }; });
+    if (keys[sort]) {
+      order.forEach(function (item) { item.key = keys[sort](item.card); });
+      order.sort(function (a, b) {
+        if ((a.key === null) !== (b.key === null)) return a.key === null ? 1 : -1;
+        return (a.key === null || a.key === b.key) ? a.place - b.place : a.key - b.key;
+      });
+    }
+    var shown = 0;
+    order.forEach(function (item) {
+      var c = item.card, seconds = num(c, 'seconds'), m = num(c, 'moves');
+      var ok = (!low || seconds >= low) && (!high || seconds <= high)
+        && (!band || c.getAttribute('data-band') === band)
+        && (!moves || (m !== null && (moves === 'few' ? m < split : m >= split)));
+      c.hidden = !ok;
+      if (ok) shown += 1;
+      box.appendChild(c);
+    });
+    document.getElementById('shown').textContent = shown === cards.length ? cards.length + ' levels' : shown + ' of ' + cards.length + ' levels';
+    document.getElementById('none').hidden = shown > 0;
+  }
+  form.addEventListener('change', update);
+  form.addEventListener('submit', function (event) { event.preventDefault(); });
+  form.hidden = false;
+  update();
+})();'''
+
+
+def _workout_line(entry):
+    # The workout facts on a level's card, in plain words; only what the manifest holds or the stated rule derives.
+    e = html.escape
+    band = entry.get('intensity_band')
+    workout = entry.get('workout') if isinstance(entry.get('workout'), dict) else None
+    if not workout:
+        return '<p class="workout note">Workout not measured.</p>'
+    parts = [f'<strong class="{e(band)}">{INTENSITY_NAMES[band]} intensity</strong>'] if band else []
+    one = lambda value: f'{value:.1f}' if _figure(value) else '?'
+    parts.append(f"{one(workout.get('squats_per_minute'))} squats and {one(workout.get('leans_per_minute'))} leans a minute")
+    if entry.get('enemies_per_minute') is not None:
+        parts.append(f"{entry['enemies_per_minute']:.1f} enemies a minute")
+    parts.append(f"{one(workout.get('strikes_per_minute'))} strikes a minute")
+    return '<p class="workout">' + ' &middot; '.join(parts) + '</p>'
+
+
+def _card_data(entry):
+    # What the page's sort and filter read, as data- attributes. Empty when the level does not say.
+    workout = entry.get('workout') if isinstance(entry.get('workout'), dict) else {}
+    rank = {'light': 1, 'moderate': 2, 'high': 3}.get(entry.get('intensity_band'))
+    values = {'seconds': entry.get('duration_seconds'), 'added': entry.get('added'), 'band': entry.get('intensity_band'),
+              'rank': rank, 'score': workout.get('intensity'), 'squats': workout.get('squats_per_minute'),
+              'leans': workout.get('leans_per_minute'), 'moves': entry.get('moves_per_minute')}
+    return ''.join(f' data-{name}="{html.escape(str(value)) if value is not None and value != "" else ""}"'
+                   for name, value in values.items())
 
 
 def build_index(directory, title='Gunkata levels'):
@@ -1621,6 +1771,12 @@ def build_index(directory, title='Gunkata levels'):
             'cover': f"{path.name}/{files['cover']}" if files.get('cover') else None,
             'previews': [f'{path.name}/{name}' for name in files.get('previews', [])],
         })
+        # Added in 0.3.1, derived from the fields above by the rule beside HARD_LEVELS; null when the level lacks them.
+        # Older apps ignore them: no field was renamed or removed.
+        enemies, moves = enemies_per_minute(levels[-1]), moves_per_minute(levels[-1])
+        levels[-1].update({'enemies_per_minute': None if enemies is None else round(enemies, 1),
+                           'moves_per_minute': None if moves is None else round(moves, 1),
+                           'intensity_band': intensity_band(levels[-1])})
         if manifest['format'] == FORMAT_PACKS:
             levels[-1]['packs'] = level_packs_
     # An index of format 3 levels is written as it always was, so an app that reads format 3 keeps reading it.
@@ -1647,14 +1803,16 @@ def build_index(directory, title='Gunkata levels'):
             where = '<p>No link to the charted recording yet.</p>'
         tags += ''.join(f'<span class="tag">{e(tag)}</span>' for tag in entry['tags'])
         items.append(
-            f'<article id="{e(entry["slug"])}">{cover}<div><h2>{e(entry["title"])}</h2>'
+            f'<article id="{e(entry["slug"])}"{_card_data(entry)}>{cover}<div><h2>{e(entry["title"])}</h2>'
             f'<div class="meta">{e(song)} &middot; {clock(entry["duration_seconds"])} &middot; '
-            f'mapped by {e(entry["mapper"] or "unknown")}</div>'
+            f'mapped by {e(entry["mapper"] or "unknown")}</div>{_workout_line(entry)}'
             f'<p>{e(entry["description"])}</p>{where}<div>{tags}</div>'
             f'<div class="frames">{frames}</div>'
             f'<p><a href="{e(entry["level"])}">{e(entry["level"].rsplit("/", 1)[-1])}</a> (no game data) &middot; '
             f'<a href="{e(entry["manifest"])}">manifest</a></p></div></article>')
-    page = INDEX_PAGE.format(title=html.escape(title), items='\n'.join(items))
+    page = INDEX_PAGE.format(title=html.escape(title), items='\n'.join(items), rule=html.escape(INTENSITY_RULE),
+                             split=f"{HARD_LEVELS['moves'][1]:.1f}", split_exact=HARD_LEVELS['moves'][1],
+                             script=INDEX_SCRIPT)
     (directory / 'index.html').write_bytes(page.encode('utf-8'))     # bytes: the same line ends on every system
     return index
 

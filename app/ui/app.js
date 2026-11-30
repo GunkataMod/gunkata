@@ -14,7 +14,7 @@
     serial: '',
     library: null,
     libraryError: null,
-    filters: { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' },
+    filters: { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '', intensity: '', moves: '' },
     modkit: null,         // Gunkata on the game of the headset in use: the backend's `modkit_status`, or null while not known
     modkitError: null,
     pending: null,        // a send that waits for the setup step: { context, page }
@@ -38,7 +38,7 @@
     steamDetails: false,  // the Setup page shows the folders (opened by the person)
     switching: false,     // the person asked to choose again between the Quest and Steam
   };
-  const ROW_HEIGHT = 312;   // one row of cards in the library, in pixels (style.css: .card)
+  const ROW_HEIGHT = 352;   // one row of cards in the library, in pixels (style.css: .card)
   const CARD_WIDTH = 214;
 
   // ---------------------------------------------------------------- small DOM helpers
@@ -88,7 +88,7 @@
     const steam = state.steam;
     if (!steam || !steam.found || !View.STEAM_REFUSED.includes(steam.state)) return null;
     return h('div', { id: 'steam-block' }, errorBox({ code: steam.state, message: steam.message, hint: steam.hint },
-      h('div', { class: 'row' }, button('Open Setup', () => show('setup'), 'action'))));
+      h('div', { class: 'row' }, button('Open Setup', () => go('setup'), 'action'))));
   }
 
   function ownershipBox() {
@@ -97,7 +97,7 @@
     // Only the game file is in question, and the Setup page is where one press puts it right.
     const fileOnly = (report.checks || []).every((check) => check.state !== 'fail' || check.id === 'game_file');
     return h('div', { id: 'ownership-block' }, errorBox({ code: 'ownership', message: report.message, hint: report.reason },
-      fileOnly && state.page !== 'setup' ? h('div', { class: 'row' }, button('Open Setup', () => show('setup'), 'action')) : null));
+      fileOnly && state.page !== 'setup' ? h('div', { class: 'row' }, button('Open Setup', () => go('setup'), 'action')) : null));
   }
 
   // "Re-check": ask the headset again. A refusal that no longer applies is cleared.
@@ -143,13 +143,51 @@
     return document.getElementById('page-' + name);
   }
 
-  function show(name) {
+  // The pages by the names their tabs carry, for "Back to …".
+  const PAGE_NAMES = { setup: 'Setup', device: 'Device', library: 'Library', installed: 'Installed', make: 'Make a level',
+    submit: 'Submit a level', maintainer: 'Maintainer', settings: 'Settings', about: 'About Gunkata' };
+
+  // `from` is the page a button on another page led here from: the page then offers "Back to" it. A tab, or
+  // the app moving by itself (a job's page, the setup guide), leaves no way back to offer; drawing the same
+  // page again keeps the one it has.
+  function show(name, from) {
+    state.backTo = from && from !== name ? from : name === state.page ? state.backTo : null;
     state.page = name;
     for (const tab of document.querySelectorAll('.tab')) tab.classList.toggle('current', tab.dataset.page === name);
     for (const section of document.querySelectorAll('.page')) section.classList.toggle('current', section.id === 'page-' + name);
     ({ setup: loadSetup, device: loadDevices, library: loadLibrary, installed: loadInstalled, settings: renderSettings,
       make: renderMake, submit: renderSubmit, maintainer: loadMaintainer, about: renderAbout })[name]();
+    renderBack();
     renderActivity();
+  }
+
+  // A button on one page that opens another: the other page gets "Back to" this one, which returns to it as it
+  // was (what was typed or chosen there is kept in `state`, so nothing is lost either way). Focus goes to the
+  // back button, the first thing on the new page, so a keyboard or a screen reader starts there.
+  function go(name) {
+    show(name, state.page);
+    const back = document.getElementById('back-button');
+    if (back && back.focus) back.focus();
+  }
+
+  function goBack() {
+    const to = state.backTo;
+    if (!to) return;
+    show(to);
+    const heading = page(to) && page(to).querySelector('h2');
+    if (heading && heading.focus) {
+      heading.setAttribute('tabindex', '-1');
+      heading.focus();
+    }
+  }
+
+  function renderBack() {
+    const bar = document.getElementById('page-back');
+    if (!bar) return;
+    const to = state.backTo;
+    bar.classList.toggle('hidden', !to);
+    setChildren(bar, to ? h('button', { class: 'plain', id: 'back-button', onclick: goBack, 'aria-label': 'Back to ' + PAGE_NAMES[to] },
+      '← Back to ' + PAGE_NAMES[to]) : null);
   }
 
   function headset() {
@@ -251,7 +289,10 @@
       h('div', { class: 'target-cards' },
         card('quest', 'Quest headset', device ? 'Connected: ' + (device.model || device.serial) : 'Plug it in with a USB cable', questFound()),
         card('steam', 'Steam on this PC', steamFound() ? 'Found in your Steam library' : state.steam ? 'Not found yet' : 'Looking…', steamFound())),
-      h('p', { class: 'small muted' }, 'You can change this at any time on this page. Nothing is uploaded either way: the app works on your own copy of the game.'));
+      h('p', { class: 'small muted' }, 'You can change this at any time on this page. Nothing is uploaded either way: the app works on your own copy of the game.'),
+      // Opened with "Change": a way back that changes nothing.
+      chosen && state.switching ? h('div', { class: 'row' }, button('Keep ' + (chosen === 'steam' ? 'Steam on this PC' : 'the Quest headset'),
+        () => { state.switching = false; rerender(); }, 'plain', busy())) : null);
   }
 
   function updateChip() {
@@ -392,7 +433,7 @@
     return [
       job.result && job.result.message ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message)),
         job.result.audio && job.result.audio.sha256 ? h('p', { class: 'small muted' }, 'sha256 ' + job.result.audio.sha256) : null,
-        (job.result.needs_pack || []).length ? h('div', { class: 'row', id: 'needs-pack-after' }, button('Open the Installed page', () => show('installed'), 'action')) : null) : null,
+        (job.result.needs_pack || []).length ? h('div', { class: 'row', id: 'needs-pack-after' }, button('Open the Installed page', () => go('installed'), 'action')) : null) : null,
       job.note ? h('p', { class: 'muted', id: 'job-note' }, job.note) : null,
       job.error ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null,
       steamAfter(job)];
@@ -562,7 +603,7 @@
       device.usable ? gameLine : h('div', null, h('p', null, device.problem), h('p', null, device.fix)),
       device.ownership && !device.ownership.ok
         ? errorBox({ code: 'ownership', message: device.ownership.message, hint: device.ownership.reason },
-          (device.ownership.checks || []).every((check) => check.state !== 'fail' || check.id === 'game_file') ? h('div', { class: 'row' }, button('Open Setup', () => show('setup'), 'action')) : null) : null);
+          (device.ownership.checks || []).every((check) => check.state !== 'fail' || check.id === 'game_file') ? h('div', { class: 'row' }, button('Open Setup', () => go('setup'), 'action')) : null) : null);
   }
 
   function renderDevices() {
@@ -578,13 +619,13 @@
           h('span', { class: 'status ' + (steamFound() ? 'ok' : '') }, !steam ? 'Looking…' : steam.found ? steam.title : 'Not found')),
         steam && !steam.found ? h('p', { class: 'small muted' }, steam.hint) : null,
         h('div', { class: 'row' }, onSteam() ? h('span', { class: 'status ok' }, 'In use') : button('Use Steam on this PC', () => chooseTarget('steam'), 'plain', busy() || !steamFound()),
-          button('Open Setup', () => show('setup'))),
+          button('Open Setup', () => go('setup'))),
         steamDetails()));
     }
     if (data) {
       parts.push(h('h3', null, steamOffered() ? 'Quest headset' : 'adb'), toolLine(data.adb),
         data.adb.found ? h('p', { class: 'small muted' }, data.adb.bundled ? 'This is the copy that came with the app.' : 'This is the adb already installed on this computer.') : null,
-        h('div', { class: 'row' }, button('Look again', loadDevices, 'action'), button('Choose adb…', chooseAdb), button('Show the setup guide', () => show('setup'))));
+        h('div', { class: 'row' }, button('Look again', loadDevices, 'action'), button('Choose adb…', chooseAdb), button('Show the setup guide', () => go('setup'))));
       if (data.adb.found) {
         parts.push(h('h3', null, 'Connected'));
         if (data.devices.length) parts.push(...data.devices.map(deviceRow));
@@ -812,7 +853,7 @@
       state.linkError ? errorBox(state.linkError) : null,
       h('div', { class: 'row' },
         button(state.looking || state.steamChecking ? 'Looking…' : 'Look again', loadSetup, 'plain', state.looking || state.steamChecking || busy()),
-        button('Make a level', () => show('make')),
+        button('Make a level', () => go('make')),
         button(ready ? 'Install “' + pending.context.level.title + '”' : complete ? 'Open the library' : firstRun ? 'Skip for now' : 'Back to the library',
           finishSetup, complete || ready ? 'action' : 'plain', busy())),
       complete ? null : h('p', { class: 'small muted' }, 'You can look at the library without finishing. Installing a level brings you back here until your game is set up.'),
@@ -851,7 +892,7 @@
       ownershipBox(),
       h('div', { class: 'row' },
         button(state.looking || (!data && !state.deviceError) ? 'Looking…' : 'Look again', loadSetup, 'plain', state.looking || (!data && !state.deviceError) || busy()),
-        button('Make a level', () => show('make')),
+        button('Make a level', () => go('make')),
         button(ready ? 'Send “' + pending.context.level.title + '” to the headset' : complete ? 'Open the library' : firstRun ? 'Skip for now' : 'Back to the library',
           finishSetup, complete || ready ? 'action' : 'plain', busy())),
       complete ? null : h('p', { class: 'small muted' }, 'You can look at the library without finishing. Sending a level to the headset brings you back here until your game is set up.'),
@@ -915,7 +956,7 @@
       retry ? button('Try again', () => loadLibrary(true), 'action', !!state.libraryLoading) : null,
       button('Use a folder on this computer…', useLibraryFolder, retry ? 'plain' : 'action'),
       own && state.overview.public_library ? button('Use the public library', () => setLibrary('')) : null,
-      button('Make a level', () => show('make')));
+      button('Make a level', () => go('make')));
   }
 
   // Every level is a Gunkata level, so a card says nothing about what it needs of the game: only its world and its audio.
@@ -1254,10 +1295,10 @@
             button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !gameThere() || packsOff(level)),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
           steam ? (steamFound() ? h('p', { class: 'small muted' }, 'To Pistol Whip on Steam, on this PC. You can also drop a song file on this window.')
-              : h('p', null, 'Pistol Whip on Steam was not found. ', button('Open Setup', () => show('setup'))))
+              : h('p', null, 'Pistol Whip on Steam was not found. ', button('Open Setup', () => go('setup'))))
             : !steamOffered() || target() ? (device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
-              : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))))
-            : h('p', null, 'Choose where you play first. ', button('Open Setup', () => show('setup'), 'action')))),
+              : h('p', null, 'No headset is selected. ', button('Open the Device page', () => go('device'))))
+            : h('p', null, 'Choose where you play first. ', button('Open Setup', () => go('setup'), 'action')))),
       steam ? steamBlock() : ownershipBox(),
       gameThere() ? kitNotice(level, context) : null,
       sendPanel(context),
@@ -1271,7 +1312,9 @@
       h('p', null, 'Like every level here, it needs Gunkata set up on your game (Setup page).'),
       h('p', { class: 'small muted' }, View.sequencesNote(level, steam)),
       h('h3', null, 'The workout'),
-      h('p', null, View.workoutLine(level.workout) || 'Not measured for this level.'),
+      level.workout ? h('dl', { class: 'facts', id: 'workout-facts' }, View.workoutFacts(level).flatMap(([name, value]) => [h('dt', null, name), h('dd', null, value)]))
+        : h('p', { id: 'workout-facts' }, 'Not measured for this level (it was shared before levels carried a workout summary). Length ' + View.clock(level.duration_seconds) + '.'),
+      View.intensity(level) ? h('p', { class: 'small muted', id: 'intensity-rule' }, View.INTENSITY_RULE) : null,
       h('p', { class: 'small muted' }, [(level.difficulties || []).join(', '), enemies && 'Targets: ' + enemies,
         counts.placed_triangles && counts.placed_triangles.toLocaleString() + ' scenery triangles', level.version && 'Version ' + level.version, level.added && 'Added ' + level.added]
         .filter(Boolean).join(' · ')),
@@ -1283,9 +1326,20 @@
     return h('button', { class: 'card', onclick: () => openLevel(level), 'data-slug': level.slug },
       image(level.cover),
       h('div', { class: 'body' }, h('div', { class: 'title' }, level.title),
-        h('div', { class: 'muted small' }, View.songLine(level) + ' · ' + View.clock(level.duration_seconds)),
+        h('div', { class: 'muted small' }, View.songLine(level)),
         h('div', { class: 'small stars' }, rated && rated.count ? View.ratingText(rated) : ''),
+        ...workoutLines(level),
         h('div', null, tags(level).slice(0, 3))));
+  }
+
+  // Two lines on a card: the length and the intensity word, then squats a minute. A level without the numbers says so.
+  function workoutLines(level) {
+    const lines = View.workoutCard(level);
+    const word = View.intensity(level);
+    const length = h('span', { class: 'muted' }, View.clock(level.duration_seconds) + ' · ');
+    if (!lines.length) return [h('div', { class: 'small workout' }, length, h('span', { class: 'muted' }, 'Workout not measured')), h('div', { class: 'small' }, '')];
+    return [h('div', { class: 'small workout' }, length, h('span', { class: word ? 'effort-' + word : '' }, lines.length > 1 ? lines[0] : '')),
+      h('div', { class: 'small muted' }, lines[lines.length - 1])];
   }
 
   // The grid draws only the rows near what is on screen, so a library of hundreds of levels stays light.
@@ -1338,6 +1392,10 @@
           const item = LENGTHS.find((entry) => entry[0] === value) || LENGTHS[0];
           setFilter({ minSeconds: item[2], maxSeconds: item[3] });
         }),
+        select('filter-intensity', 'Intensity', f.intensity, [['', 'Any intensity']].concat(View.INTENSITIES.map(([key, name]) => [key, name + ' intensity'])),
+          (value) => setFilter({ intensity: value })),
+        select('filter-moves', 'Squats and leans', f.moves, [['', 'Any squats and leans'], ['few', 'Under ' + View.MOVES_SPLIT.toFixed(1) + ' squats and leans a minute'],
+          ['many', View.MOVES_SPLIT.toFixed(1) + ' or more squats and leans a minute']], (value) => setFilter({ moves: value })),
         select('filter-audio', 'Audio', f.audio, [['all', 'Any audio'], ['included', 'Audio included'], ['link', 'Fetched from link']], (value) => setFilter({ audio: value }))));
   }
 
@@ -1390,9 +1448,9 @@
       parts.push(h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ', h('span', { id: 'library-count' }, '')),
         libraryControls(state.library.levels),
         h('p', { class: 'muted hidden', id: 'library-none' }, 'No levels match. ',
-          button('Clear filters', () => { state.filters = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' }; renderLibrary(); })),
+          button('Clear filters', () => { state.filters = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '', intensity: '', moves: '' }; renderLibrary(); })),
         h('div', { class: 'grid virtual', id: 'library-grid' }),
-        h('p', { class: 'small muted' }, 'Want one for your own song? ', button('Make a level', () => show('make'))));
+        h('p', { class: 'small muted' }, 'Want one for your own song? ', button('Make a level', () => go('make'))));
     }
     setChildren(root, ...parts);
     if (state.library) refreshGrid();
@@ -1408,7 +1466,7 @@
     const detail = steam ? state.steam.hint : state.modkit.update_detail;
     return h('div', { class: 'panel', id: 'kit-update-offer' }, h('div', { class: 'row spread' },
       h('span', null, h('strong', null, 'Update available: '), note),
-      button(busy() && state.job.kind === 'patch' ? 'Working…' : steam ? 'Update Gunkata' : 'Update Gunkata on your game', () => { show('setup'); patchGame(); }, 'action', busy())),
+      button(busy() && state.job.kind === 'patch' ? 'Working…' : steam ? 'Update Gunkata' : 'Update Gunkata on your game', () => { go('setup'); patchGame(); }, 'action', busy())),
       detail ? h('p', { class: 'small muted' }, detail) : null);
   }
 
@@ -1422,13 +1480,13 @@
       h('p', { class: 'lead' }, steam ? 'Custom levels in Pistol Whip’s levels folder on this PC. The app names the ones it installs “Gunkata-” and the level’s short name.'
         : 'Custom levels in the game’s folder on the headset. The app names the ones it sends “Gunkata-” and the level’s short name.')];
     if (steam && !steamFound()) {
-      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'Pistol Whip on Steam was not found. '), button('Open Setup', () => show('setup'), 'action')));
+      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'Pistol Whip on Steam was not found. '), button('Open Setup', () => go('setup'), 'action')));
     }
     if (!steam && steamOffered() && !target()) {
-      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'Choose where you play first. '), button('Open Setup', () => show('setup'), 'action')));
+      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'Choose where you play first. '), button('Open Setup', () => go('setup'), 'action')));
     }
     if (!steam && !state.serial) {
-      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'No headset is selected. '), button('Open the Device page', () => show('device'), 'action')));
+      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'No headset is selected. '), button('Open the Device page', () => go('device'), 'action')));
     }
     setChildren(root, ...head, h('p', { 'aria-live': 'polite' }, steam ? 'Reading the levels folder…' : 'Reading the headset…'));
     let levels;
@@ -1459,7 +1517,7 @@
         h('p', null, 'The game file on your headset does not hold ' + (lacking.length === 1 ? 'its' : 'their') + ' enemies: it was rebuilt without them because the pack could not be found, or the level was copied here by another tool. '
           + (lacking.length === 1 ? 'It does' : 'They do') + ' not work until you send ' + (lacking.length === 1 ? 'it' : 'them') + ' again from the library, which fetches the pack and adds it to your game.'),
         h('div', { class: 'row' }, button(state.removing === 'needs-pack' ? 'Removing…' : lacking.length === 1 ? 'Remove it from the headset' : 'Remove them from the headset', () => removeLacking(lacking), 'plain', !!state.removing || busy()),
-          button('Open the library', () => show('library'), 'plain')));
+          button('Open the library', () => go('library'), 'plain')));
     };
     const draw = () => {
       const working = !!state.removing;
@@ -1474,7 +1532,7 @@
       setChildren(root, ...head, notice, needsPack(), leftBehind(), jobPanel('packs_sync'), levels.length
         ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
         : h('div', { class: 'panel' }, h('p', { class: 'muted' }, steam ? 'No custom levels in Pistol Whip yet.' : 'No custom levels on this headset yet.'),
-          h('div', { class: 'row' }, button('Open the library', () => show('library'), 'action'), button('Make a level', () => show('make')))));
+          h('div', { class: 'row' }, button('Open the library', () => go('library'), 'action'), button('Make a level', () => go('make')))));
     };
     // The button says "Removing…" and every Remove is disabled from the click until the headset has answered.
     const removing = async (key, work) => {
@@ -1581,7 +1639,7 @@
       h('h3', null, 'What happens next'),
       h('p', { id: 'make-next' }, 'The assistant listens to the song, drafts a chart and a world, builds the level, runs the repository’s checks, sends it to your headset, then asks how it played.'),
       h('h3', null, 'When you are happy'),
-      h('p', null, 'Offer it to the library: ', button('Submit it here', () => show('submit'), 'action')),
+      h('p', null, 'Offer it to the library: ', button('Submit it here', () => go('submit'), 'action')),
       h('p', { class: 'small muted', id: 'make-kit' }, 'Your level can have enemies of its own: ask your assistant to make them as a pack (docs/packs.md in the repository). They travel with the level, and the app adds them to a player’s game when the level is installed. Only something a pack cannot carry (a new mechanism, player guns, sounds) needs a pull request on the Gunkata repository.'),
       state.linkError ? errorBox(state.linkError) : null);
   }
@@ -1672,7 +1730,7 @@
     const parts = [h('h2', null, 'Submit a level'),
       h('p', { class: 'lead' }, 'Offer a level you built to the public library. The library takes Gunkata levels only: ones that use the enemies, colours or obstacles Gunkata adds to the game. The app packs it without the song and without anything of the game’s, checks it, and makes one file. You then attach that file to a submission on the library’s page. The maintainer plays every submission on a headset before it is added.'),
       h('div', { class: 'panel', id: 'submit-make' }, h('p', null, h('strong', null, 'No level yet?'), ' A level is a ZIP that your AI coding assistant builds in the Gunkata repository. ',
-        button('How to make a level', () => show('make')))),
+        button('How to make a level', () => go('make')))),
       h('h3', null, '1. The level'),
       h('div', { class: 'row' }, button(form.reading ? 'Reading the level…' : draft.level_zip ? 'Choose another level…' : 'Choose the built level (.zip)…', chooseLevelZip, draft.level_zip ? 'plain' : 'action', busy() || form.reading),
         h('span', { class: 'mono muted' }, draft.level_zip)),
@@ -1764,7 +1822,7 @@
     }
     const parts = [h('div', { class: 'row spread' }, h('h2', null, 'Maintainer'), button('Look again', loadMaintainer)),
       h('p', { class: 'lead' }, 'Submissions fetched with “python3 tools/review.py fetch N” in your clone of the index repository. Send one to your headset to play it before you accept it.')];
-    if (state.reviewError) parts.push(errorBox(state.reviewError, h('div', { class: 'row' }, button('Open Settings', () => show('settings'), 'action'))));
+    if (state.reviewError) parts.push(errorBox(state.reviewError, h('div', { class: 'row' }, button('Open Settings', () => go('settings'), 'action'))));
     else if (state.reviews && !state.reviews.length) parts.push(h('p', { class: 'muted' }, 'No submissions in the review folder.'));
     else if (state.reviews) {
       parts.push(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Submission'), h('th', null, 'From'), h('th', null, 'Checks'), h('th', null, ''))),
@@ -2008,7 +2066,7 @@
           steamDetails()),
       h('div', { class: 'row' },
         button(restoring ? 'Working…' : 'Restore original game', confirmRestore, 'danger', busy() || !steam || !steam.can_restore),
-        button('Open Setup', () => show('setup'), 'plain')),
+        button('Open Setup', () => go('setup'), 'plain')),
       jobPanel('restore')));
     renderActivity();
   }
@@ -2023,7 +2081,7 @@
     const original = View.originalNote(status);
     const restoring = busy() && state.job.kind === 'restore';
     setChildren(root, h('div', { class: 'panel' },
-      !state.serial ? h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device')))
+      !state.serial ? h('p', null, 'No headset is selected. ', button('Open the Device page', () => go('device')))
         : state.modkitError ? errorBox(state.modkitError, h('div', { class: 'row' }, button('Check again', loadModkit, 'plain', state.modkitChecking)))
         : !status ? h('p', { 'aria-live': 'polite' }, 'Checking the game file on the headset…')
         : h('div', null,
@@ -2033,7 +2091,7 @@
       ownershipBox(),
       h('div', { class: 'row' },
         button(restoring ? 'Working…' : 'Restore original game', confirmRestore, 'danger', busy() || !status || !status.version_supported || !original.restore || patchBlocked()),
-        button('Open Setup', () => show('setup'), 'plain')),
+        button('Open Setup', () => go('setup'), 'plain')),
       status && kind === 'stock' ? h('p', { class: 'small muted' }, 'The headset has the original game file: there is nothing to restore.') : null,
       status && original.restore ? h('p', { class: 'small muted' }, '“Restore original game” copies your own untouched game file back to the headset. Gunkata’s levels then stop working until you set it up again; the backup stays where it is.') : null,
       jobPanel('restore')));

@@ -145,3 +145,72 @@ test('the starter prompt carries the repository, the song, the theme and whether
     + 'Follow the workflow in the repository; my headset is not connected.');
   assert.match(View.starterPrompt({}), /Clone <repository URL> .*song: <path or link>\. Theme: <describe the world>\./);
 });
+
+// The four levels of the public library as their manifests describe them (length, enemies, workout summary).
+const LIBRARY = [
+  { slug: 'derezzed', duration_seconds: 105.048, counts: { enemies: { Normal: 96 } }, workout: { squats_per_minute: 7.4, leans_per_minute: 20.6, strikes_per_minute: 17.1, intensity: 52.5 } },
+  { slug: 'emperor', duration_seconds: 259.7387, counts: { enemies: { Normal: 312 } }, workout: { squats_per_minute: 3.0, leans_per_minute: 7.6, strikes_per_minute: 23.6, intensity: 37.2 } },
+  { slug: 'genesis', duration_seconds: 235.0093, counts: { enemies: { Normal: 244 } }, workout: { squats_per_minute: 1.5, leans_per_minute: 5.9, strikes_per_minute: 21.4, intensity: 30.3 } },
+  { slug: 'halo', duration_seconds: 231.54, counts: { enemies: { Normal: 260 } }, workout: { squats_per_minute: 4.1, leans_per_minute: 13.7, strikes_per_minute: 22.8, intensity: 44.7 } },
+];
+
+test('the intensity bands are the game\'s own Hard levels, as the repository keeps them for flow_metrics.py', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const reference = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'tools', 'official_study', 'flow_reference.json'), 'utf8'));
+  assert.deepEqual(View.HARD_LEVELS, { enemies: reference.metrics['enemies/min'], moves: reference.metrics['body moves/min'] });
+  assert.equal(View.MOVES_SPLIT, reference.metrics['body moves/min'][1]);
+});
+
+test('each level gets an intensity word by the stated rule, and a level without numbers gets none', () => {
+  assert.deepEqual(LIBRARY.map((level) => [level.slug, View.intensity(level)]),
+    [['derezzed', 'high'], ['emperor', 'moderate'], ['genesis', 'light'], ['halo', 'high']]);
+  assert.deepEqual(LIBRARY.map((level) => View.enemiesPerMinute(level).toFixed(1)), ['54.8', '72.1', '62.3', '67.4']);
+  assert.deepEqual(LIBRARY.map((level) => View.movesPerMinute(level).toFixed(1)), ['28.0', '10.6', '7.4', '17.8']);
+  // The edges: at the 90th percentile of either is high; above both medians is high; below both is light.
+  const at = (enemiesPerMinute, moves) => View.intensity({ duration_seconds: 60, counts: { enemies: { Hard: enemiesPerMinute } },
+    workout: { squats_per_minute: moves, leans_per_minute: 0, strikes_per_minute: 0 } });
+  assert.equal(at(80, 0), 'high');
+  assert.equal(at(0, 25.42), 'high');
+  assert.equal(at(65, 11.4), 'high');
+  assert.equal(at(65, 11), 'moderate');
+  assert.equal(at(64, 11), 'light');
+  // Several difficulties: the largest chart counts.
+  assert.equal(View.enemiesPerMinute({ duration_seconds: 60, counts: { enemies: { Easy: 10, Hard: 70 } } }), 70);
+  for (const missing of [{ duration_seconds: 60 }, { duration_seconds: 60, workout: LIBRARY[0].workout }, { duration_seconds: 0, counts: { enemies: { Normal: 5 } }, workout: LIBRARY[0].workout }]) {
+    assert.equal(View.intensity(missing), null);
+  }
+  assert.deepEqual(View.workoutCard({ duration_seconds: 60 }), []);
+});
+
+test('the workout is said in plain words, with the reason for the word', () => {
+  assert.deepEqual(View.workoutCard(LIBRARY[0]), ['High intensity', '7.4 squats a minute']);
+  assert.deepEqual(View.workoutFacts(LIBRARY[0]), [['Length', '1:45'],
+    ['Intensity', 'High. More squats and leans than nine in ten of Pistol Whip’s own Hard levels.'],
+    ['Enemies', '54.8 a minute (96 in all)'], ['Squats', '7.4 a minute: bars to duck under'], ['Leans', '20.6 a minute: pillars to lean past'],
+    ['Strikes', '17.1 a minute: shield guards to hit by hand']]);
+  assert.deepEqual(LIBRARY.map((level) => View.intensityReason(level)), [
+    'More squats and leans than nine in ten of Pistol Whip’s own Hard levels.',
+    'More enemies than a typical Hard level of Pistol Whip itself, but fewer squats and leans.',
+    'Fewer enemies, and fewer squats and leans, than a typical Hard level of Pistol Whip itself.',
+    'More enemies, and more squats and leans, than a typical Hard level of Pistol Whip itself.']);
+  assert.doesNotMatch(JSON.stringify(LIBRARY.map(View.workoutFacts)) + View.INTENSITY_RULE, /density|per minute|\/min|BPM/i);
+});
+
+test('the list filters by intensity and by squats and leans, and sorts by them; a level without numbers lists last', () => {
+  const old = { slug: 'old', duration_seconds: 100, counts: { enemies: { Normal: 50 } } };
+  const all = LIBRARY.concat([old]);
+  const slugs = (levels) => levels.map((level) => level.slug);
+  assert.deepEqual(slugs(View.filterLevels(all, {})), ['derezzed', 'emperor', 'genesis', 'halo', 'old']);
+  assert.deepEqual(slugs(View.filterLevels(all, { intensity: 'high' })), ['derezzed', 'halo']);
+  assert.deepEqual(slugs(View.filterLevels(all, { intensity: 'light' })), ['genesis']);
+  assert.deepEqual(slugs(View.filterLevels(all, { moves: 'many' })), ['derezzed', 'halo']);
+  assert.deepEqual(slugs(View.filterLevels(all, { moves: 'few' })), ['emperor', 'genesis']);
+  assert.deepEqual(slugs(View.filterLevels(all, { maxSeconds: 120 })), ['derezzed', 'old']);
+  assert.deepEqual(slugs(View.sortLevels(all, 'intensity')), ['derezzed', 'halo', 'emperor', 'genesis', 'old']);
+  assert.deepEqual(slugs(View.sortLevels(all, 'gentlest')), ['genesis', 'emperor', 'halo', 'derezzed', 'old']);
+  assert.deepEqual(slugs(View.sortLevels(all, 'squats')), ['derezzed', 'halo', 'emperor', 'genesis', 'old']);
+  assert.deepEqual(slugs(View.sortLevels(all, 'leans')), ['derezzed', 'halo', 'emperor', 'genesis', 'old']);
+  assert.deepEqual(slugs(View.sortLevels(all, 'length')), ['old', 'derezzed', 'halo', 'genesis', 'emperor']);
+  assert.deepEqual(slugs(View.sortLevels(all, 'longest')), ['emperor', 'genesis', 'halo', 'derezzed', 'old']);
+});

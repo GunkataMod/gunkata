@@ -496,7 +496,7 @@ test('the level page shows the song link, the workout, what it needs, and the ra
   const app = await boot({ levels: [level('one', { requires: ['obstacleSet:Hidden'], version: '1.2.0' }), level('two', { source: null })] });
   await app.openLevel('one');
   const text = app.page('library').textContent;
-  for (const part of ['Song one - Arena', 'Artist – Song one', 'mapped by Mapper', LINK, '2.0 squats, 3.0 leans and 1.0 strikes a minute', 'Version 1.2.0', '★ 4.3 (4 ratings)']) {
+  for (const part of ['Song one - Arena', 'Artist – Song one', 'mapped by Mapper', LINK, 'Squats2.0 a minute: bars to duck under', 'Leans3.0 a minute', 'Strikes1.0 a minute', 'Version 1.2.0', '★ 4.3 (4 ratings)']) {
     assert.ok(text.includes(part), part);
   }
   // The game has everything the level uses, so no feature is listed and nothing is said about stock games.
@@ -513,6 +513,55 @@ test('the level page shows the song link, the workout, what it needs, and the ra
   await app.press('Send to headset');
   assert.match(app.overlay().querySelector('#song-helper-half').textContent, /no link to its recording yet/);
   assert.equal(app.button('Install', app.overlay()), undefined);
+});
+
+test('cards show the intensity and squats a minute; the level page says the whole workout; the list filters and sorts by it', async () => {
+  const hard = level('hard', { title: 'Hard - Grid', duration_seconds: 105.048, counts: { enemies: { Normal: 96 } },
+    workout: { squats_per_minute: 7.4, leans_per_minute: 20.6, strikes_per_minute: 17.1, intensity: 52.5 } });
+  const easy = level('easy', { title: 'Easy - Hotel', duration_seconds: 235.0093, counts: { enemies: { Normal: 244 } },
+    workout: { squats_per_minute: 1.5, leans_per_minute: 5.9, strikes_per_minute: 21.4, intensity: 30.3 } });
+  const old = level('old', { title: 'Old - Shed', workout: null });
+  const app = await boot({ levels: [old, hard, easy] });
+  const root = app.page('library');
+  const cardOf = (slug) => root.querySelectorAll('.card').find((node) => node.dataset.slug === slug);
+  assert.match(cardOf('hard').textContent, /High intensity.*7\.4 squats a minute/);
+  assert.match(cardOf('easy').textContent, /Light intensity.*1\.5 squats a minute/);
+  assert.match(cardOf('old').textContent, /Workout not measured/);
+  assert.match(cardOf('hard').textContent, /1:45/, 'the length, as before');
+
+  const slugs = () => root.querySelectorAll('.card').map((card) => card.dataset.slug);
+  const set = async (id, value) => { const node = root.querySelector('#' + id); node.value = value; await node.dispatch('change'); await flush(); };
+  await set('library-sort', 'intensity');
+  assert.deepEqual(slugs(), ['hard', 'easy', 'old'], 'a level without the numbers lists, last');
+  await set('library-sort', 'gentlest');
+  assert.deepEqual(slugs(), ['easy', 'hard', 'old']);
+  await set('library-sort', 'squats');
+  assert.deepEqual(slugs(), ['hard', 'easy', 'old']);
+  await set('filter-intensity', 'high');
+  assert.deepEqual(slugs(), ['hard']);
+  assert.match(root.querySelector('#library-count').textContent, /^1 of 3 levels$/);
+  await set('filter-intensity', '');
+  await set('filter-moves', 'few');
+  assert.deepEqual(slugs(), ['easy']);
+  assert.deepEqual(root.querySelector('#filter-moves').querySelectorAll('option').map((node) => node.textContent),
+    ['Any squats and leans', 'Under 11.4 squats and leans a minute', '11.4 or more squats and leans a minute']);
+  await set('filter-moves', 'many');
+  await set('filter-intensity', 'light');
+  assert.ok(!root.querySelector('#library-none').classList.contains('hidden'));
+  await app.press('Clear filters', root);
+  assert.deepEqual(slugs().sort(), ['easy', 'hard', 'old']);
+
+  await app.openLevel('hard');
+  const facts = root.querySelector('#workout-facts');
+  assert.equal(facts.tagName, 'DL');
+  assert.deepEqual(facts.querySelectorAll('dt').map((node) => node.textContent), ['Length', 'Intensity', 'Enemies', 'Squats', 'Leans', 'Strikes']);
+  assert.match(facts.textContent, /High\. More squats and leans than nine in ten of Pistol Whip’s own Hard levels\./);
+  assert.match(facts.textContent, /54\.8 a minute \(96 in all\)/);
+  assert.match(root.querySelector('#intensity-rule').textContent, /against Pistol Whip’s own Hard levels/);
+  await app.press('← All levels');
+  await app.openLevel('old');
+  assert.match(root.querySelector('#workout-facts').textContent, /Not measured for this level.*Length 3:00/);
+  assert.equal(root.querySelector('#intensity-rule'), null);
 });
 
 // ---------------------------------------------------------------- submitting and reviewing
@@ -1426,6 +1475,63 @@ test('"Make a level" says what is needed, gives the repository and a starter pro
   assert.equal(empty.button('Try again', empty.page('library')), undefined, 'there is no address to try');
 });
 
+test('a page opened from a button on another page has "Back to" that page, which comes back as it was', async () => {
+  const app = await boot({ picked: '/levels/Mine - Stage.zip' });
+  const bar = app.document.getElementById('page-back');
+  assert.ok(bar.classList.contains('hidden'), 'the library, reached by itself, has no way back to offer');
+  await app.document.getElementById('tab-make').click();
+  await flush();
+  assert.ok(bar.classList.contains('hidden'), 'a tab leaves no way back to offer: the tabs are the way round');
+  const song = app.page('make').querySelector('#make-song');
+  song.value = '~/Music/mine.mp3';
+  await song.dispatch('input');
+
+  // Make a level -> Submit it here: the Submit page says where it came from, and the focus is on the way back.
+  await app.press('Submit it here', app.page('make'));
+  assert.deepEqual(current(app), ['submit']);
+  assert.ok(!bar.classList.contains('hidden'));
+  const back = app.document.getElementById('back-button');
+  assert.equal(back.textContent, '← Back to Make a level');
+  assert.equal(back.getAttribute('aria-label'), 'Back to Make a level');
+  assert.equal(back.tagName, 'BUTTON', 'a real button: Tab reaches it, Enter and Space press it');
+  assert.equal(app.document.activeElement, back);
+  await app.press('Choose the built level', app.page('submit'));
+  const mapper = app.page('submit').querySelector('#submit-mapper');
+  mapper.value = 'Mike';
+  await mapper.dispatch('input');
+
+  // Back: the Make page with its instructions, its starter prompt and what was typed in it.
+  await app.press('← Back to Make a level');
+  assert.deepEqual(current(app), ['make']);
+  assert.ok(bar.classList.contains('hidden'), 'back is not a new step forward: no "Back to Submit" loop');
+  assert.equal(app.page('make').querySelector('#make-song').value, '~/Music/mine.mp3');
+  assert.match(app.page('make').querySelector('#make-prompt').value, /for this song: ~\/Music\/mine\.mp3\./);
+  assert.equal(app.page('make').querySelector('#make-steps').querySelectorAll('li').length, 4);
+  assert.equal(app.document.activeElement, app.page('make').querySelector('h2'), 'the focus lands on the page heading');
+
+  // The chosen level and what was typed on the Submit page are still there when it is opened again.
+  await app.press('Submit it here', app.page('make'));
+  assert.match(app.page('submit').querySelector('#submit-level').textContent, /Mine - Stage/);
+  assert.equal(app.page('submit').querySelector('#submit-mapper').value, 'Mike');
+  // And the other way: Submit -> How to make a level -> back to Submit.
+  await app.press('How to make a level', app.page('submit'));
+  assert.equal(app.document.getElementById('back-button').textContent, '← Back to Submit a level');
+  await app.press('← Back to Submit a level');
+  assert.deepEqual(current(app), ['submit']);
+  await app.document.getElementById('tab-library').click();
+  await flush();
+  assert.ok(bar.classList.contains('hidden'), 'a tab clears the way back');
+
+  // A level page -> Open the Device page -> back to the same level page.
+  const away = await boot({ noHeadset: true });
+  await away.openLevel('two');
+  await away.press('Open the Device page', away.page('library'));
+  assert.deepEqual(current(away), ['device']);
+  await away.press('← Back to Library');
+  assert.deepEqual(current(away), ['library']);
+  assert.match(away.page('library').querySelector('h2').textContent, /Song two - Arena/, 'the level that was open, not the list');
+});
+
 // ---------------------------------------------------------------- levels on the headset: one name, older copies tidied
 
 test('the Installed page marks older copies of a level and removes them in one go', async () => {
@@ -1718,6 +1824,11 @@ test('with a headset and Steam both there, two cards ask where you play; the cho
   await flush();
   assert.equal(app.world.settings.target, 'steam');
   assert.equal(root.querySelector('#target-choice'), null);
+  await app.press('Change', root);
+  // "Change" is not a dead end: keeping the choice puts the line back and changes nothing.
+  await app.press('Keep Steam on this PC', root);
+  assert.equal(root.querySelector('#target-choice'), null);
+  assert.equal(app.world.settings.target, 'steam');
   await app.press('Change', root);
   await root.querySelector('#target-quest').click();
   await flush();

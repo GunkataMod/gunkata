@@ -1,105 +1,121 @@
-# Checks a submitted level. It ran for the first time on 2026-11-29 (issue #1, a rehearsal) and worked.
-# tools/review.py fetch does the same checks on the maintainer's computer.
+# Checks a submitted level and says so on the issue: the first half of the automatic intake.
+# The second half, the maintainer's /accept and /reject, is accept.yml. All the logic is tools/intake.py
+# (tested offline by tests/test_intake.py); this file only wires it up. The earlier one-job version of this
+# check ran on 2026-11-29 (issue #1, a rehearsal); this three-job version has not run on GitHub yet.
 #
-# When an issue carries the "submission" label, this downloads the attached .gunkata-submission.zip,
-# checks it with share_level.py validate --strict and comments the result on the issue.
+# When an issue labelled "submission" is opened, edited, reopened or labelled, or the maintainer comments
+# /recheck on one, it downloads the attached .gunkata-submission.zip, unpacks it safely, runs the pinned
+# Gunkata tools' share_level.py validate --strict --index levels on it, and keeps ONE comment on the issue up
+# to date (the file's sha256, every problem in plain words, the level's details, the /accept line), labelled
+# "ready-to-play" or "needs-fixes".
 #
-# What keeps it safe: nothing from the issue is run or pasted into a shell line. The issue's text
-# reaches the script through an environment variable; the attachment address must match one strict
-# pattern; the file is size-capped and unpacked entry by entry by tools/review.py, which refuses
-# anything that is not a packed level; the validator only reads. The job can comment on issues and
-# read the repository, nothing else.
+# What keeps it safe:
+#   - Three jobs. "check" downloads and opens the stranger's file, with a token that has no permissions and is
+#     never handed to a step. "gate" and "report" talk to GitHub and never touch the file. The result crosses
+#     between them as base64 in a job output: no artifact, no cache (the account's storage quota is full).
+#   - Nothing from the issue is pasted into a shell line: the scripts read the event from GITHUB_EVENT_PATH.
+#   - Only a GitHub attachment address in the issue body is downloaded, only from github.com and GitHub's file
+#     store, at most 32 MB; it is unpacked by name with size, count, link and path checks (tools/review.py).
+#   - Strings from the issue and the manifest are escaped before they go into the comment.
+#   - Every action is pinned by commit; the repositories are fetched with plain git.
 #
-# GUNKATA_REF is a full commit hash of the Gunkata repository, which must be public. tools/publish_site.sh
-# reads the same line, so the check here and the maintainer's publish use the same version of the tools.
-# Opening a form issue fires "opened" and "labeled" together: one of the two runs is cancelled, by design.
-# It uses no artifacts or caches, so the account's storage quota does not matter to it.
+# GUNKATA_REF is a full commit hash of the Gunkata repository, which must be public. tools/publish_site.sh reads
+# the same line from this file, so the check, the Accept workflow and the maintainer's publish use the same tools.
+# Change it in levels.yml, submission.yml and accept.yml together.
 name: Submission
 
 on:
   issues:
-    types: [opened, labeled, edited]
+    types: [opened, edited, reopened, labeled]
+  issue_comment:
+    types: [created]
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 env:
   GUNKATA_REPOSITORY: mikecerisano/gunkata
   GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
 
+# One check at a time per issue; a newer edit cancels an older check. Ordinary comments and other labels get a
+# group of their own, so they never cancel a check.
 concurrency:
-  group: submission-${{ github.event.issue.number }}
+  group: submission-${{ github.event.issue.number }}-${{ ((github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '/recheck')) || (github.event.action == 'labeled' && github.event.label.name != 'submission')) && github.run_id || 'check' }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Check the attached level
-    if: contains(github.event.issue.labels.*.name, 'submission') && github.event.issue.state == 'open'
+  gate:
+    name: Is this a submission to check?
+    if: >-
+      github.event.issue.state == 'open' && !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'submission') &&
+      (github.event_name == 'issues' || startsWith(github.event.comment.body, '/recheck'))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read                    # with it the API says whether a /recheck comes from the maintainer
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
     steps:
-      - name: Get this repository's tools (default branch)
-        uses: actions/checkout@v4
-        with:
-          path: index
-          persist-credentials: false
-      - name: Get the validator
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.GUNKATA_REPOSITORY }}
-          ref: ${{ env.GUNKATA_REF }}
-          path: gunkata
-          persist-credentials: false
-      - uses: actions/setup-python@v5
+      - name: Get this repository's scripts (default branch)
+        run: |
+          git init -q index
+          git -C index fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -C index checkout -q FETCH_HEAD
+      - id: gate
+        name: Decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 index/tools/intake.py gate --event "$GITHUB_EVENT_PATH"
+
+  check:
+    name: Download, unpack and validate (no token)
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}                     # this job handles the stranger's file: its token can do nothing
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Get this repository (default branch) - its scripts and the library to check against
+        run: |
+          git init -q index
+          git -C index fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -C index checkout -q FETCH_HEAD
+      - name: Get the pinned Gunkata tools
+        run: |
+          git init -q gunkata
+          git -C gunkata fetch -q --depth 1 "https://github.com/$GUNKATA_REPOSITORY" "$GUNKATA_REF"
+          git -C gunkata checkout -q FETCH_HEAD
+          test "$(git -C gunkata rev-parse HEAD)" = "$GUNKATA_REF"
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c    # v6.0.0
         with:
           python-version: '3.12'
       - name: numpy, for the mod kit's pack reader (asset packs are checked with it)
-        run: python3 -m pip install --quiet 'numpy==2.5.5'
-      - name: Download, unpack and validate
-        env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-          import sys
+          python3 -m pip install --quiet --only-binary=:all: 'numpy==2.5.5'
+      - id: check
+        name: Check the attached file
+        run: >-
+          python3 index/tools/intake.py check --event "$GITHUB_EVENT_PATH" --tool gunkata/tools/share_level.py
+          --levels index/levels --ref "$GUNKATA_REF" --out "$RUNNER_TEMP/result.json"
 
-          sys.path.insert(0, 'index/tools')
-          import review
-
-          out = Path(os.environ['RUNNER_TEMP'])
-          lines = []
-          try:
-              url = review.attachment_url(os.environ.get('ISSUE_BODY', ''))
-              slug, files = review.read_submission(review.download(url))
-              pack = out / 'submission' / slug
-              pack.mkdir(parents=True)
-              review.unpack(files, pack)        # a level's own files, and the asset packs it brings (data only)
-              # --index: a pack id or enemy-set name that another level's pack already holds is refused.
-              result = subprocess.run([sys.executable, 'gunkata/tools/share_level.py', 'validate', '--strict',
-                                       '--index', 'index/levels', '--json', str(pack)],
-                                      capture_output=True, text=True, timeout=300)
-              report = json.loads(result.stdout)
-              level = report['levels'][0]
-              problems = level['problems'] + report['problems']
-              if report['ok']:
-                  lines.append('The attached level passes every automatic check. The maintainer will play it on a '
-                               'headset before deciding.')
-              else:
-                  lines.append('The attached level does not pass the automatic checks yet. Fix these, attach a new '
-                               'file by editing the issue, and the check runs again:')
-                  lines += ['', '```'] + [f"{p['code']}: {p['message']}".replace('`', "'") for p in problems] + ['```']
-          except review.ReviewError as error:
-              lines.append(f'The submission could not be checked: {error}'.replace('`', "'"))
-          except Exception as error:
-              lines.append(f'The check itself failed ({type(error).__name__}). The maintainer will look at it by hand.')
-          (out / 'comment.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-          PY
-      - name: Comment the result
+  report:
+    name: Comment and label
+    needs: [gate, check]
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Get this repository's scripts (default branch)
+        run: |
+          git init -q index
+          git -C index fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -C index checkout -q FETCH_HEAD
+      - name: Write the one intake comment and set ready-to-play or needs-fixes
         env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT_B64: ${{ needs.check.outputs.result }}       # base64 written by intake.py; empty if the check died
+        run: python3 index/tools/intake.py report --event "$GITHUB_EVENT_PATH"

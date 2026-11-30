@@ -366,8 +366,9 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in (folder / self.slug).iterdir()),
                          sorted(path.name for path in self.pack.iterdir()))
         record = json.loads((folder / 'review.json').read_text())
-        self.assertEqual(sorted(record), ['attachment', 'author', 'fetched', 'issue', 'ok', 'packs', 'problems', 'sha256',
-                                          'skipped', 'slug', 'title', 'url'])
+        self.assertEqual(sorted(record), ['attachment', 'author', 'fetched', 'intake', 'issue', 'ok', 'packs', 'problems',
+                                          'sha256', 'skipped', 'slug', 'title', 'url'])
+        self.assertIsNone(record['intake'], 'no automatic check has commented')
         self.assertEqual((record['issue'], record['author'], record['slug'], record['ok'], record['problems']),
                          (12, 'mapper1', self.slug, True, []))
         self.assertRegex(record['fetched'], r'^\d{4}-\d{2}-\d{2}$')
@@ -376,6 +377,52 @@ class ReviewTests(unittest.TestCase):
         # Fetching again replaces the folder; the list marks it as fetched.
         self.assertEqual(self.run_tool('fetch', '12')[0], 0)
         self.assertIn('fetched', self.run_tool('list')[1].splitlines()[0])
+
+    def intake_comment(self, sha, ok=True, login='github-actions'):
+        return {'author': {'login': login}, 'body': f'<!-- gunkata-intake sha256={sha} ok={int(ok)} -->\nchecked'}
+
+    def test_fetch_checks_the_file_against_the_intake_comment_and_prints_the_accept_line(self):
+        import hashlib
+        sha = hashlib.sha256(self.submission).hexdigest()
+        self.issues[0]['comments'] = [self.intake_comment('f' * 64, login='mapper1'), self.intake_comment(sha)]
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        status, out, errors = self.run_tool('fetch', '12')
+        self.assertEqual(status, 0, out + errors)
+        self.assertIn(f'/accept {sha[:16]}', out)
+        self.assertIn('the automatic check passed', out)
+        record = json.loads((self.root / 'review' / f'12-{self.slug}' / 'review.json').read_text())
+        self.assertEqual(record['intake'], {'sha256': sha, 'ok': True, 'replace': False})
+        self.assertNotIn(' replace', out)
+        # A file that would replace someone else's level: fetch prints the explicit form.
+        self.issues[0]['comments'] = [{'author': {'login': 'github-actions'},
+                                       'body': f'<!-- gunkata-intake sha256={sha} ok=1 replace=1 -->\nchecked'}]
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        status, out, _ = self.run_tool('fetch', '12')
+        self.assertEqual(status, 0)
+        self.assertIn(f'/accept {sha[:16]} replace', out)
+        # The attachment changed after the check: refused, unless asked for.
+        self.issues[0]['comments'] = [self.intake_comment('e' * 64)]
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        status, _, errors = self.run_tool('fetch', '12')
+        self.assertEqual(status, 2)
+        self.assertIn('not the one the automatic check names', errors)
+        status, out, _ = self.run_tool('fetch', '12', '--any-file')
+        self.assertEqual(status, 0)
+        # A marker typed by anyone but the bot does not count.
+        self.issues[0]['comments'] = [self.intake_comment('e' * 64, login='mapper1')]
+        (self.home / 'state.json').write_text(json.dumps({'issues': self.issues}))
+        status, out, _ = self.run_tool('fetch', '12')
+        self.assertEqual(status, 0)
+        self.assertIn('No automatic check has commented', out)
+
+    def test_rating_thread_prints_the_command_and_posts_only_when_asked(self):
+        shutil.copytree(self.pack, self.root / 'levels' / self.slug)
+        status, out, _ = self.run_tool('rating-thread', self.slug)
+        self.assertEqual(status, 0)
+        self.assertIn('issue create --label level-rating', out)
+        self.assertIn(f'gunkata-level: {self.slug}', out)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.run_tool('rating-thread', 'not-listed')[0], 2)
 
     def test_fetch_takes_a_file_and_reports_a_level_that_fails(self):
         manifest = json.loads((self.pack / 'manifest.json').read_text())
@@ -631,7 +678,9 @@ class SampleFilesTests(unittest.TestCase):
         fields = {name: kind for kind, name in re.findall(r'  - type: (\w+)\n    id: (\w+)\n', text)}
         for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
                       'audio_declaration', 'licence', 'kit_pull_request'):
-            self.assertIn(fields[field], ('input', 'textarea'), field)
+            # the audio question is a two-option choice the submitter may click; GitHub does not fill it from the
+            # address, and the automatic check reads the answer from the file
+            self.assertIn(fields[field], ('dropdown',) if field == 'audio_declaration' else ('input', 'textarea'), field)
         # How long review takes, that a level's own enemies come in the file, and what still needs a kit change: on the form and in the guide.
         guide = (ROOT / 'docs' / 'index-repo' / 'CONTRIBUTING.md').read_text()
         for words in ('This can take up to five days. You will get a reply on your submission either way.',
@@ -644,19 +693,26 @@ class SampleFilesTests(unittest.TestCase):
 
     def test_the_workflows_say_where_they_stand_and_never_paste_issue_text_into_a_script(self):
         folder = ROOT / 'docs' / 'index-repo' / '.github' / 'workflows'
-        for name in ('levels.yml', 'submission.yml'):
+        for name in ('levels.yml', 'submission.yml', 'accept.yml'):
             text = (folder / name).read_text()
             self.assertNotIn('pull_request_target', text.replace('never pull_request_target', ''))
-        # The publishing workflow has never run to the end and is disabled; the submission check has run.
+        # The publishing workflow has never run to the end and is disabled.
         levels = (folder / 'levels.yml').read_text()
         self.assertTrue(levels.startswith('# UNTESTED SAMPLE'))
         self.assertIn('DISABLED', levels)
         self.assertIn('tools/publish_site.sh', levels)
-        self.assertNotIn('UNTESTED', (folder / 'submission.yml').read_text())
-        text = (folder / 'submission.yml').read_text()
-        script = text[text.index("python3 - <<'PY'"):]
-        self.assertNotIn('${{', script[:script.index('PY\n', 20)])
-        self.assertIn('ISSUE_BODY: ${{ github.event.issue.body }}', text)
+        # The intake workflows read the issue and the comment from the event file, never from an expression, and
+        # pass no expression into a run: line. tools/intake.py does the work (docs/index-repo/tests/test_intake.py).
+        for name in ('submission.yml', 'accept.yml'):
+            text = (folder / name).read_text()
+            self.assertNotIn('github.event.issue.body', text)
+            self.assertIn('tools/intake.py', text)
+            self.assertNotIn('upload-artifact', text)
+            # A step's run: (step keys sit eight spaces in; a job output named "run" sits six in and may hold one).
+            for block in re.findall(r'\n(        )run: ([|>]-?\n(?:\1 +.*\n)+|.*\n)', text):
+                self.assertNotIn('${{', block[1])
+            for action in re.findall(r'uses: (\S+)', text):
+                self.assertRegex(action, r'@[0-9a-f]{40}$')
 
 
 if __name__ == '__main__':

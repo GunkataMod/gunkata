@@ -48,6 +48,8 @@ class Element {
   getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
   addEventListener(type, listener) { (this.listeners[type] = this.listeners[type] || []).push(listener); }
   dispatch(type, event) { return Promise.all((this.listeners[type] || []).map((listener) => listener(event || { target: this }))); }
+  // Focus as the browser does: the document remembers which element has it.
+  focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
   // Press a button as a person would: a disabled one does nothing.
   click() { return this.disabled ? Promise.resolve([]) : this.dispatch('click'); }
   append(...nodes) {
@@ -75,7 +77,8 @@ function makeDocument() {
   const body = new Element('body');
   const document = {
     body,
-    createElement: (tag) => new Element(tag),
+    activeElement: null,
+    createElement: (tag) => { const node = new Element(tag); node.ownerDocument = document; return node; },
     createTextNode: (text) => new Text(text),
     getElementById: (id) => body.all().find((node) => node.id === id) || null,
     querySelectorAll: (selector) => body.querySelectorAll(selector),
@@ -114,6 +117,11 @@ function makePage(pages) {
   const activity = document.createElement('div');
   activity.className = 'activity hidden';
   activity.setAttribute('id', 'activity');
+  const back = document.createElement('div');
+  back.className = 'row back-bar hidden';
+  back.setAttribute('id', 'page-back');
+  main.childNodes.unshift(back);
+  back.parentNode = main;
   document.body.append(nav, banner, activity, main, chip, overlay, welcome);
   return document;
 }

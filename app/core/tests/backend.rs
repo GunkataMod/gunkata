@@ -3195,3 +3195,23 @@ fn the_frozen_helper_reads_the_steam_game_for_the_app() {
     let status = kit.status(Path::new(&game)).unwrap().expect("the helper reads the folder");
     assert_eq!(status["state"], "original");
 }
+
+/// Gunkata 0.3.1's share_level.py adds three workout figures to each level of index.json. The app reads the
+/// index through `LevelEntry` with the same rules as 0.3.0 and 0.2.1 (unknown fields are passed over), so an
+/// index that carries them, or carries them as null, loads as before; the window works them out itself.
+#[test]
+fn an_index_with_the_added_workout_figures_loads_as_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let workout = serde_json::json!({"squats_per_minute": 7.4, "leans_per_minute": 20.6, "strikes_per_minute": 17.1, "intensity": 52.5});
+    let index = serde_json::json!({"format": 3, "title": "Levels", "levels": [
+        {"slug": "grid", "title": "Grid", "duration_seconds": 105.048, "counts": {"enemies": {"Normal": 96}}, "workout": workout,
+         "level": "grid/level.gunkata.zip", "manifest": "grid/manifest.json", "level_sha256": "aa", "enemies_per_minute": 54.8, "moves_per_minute": 28.0, "intensity_band": "high"},
+        {"slug": "old", "title": "Old", "duration_seconds": 100.0, "level": "old/level.gunkata.zip", "manifest": "old/manifest.json", "level_sha256": "bb",
+         "workout": null, "enemies_per_minute": null, "moves_per_minute": null, "intensity_band": null}]});
+    fs::write(dir.path().join("index.json"), serde_json::to_vec(&index).unwrap()).unwrap();
+    let loaded = library::load_index(&library::Source::Folder(dir.path().to_path_buf())).unwrap();
+    let grid = library::find(&loaded, "grid").unwrap();
+    assert_eq!(grid.workout.as_ref().unwrap().squats_per_minute, 7.4);
+    assert_eq!(grid.counts["enemies"]["Normal"], 96);
+    assert!(library::find(&loaded, "old").unwrap().workout.is_none());
+}

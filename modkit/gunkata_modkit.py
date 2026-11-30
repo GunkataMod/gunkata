@@ -461,9 +461,10 @@ def _options(args):
     if menus and legacy:
         raise Refusal('bad_options', '--menus-on-top does not go with --legacy-pistol-swap. Nothing was written.')
     if menus and os.environ.get('GUNKATA_UNFINISHED_MENUS') != '1':
-        # Parked: the change is written and proven on a desk copy of the game data, its accounting test is not
-        # finished, and nobody has seen it in a headset. Until then no build carries it.
-        raise Refusal('bad_options', '--menus-on-top is unfinished and is not built by this kit. Nothing was written.')
+        # Parked: built and verified at the desk (build, verify and its field accounting pass), but nobody has seen
+        # it in a headset. Until a headset test passes, only a build that asks for it on purpose carries it.
+        raise Refusal('bad_options', '--menus-on-top is experimental and not played in a headset; it is built only with '
+                      'GUNKATA_UNFINISHED_MENUS=1 set. Nothing was written.')
     if menus and not menus_available()[0]:
         raise Refusal('bad_options', '--menus-on-top is not available on this build of the game: %s. Nothing was written.' % menus_available()[1])
     return {'gun_entry': False, 'gun_case': not legacy, 'legacy_pistol_swap': legacy, 'no_sound': False, 'no_boltgun': False,

@@ -2,9 +2,10 @@
 """The maintainer's side of level submissions: list them, fetch one for a playtest, accept or reject it.
 
     python3 tools/review.py list
-    python3 tools/review.py fetch N [--file PATH]
+    python3 tools/review.py fetch N [--file PATH] [--any-file]
     python3 tools/review.py accept N [--replace] [--dry-run]
     python3 tools/review.py reject N --reason "..." [--post]
+    python3 tools/review.py rating-thread SLUG [--post]
 
 A submission is an issue labelled ``submission`` with one attached file, ``<slug>.gunkata-submission.zip``:
 a ZIP holding one packed level folder. ``fetch`` downloads it into ``review/<N>-<slug>/`` (which git
@@ -13,6 +14,10 @@ library as it stands (``--index levels``). A level may bring asset packs of its 
 under ``packs/<id>/``): they are checked with the mod kit's reader, listed with their preview sheet and
 figures, and refused when a pack id or an enemy-set name already belongs to another pack in the library. The
 Gunkata app's Maintainer page lists that folder and sends the level to your headset as a test level.
+The Submission workflow (tools/intake.py) comments on each submission with the sha256 of the file it checked;
+``fetch`` refuses a file whose sha256 is not that one (``--any-file`` overrides), and after a pass prints the
+``/accept <sha256 prefix>`` line to comment on the issue after a good playtest: the Accept workflow then adds and
+publishes the level. The rest of this tool is the way to do the same by hand.
 After you have played it, ``accept`` copies it under ``levels/`` with its packs, stamps the date, rebuilds the
 index (which lists each level's packs and a catalogue of them) and stages the change. It prints the commands that publish it (``tools/publish_site.sh``), close the issue and
 open the level's rating thread. It does not run them. ``accept --dry-run`` does the same on a scratch copy
@@ -56,6 +61,10 @@ PACK_FILE = re.compile(r'manifest\.json|level\.gunkata\.zip|cover\.png|preview-[
                        rf'|packs/{PACK_ID}/(?:pack\.json|(?:[a-z0-9][a-z0-9_-]{{0,31}}/)?[a-z0-9][a-z0-9_.-]{{0,63}}\.mesh)')
 PACK_FOLDER = re.compile(rf'packs(?:/{PACK_ID}(?:/[a-z0-9][a-z0-9_-]{{0,31}})?)?')
 MAX_DOWNLOAD_BYTES = 32 << 20
+# The first line of the Submission workflow's comment (tools/intake.py writes it): the sha256 of the file it checked.
+INTAKE_MARKER = re.compile(r'<!-- gunkata-intake sha256=(none|[0-9a-f]{64}) ok=([01])( replace=1)? -->')
+INTAKE_AUTHORS = ('github-actions', 'github-actions[bot]')      # as gh's GraphQL and the REST API name the bot
+ACCEPT_PREFIX = 16
 MAX_UNPACKED_BYTES = 32 << 20
 MAX_ENTRIES = 16 + 4 * 65               # a level's own files, and up to four packs of at most 64 files and a pack.json
 
@@ -158,7 +167,9 @@ def read_submission(data):
         for info in infos + folders:
             name = info.orig_filename
             parts = name.rstrip('/').split('/')
-            link = (info.external_attr >> 16) & 0o170000 == 0o120000
+            kind = (info.external_attr >> 16) & 0o170000
+            # A link, a device, a pipe or a socket: anything but a plain file or folder (0: no type recorded).
+            link = kind not in (0, 0o100000, 0o040000) or (kind == 0o040000 and not info.is_dir())
             plain = not (name.startswith('/') or '\\' in name or ':' in name or link or info.flag_bits & 0x01
                          or any(part in ('', '.', '..') for part in parts)
                          or any(ord(character) < 32 or ord(character) == 127 for character in name))
@@ -268,8 +279,20 @@ def cmd_list(args):
     return 0
 
 
+def intake_check(comments):
+    """(sha256 or None, ok, replace) named by the newest comment of the Submission workflow, or None when it has not
+    commented. Only the bot's comments count: anyone can type the marker."""
+    found = None
+    for comment in comments or ():
+        author = (comment.get('author') or comment.get('user') or {}).get('login')
+        match = INTAKE_MARKER.match(comment.get('body') or '')
+        if author in INTAKE_AUTHORS and match:
+            found = (None if match.group(1) == 'none' else match.group(1), match.group(2) == '1', bool(match.group(3)))
+    return found
+
+
 def cmd_fetch(args):
-    issue = json.loads(gh('issue', 'view', str(args.number), '--json', 'number,title,author,body,url'))
+    issue = json.loads(gh('issue', 'view', str(args.number), '--json', 'number,title,author,body,url,comments'))
     if args.file:
         data, attachment = Path(args.file).read_bytes(), str(args.file)
         if len(data) > MAX_DOWNLOAD_BYTES:
@@ -277,6 +300,14 @@ def cmd_fetch(args):
     else:
         attachment = attachment_url(issue.get('body'))
         data = download(attachment)
+    sha256 = hashlib.sha256(data).hexdigest()
+    intake = intake_check(issue.get('comments'))
+    if intake and intake[0] != sha256 and not args.any_file:
+        named = f'{intake[0][:16]}...' if intake[0] else 'no file'
+        raise ReviewError(f'This file (sha256 {sha256[:16]}...) is not the one the automatic check names ({named}). '
+                          'The attachment changed after the check, or you passed another file. Wait for the check '
+                          'to run again (or comment /recheck on the issue), then fetch again. --any-file fetches it '
+                          'anyway; the /accept line will not match it.')
     slug, files = read_submission(data)
     share = load_share_tool(args.root, args.tool)
     folder = args.root / 'review' / f'{args.number}-{slug}'
@@ -291,9 +322,10 @@ def cmd_fetch(args):
     level = report['levels'][0]
     record = {'issue': args.number, 'title': issue.get('title', ''),
               'author': (issue.get('author') or {}).get('login', ''), 'url': issue.get('url', ''),
-              'attachment': attachment, 'sha256': hashlib.sha256(data).hexdigest(), 'slug': slug,
+              'attachment': attachment, 'sha256': sha256, 'slug': slug,
               'fetched': today(), 'ok': bool(report['ok']), 'problems': level['problems'] + report['problems'],
-              'skipped': level['skipped'], 'packs': packs_of(pack)}
+              'skipped': level['skipped'], 'packs': packs_of(pack),
+              'intake': {'sha256': intake[0], 'ok': intake[1], 'replace': intake[2]} if intake else None}
     (folder / 'review.json').write_text(json.dumps(record, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     print(f"Submission #{args.number} by {record['author'] or '?'}: {record['title']}")
     print(f'Unpacked to {pack}')
@@ -302,7 +334,22 @@ def cmd_fetch(args):
     if report['ok']:
         print('It passes every check. Now play it: open the Gunkata app, turn on "Maintainer" in Settings, choose '
               f'{args.root / "review"} as the review folder, and send it to your headset from the Maintainer page.')
-        print(f'Then: python3 tools/review.py accept {args.number}   or   reject {args.number} --reason "..."')
+        if intake and intake[0] == sha256 and intake[1]:
+            print(f'This is the file the automatic check passed (sha256 {sha256}).')
+            print('After a good playtest, comment this on the issue; the Accept workflow adds and publishes it:')
+            if intake[2]:
+                print('IT WOULD REPLACE A LEVEL SUBMITTED BY SOMEONE ELSE (see the intake comment). Only this form '
+                      'accepts it:')
+            print(f"\n    /accept {sha256[:ACCEPT_PREFIX]}{' replace' if intake[2] else ''}\n")
+            print('or "/reject " followed by the reason.')
+        elif intake and intake[0] == sha256:
+            print('The automatic check did not pass this file on GitHub, so /accept will be refused. Comment /recheck '
+                  'on the issue if the library changed since.')
+        else:
+            print('No automatic check has commented on this issue, so /accept will be refused until it has '
+                  '(comment /recheck). The line will be:')
+            print(f'\n    /accept {sha256[:ACCEPT_PREFIX]}\n')
+        print(f'By hand instead: python3 tools/review.py accept {args.number}   or   reject {args.number} --reason "..."')
     else:
         print(f'It fails the checks. Tell the submitter: python3 tools/review.py reject {args.number} --reason "..."')
     return 0 if report['ok'] else 1
@@ -405,6 +452,31 @@ def cmd_accept(args):
     return 0
 
 
+def cmd_rating_thread(args):
+    """Open (or print the command that opens) the rating thread of a listed level: what the Accept workflow
+    leaves to the maintainer."""
+    if not SLUG.fullmatch(args.slug or ''):
+        raise ReviewError('Give the level\'s slug, the name of its folder under levels/.')
+    path = args.root / 'levels' / args.slug / 'manifest.json'
+    if not path.is_file():
+        raise ReviewError(f'levels/{args.slug} is not in this clone. Run "git pull" first.')
+    title = json.loads(path.read_text(encoding='utf-8'))['title']
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import ratings
+    finally:
+        sys.path.pop(0)
+    command = ['issue', 'create', '--label', RATING_LABEL, '--title', 'Rate: ' + title,
+               '--body', ratings.thread_body(args.slug, title)]
+    if args.post:
+        print(gh(*command).strip())
+    else:
+        program = os.environ.get('GUNKATA_GH') or 'gh'
+        print('Nothing was posted. To open the rating thread, run (or repeat with --post):')
+        print('  ' + ' '.join(shlex.quote(part) for part in [program, *command]))
+    return 0
+
+
 def cmd_reject(args):
     reason = args.reason.strip()
     if not reason:
@@ -436,11 +508,16 @@ def main(argv=None):
     p = commands.add_parser('fetch', help='Download a submission into review/ and validate it.')
     p.add_argument('number', type=int)
     p.add_argument('--file', type=Path, help='A submission file you already downloaded.')
+    p.add_argument('--any-file', action='store_true',
+                   help='Fetch even when the file is not the one the automatic check names.')
     p = commands.add_parser('accept', help='Add a fetched submission under levels/ and stage it.')
     p.add_argument('number', type=int)
     p.add_argument('--replace', action='store_true', help='Replace a level with the same slug.')
     p.add_argument('--dry-run', action='store_true',
                    help='Show what accepting would add, on a scratch copy. Nothing is changed.')
+    p = commands.add_parser('rating-thread', help='Open the rating thread of a listed level.')
+    p.add_argument('slug')
+    p.add_argument('--post', action='store_true', help='Run the command instead of printing it.')
     p = commands.add_parser('reject', help='Close a submission with a reason.')
     p.add_argument('number', type=int)
     p.add_argument('--reason', required=True)
@@ -448,7 +525,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     args.root = root_of(args.root)
     try:
-        return globals()['cmd_' + args.command](args)
+        return globals()['cmd_' + args.command.replace('-', '_')](args)
     except ReviewError as error:
         print(f'Error: {error}', file=sys.stderr)
         return 2

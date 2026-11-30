@@ -30,7 +30,8 @@ pub const LICENCES: [&str; 11] = ["own work", "permission", "CC0-1.0", "CC-BY-3.
                                   "CC-BY-NC-3.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-3.0", "CC-BY-NC-SA-4.0"];
 pub const ISSUE_TEMPLATE: &str = "level-submission.yml";
 /// The two answers of the issue form's `audio_declaration` field, as the form's own help text spells them.
-/// It is a text field: GitHub fills text fields from the address and leaves a dropdown empty.
+/// The form now asks this as an optional two-option choice, which GitHub does not fill from the address: the
+/// value sent here is ignored there, and the library's automatic check reads the answer from the file.
 pub const AUDIO_NOT_INCLUDED: &str = "No audio in the file (players fetch it from the link)";
 pub const AUDIO_INCLUDED: &str = "Audio included, I have the right to share it";
 

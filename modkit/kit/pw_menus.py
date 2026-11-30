@@ -48,6 +48,24 @@ def _need(cond, *why):
         raise MenusError('menus_on_top (%s): %s' % (P.id, ' '.join(str(w) for w in why)))
 
 
+# ---------------------------------------------------------------------------------------------- reading objects
+# UnityPy keeps an edited object's new bytes in `o.data` and goes on reading the OLD bytes through read_typetree and
+# get_raw_data. Everything here reads through these two, so that checks made after `apply` in the same session (and
+# the tests) see the edited objects, as a reload from disk does.
+def _raw(o):
+    data = getattr(o, 'data', None)
+    return bytes(data) if data is not None else o.get_raw_data()
+
+
+def _tree(o):
+    if getattr(o, 'data', None) is None:
+        return o.read_typetree()
+    from UnityPy.helpers import TypeTreeHelper
+    from UnityPy.streams import EndianBinaryReader
+    return TypeTreeHelper.read_typetree(o._get_typetree_node(), EndianBinaryReader(bytes(o.data), endian=o.reader.endian), as_dict=True,
+                                        byte_size=len(o.data), assetsfile=o.assets_file)
+
+
 # ---------------------------------------------------------------------------------------------- the URP camera data
 def uacd(raw, script_id):
     """The fields of a UniversalAdditionalCameraData MonoBehaviour (URP 14, empty name) this feature reads, with the
@@ -73,7 +91,7 @@ class Tree:
         self._tr = {}
 
     def go(self, pid):
-        return self.file.objects[pid].read_typetree()
+        return _tree(self.file.objects[pid])
 
     def transform(self, go_pid):
         """(transform pathID, its typetree) of a GameObject."""
@@ -81,7 +99,7 @@ class Tree:
             for c in self.go(go_pid)['m_Component']:
                 o = self.file.objects[c['component']['m_PathID']]
                 if o.type.name in ('Transform', 'RectTransform'):
-                    self._tr[go_pid] = (o.path_id, o.read_typetree()); break
+                    self._tr[go_pid] = (o.path_id, _tree(o)); break
             else:
                 raise MenusError('GameObject %d has no Transform' % go_pid)
         return self._tr[go_pid]
@@ -89,7 +107,7 @@ class Tree:
     def children(self, go_pid):
         out = []
         for ch in self.transform(go_pid)[1]['m_Children']:
-            out.append(self.file.objects[ch['m_PathID']].read_typetree()['m_GameObject']['m_PathID'])
+            out.append(_tree(self.file.objects[ch['m_PathID']])['m_GameObject']['m_PathID'])
         return out
 
     def name(self, go_pid):
@@ -116,10 +134,10 @@ def _rig(tree, root, script_id, layer):
         for kind, cid in tree.components(g):
             if kind != 'Camera':
                 continue
-            d = tree.file.objects[cid].read_typetree()
-            data = [m for k, m in tree.components(g) if k == 'MonoBehaviour' and U('<iq', tree.file.objects[m].get_raw_data(), 16)[1] == script_id]
+            d = _tree(tree.file.objects[cid])
+            data = [m for k, m in tree.components(g) if k == 'MonoBehaviour' and U('<iq', _raw(tree.file.objects[m]), 16)[1] == script_id]
             _need(len(data) == 1, 'camera', cid, 'at', rel, 'has', len(data), 'URP camera data objects')
-            u = uacd(tree.file.objects[data[0]].get_raw_data(), script_id)
+            u = uacd(_raw(tree.file.objects[data[0]]), script_id)
             cams.append({'path': rel, 'game_object': g, 'camera': cid, 'urp_data': data[0], 'active': _active(tree, root, g),
                          'enabled': int(d['m_Enabled']), 'mask': d['m_CullingMask']['m_Bits'], 'type': u['type'],
                          'stack': [pid for fid, pid in u['stack'] if fid == 0], 'clear_depth': u['clear'], 'allow_xr': u['allow_xr'],
@@ -144,7 +162,7 @@ def _active(tree, root, g):
         if g == root:
             return True
         father = tree.transform(g)[1]['m_Father']['m_PathID']
-        g = tree.file.objects[father].read_typetree()['m_GameObject']['m_PathID']
+        g = _tree(tree.file.objects[father])['m_GameObject']['m_PathID']
 
 
 def draws(cams, layer):
@@ -302,10 +320,10 @@ def _set(d, field, value):
 def expected_bytes(o, fields):
     """The original object `o` with exactly `fields` changed: [(field, old, new)]. A typetree field is written
     through the typetree (whose round trip is checked to be byte exact); 'm_ClearDepth@N' is the int at byte N."""
-    raw = o.get_raw_data()
+    raw = _raw(o)
     tree_fields = [f for f in fields if '@' not in f[0]]
     if tree_fields:
-        write = _roundtrip(o); d = o.read_typetree()
+        write = _roundtrip(o); d = _tree(o)
         _need(write(d) == raw, 'the typetree of object', o.path_id, 'does not write back byte for byte')
         for field, old, new in tree_fields:
             _need(int(_get(d, field)) == old, 'object', o.path_id, field, 'is', _get(d, field), 'not', old)
@@ -384,7 +402,7 @@ def account(old_obj, new_obj, fields):
     """Fail unless the new object differs from the old one in exactly `fields` [(field, old, new)] and nothing else:
     typetree fields by a full typetree comparison (both objects round-trip byte exact, so no byte outside the tree
     can differ), raw fields ('name@offset') by a byte comparison."""
-    a, b = old_obj.get_raw_data(), new_obj.get_raw_data()
+    a, b = _raw(old_obj), _raw(new_obj)
     want_tree = sorted((f, o, n) for f, o, n in fields if '@' not in f)
     want_raw = sorted((int(f.split('@')[1]), o, n) for f, o, n in fields if '@' in f)
     if want_raw:
@@ -393,7 +411,7 @@ def account(old_obj, new_obj, fields):
         _need(got == want_raw, 'object', new_obj.path_id, 'differs in', got, 'expected exactly', want_raw)
         return
     wa, wb = _roundtrip(old_obj), _roundtrip(new_obj)
-    ta, tb = old_obj.read_typetree(), new_obj.read_typetree()
+    ta, tb = _tree(old_obj), _tree(new_obj)
     _need(wa(ta) == a and wb(tb) == b, 'object', new_obj.path_id, 'does not round-trip through its typetree')
     got = sorted((f, int(o), int(n)) for f, o, n in tree_diff(ta, tb))
     _need(got == want_tree, 'object', new_obj.path_id, 'differs in', got, 'expected exactly', want_tree)

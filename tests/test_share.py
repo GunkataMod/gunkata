@@ -1120,8 +1120,105 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(entry['description'], 'From the command line.')
         self.assertEqual(set(entry['workout']), {'squats_per_minute', 'leans_per_minute', 'strikes_per_minute', 'intensity'})
         page = (root / 'index.html').read_text()
-        self.assertIn('<article id="listed-stage">', page)
+        self.assertIn('<article id="listed-stage" data-seconds=', page)
         self.assertIn(f'href="{SOURCE.replace("&", "&amp;")}"', page)
+
+    def test_the_workout_rule_uses_the_reference_figures_of_the_games_own_hard_levels(self):
+        reference = json.loads((Path(TOOL).parent / 'official_study' / 'flow_reference.json').read_text())['metrics']
+        self.assertEqual(share.HARD_LEVELS, {'enemies': tuple(reference['enemies/min']), 'moves': tuple(reference['body moves/min'])})
+
+    def test_each_level_gets_an_intensity_word_by_the_stated_rule(self):
+        def entry(seconds, enemies, squats, leans):
+            return {'duration_seconds': seconds, 'counts': {'enemies': {'Normal': enemies}},
+                    'workout': {'squats_per_minute': squats, 'leans_per_minute': leans, 'strikes_per_minute': 0, 'intensity': 0}}
+        # The four levels of the public library, as their manifests describe them.
+        library = {'derezzed': entry(105.048, 96, 7.4, 20.6), 'emperor': entry(259.7387, 312, 3.0, 7.6),
+                   'genesis': entry(235.0093, 244, 1.5, 5.9), 'halo': entry(231.54, 260, 4.1, 13.7)}
+        self.assertEqual({name: share.intensity_band(level) for name, level in library.items()},
+                         {'derezzed': 'high', 'emperor': 'moderate', 'genesis': 'light', 'halo': 'high'})
+        self.assertEqual({name: round(share.enemies_per_minute(level), 1) for name, level in library.items()},
+                         {'derezzed': 54.8, 'emperor': 72.1, 'genesis': 62.3, 'halo': 67.4})
+        self.assertEqual(share.intensity_band(entry(60, 80, 0, 0)), 'high')        # at the 90th percentile of enemies
+        self.assertEqual(share.intensity_band(entry(60, 0, 25.42, 0)), 'high')     # ... or of squats and leans
+        self.assertEqual(share.intensity_band(entry(60, 65, 11.4, 0)), 'high')     # above both medians
+        self.assertEqual(share.intensity_band(entry(60, 65, 11, 0)), 'moderate')
+        self.assertEqual(share.intensity_band(entry(60, 64, 11, 0)), 'light')      # below both medians
+        self.assertEqual(share.enemies_per_minute({'duration_seconds': 60, 'counts': {'enemies': {'Easy': 10, 'Hard': 70}}}), 70)
+        for lacking in ({'duration_seconds': 60}, {'duration_seconds': 60, 'workout': None, 'counts': {'enemies': {'Normal': 5}}},
+                        {'duration_seconds': 0, 'counts': {'enemies': {'Normal': 5}}, 'workout': library['halo']['workout']}):
+            self.assertIsNone(share.intensity_band(lacking))
+
+    def test_the_index_page_shows_the_workout_and_sorts_and_filters_by_it_with_or_without_javascript(self):
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        for title in ('Alpha - Stage', 'Beta - Stage'):
+            share.pack(kit_level_zip(self.scratch / f'{title}.zip', self.audio, title=title), root, previews=False,
+                       source_url=SOURCE)
+        before = share.build_index(root)
+        # A level packed before manifests carried a workout summary: listed, without the figures.
+        manifest = json.loads((root / 'beta-stage' / 'manifest.json').read_text())
+        del manifest['workout']
+        (root / 'beta-stage' / 'manifest.json').write_text(json.dumps(manifest))
+        index = share.build_index(root)
+        alpha, beta = index['levels']
+        # Only added fields: every field of before is still there, with the same value, for the 0.3.0 and 0.2.1 apps.
+        for old, new in zip(before['levels'], index['levels']):
+            self.assertLessEqual(set(old), set(new))
+        self.assertEqual({key: old for key, old in before['levels'][0].items()}, {key: alpha[key] for key in before['levels'][0]})
+        self.assertEqual(set(alpha) - {'slug', 'path', 'manifest', 'title', 'version', 'description', 'song', 'mapper', 'source',
+                                       'tags', 'added', 'workout', 'page', 'audio_included', 'audio_licence', 'audio',
+                                       'audio_sha256', 'audio_bytes', 'duration_seconds', 'tempo_bpm', 'difficulties',
+                                       'requires', 'modkit', 'sequences', 'counts', 'level', 'level_sha256', 'level_bytes',
+                                       'cover', 'previews', 'packs'},
+                         {'enemies_per_minute', 'moves_per_minute', 'intensity_band'})
+        enemies = max(alpha['counts']['enemies'].values()) * 60 / alpha['duration_seconds']
+        self.assertEqual(alpha['enemies_per_minute'], round(enemies, 1))
+        self.assertEqual(alpha['intensity_band'], share.intensity_band(alpha))
+        self.assertEqual((beta['workout'], beta['moves_per_minute'], beta['intensity_band']), (None, None, None))
+        page = (root / 'index.html').read_text()
+        self.assertIn(f'<strong class="{alpha["intensity_band"]}">', page)
+        self.assertIn('squats and', page)
+        self.assertIn('leans a minute', page)
+        self.assertIn('Workout not measured.', page)
+        self.assertIn('<form id="choose" hidden', page, 'without JavaScript the controls stay hidden: the plain list')
+        self.assertIn("Pistol Whip&#x27;s own Hard levels", page)
+        self.assertNotRegex(page, r'(?i)density|squats/min|per minute')
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('node is not installed: the page script was not run')
+        script = page.split('<script>\n', 1)[1].split('\n</script>', 1)[0]
+        # A stand-in document: three cards (one without figures), the form, and the order they end up in.
+        harness = '''
+const cards = [
+  {id: 'long-light', data: {seconds: '300', band: 'light', rank: '1', score: '10', squats: '1', leans: '2', moves: '3', added: '2026-01-01'}},
+  {id: 'old', data: {seconds: '100', band: '', rank: '', score: '', squats: '', leans: '', moves: '', added: ''}},
+  {id: 'short-high', data: {seconds: '90', band: 'high', rank: '3', score: '50', squats: '9', leans: '20', moves: '29', added: '2026-02-01'}},
+].map((c) => ({id: c.id, hidden: false, getAttribute: (name) => name.startsWith('data-') ? c.data[name.slice(5)] : null}));
+let order = cards.slice();
+const box = {querySelectorAll: () => cards, appendChild: (c) => { order = order.filter((x) => x !== c).concat([c]); }};
+const listeners = {};
+const form = {hidden: true, sort: {value: ''}, length: {value: ''}, band: {value: ''}, moves: {value: ''},
+  getAttribute: () => '11.36', addEventListener: (type, fn) => { listeners[type] = fn; }};
+const nodes = {choose: form, levels: box, shown: {textContent: ''}, none: {hidden: true}};
+global.document = {getElementById: (id) => nodes[id]};
+SCRIPT
+const look = () => order.filter((c) => !c.hidden).map((c) => c.id).join(',');
+const out = {start: look(), formShown: !form.hidden, count: nodes.shown.textContent};
+form.sort.value = 'intense'; listeners.change(); out.intense = look();
+form.sort.value = 'gentle'; listeners.change(); out.gentle = look();
+form.sort.value = 'shortest'; listeners.change(); out.shortest = look();
+form.sort.value = 'squats'; listeners.change(); out.squats = look();
+form.band.value = 'high'; listeners.change(); out.high = look(); out.highCount = nodes.shown.textContent;
+form.band.value = ''; form.moves.value = 'few'; listeners.change(); out.few = look();
+form.moves.value = ''; form.length.value = '0-120'; listeners.change(); out.short = look();
+form.length.value = '240-'; form.band.value = 'high'; listeners.change(); out.none = look(); out.noneShown = !nodes.none.hidden;
+console.log(JSON.stringify(out));
+'''.replace('SCRIPT', script)
+        result = json.loads(subprocess.run([node, '-e', harness], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(result, {'start': 'long-light,old,short-high', 'formShown': True, 'count': '3 levels',
+                                  'intense': 'short-high,long-light,old', 'gentle': 'long-light,short-high,old',
+                                  'shortest': 'short-high,old,long-light', 'squats': 'short-high,long-light,old',
+                                  'high': 'short-high', 'highCount': '1 of 3 levels', 'few': 'long-light',
+                                  'short': 'short-high,old', 'none': '', 'noneShown': True})
 
     def test_a_broken_fingerprint_table_is_found(self):
         def change(key, value):

@@ -12,7 +12,7 @@ Every level here is a Gunkata level: it uses enemies, colours or obstacles that 
 
 ## Sending a level
 
-Levels are curated. Send yours with the app's **Submit a level** page, which opens an issue here; the maintainer plays each one on a headset before it is added. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps and what a level needs. Please do not open pull requests that add levels.
+Levels are curated. Send yours with the app's **Submit a level** page, which opens an issue here; the maintainer plays each one on a headset before it is added. An automatic check comments on the issue within minutes with what it found. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps and what a level needs. Please do not open pull requests that add levels.
 
 ## Rating a level
 
@@ -25,7 +25,11 @@ Each level has a rating thread (an issue labelled `level-rating`). Comment `Rati
 | `levels/<slug>/` | One level as `share_level.py pack` writes it |
 | `levels/index.json`, `levels/index.html` | The list the app and the web page read, built by `share_level.py index levels` |
 | `levels/ratings.json` | Averages and counts, built by `tools/ratings.py` from the rating threads |
-| `tools/ratings.py`, `tools/review.py` | Collecting ratings; the maintainer's review commands |
-| `.github/` | The submission form, and sample workflows that have not run yet |
+| `tools/intake.py`, `tools/review.py`, `tools/ratings.py` | The automatic intake of submissions; the maintainer's review commands; collecting ratings |
+| `tests/` | Offline tests of the intake (`python3 -m unittest discover -s tests`) |
+| `submitters.json` | Which GitHub account (login and numeric id) submitted each level, written by the Accept workflow; only that account updates a level without the maintainer's `replace`. Not published. |
+| `.github/` | The submission form; the Submission and Accept workflows (the intake); the Levels workflow (disabled) |
 
 This is an unofficial fan project, not affiliated with the makers of Pistol Whip or with any artist or label.
+
+Submissions are reviewed by hand: each one is played before it is accepted. This can take up to five days. You will get a reply on your submission either way.

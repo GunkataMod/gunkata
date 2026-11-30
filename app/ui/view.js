@@ -76,9 +76,103 @@
       (level.tags || []).join(' ')].filter(Boolean).join(' ').toLowerCase();
   }
 
-  const NO_FILTERS = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '' };
+  // ---------------------------------------------------------------- the workout: plain facts and an intensity word
 
-  // `filter` is { tag, difficulty, audio ("all", "included", "link"), minSeconds, maxSeconds, query }.
+  // Where Pistol Whip's own Hard levels lie: the 10th percentile, the median and the 90th percentile of 43 of
+  // them, from tools/official_study/flow_reference.json ("enemies/min" and "body moves/min"). tools/share_level.py
+  // holds the same figures and the same rule for the library's web page; a test on each side reads that file.
+  const HARD_LEVELS = { enemies: [53.31, 64.54, 77.71], moves: [2.95, 11.36, 25.42] };
+  const INTENSITIES = [['light', 'Light'], ['moderate', 'Moderate'], ['high', 'High']];
+
+  // Enemies a minute: the enemies of the level's chart (of its largest, when it has several difficulties) over
+  // its length. Null when the level does not say.
+  function enemiesPerMinute(level) {
+    const counts = Object.values((level && level.counts && level.counts.enemies) || {}).filter((count) => typeof count === 'number');
+    const seconds = level && level.duration_seconds;
+    if (!counts.length || !(seconds > 0)) return null;
+    return Math.max(...counts) * 60 / seconds;
+  }
+
+  // Squats and leans a minute: the body moves the workout summary counts (moments with a bar to duck under, or a
+  // pillar on one side). They match the "body moves" the reference counts in the game's own levels.
+  function movesPerMinute(level) {
+    const workout = level && level.workout;
+    if (!workout || typeof workout.squats_per_minute !== 'number' || typeof workout.leans_per_minute !== 'number') return null;
+    return workout.squats_per_minute + workout.leans_per_minute;
+  }
+
+  // The intensity word, from enemies a minute (E) and squats and leans a minute (M), each set against the game's
+  // own Hard levels: "high" when either is at or above their 90th percentile, or both are above their median;
+  // "light" when both are below their median; "moderate" otherwise. Null without both numbers.
+  function intensity(level) {
+    const enemies = enemiesPerMinute(level);
+    const moves = movesPerMinute(level);
+    if (enemies == null || moves == null) return null;
+    const [, enemiesMid, enemiesTop] = HARD_LEVELS.enemies;
+    const [, movesMid, movesTop] = HARD_LEVELS.moves;
+    if (enemies >= enemiesTop || moves >= movesTop || (enemies > enemiesMid && moves > movesMid)) return 'high';
+    if (enemies < enemiesMid && moves < movesMid) return 'light';
+    return 'moderate';
+  }
+
+  function intensityName(key) {
+    return (INTENSITIES.find((item) => item[0] === key) || [key, ''])[1];
+  }
+
+  // Why the level has its word, in one sentence.
+  function intensityReason(level) {
+    const word = intensity(level);
+    if (!word) return '';
+    const enemies = enemiesPerMinute(level);
+    const moves = movesPerMinute(level);
+    const typical = 'a typical Hard level of Pistol Whip itself';
+    if (word === 'high' && moves >= HARD_LEVELS.moves[2]) return 'More squats and leans than nine in ten of Pistol Whip’s own Hard levels.';
+    if (word === 'high' && enemies >= HARD_LEVELS.enemies[2]) return 'More enemies than nine in ten of Pistol Whip’s own Hard levels.';
+    if (word === 'high') return 'More enemies, and more squats and leans, than ' + typical + '.';
+    if (word === 'light') return 'Fewer enemies, and fewer squats and leans, than ' + typical + '.';
+    return (enemies > HARD_LEVELS.enemies[1] ? 'More enemies' : 'Fewer enemies') + ' than ' + typical + ', '
+      + (moves > HARD_LEVELS.moves[1] ? 'and more squats and leans.' : 'but fewer squats and leans.');
+  }
+
+  const one = (value) => Number(value || 0).toFixed(1);
+
+  // The two short lines on a library card: the intensity word, and squats a minute. Empty for a level without numbers.
+  function workoutCard(level) {
+    const word = intensity(level);
+    if (!level || !level.workout) return [];
+    return [word ? intensityName(word) + ' intensity' : '', one(level.workout.squats_per_minute) + ' squats a minute'].filter(Boolean);
+  }
+
+  // The full summary on a level's page: [label, value] pairs, in plain words.
+  function workoutFacts(level) {
+    const facts = [['Length', clock(level.duration_seconds)]];
+    const word = intensity(level);
+    if (word) facts.push(['Intensity', intensityName(word) + '. ' + intensityReason(level)]);
+    const enemies = enemiesPerMinute(level);
+    if (enemies != null) {
+      const all = Math.max(...Object.values(level.counts.enemies).filter((count) => typeof count === 'number'));
+      facts.push(['Enemies', one(enemies) + ' a minute (' + all + ' in all)']);
+    }
+    const workout = level.workout;
+    if (workout) {
+      facts.push(['Squats', one(workout.squats_per_minute) + ' a minute: bars to duck under'],
+        ['Leans', one(workout.leans_per_minute) + ' a minute: pillars to lean past'],
+        ['Strikes', one(workout.strikes_per_minute) + ' a minute: shield guards to hit by hand']);
+    }
+    return facts;
+  }
+
+  const INTENSITY_RULE = 'The intensity word sets enemies a minute, and squats and leans a minute, against Pistol Whip’s own Hard levels: '
+    + 'high when either is above nine in ten of them or both are above the middle one, light when both are below the middle one, moderate otherwise.';
+
+  // The squats-and-leans filter splits at the middle of the game's own Hard levels.
+  const MOVES_SPLIT = HARD_LEVELS.moves[1];
+
+  const NO_FILTERS = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '', intensity: '', moves: '' };
+
+  // `filter` is { tag, difficulty, audio ("all", "included", "link"), minSeconds, maxSeconds, query,
+  // intensity ("", "light", "moderate", "high"), moves ("", "few", "many": squats and leans a minute below, or
+  // at and above, MOVES_SPLIT) }.
   // Every word of the query must be somewhere in the level's text. Every level is a Gunkata level: there is
   // no filter for what a level needs of the game.
   function filterLevels(levels, filter) {
@@ -91,6 +185,12 @@
       if (f.audio === 'link' && level.audio_included) return false;
       if (f.minSeconds && level.duration_seconds < f.minSeconds) return false;
       if (f.maxSeconds && level.duration_seconds > f.maxSeconds) return false;
+      // A level without workout numbers is left out by these two, and kept by every other filter.
+      if (f.intensity && intensity(level) !== f.intensity) return false;
+      if (f.moves) {
+        const moves = movesPerMinute(level);
+        if (moves == null || (f.moves === 'few' ? moves >= MOVES_SPLIT : moves < MOVES_SPLIT)) return false;
+      }
       if (words.length) {
         const text = searchText(level);
         if (!words.every((word) => text.includes(word))) return false;
@@ -105,8 +205,10 @@
     return { tags: collect('tags'), difficulties: collect('difficulties') };
   }
 
-  const SORTS = [['newest', 'Newest'], ['title', 'Title'], ['artist', 'Artist'], ['length', 'Length'], ['tempo', 'Tempo'],
-    ['intensity', 'Workout intensity'], ['rating', 'Rating']];
+  const SORTS = [['newest', 'Newest'], ['title', 'Title'], ['artist', 'Artist'], ['length', 'Shortest first'], ['longest', 'Longest first'],
+    ['tempo', 'Tempo'], ['intensity', 'Most intense first'], ['gentlest', 'Gentlest first'], ['squats', 'Most squats'], ['leans', 'Most leans'],
+    ['rating', 'Rating']];
+  const RANK = { light: 1, moderate: 2, high: 3 };
 
   // A new list in the chosen order. Levels that lack the value sorted by go last; ties are settled by title.
   function sortLevels(levels, key, ratings) {
@@ -117,8 +219,13 @@
       title: () => [0, 0],
       artist: (level) => [level.song && level.song.artist ? 0 : 1, text(level.song && level.song.artist)],
       length: (level) => [0, level.duration_seconds || 0],
+      longest: (level) => [0, -(level.duration_seconds || 0)],
       tempo: (level) => [level.tempo_bpm ? 0 : 1, level.tempo_bpm || 0],
-      intensity: (level) => [level.workout ? 0 : 1, -((level.workout || {}).intensity || 0)],
+      // By the word, then within it by the workout summary's own score. Without the numbers: last, either way.
+      intensity: (level) => [level.workout ? 0 : 1, -(RANK[intensity(level)] || 0), -((level.workout || {}).intensity || 0)],
+      gentlest: (level) => [level.workout ? 0 : 1, RANK[intensity(level)] || 9, (level.workout || {}).intensity || 0],
+      squats: (level) => [level.workout ? 0 : 1, -((level.workout || {}).squats_per_minute || 0)],
+      leans: (level) => [level.workout ? 0 : 1, -((level.workout || {}).leans_per_minute || 0)],
       rating: (level) => [rated(level).average ? 0 : 1, -(rated(level).average || 0), -(rated(level).count || 0)],
     }[key] || (() => [0, 0]);
     const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -149,12 +256,6 @@
     return '★ ' + Number(rating.average).toFixed(1) + ' (' + rating.count + (rating.count === 1 ? ' rating' : ' ratings') + ')';
   }
 
-  function workoutLine(workout) {
-    if (!workout) return '';
-    const one = (value) => Number(value || 0).toFixed(1);
-    return one(workout.squats_per_minute) + ' squats, ' + one(workout.leans_per_minute) + ' leans and '
-      + one(workout.strikes_per_minute) + ' strikes a minute';
-  }
 
   function fileSize(bytes) {
     if (!bytes) return 'empty';
@@ -506,7 +607,8 @@
   }
 
   const api = { chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
-    searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
+    searchText, facets, SORTS, sortLevels, HARD_LEVELS, INTENSITIES, INTENSITY_RULE, MOVES_SPLIT, enemiesPerMinute, movesPerMinute, intensity,
+    intensityName, intensityReason, workoutCard, workoutFacts, windowRows, ratingText, fileSize, songDecision, songFailure, sendProgress,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

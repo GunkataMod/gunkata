@@ -29,6 +29,8 @@ p { margin: 6px 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .spread { justify-content: space-between; }
+.back-bar { margin: 0 0 12px; }
+h2[tabindex="-1"]:focus { outline: none; }   /* focused by "Back to": a place to start reading, not a control */
 button.action, button.plain, button.danger { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: #2a323d; color: var(--text); cursor: pointer; }
 button.action { background: var(--accent); color: #0d1614; border-color: var(--accent); font-weight: 600; }
 button.danger { color: var(--bad); }
@@ -52,6 +54,9 @@ ol, ul { margin: 6px 0; padding-left: 22px; }
 .card img, .card .nocover { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #222a33; }
 .card .body { padding: 10px 12px 12px; }
 .card .title { font-weight: 600; }
+.effort-high { color: var(--warn); } .effort-moderate { color: var(--accent); } .effort-light { color: var(--good); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 6px 0; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; }
 .detail { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
 .detail img.cover { width: 220px; height: 220px; object-fit: cover; border-radius: 8px; background: #222a33; }
 .frames { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
@@ -82,7 +87,9 @@ select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
 label.inline { display: flex; align-items: center; font-weight: 400; }
 .controls { display: grid; gap: 10px; margin: 6px 0 4px; }
 .grid.virtual { align-content: start; }
-.grid.virtual .card { height: 298px; }
+.grid.virtual .card { height: 338px; }
+/* The cover keeps one height however wide the column, so the lines under it (song, rating, workout, tags) always show. */
+.grid.virtual .card img, .grid.virtual .card .nocover { aspect-ratio: auto; height: 176px; }
 .card .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .body > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 20px; }
 .stars { color: var(--warn); }
