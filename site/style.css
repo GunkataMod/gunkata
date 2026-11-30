@@ -251,3 +251,5 @@ footer p { max-width: 54ch; }
   html, .track { scroll-behavior: auto; }
   .faq summary::after, details.more summary::before { transition: none; }
 }
+
+.btn.pending { opacity: .55; cursor: default; filter: saturate(.4); }
