@@ -32,6 +32,11 @@
     update: null,         // what the backend knows about updates: { phase, available, last_error, ... }
     updateLater: '',      // the version the user said "Later" to; the banner stays away until a newer one or the next start
     updateNotes: false,   // "What's new" is open
+    steam: null,          // Pistol Whip on Steam on this PC: the backend's `steam_status`, or null while not known (Windows only)
+    steamError: null,
+    steamChecking: false,
+    steamDetails: false,  // the Setup page shows the folders (opened by the person)
+    switching: false,     // the person asked to choose again between the Quest and Steam
   };
   const ROW_HEIGHT = 312;   // one row of cards in the library, in pixels (style.css: .card)
   const CARD_WIDTH = 214;
@@ -76,6 +81,14 @@
   function blockedReport() {
     const device = headset();
     return device && device.ownership && !device.ownership.ok ? device.ownership : null;
+  }
+
+  // A Steam copy the app cannot work with: the one plain sentence and what to do (the Setup page says the rest).
+  function steamBlock() {
+    const steam = state.steam;
+    if (!steam || !steam.found || !View.STEAM_REFUSED.includes(steam.state)) return null;
+    return h('div', { id: 'steam-block' }, errorBox({ code: steam.state, message: steam.message, hint: steam.hint },
+      h('div', { class: 'row' }, button('Open Setup', () => show('setup'), 'action'))));
   }
 
   function ownershipBox() {
@@ -143,8 +156,104 @@
     return state.devices && state.devices.devices.find((device) => device.serial === state.serial);
   }
 
+  // ---------------------------------------------------------------- where you play: a Quest, or Steam on this PC
+
+  const steamOffered = () => !!(state.overview && state.overview.steam_supported);
+  const questFound = () => { const device = headset(); return !!(device && device.game && device.game.installed); };
+  const steamFound = () => !!(state.steam && state.steam.found);
+
+  // "quest", "steam", or "" while the person has not chosen and the app finds both or neither.
+  function target() {
+    return View.chooseTarget(steamOffered(), state.overview ? state.overview.settings.target : '', questFound(), steamFound());
+  }
+
+  const onSteam = () => target() === 'steam';
+
+  async function chooseTarget(choice) {
+    state.overview.settings.target = choice;
+    state.switching = false;
+    state.job = state.job && state.job.running ? state.job : null;
+    try { await invoke('save_settings', { settings: state.overview.settings }); } catch (error) { /* asked again next start */ }
+    updateChip();
+    if (choice === 'steam') await loadSteam(); else if (state.serial) await loadModkit();
+    rerender();
+  }
+
+  // What the app knows about Gunkata on the game in use, in the shape a level compares itself with.
+  function gameStatus() {
+    return onSteam() ? View.steamGate(state.steam) : state.modkit;
+  }
+
+  // The game is there and may be used: a headset that passed the check, or a Steam copy Gunkata works with.
+  function gameThere() {
+    if (onSteam()) return steamFound() && !View.STEAM_REFUSED.includes(state.steam.state);
+    return !!headset() && !blockedReport();
+  }
+
+  function loadGame() {
+    return onSteam() ? loadSteam() : loadModkit();
+  }
+
+  async function loadSteam() {
+    if (!steamOffered()) return undefined;
+    state.steamChecking = true;
+    rerender();
+    try {
+      state.steam = await invoke('steam_status');
+      state.steamError = null;
+    } catch (error) {
+      state.steamError = error;
+    }
+    state.steamChecking = false;
+    updateChip();
+    return rerender();
+  }
+
+  async function chooseSteamFolder() {
+    const picked = await dialog.open({ directory: true, multiple: false, title: 'Choose the Pistol Whip folder (in Steam: Manage, Browse local files)' });
+    if (!picked) return undefined;
+    try {
+      state.steam = await invoke('steam_choose', { folder: picked });
+      state.steamError = null;
+      state.overview.settings.steam_game_dir = state.steam.game_dir || picked;
+    } catch (error) {
+      state.steamError = error;
+    }
+    updateChip();
+    return rerender();
+  }
+
+  function startPistolWhip() {
+    return invoke('steam_launch').catch((error) => { state.linkError = error; rerender(); });
+  }
+
+  // The two cards: shown when the app finds both (or neither), and when the person asks to change.
+  function targetCards() {
+    if (!steamOffered()) return null;
+    const chosen = target();
+    if (chosen && !state.switching) {
+      return h('p', { class: 'small muted', id: 'target-line' }, 'Where you play: ' + (chosen === 'steam' ? 'Steam on this PC' : 'Quest headset') + '. ',
+        button('Change', () => { state.switching = true; rerender(); }, 'plain', busy()));
+    }
+    const device = headset();
+    const card = (id, title, line, found) => h('button', { class: 'target-card' + (chosen === id ? ' current' : ''), id: 'target-' + id, onclick: () => chooseTarget(id), disabled: busy() },
+      h('strong', null, title), h('span', { class: 'small ' + (found ? 'status ok' : 'muted') }, line));
+    return h('div', { id: 'target-choice' },
+      h('p', null, h('strong', null, 'Where do you play Pistol Whip?')),
+      h('div', { class: 'target-cards' },
+        card('quest', 'Quest headset', device ? 'Connected: ' + (device.model || device.serial) : 'Plug it in with a USB cable', questFound()),
+        card('steam', 'Steam on this PC', steamFound() ? 'Found in your Steam library' : state.steam ? 'Not found yet' : 'Looking…', steamFound())),
+      h('p', { class: 'small muted' }, 'You can change this at any time on this page. Nothing is uploaded either way: the app works on your own copy of the game.'));
+  }
+
   function updateChip() {
     const chip = document.getElementById('headset-chip');
+    if (onSteam()) {
+      const steam = state.steam;
+      chip.textContent = steam && steam.found ? 'Steam · Pistol Whip ' + (steam.game_version || '') : 'Steam: Pistol Whip not found';
+      chip.classList.toggle('ok', steamFound());
+      return;
+    }
     const device = headset();
     chip.textContent = device ? (device.model || device.serial) + (device.game && device.game.installed ? ' · Pistol Whip ' + device.game.version : '') : 'No headset';
     chip.classList.toggle('ok', !!device);
@@ -163,7 +272,8 @@
   function begin(kind, context, extra) {
     if (busy()) return null;
     const saveOnly = !!(extra && extra.saveOnly);
-    state.job = Object.assign({ kind, title: View.jobTitle(kind, context, saveOnly), steps: View.plannedSteps(kind, saveOnly), running: true,
+    const steam = onSteam() && !saveOnly;
+    state.job = Object.assign({ kind, title: View.jobTitle(kind, context, saveOnly, steam), steps: View.plannedSteps(kind, saveOnly, steam), running: true, steam,
       preparing: true, starting: false, cancelling: false, cancelled: false, result: null, error: null, note: '', errorActions: null,
       context: context || null }, extra || {});
     rerender();
@@ -192,8 +302,10 @@
     if (!job) return null;
     job.starting = true;
     try {
-      const labels = await invoke('start_job', { kind, serial: args && args.saveOnly ? '' : state.serial, request: (args && args.request) || null,
-        draft: (args && args.draft) || null });
+      // A send, a setup, a restore or a rebuild goes to the game in use: the headset, or Steam on this PC.
+      const steam = job.steam && ['install', 'patch', 'restore', 'packs_sync'].includes(kind);
+      const labels = await invoke('start_job', { kind, serial: (args && args.saveOnly) || steam ? '' : state.serial, request: (args && args.request) || null,
+        draft: (args && args.draft) || null, target: steam ? 'steam' : null });
       job.starting = false;
       job.preparing = false;
       job.steps = labels.map((label) => ({ label, state: '', detail: '', fraction: null }));
@@ -251,18 +363,31 @@
       job.running ? h('div', { class: 'row' },
         button(job.cancelling ? 'Stopping…' : 'Cancel', cancelJob, 'plain', job.cancelling),
         h('span', { class: 'muted small' }, job.cancelling ? 'It stops as soon as the step in hand allows.'
+          : job.steam && (job.kind === 'patch' || job.kind === 'restore' || job.kind === 'packs_sync') ? 'Cancelling stops it; pressing the button again carries on from where it stopped.'
           : job.kind === 'patch' || job.kind === 'restore' || job.kind === 'packs_sync' ? 'Cancelling stops before the next step. A copy of the game file to the headset that has started is finished first.'
           : 'Cancelling stops it and removes anything half-made.')) : null];
   }
 
   // What a finished job leaves on screen: its result, a plain note (cancelled), or its error with what can be done.
+  // After Gunkata is set up on Steam, and after the first level installed there: the game's mod.io screen, in plain
+  // words, and the button that starts the game through Steam. The app never starts it by itself.
+  function steamAfter(job) {
+    if (!job || !job.steam || !job.result) return null;
+    const note = job.kind === 'patch' ? (state.steam && state.steam.modio_note) || '' : job.result.note || '';
+    return h('div', { id: 'steam-after' },
+      note ? h('div', { class: 'panel', id: 'modio-note' }, h('p', null, h('strong', null, 'Before you play: the game asks about mod.io')), h('p', null, note)) : null,
+      h('div', { class: 'row' }, button('Start Pistol Whip', startPistolWhip, 'action'),
+        h('span', { class: 'small muted' }, 'Opens Steam, which starts the game. Levels are under Remixes > Local.')));
+  }
+
   function outcomeParts(job) {
     return [
       job.result && job.result.message ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message)),
         job.result.audio && job.result.audio.sha256 ? h('p', { class: 'small muted' }, 'sha256 ' + job.result.audio.sha256) : null,
         (job.result.needs_pack || []).length ? h('div', { class: 'row', id: 'needs-pack-after' }, button('Open the Installed page', () => show('installed'), 'action')) : null) : null,
       job.note ? h('p', { class: 'muted', id: 'job-note' }, job.note) : null,
-      job.error ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null];
+      job.error ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null,
+      steamAfter(job)];
   }
 
   function stepList(job) {
@@ -355,13 +480,13 @@
     if (job.error && job.onFail) job.onFail(job.error);
     if (job.result && job.onDone) await job.onDone(job.result);
     if (state.job !== job) return undefined;       // what followed it has taken over (the send after the helper)
-    if (job.kind === 'patch' || job.kind === 'restore') return loadModkit();
-    if (job.kind === 'packs_sync') { if (state.page === 'installed') loadInstalled(); return rerender(); }
+    if (job.kind === 'patch' || job.kind === 'restore') return job.steam ? loadSteam() : loadModkit();
+    if (job.kind === 'packs_sync') { if (job.steam) loadSteam(); if (state.page === 'installed') loadInstalled(); return rerender(); }
     // A send that rebuilt the game file changed what the game has.
-    if (job.kind === 'install' && job.result && job.steps.length === 9) { state.modkit = null; loadModkit(); }
+    if (job.kind === 'install' && job.result && job.steps.length === 9) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
     if (job.kind !== 'install') return rerender();
-    // The game on the headset is not what the app thought (reinstalled, updated, restored): look again.
-    if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { state.modkit = null; loadModkit(); }
+    // The game is not what the app thought (reinstalled, updated, restored by Steam): look again.
+    if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
     // A send that failed over its song goes back to the one dialog, with the reason at its top.
     const failure = View.songFailure(job.error);
     if (failure && job.context) return openSongDialog(job.context, failure);
@@ -379,6 +504,7 @@
 
   async function loadDevices() {
     setChildren(page('device'), h('h2', null, 'Device'), h('p', { class: 'lead' }, 'Looking for your headset…'));
+    if (steamOffered()) invoke('steam_status').then((found) => { state.steam = found; if (state.page === 'device') renderDevices(); updateChip(); }).catch((error) => { state.steamError = error; });
     try {
       state.devices = await invoke('devices');
       state.serial = View.pickHeadset(state.devices.devices, state.serial);
@@ -410,9 +536,10 @@
       h('div', { class: 'row spread' },
         h('strong', null, (device.model || 'Android device') + (device.is_quest ? '' : ' (not a Quest)')),
         device.usable
-          ? (device.serial === state.serial ? h('span', { class: 'status ok' }, 'In use')
+          ? (device.serial === state.serial && !onSteam() ? h('span', { class: 'status ok' }, 'In use')
             : button('Use this headset', () => {
               state.serial = device.serial;
+              if (state.overview && steamOffered()) state.overview.settings.target = 'quest';
               state.modkit = null;
               loadModkit();
               if (state.overview) {
@@ -436,8 +563,18 @@
     const parts = [h('h2', null, 'Device'),
       h('p', { class: 'lead' }, 'The app talks to your headset over USB with adb, Google’s Android tool. A copy comes with the app; if this computer already has adb, that one is used.')];
     if (state.deviceError) parts.push(errorBox(state.deviceError));
+    if (steamOffered()) {
+      const steam = state.steam;
+      parts.push(h('h3', null, 'Steam on this PC'), h('div', { class: 'panel', id: 'device-steam' },
+        h('div', { class: 'row spread' }, h('strong', null, 'Pistol Whip on Steam'),
+          h('span', { class: 'status ' + (steamFound() ? 'ok' : '') }, !steam ? 'Looking…' : steam.found ? steam.title : 'Not found')),
+        steam && !steam.found ? h('p', { class: 'small muted' }, steam.hint) : null,
+        h('div', { class: 'row' }, onSteam() ? h('span', { class: 'status ok' }, 'In use') : button('Use Steam on this PC', () => chooseTarget('steam'), 'plain', busy() || !steamFound()),
+          button('Open Setup', () => show('setup'))),
+        steamDetails()));
+    }
     if (data) {
-      parts.push(h('h3', null, 'adb'), toolLine(data.adb),
+      parts.push(h('h3', null, steamOffered() ? 'Quest headset' : 'adb'), toolLine(data.adb),
         data.adb.found ? h('p', { class: 'small muted' }, data.adb.bundled ? 'This is the copy that came with the app.' : 'This is the adb already installed on this computer.') : null,
         h('div', { class: 'row' }, button('Look again', loadDevices, 'action'), button('Choose adb…', chooseAdb), button('Show the setup guide', () => show('setup'))));
       if (data.adb.found) {
@@ -456,6 +593,9 @@
     // "Look again" says it is looking from the click on, and cannot be pressed twice.
     state.looking = true;
     renderSetup();
+    // On Windows the Steam copy is looked for at the same time as the headset.
+    const steam = steamOffered() ? invoke('steam_status').then((found) => { state.steam = found; state.steamError = null; })
+      .catch((error) => { state.steamError = error; }) : Promise.resolve();
     try {
       state.devices = await invoke('devices');
       state.serial = View.pickHeadset(state.devices.devices, state.serial);
@@ -463,11 +603,12 @@
     } catch (error) {
       state.deviceError = error;
     }
+    await steam;
     state.looking = false;
     updateChip();
     if (state.page === 'setup') renderSetup();
     const device = headset();
-    if (device && device.game && device.game.installed) await loadModkit();
+    if (!onSteam() && device && device.game && device.game.installed) await loadModkit();
   }
 
   // What the app knows about Gunkata on the game of the headset in use. Every page that shows it is drawn again.
@@ -500,7 +641,7 @@
     const pending = state.pending;
     state.pending = null;
     // The send that led here goes on, now that the game is ready for it.
-    if (pending && View.kitGate(state.modkit, View.levelNeeds(pending.context.level)).state === 'ready') {
+    if (pending && View.kitGate(gameStatus(), View.levelNeeds(pending.context.level)).state === 'ready') {
       show(pending.page);
       return send(pending.context);
     }
@@ -519,15 +660,21 @@
   // built and the person chooses: rebuild without it (those levels are marked as needing their pack), or cancel.
   function patchGame(without) {
     const job = begin('patch', null, { errorActions: (error) => error.code === 'packs_unavailable' ? h('div', { class: 'row', id: 'packs-unavailable' },
-      button('Rebuild without it', () => { state.job = null; patchGame(true); }, 'action'), button('Cancel', dismissJob, 'plain')) : null });
+      button('Rebuild without it', () => { state.job = null; patchGame(true); }, 'action'), button('Cancel', dismissJob, 'plain'))
+      : error.code === 'game_running' ? h('div', { class: 'row', id: 'close-and-retry' }, button('Close Pistol Whip and try again', () => { state.job = null; patchGame(without); }, 'action')) : null });
     if (job) startJob('patch', without === true ? { request: { without_missing_packs: true } } : null, job);
   }
 
   async function confirmRestore() {
-    const sure = await dialog.confirm('Copy your original game file back to the headset?\n\nGunkata’s levels will stop working until you set Gunkata up on your game again (Setup page). The backup stays on this computer.',
+    const steam = onSteam();
+    const sure = await dialog.confirm(steam
+      ? 'Put Pistol Whip’s original files back?\n\nGunkata’s levels stay installed but will not work until you set Gunkata up again (Setup page). Steam’s “Verify integrity of game files” does the same.'
+      : 'Copy your original game file back to the headset?\n\nGunkata’s levels will stop working until you set Gunkata up on your game again (Setup page). The backup stays on this computer.',
       { title: 'Restore original game', kind: 'warning' });
-    if (sure) startJob('restore');
-    else rerender();
+    if (!sure) return rerender();
+    const job = begin('restore', null, { errorActions: (error) => error.code === 'game_running'
+      ? h('div', { class: 'row' }, button('Close Pistol Whip and try again', () => { state.job = null; startJob('restore'); }, 'action')) : null });
+    return job ? startJob('restore', null, job) : undefined;
   }
 
   // A game file the app does not know is what patching and "Restore original game" repair, from the saved original;
@@ -565,6 +712,8 @@
       parts.push(h('div', { class: 'panel', id: 'game-state' },
         h('div', { class: 'row spread' }, h('strong', null, 'Your game'), h('span', { class: 'status ' + (kind === 'patched' && !update ? 'ok' : kind === 'stock' ? '' : 'warn') }, word)),
         h('p', { class: 'small muted' }, 'Pistol Whip ' + status.game.version + ' · ' + status.file.label),
+        update && status.update_note ? h('p', { id: 'kit-update' }, h('strong', null, 'Update available: '), status.update_note) : null,
+        update && status.update_detail ? h('p', { class: 'small muted' }, status.update_detail) : null,
         kind === 'unknown' ? h('p', { id: 'game-unknown' }, status.backup_present
           ? 'The app does not recognise this file: it was made by another tool, or by another computer that left no record of it. Press “Patch my game” to put a known file back, built from the backup of your original on this computer. ' + View.REBUILD_TIME
           : 'The app does not recognise this file, so it will not use it as a backup, and this computer has no backup of your original. Restore the game with the tool that changed it, or reinstall Pistol Whip from the store.') : null,
@@ -588,7 +737,89 @@
     return parts;
   }
 
+  // The Setup page for the Steam copy: find it, check it, one button. As short as the Quest path.
+  function steamSetupStep() {
+    const steam = state.steam;
+    const working = busy() && state.job.kind === 'patch';
+    const parts = [
+      h('p', { id: 'steam-patch-explained' }, 'Gunkata’s levels use enemies, colours and obstacles that the game does not ship. This adds them to your own copy of the game, on this PC. '
+        + 'Your original files are kept beside the game folder first, and you can put them back at any time (Settings, “Restore original game”, or “Verify integrity of game files” in Steam).'),
+      h('p', { class: 'small muted' }, 'Nothing is downloaded or uploaded: the change is made on this PC from your own files. It takes a minute or two. The patch is unofficial.')];
+    if (state.steamError) return parts.concat(errorBox(state.steamError, h('div', { class: 'row' }, button('Check again', loadSteam, 'plain', state.steamChecking))));
+    if (!steam || !steam.found || View.STEAM_REFUSED.includes(steam.state)) return parts;
+    const pending = state.pending;
+    if (pending) parts.push(h('p', { id: 'patch-why' }, h('strong', null, 'Do this once, then “' + pending.context.level.title + '” is installed in Pistol Whip.')));
+    const ok = steam.state === 'set_up';
+    parts.push(h('div', { class: 'panel', id: 'steam-state' },
+      h('div', { class: 'row spread' }, h('strong', null, 'Your game'), h('span', { class: 'status ' + (ok ? 'ok' : steam.state === 'not_set_up' ? '' : 'warn') }, steam.title)),
+      ok ? null : h('p', { id: 'steam-message' }, steam.message),
+      ok ? null : h('p', { class: 'small muted' }, steam.hint),
+      steam.patcher_found ? null : h('p', null, h('span', { class: 'status bad' }, 'Cannot set up Steam yet. '), steam.patcher_problem)));
+    if (steam.running) {
+      parts.push(h('div', { class: 'panel', id: 'steam-running' }, h('p', null, h('strong', null, 'Pistol Whip is running.')),
+        h('p', null, 'Close it first (in the headset, or quit it in Steam). Gunkata never closes the game itself.'),
+        h('div', { class: 'row' }, button(state.steamChecking ? 'Checking…' : 'Close Pistol Whip and try again', async () => { await loadSteam(); if (state.steam && !state.steam.running && state.steam.can_setup) patchGame(); }, 'action', state.steamChecking || busy()))));
+    } else {
+      const label = working ? 'Working…' : steam.state === 'update_available' ? 'Update Gunkata' : steam.state === 'interrupted' ? 'Finish setting up' : ok ? 'Set up again' : 'Set up Gunkata';
+      parts.push(h('div', { class: 'row' },
+        button(label, patchGame, ok ? 'plain' : 'action', busy() || state.steamChecking || !steam.can_setup),
+        button(state.steamChecking ? 'Checking…' : 'Check again', loadSteam, 'plain', busy() || state.steamChecking)),
+        h('p', { class: 'small muted' }, 'Each step is shown as it runs. If you cancel, or the computer stops, press the button again: it carries on from where it stopped.'));
+    }
+    parts.push(jobPanel('patch'));
+    return parts;
+  }
+
+  function steamDetails() {
+    const steam = state.steam;
+    if (!steam) return null;
+    return h('div', { id: 'steam-details' },
+      h('div', { class: 'row' }, button(state.steamDetails ? 'Hide details' : 'Details', () => { state.steamDetails = !state.steamDetails; rerender(); }),
+        button('Choose folder…', chooseSteamFolder, 'plain', busy()),
+        steam.chosen ? button('Find it through Steam again', async () => { state.steam = await invoke('steam_choose', { folder: '' }); rerender(); }, 'plain', busy()) : null),
+      state.steamDetails ? h('div', { class: 'small muted' },
+        steam.game_dir ? h('p', null, 'Game folder: ', h('span', { class: 'mono' }, steam.game_dir)) : null,
+        steam.build_id ? h('p', null, 'Steam build ' + steam.build_id + (steam.kit_version ? ' · Gunkata ' + steam.kit_version : '')) : null,
+        steam.sideloads ? h('p', null, 'Levels folder: ', h('span', { class: 'mono' }, steam.sideloads)) : null) : null);
+  }
+
+  function renderSteamSetup() {
+    const steps = View.steamSetupSteps(state.steam);
+    const complete = steps.every((step) => step.state === 'done');
+    const firstRun = !!state.overview && !state.overview.settings.setup_done;
+    const word = { done: 'Done', current: 'Do this now', todo: 'Later' };
+    const pending = state.pending;
+    const ready = !!pending && View.kitGate(gameStatus(), View.levelNeeds(pending.context.level)).state === 'ready';
+    setChildren(page('setup'),
+      h('h2', null, 'Set up Gunkata'),
+      targetCards(),
+      h('p', { class: 'lead' }, 'Three steps, once. You need Pistol Whip installed from Steam on this PC. Nothing else has to be installed, and nothing is uploaded.'),
+      state.steam && state.steam.experimental ? h('p', { class: 'small muted', id: 'steam-experimental' }, state.steam.experimental) : null,
+      h('ol', { class: 'steps setup' }, steps.map((step) => h('li', { class: step.state === 'current' ? 'running' : step.state, id: 'step-' + step.id },
+        h('div', { class: 'row spread' }, h('strong', null, step.title), h('span', { class: 'status ' + (step.state === 'done' ? 'ok' : step.state === 'current' ? 'warn' : '') }, word[step.state])),
+        h('div', { class: 'detail-line' }, step.detail),
+        step.id === 'steam-find' ? h('div', { class: 'step-body' }, steamDetails()) : null,
+        step.id === 'steam-patch' ? h('div', { class: 'step-body' }, steamSetupStep()) : null))),
+      state.linkError ? errorBox(state.linkError) : null,
+      h('div', { class: 'row' },
+        button(state.looking || state.steamChecking ? 'Looking…' : 'Look again', loadSetup, 'plain', state.looking || state.steamChecking || busy()),
+        button('Make a level', () => show('make')),
+        button(ready ? 'Install “' + pending.context.level.title + '”' : complete ? 'Open the library' : firstRun ? 'Skip for now' : 'Back to the library',
+          finishSetup, complete || ready ? 'action' : 'plain', busy())),
+      complete ? null : h('p', { class: 'small muted' }, 'You can look at the library without finishing. Installing a level brings you back here until your game is set up.'),
+      h('p', { class: 'small muted' }, 'This page stays in the list on the left as “Setup”. Nothing in the game folder is changed until you press “Set up Gunkata”.'));
+    renderActivity();
+  }
+
   function renderSetup() {
+    if (onSteam()) return renderSteamSetup();
+    if (steamOffered() && !target()) {
+      // Both found, or neither: the two cards first; the Quest guide under them, for someone who plugs a headset in.
+      return setChildren(page('setup'), h('h2', null, 'Set up Gunkata'), targetCards(),
+        state.looking ? h('p', { class: 'lead', 'aria-live': 'polite' }, 'Looking for your headset and for Pistol Whip on Steam…') : null,
+        h('div', { class: 'row' }, button(state.looking ? 'Looking…' : 'Look again', loadSetup, 'plain', state.looking || busy()),
+          button('Skip for now', finishSetup, 'plain', busy())));
+    }
     const data = state.devices;
     const steps = View.setupSteps(data, data ? data.supported_modkit_version : '', state.modkit);
     const complete = steps.every((step) => step.state === 'done');
@@ -599,6 +830,7 @@
     const ready = !!pending && View.kitGate(state.modkit, View.levelNeeds(pending.context.level)).state === 'ready';
     setChildren(page('setup'), 
       h('h2', null, 'Set up Gunkata'),
+      targetCards(),
       h('p', { class: 'lead' }, 'Five steps, once. You need your own copy of Pistol Whip on a Quest and a USB cable that carries data. Nothing else has to be installed.'),
       state.deviceError ? errorBox(state.deviceError) : null,
       data && !data.adb.found ? errorBox({ message: data.adb.problem, hint: 'Download the app again, or install adb yourself:' }, h('ol', null, data.adb.help.map((line) => h('li', null, line)))) : null,
@@ -705,8 +937,8 @@
   }
 
   function sendRequest(context, extra) {
-    const request = Object.assign({ slug: context.slug, audio: '', serial: state.serial, ignore_requirements: false, replace_existing: false,
-      allow_rebuild: false, review: context.review }, extra || {});
+    const request = Object.assign({ slug: context.slug, audio: '', serial: onSteam() ? '' : state.serial, ignore_requirements: false, replace_existing: false,
+      allow_rebuild: false, review: context.review, target: onSteam() ? 'steam' : '' }, extra || {});
     delete request.saveOnly;
     return request;
   }
@@ -721,13 +953,16 @@
       if (error.code === 'needs_setup' || error.code === 'needs_kit_update') {
         return h('div', { class: 'row' }, button(error.code === 'needs_setup' ? 'Set up Gunkata on your game' : 'Update Gunkata on your game', () => leadToSetup(context), 'action'));
       }
+      if (error.code === 'game_running') {
+        return h('div', { class: 'row' }, button('Close Pistol Whip and try again', () => startSend(context, extra), 'action'));
+      }
       if (error.code === 'already_installed') {
         return h('div', { class: 'row' }, button('Replace', () => startSend(context, Object.assign({}, extra, { replace_existing: true })), 'action'));
       }
       // The one question a level with enemies of its own asks. Yes: the game file is rebuilt, and the send goes on by itself.
       if (error.code === 'needs_pack_rebuild') {
         return h('div', { class: 'row', id: 'pack-rebuild' },
-          button('Rebuild my game file and send the level', () => startSend(context, Object.assign({}, extra, { allow_rebuild: true })), 'action'),
+          button(onSteam() ? 'Add them and install the level' : 'Rebuild my game file and send the level', () => startSend(context, Object.assign({}, extra, { allow_rebuild: true })), 'action'),
           button('Not now', dismissJob));
       }
       return null;
@@ -744,11 +979,15 @@
   // Whether the game on the headset is ready for this level. If Gunkata is not on it, or is older than the level
   // needs, the send waits and the setup step opens. When the app does not know, the backend decides at install time.
   async function gameReady(context, job) {
-    if (!state.modkit && !state.modkitError && state.serial) {
+    if (onSteam()) {
+      if (!state.steam) {
+        try { state.steam = await invoke('steam_status'); } catch (error) { state.steamError = error; }
+      }
+    } else if (!state.modkit && !state.modkitError && state.serial) {
       try { state.modkit = await invoke('modkit_status', { serial: state.serial }); } catch (error) { state.modkitError = error; }
     }
     if (job && !current(job)) return false;
-    const gate = View.kitGate(state.modkit, View.levelNeeds(context.level));
+    const gate = View.kitGate(gameStatus(), View.levelNeeds(context.level));
     if (gate.state === 'setup' || gate.state === 'update') {
       leadToSetup(context);
       return false;
@@ -891,7 +1130,7 @@
   // A file dropped on the window: into the open dialog, or onto the level being looked at.
   function droppedFile(paths) {
     const path = (paths || [])[0];
-    if (!path || busy() || blockedReport()) return;
+    if (!path || busy() || !gameThere()) return;
     if (state.song) return useFile(path);
     if (state.page === 'library' && state.level) return sendFile(contextOf(state.level), path);
     if (state.page === 'maintainer' && state.review) return sendFile(contextOf(state.review.level, state.review), path);
@@ -910,7 +1149,7 @@
   // Shown on a level only when the game on the headset cannot play it as it is: exactly which of Gunkata's
   // features are missing, and the one thing to do about it.
   function kitNotice(level, context) {
-    const gate = View.kitGate(state.modkit, View.levelNeeds(level));
+    const gate = View.kitGate(gameStatus(), View.levelNeeds(level));
     if (gate.state === 'ready' || gate.state === 'unknown') return null;
     if (gate.state === 'setup') {
       return h('div', { class: 'panel', id: 'kit-notice' }, h('p', null, h('strong', null, 'Gunkata is not set up on your game yet.'),
@@ -937,6 +1176,7 @@
       job.running || job.result ? h('ol', { class: 'steps compact', id: 'send-stages' }, job.steps.map((step) => h('li', { class: step.state }, step.label))) : null,
       ...progressParts(job, { stage: 'send-stage' }),
       job.result ? h('div', { class: 'panel success' }, h('p', null, h('strong', null, job.result.message))) : null,
+      steamAfter(job),
       job.note ? h('p', { class: 'muted', id: 'job-note' }, job.note) : null,
       job.error && !song ? errorBox(job.error, job.errorActions ? job.errorActions(job.error) : null) : null,
       job.error && song && !state.song ? errorBox(job.error, h('div', { class: 'row' }, button('Add the song…', () => openSongDialog(context, song), 'action'))) : null);
@@ -971,13 +1211,16 @@
         review ? h('p', { class: 'small muted pack-stats' }, View.packLine(pack, true) + (pack.license ? ' · ' + pack.license : '')) : null))),
       packsOff(level) ? h('div', { class: 'panel error', id: 'packs-off' }, h('p', null, h('strong', null, 'This level is not available right now.')),
           h('p', null, 'It brings its own enemies, and adding enemies to the game is switched off for the moment while a problem is looked at. Levels without their own enemies work as before.'))
-        : h('p', { class: 'small muted', id: 'packs-note' }, 'The app adds them to your game the first time you send the level, from the backup of your original. ' + View.REBUILD_TIME + ' They are data only, checked before use; nothing in a pack is run.')];
+        : h('p', { class: 'small muted', id: 'packs-note' }, onSteam()
+          ? 'The app adds them to your game the first time you install the level. ' + View.REBUILD_TIME_STEAM + ' They are data only, checked before use; nothing in a pack is run.'
+          : 'The app adds them to your game the first time you send the level, from the backup of your original. ' + View.REBUILD_TIME + ' They are data only, checked before use; nothing in a pack is run.')];
   }
 
   function levelDetail(level, review) {
     const counts = level.counts || {};
     const enemies = Object.entries(counts.enemies || {}).map(([name, count]) => name + ' ' + count).join(', ');
     const device = headset();
+    const steam = onSteam();
     const context = contextOf(level, review);
     const rated = review ? null : rating(level);
     const prefix = review ? review.name + '/' : '';
@@ -996,14 +1239,18 @@
           h('p', null, tags(level)),
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
-          h('div', { class: 'row' }, button(busy() && state.job.kind === 'install' && sameContext(state.job.context, context) ? 'Working…' : review ? 'Send to headset as a test' : 'Send to headset',
-            () => send(context), 'action', busy() || !device || !!blockedReport() || packsOff(level)),
-            button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !device || !!blockedReport() || packsOff(level)),
+          h('div', { class: 'row' }, button(busy() && state.job.kind === 'install' && sameContext(state.job.context, context) ? 'Working…'
+              : steam ? (review ? 'Install in Pistol Whip as a test' : 'Install in Pistol Whip') : review ? 'Send to headset as a test' : 'Send to headset',
+            () => send(context), 'action', busy() || !gameThere() || packsOff(level)),
+            button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !gameThere() || packsOff(level)),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
-          device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
-            : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))))),
-      ownershipBox(),
-      device && !blockedReport() ? kitNotice(level, context) : null,
+          steam ? (steamFound() ? h('p', { class: 'small muted' }, 'To Pistol Whip on Steam, on this PC. You can also drop a song file on this window.')
+              : h('p', null, 'Pistol Whip on Steam was not found. ', button('Open Setup', () => show('setup'))))
+            : !steamOffered() || target() ? (device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
+              : h('p', null, 'No headset is selected. ', button('Open the Device page', () => show('device'))))
+            : h('p', null, 'Choose where you play first. ', button('Open Setup', () => show('setup'), 'action')))),
+      steam ? steamBlock() : ownershipBox(),
+      gameThere() ? kitNotice(level, context) : null,
       sendPanel(context),
       state.linkError ? errorBox(state.linkError) : null,
       h('div', { class: 'frames' }, level.previews.map((path) => image(prefix + path, '', !!review))),
@@ -1013,7 +1260,7 @@
       link ? h('div', { class: 'row' }, h('span', { class: 'mono link' }, link), button('Open link', () => openUrl(link))) : null,
       h('h3', null, 'Your game'),
       h('p', null, 'Like every level here, it needs Gunkata set up on your game (Setup page).'),
-      h('p', { class: 'small muted' }, View.sequencesNote(level)),
+      h('p', { class: 'small muted' }, View.sequencesNote(level, steam)),
       h('h3', null, 'The workout'),
       h('p', null, View.workoutLine(level.workout) || 'Not measured for this level.'),
       h('p', { class: 'small muted' }, [(level.difficulties || []).join(', '), enemies && 'Targets: ' + enemies,
@@ -1108,6 +1355,8 @@
       h('div', { class: 'row' }, loading ? button('Cancel', stopLoadingLibrary) : null,
         button(loading ? 'Loading…' : 'Reload', () => { state.images.clear(); loadLibrary(true); }, 'plain', loading)))];
     const error = state.libraryError;
+    const offer = updateOffer();
+    if (offer) parts.push(offer);
     if (loading && !state.library) parts.push(h('p', { class: 'lead', 'aria-live': 'polite', id: 'library-loading' }, 'Reading the level library…'));
     if (error && !loading) {
       // Not always an error: no public library address may be built into this version yet.
@@ -1141,19 +1390,41 @@
     return renderActivity();
   }
 
+  // A newer Gunkata is in this app than the one on the game in use: one line and one button, on either target.
+  function updateOffer() {
+    const steam = onSteam();
+    const note = steam ? state.steam && state.steam.state === 'update_available' && state.steam.update_note
+      : View.kitUpdateAvailable(state.modkit) && state.modkit.update_note;
+    if (!note) return null;
+    const detail = steam ? state.steam.hint : state.modkit.update_detail;
+    return h('div', { class: 'panel', id: 'kit-update-offer' }, h('div', { class: 'row spread' },
+      h('span', null, h('strong', null, 'Update available: '), note),
+      button(busy() && state.job.kind === 'patch' ? 'Working…' : steam ? 'Update Gunkata' : 'Update Gunkata on your game', () => { show('setup'); patchGame(); }, 'action', busy())),
+      detail ? h('p', { class: 'small muted' }, detail) : null);
+  }
+
   // ---------------------------------------------------------------- Installed
 
   async function loadInstalled() {
     const root = page('installed');
+    const steam = onSteam();
+    const where = steam ? { serial: '', target: 'steam' } : { serial: state.serial };
     const head = [h('div', { class: 'row spread' }, h('h2', null, 'Installed'), button('Refresh', loadInstalled)),
-      h('p', { class: 'lead' }, 'Custom levels in the game’s folder on the headset. The app names the ones it sends “Gunkata-” and the level’s short name.')];
-    if (!state.serial) {
+      h('p', { class: 'lead' }, steam ? 'Custom levels in Pistol Whip’s levels folder on this PC. The app names the ones it installs “Gunkata-” and the level’s short name.'
+        : 'Custom levels in the game’s folder on the headset. The app names the ones it sends “Gunkata-” and the level’s short name.')];
+    if (steam && !steamFound()) {
+      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'Pistol Whip on Steam was not found. '), button('Open Setup', () => show('setup'), 'action')));
+    }
+    if (!steam && steamOffered() && !target()) {
+      return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'Choose where you play first. '), button('Open Setup', () => show('setup'), 'action')));
+    }
+    if (!steam && !state.serial) {
       return setChildren(root, ...head, h('div', { class: 'panel' }, h('p', null, 'No headset is selected. '), button('Open the Device page', () => show('device'), 'action')));
     }
-    setChildren(root, ...head, h('p', { 'aria-live': 'polite' }, 'Reading the headset…'));
+    setChildren(root, ...head, h('p', { 'aria-live': 'polite' }, steam ? 'Reading the levels folder…' : 'Reading the headset…'));
     let levels;
     try {
-      levels = await invoke('installed', { serial: state.serial });
+      levels = await invoke('installed', where);
     } catch (error) {
       return setChildren(root, ...head, errorBox(error, h('div', { class: 'row' }, button('Try again', loadInstalled, 'action'))));
     }
@@ -1193,7 +1464,7 @@
         h('td', null, button(state.removing === level.location + ':' + level.name ? 'Removing…' : 'Remove', () => remove(level), 'danger', working))));
       setChildren(root, ...head, notice, needsPack(), leftBehind(), jobPanel('packs_sync'), levels.length
         ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Level'), h('th', null, 'State'), h('th', null, ''))), h('tbody', null, rows))
-        : h('div', { class: 'panel' }, h('p', { class: 'muted' }, 'No custom levels on this headset yet.'),
+        : h('div', { class: 'panel' }, h('p', { class: 'muted' }, steam ? 'No custom levels in Pistol Whip yet.' : 'No custom levels on this headset yet.'),
           h('div', { class: 'row' }, button('Open the library', () => show('library'), 'action'), button('Make a level', () => show('make')))));
     };
     // The button says "Removing…" and every Remove is disabled from the click until the headset has answered.
@@ -1213,17 +1484,18 @@
       }
     };
     const remove = async (level) => {
-      const sure = await dialog.confirm('Remove "' + (level.title || level.name) + '" from the headset?\n\nPistol Whip is closed first. Scores for this level kept by the game may be lost.',
+      const sure = await dialog.confirm(steam ? 'Remove "' + (level.title || level.name) + '" from Pistol Whip?\n\nClose the game first if it is running. Scores for this level kept by the game may be lost.'
+        : 'Remove "' + (level.title || level.name) + '" from the headset?\n\nPistol Whip is closed first. Scores for this level kept by the game may be lost.',
         { title: 'Remove level', kind: 'warning' });
       if (sure) await removing(level.location + ':' + level.name, async () => {
-        state.orphans = await invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location });
+        state.orphans = await invoke('remove_installed', Object.assign({ name: level.name, location: level.location }, where));
       });
     };
     const removeLacking = async (lacking) => {
       const sure = await dialog.confirm('Remove from the headset?\n\n' + lacking.map((level) => level.title || level.name).join('\n') + '\n\nPistol Whip is closed first. Scores for these levels kept by the game may be lost.',
         { title: 'Remove levels', kind: 'warning' });
       if (sure) await removing('needs-pack', async () => {
-        for (const level of lacking) await invoke('remove_installed', { serial: state.serial, name: level.name, location: level.location });
+        for (const level of lacking) await invoke('remove_installed', Object.assign({ name: level.name, location: level.location }, where));
         state.orphans = null;
       });
     };
@@ -1231,14 +1503,14 @@
       const names = levels.filter((other) => other.older && other.stem === level.stem).map((other) => other.name);
       const sure = await dialog.confirm('Remove ' + (count === 1 ? 'the older copy' : 'the ' + count + ' older copies') + ' of "' + (level.title || level.name) + '" from the headset?\n\n'
         + names.join('\n') + '\n\n"' + level.name + '" stays. Pistol Whip is closed first.', { title: 'Remove older versions', kind: 'warning' });
-      if (sure) await removing('older:' + level.stem, () => invoke('remove_older', { serial: state.serial, stem: level.stem }));
+      if (sure) await removing('older:' + level.stem, () => invoke('remove_older', Object.assign({ stem: level.stem }, where)));
     };
     return draw();
   }
 
   // Build the game file again with only the enemy packs the levels on the headset need. A job like patching.
   function syncPacks(then) {
-    const job = begin('packs_sync', null, { onDone: async () => { state.modkit = null; await loadModkit(); if (then) await then(); renderPacksPanel(); } });
+    const job = begin('packs_sync', null, { onDone: async () => { state.modkit = null; await loadGame(); if (then) await then(); renderPacksPanel(); } });
     if (job) startJob('packs_sync', {}, job);
     return job;
   }
@@ -1504,9 +1776,9 @@
     const about = state.overview || {};
     const hasTip = !!about.tip_url;
     return [
-      ...View.welcomeParagraphs(Welcome, hasTip).map((text) => h('p', null, text)),
+      ...View.welcomeParagraphs(Welcome, hasTip, steamOffered()).map((text) => h('p', null, text)),
       h('p', { class: 'signoff' }, Welcome.signoff),
-      Welcome.audience ? h('p', { class: 'small muted audience' }, Welcome.audience) : null,
+      Welcome.audience ? h('p', { class: 'small muted audience' }, steamOffered() && Welcome.audienceSteam ? Welcome.audienceSteam : Welcome.audience) : null,
       h('div', { class: 'row' },
         about.repository_url ? button(Welcome.buttons.star, () => openUrl(about.repository_url)) : null,
         hasTip ? button(Welcome.buttons.tip, () => openUrl(about.tip_url)) : null,
@@ -1530,6 +1802,9 @@
       h('h2', null, 'About Gunkata'),
       h('div', { class: 'panel note', id: 'about-note' }, ...welcomeNote(null)),
       h('p', null, 'Version ' + (about.version || '')),
+      h('p', { class: 'small muted', id: 'about-platforms' }, steamOffered()
+        ? 'Works with Pistol Whip on a Meta Quest (over USB) and with Pistol Whip on Steam on this PC. Steam support is experimental.'
+        : 'Works with Pistol Whip on a Meta Quest. Pistol Whip on Steam (PC VR) is supported in the Windows app.'),
       h('p', null, 'Gunkata is free and open source under the MIT licence. It includes third-party components under their own licences. ',
         about.licences_url ? button('Licences', () => openUrl(about.licences_url)) : null),
       h('p', { class: 'muted', id: 'about-notice' }, Welcome.notice),
@@ -1554,8 +1829,6 @@
     };
     const offset = h('input', { type: 'number', id: 'setting-offset', min: '0', max: '60', step: '0.5', value: String(settings.max_offset_seconds) });
     offset.addEventListener('input', () => { settings.max_offset_seconds = Number(offset.value) || 0; });
-    const gun = h('input', { type: 'checkbox', id: 'setting-gun', checked: !!settings.modkit_gun_entry });
-    gun.addEventListener('change', () => { settings.modkit_gun_entry = gun.checked; });
     const manual = h('input', { type: 'checkbox', id: 'setting-manual', checked: settings.song_choice === 'manual' });
     manual.addEventListener('change', () => { settings.song_choice = manual.checked ? 'manual' : ''; });
     const automatic = h('input', { type: 'checkbox', id: 'setting-auto-update', checked: settings.auto_update !== false });
@@ -1604,8 +1877,6 @@
       h('label', { for: 'setting-offset' }, 'Largest start difference (seconds)'),
       h('p', { class: 'small muted' }, 'If the music in your file starts earlier or later than in the charted recording by up to this much, the app trims or pads it. Beyond it the app asks you to look first.'),
       offset,
-      h('label', { class: 'inline', for: 'setting-gun' }, gun, ' Add the Boltgun as its own gun (experimental)'),
-      h('p', { class: 'small muted' }, 'Off: the default pistol gets the boltgun look and sound. On: the default pistol stays as it is and a Boltgun is added to the gun case. The second way has not been played in a headset yet. Changing this takes effect the next time Gunkata is set up on your game (Setup page, “Patch again”).'),
       h('label', { class: 'inline', for: 'setting-manual' }, manual, ' Always add song files myself (don’t ask about the helper)'),
       h('label', { class: 'inline', for: 'setting-maintainer' }, maintainer, ' Show the Maintainer page'),
       ...field('review_dir', 'Review folder', 'For the Maintainer page: the “review” folder in your clone of the index repository.', { directory: true, title: 'Choose the review folder' }),
@@ -1633,11 +1904,13 @@
         updateNote),
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
+      steamOffered() ? h('p', { class: 'small muted' }, 'On this PC the app also changes three files in Pistol Whip’s Steam folder when you set Gunkata up (the originals are kept in “Pistol Whip.gunkata-backup” beside it), and puts levels in the game’s levels folder under the Public folder. Nothing else.') : null,
       h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the levels packed by “Submit a level” (the submission file itself goes to your Downloads folder), and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
     renderGamePanel();
     renderHelperPanel();
     renderActivity();
-    if (!state.modkit && !state.modkitError && !state.modkitChecking && state.serial) loadModkit();
+    if (onSteam()) { if (!state.steam && !state.steamChecking) loadSteam(); }
+    else if (!state.modkit && !state.modkitError && !state.modkitChecking && state.serial) loadModkit();
   }
 
   // What the helper and the song cache are now, without touching what is typed in the fields of the Settings page.
@@ -1710,9 +1983,29 @@
 
   // Settings, "Your game": whether Gunkata is on it, where the backup is, and the way back to the original.
   // Drawn on its own, so a job's progress does not reset what is typed in the fields above it.
+  // Settings, "Your game", for Steam on this PC: Gunkata on it, where things are, and the two ways back.
+  function renderSteamGamePanel(root) {
+    const steam = state.steam;
+    const restoring = busy() && state.job.kind === 'restore';
+    setChildren(root, h('div', { class: 'panel' },
+      state.steamError ? errorBox(state.steamError) : !steam ? h('p', { 'aria-live': 'polite' }, 'Looking for Pistol Whip on Steam…')
+        : h('div', null,
+          h('div', { class: 'row spread' }, h('strong', null, 'Pistol Whip on Steam' + (steam.game_version ? ' ' + steam.game_version : '')),
+            h('span', { class: 'status ' + (steam.state === 'set_up' ? 'ok' : steam.state === 'not_set_up' ? '' : 'warn') }, steam.title)),
+          steam.state === 'set_up' ? null : h('p', { class: 'small' }, steam.message),
+          h('p', { class: 'small muted' }, 'Your original files are kept beside the game folder, in “Pistol Whip.gunkata-backup”. Two ways back to them: “Restore original game” here, or in Steam: right-click Pistol Whip, Properties, Installed Files, “Verify integrity of game files”.'),
+          steamDetails()),
+      h('div', { class: 'row' },
+        button(restoring ? 'Working…' : 'Restore original game', confirmRestore, 'danger', busy() || !steam || !steam.can_restore),
+        button('Open Setup', () => show('setup'), 'plain')),
+      jobPanel('restore')));
+    renderActivity();
+  }
+
   function renderGamePanel() {
     const root = document.getElementById('game-panel');
     if (!root) return;
+    if (onSteam()) return renderSteamGamePanel(root);
     const status = state.modkit;
     const kind = status && status.file.kind;
     const word = !status ? '' : { stock: 'Original game file: Gunkata is not set up', patched: 'Gunkata is set up', unknown: 'Unknown game file', missing: 'Game file missing' }[kind];
@@ -1739,7 +2032,7 @@
   // Settings, "Enemy packs": the enemies in the game and on this computer, who made them, which levels use them.
   async function loadPacks() {
     try {
-      state.packs = await invoke('enemy_packs', { serial: state.serial || '' });
+      state.packs = await invoke('enemy_packs', onSteam() ? { serial: '', target: 'steam' } : { serial: state.serial || '' });
       state.packsError = null;
     } catch (error) {
       state.packsError = error;
@@ -1750,11 +2043,12 @@
   async function removePack(pack) {
     state.packsError = null;
     const drop = async () => {
-      try { await invoke('remove_pack', { serial: state.serial || '', sha256: pack.sha256 }); } catch (error) { state.packsError = error; }
+      try { await invoke('remove_pack', Object.assign({ sha256: pack.sha256 }, onSteam() ? { serial: '', target: 'steam' } : { serial: state.serial || '' })); } catch (error) { state.packsError = error; }
       return loadPacks();
     };
     if (pack.in_game) {
-      const sure = await dialog.confirm('Take "' + (pack.name || pack.id) + '" out of your game?\n\nNo level on the headset needs it. ' + View.REBUILD_TIME + ' Pistol Whip is closed during the copy.',
+      const sure = await dialog.confirm('Take "' + (pack.name || pack.id) + '" out of your game?\n\n' + (onSteam() ? 'No installed level needs it. ' + View.REBUILD_TIME_STEAM + ' Close Pistol Whip first.'
+        : 'No level on the headset needs it. ' + View.REBUILD_TIME + ' Pistol Whip is closed during the copy.'),
         { title: 'Remove enemy pack', kind: 'warning' });
       if (!sure) return undefined;
       return syncPacks(drop);
@@ -1871,6 +2165,9 @@
     document.body.classList.toggle('first-run', firstRun);
     show(firstRun ? 'setup' : 'library');
     if (firstRun) return;                      // the guide looks for the headset itself
+    if (steamOffered()) {
+      invoke('steam_status').then((found) => { state.steam = found; updateChip(); if (['library', 'installed', 'settings'].includes(state.page)) show(state.page); }).catch(() => {});
+    }
     // Find the headset in the background, so every page knows it without a visit to the Device page.
     invoke('devices').then((found) => {
       if (state.devices) return;

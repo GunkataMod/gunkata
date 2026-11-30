@@ -208,6 +208,50 @@ fn the_quest_and_the_game_version_are_found() {
     assert!(gunkata_core::tools::adb_status(&world.env.settings).found);
 }
 
+/// The adb server the app started is stopped when the app closes; one that was already running is not.
+#[test]
+fn only_an_adb_server_the_app_started_is_stopped() {
+    use gunkata_core::adbserver::{self, Stopped, Tracker, STOP_TIMEOUT};
+    let world = World::new(Some("1.6.0.2"));
+    let adb = PathBuf::from(&world.env.settings.adb_path);
+    let running = world.home().join("server-running");
+    fs::write(world.home().join("state.json"), serde_json::json!({ "starts_server": true, "devices": [] }).to_string()).unwrap();
+    // The first command starts the server, adb says so, and the app's own record has it as started by this adb.
+    device::list_devices(&Adb::new(&adb)).unwrap();
+    assert!(running.is_file());
+    assert_eq!(adbserver::tracker().ours(), Some(adb.clone()));
+
+    // A server that was there before the app's first command: left running.
+    let found = Tracker::new();
+    assert!(found.before(&adb, &|| true));
+    assert_eq!(found.stop(&|| true, STOP_TIMEOUT), Stopped::NotOurs);
+    assert!(running.is_file() && !world.calls().contains("kill-server"));
+
+    // None was there: the app's command started it, and closing stops it with that same adb. Once.
+    let started = Tracker::new();
+    assert!(started.before(&adb, &|| false));
+    assert_eq!(started.stop(&|| true, STOP_TIMEOUT), Stopped::Stopped(adb.clone()));
+    assert!(!running.exists());
+    assert_eq!(world.calls().matches("kill-server").count(), 1);
+    assert_eq!(started.stop(&|| true, STOP_TIMEOUT), Stopped::NotOurs);
+    assert_eq!(world.calls().matches("kill-server").count(), 1);
+
+    // An adb that cannot be run is a reason, not a crash or a wait.
+    let broken = Tracker::new();
+    let missing = world.dir.path().join("no-adb-here");
+    broken.before(&missing, &|| false);
+    assert!(matches!(broken.stop(&|| true, STOP_TIMEOUT), Stopped::Failed(path, _) if path == missing));
+}
+
+/// What a program wrote to stderr is read even when it is all the program wrote (adb's "daemon started").
+#[test]
+fn stderr_is_kept_as_it_arrives() {
+    let world = World::new(Some("1.6.0.2"));
+    fs::write(world.home().join("state.json"), serde_json::json!({ "starts_server": true, "devices": [] }).to_string()).unwrap();
+    let output = Adb::new(&world.env.settings.adb_path).run(&["devices"], gunkata_core::adb::QUICK).unwrap();
+    assert!(output.ok && output.stderr.contains("daemon started successfully"), "{output:?}");
+}
+
 #[test]
 fn a_headset_without_the_game_says_so() {
     let world = World::new(None);
@@ -602,17 +646,18 @@ fn a_patcher_for_another_game_version_is_not_used() {
 }
 
 #[test]
-fn changing_the_gun_option_builds_again() {
+fn the_old_gun_option_asks_for_nothing_since_the_gun_case_is_the_default() {
+    // Kit 0.9.0 builds the Boltgun and the Magnum into the gun case by default; `--gun-entry` meant a step towards that.
     let mut world = World::new(Some("1.6.0.2"));
     patch(&world, None).0.unwrap();
     let first = sha256_file(&world.obb()).unwrap();
     world.env.settings.modkit_gun_entry = true;
     let (result, progress) = patch(&world, None);
     result.unwrap();
-    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:done", "4:done", "5:done", "6:done"]);
-    assert_eq!(world.patcher_calls(), ["build", "verify", "build --gun-entry", "verify"]);
-    assert_ne!(sha256_file(&world.obb()).unwrap(), first);
-    assert_eq!(modkit::status(&world.env, &world.adb()).unwrap().file.kind, "patched");
+    assert_eq!(states(&progress), ["1:done", "2:skipped", "3:skipped", "4:skipped", "5:skipped", "6:done"]);
+    assert_eq!(world.patcher_calls(), ["build", "verify"], "nothing is built again and --gun-entry is never passed");
+    assert_eq!(sha256_file(&world.obb()).unwrap(), first);
+    assert!(!modkit::status(&world.env, &world.adb()).unwrap().gun_entry);
 }
 
 #[test]
@@ -2950,8 +2995,9 @@ fn the_frozen_helper_carries_the_kits_own_packs_and_reads_a_pack() {
     assert!(builds["builds"].as_array().unwrap().iter().any(|build| build["id"] == "quest-1.6.0.2" && build["status"] == "supported"), "{builds}");
 }
 
-/// The frozen helper builds the default game file (the base and the kit's own two packs: the build that was played
-/// in a headset) from the real original, byte for byte, and says which packs are in it.
+/// The frozen helper builds the default game file (the base and the kit's own two packs, with the Boltgun and the Magnum
+/// in the gun case: kit 0.9.0, desktop-verified, not played) from the real original, byte for byte, and says which packs
+/// are in it. `--legacy-pistol-swap` still makes the build that was played in a headset (every kit before 0.9.0).
 ///   GUNKATA_ORIGINAL_OBB=/path/to/main.2105.com.cloudheadgames.pistolwhip.obb cargo test -p gunkata-core --test backend the_frozen_helper_builds
 /// Needs the frozen helper, about 4 GB of scratch space and a minute.
 #[test]
@@ -2965,9 +3011,15 @@ fn the_frozen_helper_builds_the_proven_game_file_and_lists_its_packs() {
     let work = dir.path().join("work");
     let built = helper_result(&helper, &["build".as_ref(), original.as_os_str(), out.as_os_str(), "--work".as_ref(), work.as_os_str()]);
     assert!(built["ok"] == true, "{built}");
-    const PROVEN: &str = "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d";
+    const PROVEN: &str = "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1";
+    const PLAYED: &str = "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d";
     assert_eq!(built["output_sha256"], PROVEN);
     assert_eq!(sha256_file(&out).unwrap(), PROVEN);
+    let legacy = dir.path().join("legacy").join(OBB_NAME);
+    let swapped = helper_result(&helper, &["build".as_ref(), original.as_os_str(), legacy.as_os_str(), "--work".as_ref(), work.as_os_str(), "--legacy-pistol-swap".as_ref()]);
+    assert_eq!(swapped["output_sha256"], PLAYED, "the build players have is still reproduced: {swapped}");
+    assert_eq!(sha256_file(&legacy).unwrap(), PLAYED);
+    let _ = fs::remove_file(&legacy);
     assert!(sha256_file(Path::new(&original)).unwrap().starts_with("a82f1951"), "the original is only read");
     let listed = helper_result(&helper, &["packs".as_ref(), "list".as_ref(), out.as_os_str(), "--sha256".as_ref(), PROVEN.as_ref()]);
     assert!(listed["ok"] == true && listed["matches"] == true, "{listed}");
@@ -2986,4 +3038,166 @@ fn only_the_helpers_stages_are_shown_under_a_running_step() {
                  "VERIFY OK  (10s)  sha256 34d3", "  Marines/Shield     ragdoll  Ragdoll_Enemy_Marine_Shield    658 objects", "material (DoNotEdit)LiveMat_Enemy", "obstacle set \"Hidden\": 9 prefabs", ""] {
         assert!(!modkit::stage_line(line), "{line}");
     }
+}
+
+// ---------------------------------------------------------------- the Steam copy of the game on a PC
+
+#[path = "support/steam_fake.rs"]
+mod steam_fake;
+
+fn steam_install(world: &World, pc: &steam_fake::SteamWorld, request: &install::Request) -> (gunkata_core::error::Result<install::Installed>, Vec<Progress>) {
+    run_job(install::steps(request), None, |job| install::install_to(&world.env, install::Dest::Steam(&pc.system, &pc.kit), request, job))
+}
+
+fn steam_setup(world: &World, pc: &steam_fake::SteamWorld) {
+    run_job(&gunkata_core::steam::SETUP_STEPS, None, |job| gunkata_core::steam::setup(&world.env, &pc.system, &pc.kit, job, &modkit::Extra::default())).0.unwrap();
+}
+
+#[test]
+fn a_level_is_installed_on_the_steam_game_with_the_song_lined_up_and_its_movements_read_from_the_pc() {
+    use gunkata_core::target::Target;
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    let pc = steam_fake::SteamWorld::new(&world.dir.path().join("pc"));
+    *pc.kit.sequences.lock().unwrap() = Some(fixture.join("sequences.json"));
+    let request = install::Request { slug: "kit-song-arena".into(), audio: fixture.join("right.wav"), target: "steam".into(), ..Default::default() };
+    assert_eq!(install::steps(&request), install::STEAM_STEPS);
+
+    // Gunkata is not on the game yet: the send stops at the check, nothing is copied, and the Setup page is named.
+    let (refused, progress) = steam_install(&world, &pc, &request);
+    assert_eq!(refused.unwrap_err().code, "needs_setup");
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    assert!(!pc.sideloads().join("zip").exists());
+
+    steam_setup(&world, &pc);
+    let (result, progress) = steam_install(&world, &pc, &request);
+    let installed = result.unwrap();
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:done", "6:done", "7:done", "8:done"]);
+    let copied = pc.sideloads().join("zip").join("Gunkata-kit-song-arena.zip");
+    assert_eq!(sha256_file(&copied).unwrap(), installed.audio.sha256);
+    assert_eq!(installed.target, "steam");
+    assert!(installed.message.contains("Start Pistol Whip from Steam") && installed.message.contains("Remixes > Local"), "{}", installed.message);
+    assert!(installed.note.contains("mod.io") && installed.note.contains("I AGREE"), "the first level tells about the game's mod.io screen");
+    // The movements came from the Steam game's own files, once; nothing was asked of a headset.
+    assert_eq!(dictionary(&copied), fs::read(fixture.join("built.pw_seq")).unwrap());
+    assert!(gunkata_core::sequences::steam_cache_path(&world.env.data).is_file());
+    assert!(!world.calls().contains("pull"));
+    assert_eq!(pc.kit.calls().iter().filter(|call| call.starts_with("sequences")).count(), 1);
+
+    // Again: asked first, then replaced; the mod.io note is said once only. The game running is no obstacle: it is told to restart.
+    assert_eq!(steam_install(&world, &pc, &request).0.unwrap_err().code, "already_installed");
+    pc.set_running(true);
+    let again = steam_install(&world, &pc, &install::Request { replace_existing: true, ..request.clone() });
+    // An imported copy is in use while the game runs; the ZIP waiting in zip/ is only a file and is replaced.
+    let again = again.0.unwrap();
+    assert!(again.note.is_empty());
+    assert!(again.message.contains("quit it and start it again"), "{}", again.message);
+    pc.set_running(false);
+    assert_eq!(pc.kit.calls().iter().filter(|call| call.starts_with("sequences")).count(), 1, "not read again");
+
+    // The game imports it at its next start (zip -> mix): the Installed page shows it and removes it.
+    let place = gunkata_core::target::Steam { system: &pc.system, kit: &pc.kit };
+    fs::create_dir_all(pc.sideloads().join("mix/Gunkata-kit-song-arena")).unwrap();
+    fs::write(pc.sideloads().join("mix/Gunkata-kit-song-arena/level.pw"), r#"{"sceneDisplayName": "Kit Song - Arena", "obstacleSet": "Hidden"}"#).unwrap();
+    fs::remove_file(&copied).unwrap();
+    let levels = place.list_installed(&world.env).unwrap();
+    assert_eq!(levels.iter().map(|level| (level.name.as_str(), level.location.as_str())).collect::<Vec<_>>(), [("Gunkata-kit-song-arena", "mix")]);
+    assert!(place.remove_level(&world.env, "Gunkata-kit-song-arena", "mix").unwrap().is_empty());
+    assert!(place.list_installed(&world.env).unwrap().is_empty());
+
+    // Steam put the original files back: the next install says so and leads to setup.
+    pc.steam_verifies();
+    assert_eq!(steam_install(&world, &pc, &request).0.unwrap_err().code, "needs_setup");
+}
+
+#[test]
+fn a_level_with_enemies_of_its_own_on_steam_asks_once_sets_gunkata_up_again_with_them_and_they_come_out_again() {
+    use gunkata_core::target::Target;
+    let Some(fixture) = fixture() else { return };
+    let mut world = install_world(fixture);
+    let library = world.dir.path().join("packlib");
+    let sha = pack_level(&library, fixture, "sentinel-song-arena", "Sentinel Song - Arena", "test.sentinels", "Sentinels", "1.0.0", false);
+    world.env.settings.index_source = library.to_string_lossy().into();
+    let pc = steam_fake::SteamWorld::new(&world.dir.path().join("pc"));
+    *pc.kit.sequences.lock().unwrap() = Some(fixture.join("sequences.json"));
+    steam_setup(&world, &pc);
+    let place = gunkata_core::target::Steam { system: &pc.system, kit: &pc.kit };
+    let request = install::Request { slug: "sentinel-song-arena".into(), audio: fixture.join("right.wav"), target: "steam".into(), ..Default::default() };
+
+    let (asked, progress) = steam_install(&world, &pc, &request);
+    let error = asked.unwrap_err();
+    assert_eq!((error.code.as_str(), error.message.as_str()), ("needs_pack_rebuild", gunkata_core::steam::REBUILD_QUESTION));
+    assert!(error.hint.contains("Sentinels by Tester"), "{}", error.hint);
+    assert_eq!(states(&progress), ["1:done", "2:failed"]);
+    assert_eq!(pc.kit.calls(), ["patch "], "nothing was built");
+
+    // Yes: the pack is fetched and checked, Gunkata is set up again with it, and the send goes on by itself.
+    let allowed = install::Request { allow_rebuild: true, ..request.clone() };
+    assert_eq!(install::steps(&allowed), install::STEAM_PACK_STEPS);
+    pc.set_running(true);
+    assert_eq!(steam_install(&world, &pc, &allowed).0.unwrap_err().code, "game_running", "setting up again waits for the game to be closed");
+    pc.set_running(false);
+    let (result, progress) = steam_install(&world, &pc, &allowed);
+    result.unwrap();
+    assert_eq!(states(&progress).len(), 9);
+    assert_eq!(pc.kit.calls().iter().rfind(|call| call.starts_with("patch")).unwrap(), "patch test.sentinels");
+    let status = gunkata_core::steam::status(&world.env, &pc.system, &pc.kit).unwrap();
+    assert_eq!(status.state, "set_up");
+    assert!(status.packs.iter().any(|pack| pack.sha256 == sha) && status.features.contains(&"enemySet:Sentinels".to_string()));
+    assert!(packs::load_records(&world.env.data, gunkata_core::steam::RECORD_KEY).levels.contains_key("gunkata-sentinel-song-arena"));
+    // Settings lists it as in the game and used by the level.
+    let listed = place.packs(&world.env).unwrap();
+    let sentinels = listed.iter().find(|item| item.pack.sha256 == sha).unwrap();
+    assert!(sentinels.in_game && sentinels.used_by == ["Sentinel Song - Arena"]);
+
+    // Setting up again (an update, say) keeps the level's enemies.
+    let calls = pc.kit.calls().len();
+    run_job(&gunkata_core::steam::SETUP_STEPS, None, |job| place.setup(&world.env, job, false)).0.unwrap();
+    assert_eq!(pc.kit.calls()[calls], "patch test.sentinels");
+
+    // Removed: its enemies are named as left behind, and taken out on request.
+    let left = place.remove_level(&world.env, "Gunkata-sentinel-song-arena.zip", "zip").unwrap();
+    assert_eq!(left.iter().map(|pack| pack.sha256.as_str()).collect::<Vec<_>>(), [sha.as_str()]);
+    run_job(&gunkata_core::steam::SYNC_STEPS, None, |job| place.sync_packs(&world.env, job)).0.unwrap();
+    assert_eq!(pc.kit.calls().last().unwrap(), "patch ");
+    assert!(!gunkata_core::steam::status(&world.env, &pc.system, &pc.kit).unwrap().packs.iter().any(|pack| pack.sha256 == sha));
+    // The pack can now be removed from this computer.
+    place.remove_pack(&world.env, &sha).unwrap();
+    assert!(packs::stored(&world.env.data, &sha).is_none());
+}
+
+#[test]
+fn a_submission_can_be_made_on_a_pc_whose_only_game_is_the_steam_copy() {
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    let cache = gunkata_core::sequences::steam_cache_path(&world.env.data);
+    fs::create_dir_all(cache.parent().unwrap()).unwrap();
+    fs::copy(fixture.join("sequences.json"), &cache).unwrap();
+    assert!(!gunkata_core::sequences::cache_path(&world.env.data).is_file());
+    assert_eq!(gunkata_core::sequences::any_cache_path(&world.env.data), cache, "the Steam game's movements check a submission's names");
+}
+
+/// The frozen helper, as the app drives it for Steam (`steam::HelperKit`): it says it can work on the Steam game, and
+/// reads the enemy movements from a Steam folder as the Quest file gives them.
+///   GUNKATA_STEAM_FOLDER=".../steamapps/common/Pistol Whip" cargo test -p gunkata-core --test backend the_frozen_helper_reads_the_steam
+#[test]
+fn the_frozen_helper_reads_the_steam_game_for_the_app() {
+    use gunkata_core::steam::Kit;
+    let (Some(helper), Some(game)) = (frozen_helper(), std::env::var_os("GUNKATA_STEAM_FOLDER")) else {
+        println!("SKIPPED: needs the frozen helper (sh app/helper/build.sh) and GUNKATA_STEAM_FOLDER");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let env = Env { data: dir.path().join("data"), downloads: dir.path().into(), remote: gunkata_core::remote::Remote::none(),
+                    settings: Settings { modkit_helper: helper.to_string_lossy().into(), ..Settings::default() } };
+    let kit = gunkata_core::steam::HelperKit { env: &env };
+    let info = kit.info().unwrap();
+    assert!(info.steam && !gunkata_core::steam::older(&info.kit_version, "0.9.0"), "{info:?}");
+    let out = dir.path().join("steam-sequences.json");
+    run_job(&["read"], None, |job| kit.sequences(Path::new(&game), &out, job)).0.unwrap();
+    let cache = gunkata_core::sequences::Cache::parse(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(cache.len(), 115);
+    assert!(cache.missing(&["__DefaultEnemySequence".to_string()]).is_empty());
+    let status = kit.status(Path::new(&game)).unwrap().expect("the helper reads the folder");
+    assert_eq!(status["state"], "original");
 }

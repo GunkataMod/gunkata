@@ -74,7 +74,7 @@ target/release/examples/real_device packs-sync
 - `--library` names the level library for that run only; the settings file is not written. With the real data folder, a level sent for a test leaves its song choice in `songs.json`, its ZIP in `builds/` and its pack in `packs/`: take them out afterwards (`remove-pack <sha256>` for the pack).
 - Read the sha256 of the game file back after every job (`adb shell sha256sum /sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb`), and end on the default build: `known_builds.json` lists it, so every copy of the app recognises it.
 - Timings on the owner's Mac and Quest 3: the default build from an unknown file 88 s; a send that adds a pack 73 to 92 s; the same send again 3 to 7 s; taking a pack out 75 to 120 s. The 1.5 GB copy is about 35 s of each.
-- The default build can be checked without a headset: `helper/dist/gunkata-modkit/gunkata-modkit build ORIGINAL OUT --work DIR` gives sha256 `57a87be0…` in about 25 seconds, from the original 1.6.0.2 file.
+- The default build can be checked without a headset: `helper/dist/gunkata-modkit/gunkata-modkit build ORIGINAL OUT --work DIR` gives sha256 `d6332506…` (kit 0.9.0, the gun case; `57a87be0…` was the pistol-swap default of kits up to 0.8.0) in about 25 seconds, from the original 1.6.0.2 file.
 
 ## The remote config
 

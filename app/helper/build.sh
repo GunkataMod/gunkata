@@ -53,6 +53,13 @@ done
 echo "gunkata-modkit: packs ok"
 # The descriptions of the game's builds (kit/platforms/) are a package the kit binds to when it starts.
 "$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"default": "quest-1.6.0.2"' || { echo "gunkata-modkit does not carry the build descriptions (kit/platforms)" >&2; exit 1; }
+"$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"id": "steam-windows-1.6.0.3", "status": "supported"' || { echo "gunkata-modkit does not carry the Steam description as supported" >&2; exit 1; }
+# Every gun of the kit's list (pw_gun.GUNS) is built from its OBJ, which travels as data beside the kit's modules.
+for obj in boltgun.obj magnum.obj; do
+  [ -f "$HERE/dist/gunkata-modkit/_internal/$obj" ] || { echo "gunkata-modkit is missing $obj" >&2; exit 1; }
+done
+"$HERE/dist/gunkata-modkit/gunkata-modkit" guns | grep -q '"default": \["Boltgun", "Magnum"\]' || { echo "gunkata-modkit cannot list its guns" >&2; exit 1; }
+echo "gunkata-modkit: guns and build descriptions ok"
 "$HERE/dist/gunkata-modkit/gunkata-share" validate --help > /dev/null && echo "gunkata-share: ok"
 # The share helper draws preview frames with files it loads from their paths; a missing one only shows when a level is packed.
 for name in preview_scene.py target_pose.py enemy_models.py scene.py; do

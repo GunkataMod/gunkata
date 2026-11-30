@@ -34,7 +34,7 @@ class Descriptions(unittest.TestCase):
         self.assertEqual(platforms.available(), [QUEST, STEAM])
         quest, steam = platforms.load(QUEST), platforms.load(STEAM)
         self.assertTrue(quest.supported)
-        self.assertEqual((steam.supported, steam.buildable, steam.doc['status']), (False, True, 'desktop-verified'))
+        self.assertEqual((steam.supported, steam.buildable, steam.doc['status'], steam.doc.get('experimental')), (True, True, 'supported', True))
         self.assertEqual(quest.container('type'), 'obb-zip')
         self.assertEqual(steam.container('type'), 'loose-files')
         self.assertEqual(platforms.active().id, QUEST)
@@ -426,7 +426,8 @@ class LooseFiles(unittest.TestCase):
         return (self.game / relative).read_bytes()
 
     def test_it_is_switched_off_for_every_build_that_is_not_supported(self):
-        for build in (platforms.load(STEAM), platforms.load(QUEST), platforms.Build({'id': 's', 'status': 'stub', 'container': {'type': 'loose-files'}})):
+        # Steam is supported now (it patches a folder in place); the Quest build is one file, and a stub is never used.
+        for build in (platforms.load(QUEST), platforms.Build({'id': 's', 'status': 'stub', 'container': {'type': 'loose-files'}})):
             for call in (lambda: loose.install(build, self.game, self.replacements), lambda: loose.restore(build, self.game)):
                 with self.assertRaises(loose.LooseError) as caught:
                     call()

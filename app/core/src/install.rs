@@ -79,6 +79,16 @@ pub struct Request {
     /// For "Patch my game" (the "patch" job), not for a send: the person chose "Rebuild without it" after the
     /// app said a pack that levels on the headset need cannot be had (`packs::for_patch`).
     pub without_missing_packs: bool,
+    /// Where to install: "steam" (the Steam copy of the game on this PC). Empty: the headset `serial` names, or a ZIP.
+    pub target: String,
+}
+
+/// Where a level goes.
+pub enum Dest<'a> {
+    /// Only build the ZIP and save it at `Request::save_to`.
+    Save,
+    Quest(&'a Adb),
+    Steam(&'a dyn crate::steam::System, &'a dyn crate::steam::Kit),
 }
 
 /// Put before the name of a level that is being playtested and is not in the library.
@@ -93,6 +103,10 @@ pub struct Installed {
     pub message: String,
     /// Where the song came from: "file", "included", "remembered", "cache" or "fetched".
     pub song_origin: String,
+    /// "quest", "steam" or "" (saved as a ZIP).
+    pub target: String,
+    /// Something to tell the person once, after the message: on Steam, after the first level, the game's mod.io screen.
+    pub note: String,
 }
 
 /// The step that makes a level whole again: its enemy sequences are named, never shipped.
@@ -126,7 +140,15 @@ pub const HEADSET_PACK_STEPS: [&str; 9] = [
     VERIFY_STEP,
 ];
 
+/// A level installed on the Steam copy: the same stages, said for a PC.
+pub const STEAM_SEND_STEP: &str = "Adding it to Pistol Whip";
+pub const STEAM_STEPS: [&str; 8] = ["Getting the level", "Checking your game", SEQUENCES_STEP, SONG_STEP, MATCH_STEP, BUILD_STEP, STEAM_SEND_STEP, VERIFY_STEP];
+pub const STEAM_PACK_STEPS: [&str; 9] = ["Getting the level", "Checking your game", packs::STEP, SEQUENCES_STEP, SONG_STEP, MATCH_STEP, BUILD_STEP, STEAM_SEND_STEP, VERIFY_STEP];
+
 pub fn steps(request: &Request) -> &'static [&'static str] {
+    if request.target == "steam" {
+        return if request.allow_rebuild { &STEAM_PACK_STEPS } else { &STEAM_STEPS };
+    }
     if request.serial.is_empty() { &SAVE_STEPS } else if request.allow_rebuild { &HEADSET_PACK_STEPS } else { &HEADSET_STEPS }
 }
 
@@ -275,6 +297,13 @@ fn found_song_error(env: &Env, entry: &LevelEntry, origin: &str, error: AppError
 }
 
 pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -> Result<Installed> {
+    match adb.filter(|_| !request.serial.is_empty()) {
+        Some(adb) => install_to(env, Dest::Quest(adb), request, job),
+        None => install_to(env, Dest::Save, request, job),
+    }
+}
+
+pub fn install_to(env: &Env, dest: Dest, request: &Request, job: &mut Job) -> Result<Installed> {
     let builds = env.data.join("builds");
     std::fs::create_dir_all(&builds).map_err(|error| io("Could not create the build folder", error))?;
     let (mut entry, folder) = job.step(|_| {
@@ -290,7 +319,7 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
     let entry = entry;
     let local_slug = format!("{}{}", if prefix.is_empty() { "" } else { "review-" }, device::safe_name(&entry.slug)?);
     let built = builds.join(format!("{local_slug}.zip"));
-    let result = run(env, adb, request, job, &entry, &folder, &built, &local_slug);
+    let result = run(env, dest, request, job, &entry, &folder, &built, &local_slug);
     if result.as_ref().is_err_and(|error| error.code == "cancelled") {
         // A cancelled send leaves no half-made level behind on this computer. (On the headset: `Adb::push_watched`.)
         let _ = std::fs::remove_file(&built);
@@ -299,7 +328,7 @@ pub fn install(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job) -
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &LevelEntry, folder: &Path, built: &Path, local_slug: &str) -> Result<Installed> {
+fn run(env: &Env, dest: Dest, request: &Request, job: &mut Job, entry: &LevelEntry, folder: &Path, built: &Path, local_slug: &str) -> Result<Installed> {
     let prefix = if request.review.is_some() { REVIEW_PREFIX } else { "" };
     let (_, level_zip) = share::load_manifest(folder)?;
     let names = sequences::needed(&level_zip)?;
@@ -338,7 +367,10 @@ fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &L
         let detail = format!("{}.", size_text(report_bytes(built)));
         done(report, detail)
     };
-    let Some(adb) = adb.filter(|_| !request.serial.is_empty()) else {
+    if let Dest::Steam(system, kit) = dest {
+        return run_steam(env, system, kit, request, job, entry, built, local_slug, &names, &song, &compare, &build);
+    }
+    let Dest::Quest(adb) = dest else {
         let cache = job.step(|job| read_sequences(None, job))?;
         let (file, origin) = job.step(|job| song(job))?;
         let matched = job.step(|job| compare(&cache, &file, origin, job))?;
@@ -349,7 +381,7 @@ fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &L
             done((), target.display().to_string())
         })?;
         return Ok(Installed { title: entry.title.clone(), audio, remote: String::new(), saved: target.to_string_lossy().to_string(),
-                              message: "Saved. Copy it to CustomLevels/zip on the headset yourself.".into(), song_origin: origin.into() });
+                              message: "Saved. Copy it to CustomLevels/zip on the headset yourself.".into(), song_origin: origin.into(), target: String::new(), note: String::new() });
     };
 
     let remote_name = device::remote_zip_name(local_slug);
@@ -451,7 +483,118 @@ fn run(env: &Env, adb: Option<&Adb>, request: &Request, job: &mut Job, entry: &L
     } else {
         "Installed. Start Pistol Whip on the headset (quit it first if it is open): the level is under Remixes > Local.".to_string()
     };
-    Ok(Installed { title: entry.title.clone(), audio, remote, saved: String::new(), message, song_origin: origin.into() })
+    Ok(Installed { title: entry.title.clone(), audio, remote, saved: String::new(), message, song_origin: origin.into(), target: "quest".into(), note: String::new() })
+}
+
+type SongStep<'a> = dyn Fn(&Job) -> Result<crate::jobs::StepResult<(PathBuf, &'static str)>> + 'a;
+type CompareStep<'a> = dyn Fn(&sequences::Cache, &Path, &str, &Job) -> Result<crate::jobs::StepResult<share::Matched>> + 'a;
+type BuildStep<'a> = dyn Fn(share::Matched, &sequences::Cache, &Path, &str, &Job) -> Result<crate::jobs::StepResult<AudioReport>> + 'a;
+
+/// A level installed on the Steam copy of the game: checked against Gunkata on the game, built as for a headset,
+/// copied into the game's levels folder and checked there. Pistol Whip is never closed by the app: it imports the
+/// level the next time it starts.
+#[allow(clippy::too_many_arguments)]
+fn run_steam(env: &Env, system: &dyn crate::steam::System, kit: &dyn crate::steam::Kit, request: &Request, job: &mut Job, entry: &LevelEntry, built: &Path,
+             local_slug: &str, names: &[String], song: &SongStep, compare: &CompareStep, build: &BuildStep) -> Result<Installed> {
+    use crate::steam;
+    let remote_name = device::remote_zip_name(local_slug);
+    let former = device::former_zip_name(&entry.title);
+    let same = |name: &str, location: &str| {
+        let folder_of = |zip: &str| zip.trim_end_matches(".zip").to_string();
+        [&remote_name, &former].iter().any(|zip| (location == "zip" && name.eq_ignore_ascii_case(zip)) || (location == "mix" && name.eq_ignore_ascii_case(&folder_of(zip))))
+    };
+    let mine = packs::needed(&entry.packs);
+    let own_key = packs::level_key(&remote_name);
+    let plan = job.step(|_| {
+        let status = steam::status(env, system, kit)?;
+        if !status.found {
+            return Err(err("steam_not_found", status.message.clone(), status.hint.clone()));
+        }
+        if ["not_eligible", "steam_busy", "wrong_version", "unknown", "files_missing"].contains(&status.state.as_str()) {
+            return Err(err(&status.state, status.message.clone(), status.hint.clone()));
+        }
+        if !mine.is_empty() && !env.remote.packs_enabled() {
+            return Err(packs::switched_off());
+        }
+        let file = status.game_file();
+        let mut plan = None;
+        if !request.ignore_requirements && (!entry.requires.is_empty() || !mine.is_empty()) {
+            let missing = modkit::missing_features(&packs::beyond(&entry.requires, &mine), &file);
+            if file.kind != "patched" || !missing.is_empty() {
+                return Err(steam::not_ready(&status, &missing));
+            }
+            if !mine.is_empty() {
+                let present: Vec<String> = steam::list_levels(system)?.iter().map(|level| packs::level_key(&level.name)).collect();
+                let records = packs::reconcile_at(&env.data, steam::RECORD_KEY, &present)?;
+                packs::clash(&mine, &entry.title, &records, &own_key)?;
+                if !mine.iter().all(|pack| file.has_pack(&pack.sha256)) {
+                    if !request.allow_rebuild {
+                        return Err(steam::needs_rebuild(&mine));
+                    }
+                    plan = Some((records, file));
+                }
+            }
+        }
+        let existing: Vec<device::InstalledLevel> = steam::list_levels(system)?.into_iter().filter(|level| same(&level.name, &level.location)).collect();
+        if !existing.is_empty() && !request.replace_existing && request.review.is_none() {
+            return Err(err("already_installed", format!("\"{}\" is already in your game.", entry.title), "Choose \"Replace\" to remove the old copy and install this one."));
+        }
+        for level in &existing {
+            steam::remove_level(system, &level.name, &level.location)?;
+        }
+        done(plan, format!("Pistol Whip {} on Steam{}", steam::GAME_VERSION, if existing.is_empty() { "." } else { ". The old copy was removed." }))
+    })?;
+    if request.allow_rebuild {
+        job.step(|job| {
+            let Some((records, file)) = &plan else { return skipped((), "Your game already has them.") };
+            if system.game_running() {
+                return Err(err("game_running", "Pistol Whip is running.", "Close Pistol Whip, then press \"Close Pistol Whip and try again\". Gunkata never closes the game itself. Nothing was changed."));
+            }
+            let source = match &request.review {
+                Some(review) => library::Source::Folder(review.clone()),
+                None => library::parse_source(env.library_source())?,
+            };
+            for pack in &mine {
+                job.note(&format!("Getting {}", pack.label()));
+                packs::fetch(env, &source, pack)?;
+            }
+            let extra = packs::wanted(env, records, &mine, &own_key, &file.packs, true)?;
+            let install = steam::locate(env, system)?.ok_or_else(|| err("steam_not_found", "Pistol Whip was not found in your Steam libraries.", ""))?;
+            steam::apply(env, kit, &install, job, &extra)?;
+            done((), format!("Added: {}.", mine.iter().map(packs::PackRef::label).collect::<Vec<_>>().join(", ")))
+        })?;
+    }
+    let cache = job.step(|job| {
+        let (cache, detail, already) = steam::ensure_sequences(env, system, kit, names, job)?;
+        if already { skipped(cache, detail) } else { done(cache, detail) }
+    })?;
+    let (file, origin) = job.step(|job| song(job))?;
+    let matched = job.step(|job| compare(&cache, &file, origin, job))?;
+    let audio = job.step(|job| build(matched, &cache, &file, origin, job))?;
+    let wanted = crate::hashing::sha256_file(built)?;
+    let remote = job.step(|job| {
+        let copied = steam::copy_level(system, built, &remote_name, &wanted, job)?;
+        done(copied, format!("Copied as {remote_name}."))
+    })?;
+    job.step(|_| {
+        if crate::hashing::sha256_file(&remote)? != wanted {
+            let _ = std::fs::remove_file(&remote);
+            return Err(err("hash_mismatch", "The copy in the game's levels folder is damaged.", "Install the level again."));
+        }
+        done((), format!("sha256 {wanted} in the levels folder."))
+    })?;
+    packs::remember_at(&env.data, steam::RECORD_KEY, &remote_name, packs::LevelRecord { slug: entry.slug.clone(), title: entry.title.clone(), packs: mine.clone(), needs_pack: false })?;
+    let mut record = steam::load_record(&env.data);
+    let first = !record.first_level_sent;
+    if first {
+        record.first_level_sent = true;
+        let _ = steam::save_record(&env.data, &record);
+    }
+    let running = system.game_running();
+    let message = format!("Installed. {} The level is under Remixes > Local.",
+                          if running { "Pistol Whip is running: quit it and start it again from Steam, so it finds the new level." } else { "Start Pistol Whip from Steam." });
+    Ok(Installed { title: entry.title.clone(), audio, remote: remote.to_string_lossy().to_string(), saved: String::new(), message, song_origin: origin.into(),
+                   target: "steam".into(), note: if first { steam::MODIO_NOTE.into() } else { String::new() } })
 }
 
 fn report_bytes(file: &Path) -> u64 {

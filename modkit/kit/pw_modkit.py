@@ -119,7 +119,7 @@ def import_packs():
 
 
 def import_gun():
-    """pw_gun.py (same folder) owns the gun-case entry code (--gun-entry); same arrangement as import_marine."""
+    """pw_gun.py (same folder) owns the gun-case entries (--gun-entry, --gun-case); same arrangement as import_marine."""
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path: sys.path.insert(0, here)
     sys.modules.setdefault('pw_modkit', sys.modules[__name__])
@@ -769,19 +769,29 @@ class LooseData:
         import UnityPy
         self.files, self.envs, self.sources = {}, [], {}
         data_dir = P.container('data_folder')
+        overlays = [o for o in (overlay if isinstance(overlay, (list, tuple)) else [overlay]) if o]    # later ones win
         for name in P.container('data', 'files'):
             rel = '%s/%s' % (data_dir, name); path = os.path.join(game_dir, data_dir, name)
-            if overlay and os.path.isfile(os.path.join(overlay, data_dir, name)): path = os.path.join(overlay, data_dir, name)
+            for o in overlays:
+                if os.path.isfile(os.path.join(o, data_dir, name)): path = os.path.join(o, data_dir, name)
             env = UnityPy.load(path); f = env.file; assert hasattr(f, 'objects') and f.name == name, (name, 'is not a serialized file')
             f.parent = self; self.files[name] = f; self.envs.append(env); self.sources[rel] = path
 
 
-def loose_originals(game_dir):
-    """Every file the description lists has the recorded sha256: the folder holds the original files of this build.
+def original_path(game_dir, rel, originals=None):
+    """where the original of `rel` is read from: the saved original in `originals` (the files folder of a backup, for a
+    game folder that holds a Gunkata build) when it is there, else the game folder."""
+    saved = os.path.join(originals, *rel.split('/')) if originals else None
+    return saved if saved and os.path.isfile(saved) else os.path.join(game_dir, *rel.split('/'))
+
+
+def loose_originals(game_dir, originals=None):
+    """Every file the description lists has the recorded sha256: the folder (with the saved originals in `originals`
+    standing in for the files a patch replaced) holds the original files of this build.
     -> {relative path: (sha256, bytes)}"""
     out = {}
     for rel, want in sorted(P.container('files').items()):
-        path = os.path.join(game_dir, *rel.split('/')); assert os.path.isfile(path), '%s is missing from the game folder' % rel
+        path = original_path(game_dir, rel, originals); assert os.path.isfile(path), '%s is missing from the game folder' % rel
         got = sha256(path)
         assert got == want['sha256'], '%s is not the original file of %s (sha256 %s)' % (rel, P.id, got)
         out[rel] = (got, os.path.getsize(path))
@@ -801,10 +811,11 @@ def cmd_build_loose(a):
     import json
     game, out = os.path.abspath(a.obb), os.path.abspath(a.out)
     assert os.path.isdir(game), '%s is not a folder' % game
-    _outside(game, out)
+    _outside(game, out); originals = getattr(a, 'originals', None)
+    if originals: _outside(originals, out)
     pm = import_meshpatch(a.meshpatch); os.makedirs(out, exist_ok=True)
-    before = loose_originals(game)
-    bf = LooseData(game)
+    before = loose_originals(game, originals)
+    bf = LooseData(game, overlay=originals)
     found = platforms.crosscheck(P, bf.files)
     print('build description %s: %d objects found by name, %d through their GameObject, %d told apart by id only, '
           '%d in a file that is not opened; %d script classes; all agree with the recorded ids'
@@ -820,8 +831,8 @@ def cmd_build_loose(a):
         with open(path, 'wb') as fh: fh.write(data)
         print('saved %s  %d bytes  %.1fs' % (rel, len(data), time.time() - t)); written[rel] = path
     if not a.no_sound:
-        with open(os.path.join(game, *BANK_NAME.split('/')), 'rb') as fh: bank = fh.read()
-        if a.gun_entry: nb = import_gun().add_pistol_sound_set(bank, bolter_media(bank))
+        with open(original_path(game, BANK_NAME, originals), 'rb') as fh: bank = fh.read()
+        if build_guns(a): nb = import_gun().add_pistol_sound_sets(bank, build_guns(a))
         else: nb = patch_bank(bank, None)
         path = os.path.join(out, *BANK_NAME.split('/')); os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'wb') as fh: fh.write(nb)
@@ -834,7 +845,7 @@ def cmd_build_loose(a):
         json.dump(manifest, fh, indent=1, sort_keys=True); fh.write('\n')
     for rel, entry in manifest['files'].items():
         print('changed %s: %d -> %d bytes, sha256 %s' % (rel, entry['before']['bytes'], entry['after']['bytes'], entry['after']['sha256']))
-    after = loose_originals(game); assert after == before, 'a file of the game folder changed while building'
+    after = loose_originals(game, originals); assert after == before, 'a file of the game folder changed while building'
     print('built', out, '(%d files; the game folder was only read)' % len(written))
     return ledger
 
@@ -842,8 +853,8 @@ def cmd_build_loose(a):
 def open_loose_pair(a):
     """verify, loose files: the manifest against both folders. -> (A, B, bank_old, bank_new)"""
     import json
-    game, out = os.path.abspath(a.obb), os.path.abspath(a.out); _outside(game, out)
-    before = loose_originals(game)
+    game, out = os.path.abspath(a.obb), os.path.abspath(a.out); _outside(game, out); originals = getattr(a, 'originals', None)
+    before = loose_originals(game, originals)
     with open(os.path.join(out, MANIFEST_NAME), encoding='utf-8') as fh: manifest = json.load(fh)
     assert manifest.get('build') == P.id, ('the manifest is of another build', manifest.get('build'))
     have = sorted(os.path.relpath(os.path.join(d, n), out).replace(os.sep, '/') for d, _, ns in os.walk(out) for n in ns)
@@ -859,9 +870,9 @@ def open_loose_pair(a):
           % (len(manifest['files']), ', '.join(sorted(manifest['files']))))
     bank_old = bank_new = None
     if BANK_NAME in manifest['files']:
-        with open(os.path.join(game, *BANK_NAME.split('/')), 'rb') as fh: bank_old = fh.read()
+        with open(original_path(game, BANK_NAME, originals), 'rb') as fh: bank_old = fh.read()
         with open(os.path.join(out, *BANK_NAME.split('/')), 'rb') as fh: bank_new = fh.read()
-    return LooseData(game), LooseData(game, overlay=out), bank_old, bank_new
+    return LooseData(game, overlay=originals), LooseData(game, overlay=[originals, out]), bank_old, bank_new
 
 
 # ------------------------------------------------------------------ build
@@ -877,12 +888,21 @@ def apply_boltgun(pm, bf, data_path, obj):
         pm.load, pm.save = keep
 
 
+def build_guns(a):
+    """the kit guns a build puts into the gun case (pw_gun.GUNS): none (the boltgun replaces the default pistol),
+    the Boltgun alone (--gun-entry) or all of them (--gun-case)."""
+    entry, case = bool(getattr(a, 'gun_entry', False)), bool(getattr(a, 'gun_case', False))
+    return import_gun().guns_for(entry, case) if entry or case else []
+
+
 def apply_steps(pm, bf, data, a, packs):
     """everything the kit puts into the opened bundle, in its one order: the base steps (boltgun mesh on the pistol,
-    obstacle set "Hidden", Flat and Paint prop materials), then the asset packs, then the optional gun entry.
+    obstacle set "Hidden", Flat and Paint prop materials), then the asset packs, then the guns of the gun case, if
+    the build has any (then the default pistol keeps its own mesh).
     -> (blocks = [(label, first pathID, last pathID)], ledger of pw_packs.apply)"""
-    assert not (a.gun_entry and a.no_boltgun), '--gun-entry is the boltgun as its own gun; drop --no-boltgun'
-    if not a.no_boltgun and not a.gun_entry: apply_boltgun(pm, bf, data, a.boltgun)
+    guns = build_guns(a)
+    assert not (guns and a.no_boltgun), 'a gun-case build has the boltgun as its own gun; drop --no-boltgun'
+    if not a.no_boltgun and not guns: apply_boltgun(pm, bf, data, a.boltgun)
     # every step below appends objects to sharedassets1 at max(pathID) + 1 as it stands when the step runs, so the
     # steps cannot collide in any order; this is asserted per step (one contiguous block above everything before it)
     sa1 = bf.files[SA1]; blocks = []; ledger = []
@@ -899,9 +919,9 @@ def apply_steps(pm, bf, data, a, packs):
     if packs:                                                # enemy sets with their shots and deaths, prop materials: all pack data
         step('packs %s' % ', '.join(sorted(p.id for p in packs)), lambda bf: ledger.extend(import_packs().apply(bf, packs)))
         assert (blocks[-1][1], blocks[-1][2]) == (min(l[2] for l in ledger), max(l[3] for l in ledger))
-    if a.gun_entry:                                          # Boltgun as its own gun-case entry; Glock and SFX_01 stay stock
+    for gun in guns:                                         # each as its own gun-case entry; Glock and SFX_01 stay stock
         G = import_gun()
-        step('gun entry Boltgun', lambda bf: G.add_gun_entry(bf, obj=a.boltgun, sound_state=None if a.no_sound else 'SFX_07'))
+        step('gun entry %s' % gun['name'], lambda bf, gun=gun: G.add_gun_entry(bf, obj=a.boltgun, gun=gun, sound=not a.no_sound))
     return blocks, ledger
 
 
@@ -932,7 +952,7 @@ def cmd_build(a):
     if not a.no_sound:
         with zipfile.ZipFile(a.obb) as z: bank = z.read(BANK_NAME)
         new_bank = os.path.join(a.work, 'new', 'Global.bnk')
-        if a.gun_entry: nb = import_gun().add_pistol_sound_set(bank, bolter_media(bank))
+        if build_guns(a): nb = import_gun().add_pistol_sound_sets(bank, build_guns(a))
         else: nb = patch_bank(bank, os.path.join(a.work, 'bolter_wav'))
         with open(new_bank, 'wb') as f: f.write(nb)
         repl[BANK_NAME] = new_bank
@@ -1039,14 +1059,15 @@ def cmd_verify(a):
     hit = pack_dbs & {(SA1, pid) for pid, _ in changed.get(SA1, [])}
     assert hit == (pack_dbs if PX.has_enemy_sets(packs) else set()), ('EnemyDB / RagdollDB changed, or did not, against the pack list', hit)
     allowed |= hit
-    G = import_gun(); has_gun = G.has_gun_entry(B)
-    if has_gun:                                              # --gun-entry: Glock mesh and every renderer stay stock
+    G = import_gun(); guns = G.guns_in(B); has_gun = bool(guns)
+    assert guns in ([], G.GUNS[:1], G.GUNS), ('not a set of guns the kit builds', [g['name'] for g in guns])
+    if has_gun:                                              # --gun-entry / --gun-case: Glock mesh and every renderer stay stock
         allowed.discard((SA1, BOLT_MESH))
         gun_ids, gun_changed = G.verify_gun_entry(A, B, set(added[SA1])); allowed |= set(gun_changed)
         assert not any(tn == 'SkinnedMeshRenderer' for l in changed.values() for _, tn in l), 'a stock renderer changed'
     else:
         gun_ids = set()
-    if bank_new and has_gun: G.verify_pistol_sound_set(bank_old, bank_new, bolter_media(bank_old))
+    if bank_new and has_gun: G.verify_pistol_sound_sets(bank_old, bank_new, guns)
     elif bank_new: verify_bank(bank_old, bank_new)
     else: print('bank: Global.bnk is the stock file (built with --no-sound)')
     for fn, lst in changed.items():
@@ -1161,16 +1182,17 @@ def cmd_verify(a):
     boltgun = A.files[SA1].objects[BOLT_MESH].get_raw_data() != f.objects[BOLT_MESH].get_raw_data()
     assert not (has_gun and boltgun), 'a gun-entry build must leave the stock pistol mesh alone'
     sound = has_gun and A.files[SA1].objects[G.GUN_PARAMS].get_raw_data() != f.objects[G.GUN_PARAMS].get_raw_data()
-    env, E = (None, LooseData(os.path.abspath(a.obb))) if CONTAINER == 'loose-files' else pm.load(od)
+    env, E = (None, LooseData(os.path.abspath(a.obb), overlay=getattr(a, 'originals', None))) if CONTAINER == 'loose-files' else pm.load(od)
     with contextlib.redirect_stdout(io.StringIO()):
-        blocks, ledger = apply_steps(pm, E, od, argparse.Namespace(no_boltgun=not boltgun and not has_gun, gun_entry=has_gun, no_sound=not sound,
+        blocks, ledger = apply_steps(pm, E, od, argparse.Namespace(no_boltgun=not boltgun and not has_gun, gun_entry=guns == G.GUNS[:1],
+                                                                    gun_case=len(guns) > 1, no_sound=not sound,
                                                                     boltgun=os.path.join(home, 'boltgun.obj')), packs)
     exp = F._snapshot(E)
     got = {(fn, pid): F._digest(o.get_raw_data()) for fn, fl in B.files.items() if hasattr(fl, 'objects') for pid, o in fl.objects.items()}
     assert set(got) == set(exp), ('object lists differ from the rebuild', len(got), len(exp))
     bad = [k for k in exp if exp[k] != got[k]]; assert not bad, ('reloaded objects differ from the rebuild', bad[:8])
     print('reload: all %d objects of the produced data.unity3d equal an independent rebuild (original -> kit -> packs%s), byte for byte'
-          % (len(got), ' -> gun entry' if has_gun else ''))
+          % (len(got), ' -> gun case: %s' % ', '.join(g['name'] for g in guns) if has_gun else ''))
     del E, env
     # --- the packs (checks owned by pw_packs), then: every added object belongs to exactly one step or pack
     owned = PX.verify(A, B, new_ids, packs, ledger)
@@ -1182,10 +1204,14 @@ def cmd_verify(a):
         except ImportError:
             print('deep check: skipped, the model code (kit/pinned_models) is not here')
         else:
-            marine_ids = M.verify_marine_set(A, B, new_ids, fx=F.Allowance()); fx_ids = F.verify_fx(A, B, new_ids)
-            assert marine_ids | fx_ids == set().union(*owned.values()) and not marine_ids & fx_ids, 'the pack objects are not the ones the model code accounts for'
-            print('deep check: the %d pack objects are exactly what the kit\'s model code generates (pw_marine / pw_fx checks passed)' % len(marine_ids | fx_ids))
-    parts = [('Hidden', hidden_ids), ('materials', mat_ids)] + [('pack ' + k, v) for k, v in sorted(owned.items())] + [('gun entry', gun_ids)]
+            others = any(not p.id.startswith('gunkata.') for p in packs)
+            marine_ids = M.verify_marine_set(A, B, new_ids, fx=F.Allowance(), others=others); fx_ids = F.verify_fx(A, B, new_ids, others=others)
+            own = set().union(*(v for k, v in owned.items() if k.startswith('gunkata.')))      # the kit's own packs (reserved ids)
+            assert marine_ids | fx_ids == own and not marine_ids & fx_ids, 'the pack objects are not the ones the model code accounts for'
+            others = sorted(k for k in owned if not k.startswith('gunkata.'))
+            print('deep check: the %d objects of the kit\'s own packs are exactly what the kit\'s model code generates (pw_marine / pw_fx checks passed)%s'
+                  % (len(marine_ids | fx_ids), '; other packs (%s) checked by the pack checks above' % ', '.join(others) if others else ''))
+    parts = [('Hidden', hidden_ids), ('materials', mat_ids)] + [('pack ' + k, v) for k, v in sorted(owned.items())] + [('gun case', gun_ids)]
     union = set().union(*(v for _, v in parts))
     assert sum(len(v) for _, v in parts) == len(union), 'steps share pathIDs'
     assert union == new_ids, ('added objects not accounted for', sorted(new_ids - union)[:8])

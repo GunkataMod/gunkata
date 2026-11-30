@@ -1,31 +1,290 @@
 {
  "note": "sha256 of main.2105.com.cloudheadgames.pistolwhip.obb for the files the mod kit and the app recognise without being told. Only hashes: no game data. A build made on a player's computer is described by the JSON the patcher writes beside it, so it does not need to be listed here.",
  "supported_game_version": "1.6.0.2",
- "reference_builds": {"note": "What this kit's source builds from the original file, and the digest of kit/pinned_models/ they were built from. modkit/test_cli.py checks both.",
+ "reference_builds": {
+  "note": "What this kit's source builds from the original file, and the digest of kit/pinned_models/ they were built from. modkit/test_cli.py and modkit/test_guns.py check them. Since kit 0.9.0 the default is the gun case: the default pistol stock, the Boltgun and the Magnum at the end of the pistols in the gun case.",
   "pinned_models_sha256": "1807ccdadc9bba68d39f65fe4b8aaa6fc632c1cc250b9037ed3284a221962e21",
-  "default": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
-  "gun_entry": "8f0d0db79edaef1b9f5d6ec483c5005eafa830d5b5c83dba9839a001b6481370",
-  "by_packs": {"note": "A build is the base kit plus a set of asset packs (docs/packs.md). What this kit's source builds from the original file for these sets of pack ids, without --gun-entry. \"\" is the base alone; the default build is the two built-in packs. Only the default has been played in a headset.",
-   "": "9c055f66f2629de83ccba2752e23d2e04f374ed86050b7138eb9f78803527643",
-   "gunkata.marines": "4c96bf2e02f2327777bc2f701aa7e2d72914e22c727310d8d4a05f0df8aea8cb",
-   "gunkata.programs": "e970d7eebdb94d5f2e2cba193f2473180f5eb2eae5db1d3e0d1fd342895ab297",
-   "gunkata.marines gunkata.programs": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
-   "example.sentinels": "14f914cdbf67e20fe929c7a97be3ca3ec3f21d86cfc10dda1d9fc32da44b586f",
-   "gunkata.marines example.sentinels": "f521238c8e40af697c8a5e7b443d9ed3984cfbf5b38690f0115d7efda476a15a",
-   "gunkata.marines gunkata.programs example.sentinels": "15e6af372dac903941261a4fa9a0b5f5655fdfc6a773e06f2f7e564067bda868"}},
+  "default": "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1",
+  "default_status": "desktop-verified",
+  "default_note": "desktop-verified, not played: built twice to the same bytes and passes verify with the deep check. The gun case, its icons and both guns' sounds have not been seen or heard in a headset.",
+  "by_packs": {
+   "note": "The default build (the gun case) for these sets of pack ids. \"\" is the base alone; the default is the two built-in packs. All desktop-verified, none played.",
+   "": "55d43944058ff9589537255874c80bae9041e39a2171ed955730b23f9aa7f907",
+   "gunkata.marines": "17d37a0934e128e632e5ca37cedca4f002c79dc2de2da199743c644e4c16bda3",
+   "gunkata.programs": "027600a80cc74d15e6645c8077be1b6326d483a96de7dfd7d09c16bc1a14fc25",
+   "gunkata.marines gunkata.programs": "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1",
+   "example.sentinels": "3814358891122ca78e9d3eb94942dbb998d26d541aa871ca0c53f9608c0f1ee4",
+   "gunkata.marines gunkata.programs example.sentinels": "0c07f744066dc67e417b627ddcffd9de128f76adcdd2965c66c06092fb2d6513",
+   "gunkata.marines gunkata.programs ringassault.covenant": "a3fb24c6fea6bbb09ec86e79cf0c0e4c7e3d4230d836a50b962286aff6f21852"
+  },
+  "legacy_pistol_swap": {
+   "note": "--legacy-pistol-swap: what every kit before 0.9.0 built by default (the boltgun mesh and the bolter shot on the default pistol), reproduced byte for byte by this kit. These are the builds players may have installed; status calls them older builds (older: true) and the app offers the update.",
+   "default": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
+   "by_packs": {
+    "": "9c055f66f2629de83ccba2752e23d2e04f374ed86050b7138eb9f78803527643",
+    "gunkata.marines": "4c96bf2e02f2327777bc2f701aa7e2d72914e22c727310d8d4a05f0df8aea8cb",
+    "gunkata.programs": "e970d7eebdb94d5f2e2cba193f2473180f5eb2eae5db1d3e0d1fd342895ab297",
+    "gunkata.marines gunkata.programs": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
+    "example.sentinels": "14f914cdbf67e20fe929c7a97be3ca3ec3f21d86cfc10dda1d9fc32da44b586f",
+    "gunkata.marines example.sentinels": "f521238c8e40af697c8a5e7b443d9ed3984cfbf5b38690f0115d7efda476a15a",
+    "gunkata.marines gunkata.programs example.sentinels": "15e6af372dac903941261a4fa9a0b5f5655fdfc6a773e06f2f7e564067bda868",
+    "gunkata.marines gunkata.programs ringassault.covenant": "dee9fbe7912e1293b0ba3e785cf69537f0df51988317986f401795a7803750d4",
+    "gunkata.marines gunkata.programs example.sentinel-squad": "34d30681ba55dabec2fb14ebb73889fde5a9c15bceb56173d0979c5e7352f65c"
+   },
+   "reproduced_with_0_9_0": [
+    "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
+    "dee9fbe7912e1293b0ba3e785cf69537f0df51988317986f401795a7803750d4",
+    "15e6af372dac903941261a4fa9a0b5f5655fdfc6a773e06f2f7e564067bda868",
+    "34d30681ba55dabec2fb14ebb73889fde5a9c15bceb56173d0979c5e7352f65c"
+   ]
+  },
+  "retired": {
+   "note": "0.8 test builds of the gun case, never released as a default. --gun-entry and --gun-case are accepted by 0.9.0 and build the new default; these hashes are recognised (status) but no longer reproduced.",
+   "gun_entry": "8f0d0db79edaef1b9f5d6ec483c5005eafa830d5b5c83dba9839a001b6481370",
+   "gun_case": "2294c3fd007b8ffb69b0381b761cf7e6d64b0d825ebdc30fcf9e2e6b00e53ed1"
+  }
+ },
  "builtin_packs_note": "The kit's own asset packs (modkit/packs/), by the sha256 of their pack.json. A pack with one of these hashes may use the reserved names (ids under gunkata., the sets Marines and Programs) and layout ranks; modkit/tools/export_packs.py writes them.",
  "builtin_packs": [
-  {"id": "gunkata.marines", "version": "1.0.0", "sha256": "7ad54a48eb664efe6b6e15753355716ee9774b931cd4656b8f4feca7a58d0466", "folder": "marines"},
-  {"id": "gunkata.programs", "version": "1.0.0", "sha256": "2cdc7cfdfe26657840a679b20225ae0418ede18a0eeec45c565c4d00b8f2cc25", "folder": "programs"}],
- "kit_features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"],
+  {
+   "id": "gunkata.marines",
+   "version": "1.0.0",
+   "sha256": "7ad54a48eb664efe6b6e15753355716ee9774b931cd4656b8f4feca7a58d0466",
+   "folder": "marines"
+  },
+  {
+   "id": "gunkata.programs",
+   "version": "1.0.0",
+   "sha256": "2cdc7cfdfe26657840a679b20225ae0418ede18a0eeec45c565c4d00b8f2cc25",
+   "folder": "programs"
+  }
+ ],
+ "kit_features": [
+  "obstacleSet:Hidden",
+  "materials:Flat",
+  "materials:Paint",
+  "enemySet:Marines",
+  "enemySet:Programs"
+ ],
  "files": [
-  {"sha256": "a82f1951e17e89929762d781673158a106d26b1436929284a360ebb3c9ea2a46", "kind": "original", "game_version": "1.6.0.2", "label": "Original game file", "features": []},
-  {"sha256": "446756675755d580e6ab05094da234cc371963b7dfc5f65216766909bb29dff7", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit, first build", "features": ["obstacleSet:Hidden", "materials:Flat"]},
-  {"sha256": "9af1f1d99f0fbb717539b2ecf8f69f6348c54c7439afb7248fa2264667e97188", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with paints", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint"]},
-  {"sha256": "89d41fe1e5889c14290c0489f2226ab25389748dabb23b86e533a6b0958fb755", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with enemy sets", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
-  {"sha256": "b209bc75e84a2f528dd10860c592e837aa53d84c6130db00e491a78183e68ab8", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with enemy sets and the Boltgun entry", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
-  {"sha256": "47a8fd023ce79797bd958a9c80137197e8165b4d817614e6b9dd80915d177590", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with enemy sets and effects", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
-  {"sha256": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with complete enemy sets and effects", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]},
-  {"sha256": "8f0d0db79edaef1b9f5d6ec483c5005eafa830d5b5c83dba9839a001b6481370", "kind": "patched", "game_version": "1.6.0.2", "label": "Mod kit with complete enemy sets, effects and the Boltgun entry", "features": ["obstacleSet:Hidden", "materials:Flat", "materials:Paint", "enemySet:Marines", "enemySet:Programs"]}
+  {
+   "sha256": "a82f1951e17e89929762d781673158a106d26b1436929284a360ebb3c9ea2a46",
+   "kind": "original",
+   "game_version": "1.6.0.2",
+   "label": "Original game file",
+   "features": []
+  },
+  {
+   "sha256": "446756675755d580e6ab05094da234cc371963b7dfc5f65216766909bb29dff7",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit, first build",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat"
+   ],
+   "kit_version": "0.6.0",
+   "gun_layout": "pistol-swap"
+  },
+  {
+   "sha256": "9af1f1d99f0fbb717539b2ecf8f69f6348c54c7439afb7248fa2264667e97188",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit with paints",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint"
+   ],
+   "kit_version": "0.6.0",
+   "gun_layout": "pistol-swap"
+  },
+  {
+   "sha256": "89d41fe1e5889c14290c0489f2226ab25389748dabb23b86e533a6b0958fb755",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit with enemy sets",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.6.0",
+   "gun_layout": "pistol-swap"
+  },
+  {
+   "sha256": "b209bc75e84a2f528dd10860c592e837aa53d84c6130db00e491a78183e68ab8",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit with enemy sets and the Boltgun entry",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.6.0",
+   "gun_layout": "gun-entry"
+  },
+  {
+   "sha256": "47a8fd023ce79797bd958a9c80137197e8165b4d817614e6b9dd80915d177590",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit with enemy sets and effects",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.6.0",
+   "gun_layout": "pistol-swap"
+  },
+  {
+   "sha256": "57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit with complete enemy sets and effects (boltgun on the default pistol; the build played in a headset, 0.7.0 to 0.8.0)",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.7.0",
+   "gun_layout": "pistol-swap"
+  },
+  {
+   "sha256": "8f0d0db79edaef1b9f5d6ec483c5005eafa830d5b5c83dba9839a001b6481370",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit with complete enemy sets, effects and the Boltgun entry",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.7.0",
+   "gun_layout": "gun-entry"
+  },
+  {
+   "sha256": "2294c3fd007b8ffb69b0381b761cf7e6d64b0d825ebdc30fcf9e2e6b00e53ed1",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit 0.8.0 gun-case test build (Boltgun, Magnum): desktop-verified, not played",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.8.0",
+   "gun_layout": "gun-case"
+  },
+  {
+   "sha256": "dee9fbe7912e1293b0ba3e785cf69537f0df51988317986f401795a7803750d4",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit 0.8.0 with the Ring Assault level's Covenant pack (boltgun on the default pistol)",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs",
+    "enemySet:Covenant"
+   ],
+   "kit_version": "0.8.0",
+   "gun_layout": "pistol-swap",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs",
+    "ringassault.covenant"
+   ]
+  },
+  {
+   "sha256": "34d30681ba55dabec2fb14ebb73889fde5a9c15bceb56173d0979c5e7352f65c",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Mod kit 0.8.0 with the Sentinels test level's pack (boltgun on the default pistol)",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs",
+    "enemySet:Sentinels"
+   ],
+   "kit_version": "0.8.0",
+   "gun_layout": "pistol-swap",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs",
+    "example.sentinel-squad"
+   ]
+  },
+  {
+   "sha256": "d6332506ec0870f1c1e3947c41efd60973c600f29c0a4065fc7b18f72a5eb5b1",
+   "kind": "patched",
+   "game_version": "1.6.0.2",
+   "label": "Gunkata 0.9.0: complete enemy sets and effects, the stock pistol, and the Boltgun and Magnum in the gun case (desktop-verified, not played)",
+   "features": [
+    "obstacleSet:Hidden",
+    "materials:Flat",
+    "materials:Paint",
+    "enemySet:Marines",
+    "enemySet:Programs"
+   ],
+   "kit_version": "0.9.0",
+   "gun_layout": "gun-case",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs"
+   ],
+   "status": "desktop-verified"
+  }
+ ],
+ "folder_builds_note": "Gunkata builds of a game installed as a folder (PC), by the sha256 of each file they replace. status names a folder that holds one of these and has an intact backup as that build even without the installed record; patch may replace them.",
+ "folder_builds": [
+  {
+   "platform": "steam-windows-1.6.0.3",
+   "label": "Gunkata 0.9.0 default for Steam 1.6.0.3: the gun case (desktop-verified, not played)",
+   "kit_version": "0.9.0",
+   "gun_layout": "gun-case",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs"
+   ],
+   "status": "desktop-verified",
+   "files": {
+    "Pistol Whip_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows/English(US)/Global.bnk": "7a5f6aa5359dc13bedd54b0d6b433313cef435ef6cbaaf081320c476baf08cdf",
+    "Pistol Whip_Data/level1": "ecec0181325bce1b207532616198e5da8856cd12a0263912ba38183e34d8ab2b",
+    "Pistol Whip_Data/sharedassets1.assets": "e27e6cd03f7ed38a34c367290f76d728a5b8b092034aefde1f44643aa9339022"
+   }
+  },
+  {
+   "platform": "steam-windows-1.6.0.3",
+   "label": "Gunkata 0.8.0 default for Steam 1.6.0.3: boltgun on the default pistol (the files docs/steam.md asked testers to copy by hand)",
+   "kit_version": "0.8.0",
+   "gun_layout": "pistol-swap",
+   "packs": [
+    "gunkata.marines",
+    "gunkata.programs"
+   ],
+   "status": "desktop-verified",
+   "files": {
+    "Pistol Whip_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows/English(US)/Global.bnk": "8e7c2fa09633e1858a8a78ebbe0fc7ee32a4222780bfd48409f954a683a40a63",
+    "Pistol Whip_Data/level1": "48d8e35eb80eeb05e72f0c21707d742e45c184622c867768836f931b2f702c20",
+    "Pistol Whip_Data/sharedassets1.assets": "20e9db3c8f9c3b90b5634a6960a2e6ef7699452abf1195ae2516453070337a3e"
+   }
+  }
  ]
 }

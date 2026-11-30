@@ -1,5 +1,6 @@
 //! The Gunkata app without its window. Every function here can be driven from a test.
 pub mod adb;
+pub mod adbserver;
 pub mod audio;
 pub mod config;
 pub mod device;
@@ -19,7 +20,9 @@ pub mod remote;
 pub mod review;
 pub mod sequences;
 pub mod settings;
+pub mod steam;
 pub mod submit;
+pub mod target;
 pub mod tools;
 pub mod update;
 pub mod welcome;

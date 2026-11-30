@@ -183,8 +183,73 @@ pub fn search_dirs() -> Vec<PathBuf> {
 static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// Tell the core where the app's bundled files are. The window calls this once at start with Tauri's resource folder.
+/// On Windows Tauri gives that folder in its verbatim form (`\\?\C:\...`, from `canonicalize`); every bundled
+/// program's path is built on it, shown to the person and handed to child processes, so it is made plain here.
 pub fn set_resource_dir(dir: PathBuf) {
-    let _ = RESOURCES.set(dir);
+    let _ = RESOURCES.set(simplified(&dir));
+}
+
+/// A Windows path without the verbatim prefix, when the plain form means the same file: `\\?\C:\a\b` is
+/// `C:\a\b` and `\\?\UNC\server\share\a` is `\\server\share\a`. The verbatim form is what `canonicalize`
+/// returns there; it is correct, but it looks wrong to a person and some programs do not accept it (as an
+/// argument, or as their own location). It is kept where only it works: a path too long for the plain form, a
+/// name Windows reserves (`NUL`, `COM1`), a name ending in a dot or a space, or a `/` inside a name.
+pub fn simplified_text(path: &str) -> String {
+    let Some(rest) = path.strip_prefix(r"\\?\") else { return path.to_string() };
+    let bytes = rest.as_bytes();
+    let (plain, names) = if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\' {
+        (rest.to_string(), &rest[3..])
+    } else if let Some(share) = rest.strip_prefix("UNC\\").filter(|share| !share.is_empty() && !share.starts_with('\\')) {
+        (format!("\\\\{share}"), share)
+    } else {
+        return path.to_string();
+    };
+    let reserved = |name: &str| {
+        let stem = name.split('.').next().unwrap_or("").trim_end_matches(' ').to_ascii_uppercase();
+        matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+            || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
+    };
+    let literal = |name: &str| name.ends_with('.') || name.ends_with(' ') || name == "." || name == ".." || reserved(name)
+        || name.chars().any(|c| matches!(c, '/' | '<' | '>' | ':' | '"' | '|' | '?' | '*') || c.is_control());
+    // 260 is MAX_PATH with its terminator; a folder may be at most 248, so that a file name still fits.
+    if plain.encode_utf16().count() >= 248 || names.split('\\').filter(|name| !name.is_empty()).any(literal) {
+        return path.to_string();
+    }
+    plain
+}
+
+/// `simplified_text` for a path. Elsewhere than Windows a path is returned as it is.
+pub fn simplified(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        if let Some(text) = path.to_str() {
+            return PathBuf::from(simplified_text(text));
+        }
+    }
+    path.to_path_buf()
+}
+
+/// Where a window goes on a screen it must fit on. All in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fit {
+    /// The size of the window's contents.
+    pub width: u32,
+    pub height: u32,
+    /// The top left corner of the whole window, title bar and borders included.
+    pub x: i32,
+    pub y: i32,
+    /// The wanted size did not fit and was made smaller.
+    pub smaller: bool,
+}
+
+/// Fit a window whose contents should be `wanted` (width, height) and whose title bar and borders add `frame`
+/// into `work`, the part of a screen not taken by the taskbar or the Dock (x, y, width, height), and centre it
+/// there. A 1120 x 780 window does not fit a 1024 x 768 screen: it is made as large as the screen allows.
+pub fn fit_window(wanted: (u32, u32), frame: (u32, u32), work: (i32, i32, u32, u32)) -> Fit {
+    let (room_wide, room_high) = (work.2.saturating_sub(frame.0).max(1), work.3.saturating_sub(frame.1).max(1));
+    let (width, height) = (wanted.0.min(room_wide), wanted.1.min(room_high));
+    let centred = |start: i32, room: u32, used: u32| start + (room.saturating_sub(used) / 2) as i32;
+    Fit { width, height, x: centred(work.0, work.2, width + frame.0), y: centred(work.1, work.3, height + frame.1),
+          smaller: (width, height) != wanted }
 }
 
 /// Folders the files shipped inside the app may be in: `GUNKATA_RESOURCES`, what the window reported,
@@ -197,7 +262,7 @@ fn resource_dirs() -> Vec<PathBuf> {
     if let Some(dir) = RESOURCES.get() {
         dirs.push(dir.clone());
     }
-    if let Some(folder) = env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
+    if let Some(folder) = env::current_exe().ok().and_then(|exe| exe.parent().map(simplified)) {
         dirs.push(folder.join("../Resources"));            // macOS: Gunkata.app/Contents/MacOS/gunkata-app
         dirs.push(folder.join("../lib/Gunkata"));          // Linux packages: /usr/bin/gunkata-app
         dirs.push(folder.clone());                         // Windows: beside the program
@@ -296,4 +361,64 @@ pub fn open_external(target: &str) -> std::io::Result<()> {
         Command::new("xdg-open")
     };
     command.arg(target).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verbatim_path_is_shown_and_passed_on_plain() {
+        for (verbatim, plain) in [
+            (r"\\?\C:\Users\Ann\AppData\Local\Gunkata\platform-tools\adb.exe", r"C:\Users\Ann\AppData\Local\Gunkata\platform-tools\adb.exe"),
+            (r"\\?\d:\Program Files\Gunkata", r"d:\Program Files\Gunkata"),
+            (r"\\?\C:\", r"C:\"),
+            (r"\\?\UNC\server\share\Gunkata\adb.exe", r"\\server\share\Gunkata\adb.exe"),
+            (r"\\?\C:\Users\Ann.B\my.app\adb.exe", r"C:\Users\Ann.B\my.app\adb.exe"),
+        ] {
+            assert_eq!(simplified_text(verbatim), plain);
+            assert_eq!(simplified_text(plain), plain, "a plain path stays as it is");
+        }
+    }
+
+    #[test]
+    fn a_path_only_the_verbatim_form_can_name_is_kept() {
+        let long = format!(r"\\?\C:\{}\adb.exe", "a".repeat(250));
+        for kept in [r"\\?\C:\Users\nul\adb.exe", r"\\?\C:\Users\COM1.txt", r"\\?\C:\Users\Ann.\adb.exe", r"\\?\C:\Users\Ann \adb.exe",
+                     r"\\?\C:\Users\a/b\adb.exe", r"\\?\C:\Users\..\adb.exe", r"\\?\Volume{4c1b02c1-d990-11dc-99ae-806e6f6e6963}\adb.exe",
+                     r"\\?\UNC\", r"\\?\C:relative", r"\\.\COM1", long.as_str(), "/Applications/Gunkata.app/Contents/Resources", ""] {
+            assert_eq!(simplified_text(kept), kept);
+        }
+    }
+
+    #[test]
+    fn the_resource_folder_is_plain_on_windows_and_untouched_elsewhere() {
+        let given = Path::new(r"\\?\C:\Program Files\Gunkata");
+        let expected = if cfg!(windows) { r"C:\Program Files\Gunkata" } else { r"\\?\C:\Program Files\Gunkata" };
+        assert_eq!(simplified(given), PathBuf::from(expected));
+        #[cfg(windows)]
+        {
+            // What `canonicalize` gives for a real folder comes back as a path that names the same folder.
+            let folder = std::env::temp_dir().canonicalize().unwrap();
+            let plain = simplified(&folder);
+            assert!(!plain.to_string_lossy().starts_with(r"\\?\"), "{plain:?}");
+            assert_eq!(plain.canonicalize().unwrap(), folder);
+        }
+    }
+
+    #[test]
+    fn a_window_is_made_to_fit_a_small_screen() {
+        // 1024 x 768 with a 40 pixel taskbar; the title bar and borders add 16 x 39.
+        let fit = fit_window((1120, 780), (16, 39), (0, 0, 1024, 728));
+        assert_eq!(fit, Fit { width: 1008, height: 689, x: 0, y: 0, smaller: true });
+        // Room to spare: the wanted size, centred in the work area (which starts below a menu bar here).
+        let fit = fit_window((1120, 780), (0, 28), (0, 25, 1920, 1055));
+        assert_eq!(fit, Fit { width: 1120, height: 780, x: 400, y: 148, smaller: false });
+        // A second screen to the left has negative coordinates; only the height is short.
+        let fit = fit_window((1120, 780), (16, 39), (-1280, 0, 1280, 680));
+        assert_eq!((fit.width, fit.height, fit.x, fit.y, fit.smaller), (1120, 641, -1208, 0, true));
+        // A work area smaller than the frame is nonsense, and must not panic or give an empty window.
+        let fit = fit_window((1120, 780), (16, 39), (0, 0, 10, 10));
+        assert!(fit.width >= 1 && fit.height >= 1);
+    }
 }

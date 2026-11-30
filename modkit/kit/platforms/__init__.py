@@ -7,8 +7,8 @@ the sound bank is and where the game reads custom levels. The kit's modules take
 build (`active()`), so they name objects by symbol and never by number.
 
     quest_1_6_0_2.py       "quest-1.6.0.2", the one supported build: Meta Quest, game 1.6.0.2
-    steam_windows_1_6_0_3.py  "steam-windows-1.6.0.3": Windows (Steam), game 1.6.0.3. Desktop-verified: the kit builds and
-                           verifies patched files from it; nobody has played them. See docs/steam.md
+    steam_windows_1_6_0_3.py  "steam-windows-1.6.0.3": Windows (Steam), game 1.6.0.3. Supported (experimental): a game
+                           folder can be patched in place; seen to run in a Windows VM, not played in a headset. See docs/steam.md
 
 What a description holds about the game is identification, not content: hashes, ids, names, sizes, offsets.
 
@@ -21,6 +21,7 @@ tools/probe_game.py on it and tools/compare_probe.py on the report, which find t
 
 A description has a status:
     "supported"          built, verified and played. The only status that lets a game folder be patched in place.
+                         With "experimental": true beside it: run, but not yet played in a headset.
     "desktop-verified"   the kit builds from it and its own checks pass, into an output folder; not played.
     "stub" / "draft"     not usable: the kit refuses it.
 

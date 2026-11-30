@@ -1392,7 +1392,7 @@ def cmd_verify(a):
     print('VERIFY OK  (%.0fs)  sha256 %s' % (time.time() - t0, K.sha256(a.out)))
 
 
-def verify_marine_set(A, B, new_ids, pm=None, fx=None):
+def verify_marine_set(A, B, new_ids, pm=None, fx=None, others=False):
     """the checks of this module, shared with pw_modkit.py verify. A / B = the original and the produced bundle
     (UnityPy BundleFile), new_ids = every pathID that B's sharedassets1 has and A's does not (other steps may have
     added objects too). Nothing here assumes a fixed pathID for a new object: everything is reached from the new
@@ -1404,7 +1404,9 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None):
     what this module wrote, and only in: projectiles[0] / cheapProjectile / muzzleFlash of the NEW sets, appended
     projectilePoolSizes entries, and on a ragdoll clone that carries Detachables: the Detachable list of its Ragdoll
     script, piece Transforms appended to bone m_Children, piece bones appended to the SkinnedMeshRenderer with its own
-    mesh, and Rigidbody masses. The fx objects themselves are checked by pw_fx.verify_fx."""
+    mesh, and Rigidbody masses. The fx objects themselves are checked by pw_fx.verify_fx.
+    others = the build also holds other packs' enemy sets (pw_packs.verify checks those): the kit's sets are then
+    found among them by name, in their order, and their RagdollDB profiles as one block in MODELS order."""
     pm = pm or meshpatch()
     oa, f = A.files[SA1], B.files[SA1]; head = lambda pid: K.mb_head(f.objects[pid].get_raw_data())
     # --- the sets resolve by name; stock sets byte-identical and in place
@@ -1415,7 +1417,9 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None):
     # stock part of EnemyDB: identical apart from the two counts of the lists that grow (pool sizes, enemySets)
     assert nraw[:POOL_AT] == oraw[:POOL_AT] and nraw[POOL_AT + 4:pool_end] == oraw[POOL_AT + 4:pool_end], 'stock pool sizes changed'
     assert nraw[pool_end + grow:at] == oraw[pool_end:ENEMY_SETS_AT] and nraw[at + 4:len(oraw) + grow] == oraw[ENEMY_SETS_AT + 4:]
-    names = [s['name'] for s in nsets]; assert names == STOCK_SETS + [n for n, _ in NEW_SETS]
+    names = [s['name'] for s in nsets]; kit_names = [n for n, _ in NEW_SETS]
+    if others: assert names[:len(STOCK_SETS)] == STOCK_SETS and [n for n in names if n in kit_names] == kit_names and len(set(names)) == len(names)
+    else: assert names == STOCK_SETS + kit_names
     enemy_of = {}
     for new, source in NEW_SETS:
         ms, ns = nsets[names.index(new)], nsets[names.index(source)]; slots = {m['slot']: m for m in MODELS if m['set'] == new}
@@ -1430,7 +1434,11 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None):
         print('enemySets: "%s" resolves at index %d = copy of "%s" with slots %s re-made (%s); left on the stock prefab: slot %s'
               % (new, names.index(new), source, sorted(slots), ', '.join('%d %s' % (i, slots[i]['key']) for i in sorted(slots)), SLOTS_LEFT_STOCK[new]))
     oprof, _ = parse_ragdoll_db(oa.objects[RAGDOLL_DB].get_raw_data()); nprof, _ = parse_ragdoll_db(f.objects[RAGDOLL_DB].get_raw_data())
-    assert nprof[:len(oprof)] == oprof and len(nprof) == len(oprof) + len(MODELS) and len(enemy_of) == len(MODELS)
+    first = len(oprof)
+    if others:                                                    # the kit's profiles: one block, wherever the pack order put it
+        firsts = [i for i in range(len(oprof), len(nprof) - len(MODELS) + 1) if nprof[i][0] == head(enemy_of[MODELS[0]['key']])[0][1]]
+        assert len(firsts) == 1, 'the kit\'s RagdollDB profiles are not found'; first = firsts[0]
+    assert nprof[:len(oprof)] == oprof and (others or len(nprof) == len(oprof) + len(MODELS)) and len(enemy_of) == len(MODELS)
     kinds = script_kinds(f); mesh_ids = set(); clone_ids = set(); regen = {}; rag_of_model = {}
     # --- which mode was this built in? Coloured = the step added Material objects (fixed-colour enemy materials)
     by_name = {}
@@ -1470,7 +1478,7 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None):
             slot = static_slot(oa, m, pp, shield) if colours else None
             if slot: out[j] = {'m_FileID': 0, 'm_PathID': mats[slot]['mat']}
         return out
-    for m, (live_go, rag_mb) in zip(MODELS, nprof[len(oprof):]):
+    for m, (live_go, rag_mb) in zip(MODELS, nprof[first:first + len(MODELS)]):
         enemy = enemy_of[m['key']]; assert head(enemy)[0] == (0, live_go), 'RagdollDB profile is not for this enemy'
         src = resolve(oa, m); model_mesh = mount_mesh = None; part_ids = {}
         if own_rag(m): assert rag_mb in new_ids and rag_mb not in rag_of_model.values(); rag_of_model[m['key']] = rag_mb

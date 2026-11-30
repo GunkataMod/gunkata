@@ -53,8 +53,15 @@ class CommandLine(unittest.TestCase):
         originals = [entry for entry in known['files'] if entry['kind'] == 'original']
         self.assertEqual([entry['game_version'] for entry in originals], ['1.6.0.2'])
         for entry in known['files']:
-            self.assertEqual(sorted(entry), ['features', 'game_version', 'kind', 'label', 'sha256'])
+            self.assertLessEqual({'features', 'game_version', 'kind', 'label', 'sha256'}, set(entry))
+            self.assertLessEqual(set(entry), {'features', 'game_version', 'kind', 'label', 'sha256', 'kit_version', 'gun_layout', 'packs', 'status'})
             self.assertRegex(entry['sha256'], '^[0-9a-f]{64}$')
+            if entry['kind'] == 'patched':
+                self.assertIn(entry['gun_layout'], ('gun-case', 'pistol-swap', 'gun-entry'))
+                self.assertRegex(entry['kit_version'], r'^\d+\.\d+\.\d+$')
+        for entry in known['folder_builds']:
+            self.assertEqual(sorted(entry), ['files', 'gun_layout', 'kit_version', 'label', 'packs', 'platform', 'status'])
+            self.assertTrue(all(len(value) == 64 for value in entry['files'].values()))
         for entry in known['builtin_packs']:
             self.assertEqual(sorted(entry), ['folder', 'id', 'sha256', 'version'])
             self.assertRegex(entry['sha256'], '^[0-9a-f]{64}$')
@@ -63,6 +70,21 @@ class CommandLine(unittest.TestCase):
                          'the default build is the base and the built-in packs')
         for value in by_packs.values():
             self.assertRegex(value, '^[0-9a-f]{64}$')
+
+    def test_an_older_gunkata_build_is_named_as_one(self):
+        known = cli.known_builds()
+        legacy = known['reference_builds']['legacy_pistol_swap']['default']
+        entry = [entry for entry in known['files'] if entry['sha256'] == legacy][0]
+        self.assertEqual((entry['gun_layout'], cli.is_older(entry['kit_version'], entry['gun_layout'])), ('pistol-swap', True))
+        new = [entry for entry in known['files'] if entry['sha256'] == known['reference_builds']['default']][0]
+        self.assertEqual((new['gun_layout'], new['kit_version'], cli.is_older(new['kit_version'], new['gun_layout'])), ('gun-case', cli.KIT_VERSION, False))
+        # a JSON beside a build made by an older kit, or without the gun case, says the same
+        for options, version, older in (({'gun_entry': False}, cli.KIT_VERSION, True), ({'gun_entry': False, 'gun_case': True}, '0.8.0', True),
+                                        ({'gun_entry': False, 'gun_case': True}, cli.KIT_VERSION, False)):
+            with open(self.file + '.json', 'w') as file:
+                json.dump({'format': 1, 'tool': cli.TOOL, 'kit_version': version, 'output_sha256': self.digest, 'options': options}, file)
+            result = run('status', self.file)[2]
+            self.assertEqual(result['older'], older, (options, version))
 
     def test_an_unknown_file_is_unknown(self):
         status, progress, result = run('status', self.file)
@@ -158,6 +180,39 @@ class CommandLine(unittest.TestCase):
         self.assertGreater(len(read['original']), 100)
         self.assertEqual(read['patched'], read['original'])
 
+    def test_the_steam_folder_gives_the_sequences_and_a_folder_that_is_not_the_game_is_refused(self):
+        """Steam 1.6.0.3 keeps its sequence database in the loose files: read with the build's own script ids, the
+        same 115 definitions as the Quest 1.6.0.2 file (the app relies on that: a level charted on one plays on the other)."""
+        out = os.path.join(self.dir.name, 'steam.json')
+        # The kit binds itself to one build of the game per process: a Steam command runs in its own.
+        def steam(*args):
+            import subprocess
+            done = subprocess.run([sys.executable, cli.__file__, '--platform', 'steam-windows-1.6.0.3', *args], capture_output=True, text=True)
+            return done.returncode, None, json.loads(done.stdout.strip().splitlines()[-1])
+        status, _, result = steam('sequences', self.dir.name, out)
+        self.assertEqual((status, result['code']), (2, 'not_original'))
+        self.assertIn('Verify integrity of game files', result['message'])
+        self.assertFalse(os.path.exists(out))
+        game = os.environ.get('GUNKATA_STEAM_FOLDER', '')
+        if not os.path.isdir(game):
+            self.skipTest('set GUNKATA_STEAM_FOLDER to a Steam copy of the game to read its sequences')
+        try:
+            import UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('reading the game files needs UnityPy (modkit/requirements.txt)')
+        status, _, result = steam('sequences', game, out)
+        self.assertEqual((status, result['ok'], result['read_from'], result['game_version']), (0, True, 'original', '1.6.0.3'), result)
+        with open(out, encoding='utf-8') as file:
+            steam = json.load(file)['sequences']
+        self.assertEqual(len(steam), 115)
+        self.assertIn('__DefaultEnemySequence', result['names'])
+        quest = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if os.path.isfile(quest):
+            out_quest = os.path.join(self.dir.name, 'quest.json')
+            run('sequences', quest, out_quest)
+            with open(out_quest, encoding='utf-8') as file:
+                self.assertEqual(steam, json.load(file)['sequences'], 'Steam 1.6.0.3 and Quest 1.6.0.2 have the same enemy sequences')
+
     def test_a_build_the_caller_vouches_for_is_read_and_any_other_file_is_not(self):
         reader = cli.load_sequence_reader()
         self.assertIn(cli.known_builds()['reference_builds']['default'], reader.known_patched_builds())
@@ -213,6 +268,7 @@ class PinnedModels(unittest.TestCase):
             self.assertEqual((status, result['ok']), (0, True), result)
             self.assertEqual(result['output_sha256'], cli.known_builds()['reference_builds']['default'])
             self.assertEqual(cli.sha256_file(out), result['output_sha256'])
+            self.assertEqual((result['options'], result['gun_layout'], result['names']['guns']), ({'gun_entry': False, 'gun_case': True}, 'gun-case', ['Boltgun', 'Magnum']))
             self.assertEqual([(pack['id'], pack['sha256']) for pack in result['packs']],
                              [(entry['id'], entry['sha256']) for entry in cli.known_builds()['builtin_packs']])
             self.assertEqual(result['features'][-2:], ['enemySet:Marines', 'enemySet:Programs'])

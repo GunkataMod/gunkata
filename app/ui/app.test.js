@@ -16,6 +16,14 @@ const MODKIT = { game: { installed: true, version: '1.6.0.2' }, supported_versio
   file: { kind: 'stock', sha256: 'aa', label: 'Original game file', features: [] }, backup_present: true, backup_path: '/data/modkit/backup/x.obb', built_present: false,
   patcher_found: true, patcher_version: '1', patcher_problem: '', gun_entry: false, kit_features: KIT };
 const PATCHED = Object.assign({}, MODKIT, { file: { kind: 'patched', sha256: 'bb', label: 'Mod kit 1 built on this computer', features: KIT } });
+// The backend's `steam_status` (core/src/steam.rs, Status) for a Steam copy of the game on this PC.
+const MODIO = 'The first time you open REMIXES on Steam, Pistol Whip asks whether you agree to mod.io (the game\'s mod service) creating an account for you from your Steam display name, avatar and ID, and to Cloudhead Games\' EULA and Privacy Policy. Your levels are listed under Remixes > Local only after you choose I AGREE.';
+const STEAM_NOT_SET_UP = { supported: true, found: true, state: 'not_set_up', title: 'Not set up yet', message: 'Your game has its original files: Gunkata is not set up on it yet.',
+  hint: 'Press "Set up Gunkata".', running: false, can_setup: true, can_restore: false, game_dir: 'D:\\SteamLibrary\\steamapps\\common\\Pistol Whip', library: 'D:\\SteamLibrary',
+  build_id: '26254672', chosen: false, game_version: '1.6.0.3', sideloads: 'C:\\Users\\Public\\PistolWhip\\Sideloads', kit_version: '', app_kit_version: '0.9.0', update_note: '',
+  features: [], packs: [], patcher_found: true, patcher_problem: '', kit_features: KIT, modio_note: MODIO };
+const STEAM_SET_UP = Object.assign({}, STEAM_NOT_SET_UP, { state: 'set_up', title: 'Set up', message: 'Gunkata is set up on your game.', can_restore: true, kit_version: '0.9.0', features: KIT });
+
 
 function level(slug, extra) {
   return Object.assign({ slug, title: 'Song ' + slug + ' - Arena', description: 'A level.', song: { title: 'Song ' + slug, artist: 'Artist' },
@@ -65,9 +73,14 @@ async function boot(options) {
       settings: world.settings, data_dir: '/data', adb: { found: true, help: [] }, public_library: true, version: world.version,
       song_helper: world.helper, song_helper_home: '/data/tools/yt-dlp', song_cache_dir: '/data/song-cache',
       song_cache_bytes: world.cacheBytes || 0, song_cache_files: world.cacheFiles || 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'],
-      motd: world.motd, update_required: world.updateRequired, api_base: '', features: {}, packs_enabled: world.packsEnabled !== false }),
+      motd: world.motd, update_required: world.updateRequired, api_base: '', features: {}, packs_enabled: world.packsEnabled !== false,
+      steam_supported: !!world.steamSupported }),
     devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '1' }, help: [], supported_modkit_version: '1.6.0.2',
-      devices: [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' }, ownership: world.ownership }] }),
+      devices: world.noHeadset ? [] : [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' }, ownership: world.ownership }] }),
+    // Pistol Whip on Steam (Windows only): what the backend's `steam_status` says, and the folder a test picks.
+    steam_status: () => { if (!world.steamSupported) throw new Error('steam_status on a system without Steam support'); return world.steam; },
+    steam_choose: (args) => { world.steam = Object.assign({}, world.steam, { found: !!args.folder || world.steam.found, chosen: !!args.folder, game_dir: args.folder }); return world.steam; },
+    steam_launch: () => {},
     update_status: () => world.update,
     update_check: () => { if (world.nextUpdate) world.update = Object.assign({}, world.update, world.nextUpdate); return world.update; },
     update_install: () => { world.update = Object.assign({}, world.update, { phase: 'downloading', downloaded: 0, total: 1000 }); },
@@ -110,6 +123,13 @@ async function boot(options) {
       if (args.kind === 'submit') {
         if (!world.holdJobs) end({ ok: true, result: world.submission, error: null });
         return ['Reading the level', 'Listening to the song', 'Preparing the audio', 'Packing the level and drawing its preview pictures', 'Checking the level', 'Writing the submission file'];
+      }
+      if (args.target === 'steam') {
+        return args.kind === 'patch' ? ['Check your game', 'Set Gunkata up in your game\'s files', 'Check the game\'s files']
+          : args.kind === 'restore' ? ['Check your game', 'Put your original files back', 'Check the game\'s files']
+          : args.kind === 'packs_sync' ? ['Checking your game and what its levels need', 'Setting Gunkata up again with them']
+          : ['Getting the level', 'Checking your game', 'Reading the enemy movements from your game (once)', 'Getting the song',
+            'Checking it is the right recording', 'Building the level', 'Adding it to Pistol Whip', 'Verifying'];
       }
       return args.kind === 'patch' ? ['Check the headset and the game version', 'Back up your original game file to this computer', 'Build the patched game file on this computer',
         'Check the patched file', 'Stop the game and copy the patched file to the headset', 'Verify the copy on the headset']
@@ -712,7 +732,7 @@ test('About Gunkata shows the same note and buttons at any time, with the versio
   await flush();
   const root = app.page('about');
   const note = root.querySelector('#about-note');
-  assert.deepEqual(note.querySelectorAll('p').map((node) => node.textContent).slice(0, 3), Note.paragraphs.slice(0, 3));
+  assert.deepEqual(note.querySelectorAll('p').map((node) => node.textContent).slice(0, 3), View.welcomeParagraphs(Note, false, false).slice(0, 3));
   assert.match(note.textContent, /Thanks for trying it\. Mike/);
   assert.ok(app.button('Star on GitHub', note));
   assert.equal(app.button('Get started', note), undefined, 'nothing to close here');
@@ -1127,12 +1147,21 @@ test('who the app is for is said on the welcome note and on the About page', asy
   const app = await boot({ disk: { seen: false, otherData: false } });
   const text = app.document.getElementById('welcome').querySelector('.audience').textContent;
   assert.match(text, /owners of the Meta Quest Store version/);
-  assert.match(text, /Other platforms and other copies of the game are not supported/);
+  assert.match(text, /The Windows app also supports the Steam version/);
+  assert.match(text, /Other copies of the game are not supported/);
   assert.match(text, /no help obtaining the game any other way/);
-  assert.match(text, /Steam, are welcome/);
   await app.document.getElementById('tab-about').click();
   await flush();
   assert.equal(app.page('about').querySelector('.audience').textContent, text);
+  // Steam is a line in About on this computer, and nothing else.
+  assert.match(app.page('about').querySelector('#about-platforms').textContent, /Pistol Whip on Steam \(PC VR\) is supported in the Windows app/);
+  assert.equal(app.commands('steam_status').length, 0, 'Steam is never asked about off Windows');
+
+  // The Windows app tells the Quest or Steam story.
+  const windows = await boot({ disk: { seen: false, otherData: false }, steamSupported: true, steam: STEAM_NOT_SET_UP });
+  const note = windows.document.getElementById('welcome');
+  assert.match(note.querySelector('.audience').textContent, /Meta Quest Store \(1\.6\.0\.2, on a Quest\) or from Steam \(1\.6\.0\.3, on this PC/);
+  assert.match(note.textContent, /It works with a Meta Quest, and with Pistol Whip on Steam on this PC/);
 });
 
 // ---------------------------------------------------------------- every long action answers at once, and can be stopped
@@ -1635,4 +1664,137 @@ test('patching when a level\'s enemy pack cannot be found stops and asks: rebuil
   await flush();
   assert.deepEqual(app.commands('remove_installed').map((call) => call.name), ['Gunkata-packed']);
   assert.equal(app.page('installed').querySelector('#needs-pack'), null);
+});
+
+
+// ---------------------------------------------------------------- Steam on this PC (the Windows app)
+
+const STEAM_SETTINGS = { serial: '', setup_done: false, song_choice: '', maintainer: false, review_dir: '', index_source: '', adb_path: '', max_offset_seconds: 5, target: '' };
+
+test('on Windows with only Steam found, Setup is three steps and one button; a running game is never closed; afterwards the mod.io screen is explained', async () => {
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: STEAM_NOT_SET_UP, settings: Object.assign({}, STEAM_SETTINGS) });
+  assert.deepEqual(current(app), ['setup']);
+  const root = app.page('setup');
+  assert.equal(root.querySelector('#target-choice'), null, 'only one place to play was found: no question');
+  assert.match(root.querySelector('#target-line').textContent, /Where you play: Steam on this PC/);
+  assert.deepEqual(root.querySelectorAll('li').filter((node) => /^step-/.test(node.id || '')).map((node) => node.querySelector('strong').textContent), ['Find Pistol Whip in Steam', 'Check the game', 'Set up Gunkata on your game']);
+  assert.ok(root.querySelector('#step-steam-patch').classList.contains('running'));
+  assert.doesNotMatch(root.textContent, /SteamLibrary|adb|USB/, 'no paths and no headset words until the details are opened');
+  assert.match(root.textContent, /nothing is uploaded/i);
+  assert.match(app.document.getElementById('headset-chip').textContent, /Steam · Pistol Whip 1\.6\.0\.3/);
+
+  // The game is running: one plain line and the one button; nothing starts until it is closed.
+  app.world.steam = Object.assign({}, STEAM_NOT_SET_UP, { running: true });
+  await app.press('Look again', root);
+  assert.match(root.querySelector('#steam-running').textContent, /Pistol Whip is running.*never closes the game itself/);
+  assert.equal(app.button('Set up Gunkata', root), undefined);
+  await app.press('Close Pistol Whip and try again', root);
+  assert.equal(app.jobs('patch').length, 0, 'still running: nothing was started');
+  app.world.steam = STEAM_NOT_SET_UP;
+  await app.press('Close Pistol Whip and try again', root);
+  assert.deepEqual(app.jobs('patch').map((call) => [call.serial, call.target]), [['', 'steam']]);
+  assert.deepEqual(root.querySelector('#job-panel').querySelectorAll('li').map((node) => node.querySelector('div').textContent), ['Check your game', 'Set Gunkata up in your game\'s files', 'Check the game\'s files']);
+  assert.ok(app.button('Cancel', root), 'Cancel is beside the steps');
+  app.world.steam = STEAM_SET_UP;
+  await app.emit('job-finished', { kind: 'patch', ok: true, result: { message: 'Gunkata is set up on your game.', file: {}, needs_pack: [] }, error: null });
+  assert.match(root.querySelector('#modio-note').textContent, /mod\.io.*I AGREE/);
+  await app.press('Start Pistol Whip', root);
+  assert.equal(app.commands('steam_launch').length, 1, 'the game is started only when asked');
+  assert.ok(root.querySelector('#step-steam-patch').classList.contains('done'));
+
+  // Details, when asked for: the folders.
+  await app.press('Details', root);
+  assert.match(root.querySelector('#steam-details').textContent, /SteamLibrary.*Public/);
+});
+
+test('with a headset and Steam both there, two cards ask where you play; the choice is remembered and can be changed', async () => {
+  const app = await boot({ steamSupported: true, steam: STEAM_SET_UP, settings: Object.assign({}, STEAM_SETTINGS) });
+  const root = app.page('setup');
+  assert.ok(root.querySelector('#target-choice'));
+  assert.deepEqual(root.querySelectorAll('.target-card').map((node) => node.querySelector('strong').textContent), ['Quest headset', 'Steam on this PC']);
+  assert.match(root.querySelector('#target-quest').textContent, /Connected: Quest 3/);
+  await root.querySelector('#target-steam').click();
+  await flush();
+  assert.equal(app.world.settings.target, 'steam');
+  assert.equal(root.querySelector('#target-choice'), null);
+  await app.press('Change', root);
+  await root.querySelector('#target-quest').click();
+  await flush();
+  assert.equal(app.world.settings.target, 'quest');
+  assert.match(root.textContent, /Turn on developer mode/, 'the Quest guide');
+});
+
+test('a level is installed in Pistol Whip on Steam: the request names Steam, the first one explains mod.io, then "Start Pistol Whip"', async () => {
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: STEAM_SET_UP, remembered: { one: '/music/one.mp3' },
+    settings: Object.assign({}, STEAM_SETTINGS, { setup_done: true, target: 'steam' }) });
+  await app.openLevel('one');
+  const root = app.page('library');
+  assert.equal(app.button('Send to headset', root), undefined);
+  assert.match(root.textContent, /To Pistol Whip on Steam, on this PC/);
+  assert.match(root.textContent, /reads them from your own Steam copy of Pistol Whip on this PC/);
+  await app.press('Install in Pistol Whip', root);
+  const [job] = app.jobs('install');
+  assert.deepEqual([job.serial, job.target, job.request.target, job.request.serial], ['', 'steam', 'steam', '']);
+  assert.match(app.page('library').querySelector('#send-stages').textContent, /Adding it to Pistol Whip/);
+  await app.finish({ result: { message: 'Installed. Start Pistol Whip from Steam. The level is under Remixes > Local.', audio: {}, target: 'steam', note: MODIO } });
+  assert.match(root.querySelector('#modio-note').textContent, /I AGREE/);
+  assert.ok(app.button('Start Pistol Whip', root));
+
+  // Not set up (or Steam put the files back): the send leads to Setup first, as on a Quest.
+  app.world.steam = Object.assign({}, STEAM_NOT_SET_UP, { state: 'restored_by_steam', title: 'Steam restored your game files', message: 'Steam restored your game files, so Gunkata is no longer on your game.' });
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  assert.match(app.page('setup').querySelector('#steam-state').textContent, /Steam restored your game files/);
+  assert.ok(app.button('Set up Gunkata', app.page('setup')));
+});
+
+test('a game Gunkata cannot use on Steam says the one sentence and what to do, and nothing can be installed', async () => {
+  const refused = Object.assign({}, STEAM_NOT_SET_UP, { state: 'wrong_version', title: 'Another game version', can_setup: false,
+    message: 'Gunkata supports Pistol Whip 1.6.0.3 on Steam; yours is a different version (Steam build 1000).', hint: 'Update the game in Steam, then press "Check again". Nothing was changed.' });
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: refused, settings: Object.assign({}, STEAM_SETTINGS, { setup_done: true, target: 'steam' }) });
+  await app.openLevel('one');
+  const root = app.page('library');
+  assert.match(root.querySelector('#steam-block').textContent, /supports Pistol Whip 1\.6\.0\.3 on Steam; yours is.*Update the game in Steam/);
+  assert.ok(app.button('Install in Pistol Whip', root).disabled);
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  assert.match(app.page('setup').querySelector('#step-steam-check').textContent, /Update the game in Steam/);
+  assert.equal(app.button('Set up Gunkata', app.page('setup')), undefined);
+});
+
+test('an older Gunkata on the game offers the update in one line, on Steam and on a Quest', async () => {
+  const steam = await boot({ steamSupported: true, noHeadset: true, settings: Object.assign({}, STEAM_SETTINGS, { target: 'steam' }),
+    steam: Object.assign({}, STEAM_SET_UP, { state: 'update_available', title: 'Update available', kit_version: '0.8.0', message: 'Update available: Boltgun and Magnum are now in the gun case.' }) });
+  const root = steam.page('setup');
+  assert.match(root.querySelector('#step-steam-patch').textContent, /Update available: Boltgun and Magnum are now in the gun case\./);
+  await steam.press('Update Gunkata', root);
+  assert.equal(steam.jobs('patch')[0].target, 'steam');
+
+  const quest = await boot({ modkit: Object.assign({}, PATCHED, { update_available: true, update_note: 'Boltgun and Magnum are now in the gun case.' }) });
+  assert.match(quest.page('library').querySelector('#kit-update-offer').textContent, /Update available: Boltgun and Magnum are now in the gun case\./);
+  await quest.press('Update Gunkata on your game', quest.page('library'));
+  assert.deepEqual(current(quest), ['setup']);
+  assert.deepEqual(quest.jobs('patch').map((call) => [call.serial, call.target]), [['Q1', null]]);
+  assert.match(quest.page('setup').querySelector('#kit-update').textContent, /Boltgun and Magnum/);
+});
+
+test('the Installed page and Settings work on the Steam game: its levels folder, removal, and the two ways back to the original files', async () => {
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: STEAM_SET_UP, settings: Object.assign({}, STEAM_SETTINGS, { setup_done: true, target: 'steam' }),
+    installed: [{ name: 'Gunkata-one', location: 'mix', title: 'Song one - Arena', artist: '', mapper: '', requires: [], stem: 'one', older: false, needs_pack: false }] });
+  await app.document.getElementById('tab-installed').click();
+  await flush();
+  const installed = app.page('installed');
+  assert.match(installed.textContent, /levels folder on this PC/);
+  assert.deepEqual(app.commands('installed').pop(), { serial: '', target: 'steam' });
+  await app.press('Remove', installed);
+  assert.deepEqual(app.commands('remove_installed').pop(), { name: 'Gunkata-one', location: 'mix', serial: '', target: 'steam' });
+
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  const panel = app.page('settings').querySelector('#game-panel');
+  assert.match(panel.textContent, /Verify integrity of game files/);
+  assert.match(app.page('settings').textContent, /changes three files in Pistol Whip’s Steam folder/);
+  assert.deepEqual(app.commands('enemy_packs').pop(), { serial: '', target: 'steam' });
+  await app.press('Restore original game', panel);
+  assert.deepEqual(app.jobs('restore').map((call) => call.target), ['steam']);
 });

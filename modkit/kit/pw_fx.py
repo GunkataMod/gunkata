@@ -860,7 +860,7 @@ EXPECT_DEATH = {(M.MODEL[k]['set'], k): ('bones', v) for k, v in BREAK.items()}
 EXPECT_DEATH.update({(M.MODEL[k]['set'], k): ('cubes', CUBES) for k in CUBE_MODELS})
 
 
-def verify_fx(A, B, new_ids):
+def verify_fx(A, B, new_ids, others=False):
     """the checks of this module on a reloaded build, called by pw_modkit.py verify after pw_marine.verify_marine_set
     (which has already shown that the kit's clones differ from their sources only as Allowance permits).
     A / B = original and produced bundle, new_ids = every pathID B's sharedassets1 has and A's does not.
@@ -1004,7 +1004,9 @@ def verify_fx(A, B, new_ids):
                   'collider(s); SkinnedMeshRenderer %d bones = %d bind poses, materials = the live model\'s' % (slot, model['key'], rname, len(ids), nref, nb_, nbod_, what, model['scale'], ncol_, len(bones), len(bps)))
     have = {k for k in EXPECT_DEATH if k[0] in names}
     assert set(seen_death) == have, ('ragdolls that should carry Detachables', sorted(have - set(seen_death)))
-    assert pool[len(opool):] == want_pool, ('projectilePoolSizes: appended entries', pool[len(opool):], want_pool)
+    appended = pool[len(opool):]
+    if others: appended = [x for x in appended if x in want_pool]          # other packs' entries: pw_packs.verify checks them
+    assert appended == want_pool, ('projectilePoolSizes: appended entries', pool[len(opool):], want_pool)
     assert accounted <= new_ids
     print('fx: projectilePoolSizes %d stock entries unchanged + %d appended; %d fx objects, every one inside one of the prefabs above or a mesh / material they use'
           % (len(opool), len(want_pool), len(accounted)))

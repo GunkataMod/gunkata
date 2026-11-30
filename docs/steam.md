@@ -1,140 +1,60 @@
-# Steam (PC VR): where it stands
+# Steam (PC VR): supported in the Windows app (experimental)
 
-**Steam is not supported yet.** The desktop app does not patch a Steam copy, and nobody has played a Gunkata level on a PC. What exists is desktop evidence that the kit fits the Steam build, and everything needed for someone with a PC to find out whether it really works.
+The Windows app sets Gunkata up on a Steam copy of Pistol Whip and installs levels into it, the same way it does for a Quest, with no command line: it finds the game in Steam, checks it, sets Gunkata up with one button, installs library levels (with the song fetched from the level's link, and levels that bring their own enemies), removes them, and puts the original files back with one button. On macOS the app works with a Quest only.
 
-This page says what is known, what is only believed, and how to help.
+**Experimental** means: it has run on Windows with the real Steam game, but nobody has played it in a headset yet. What was tested, and how, is below.
 
-## Why it is not just "the same thing on PC"
+## What you need
 
-The mod kit changes the game's own data: it adds enemy sets, materials and obstacle sets to the tables the game reads. To do that it parses several of the game's structures by hand and starts from objects it knows by id. All of that was derived for one build: **Meta Quest, game version 1.6.0.2**, where the data is one file (an OBB) that the kit recognises by its sha256.
+- Pistol Whip bought on Steam and installed by Steam, **version 1.6.0.3** (Steam build 26254672). Other versions are refused with the reason; Steam keeps the game up to date by itself.
+- The Gunkata app for Windows. Nothing else: no Python, no command line.
+- A PC VR headset to play on. The app does not need it.
 
-The Steam build is another build:
+## How it goes
 
-| | Quest | Steam (Windows) |
-|---|---|---|
-| Game version | 1.6.0.2 | **1.6.0.3** |
-| Unity | 2022.3.62f2 | 2022.3.62f2 |
-| Scripting backend | IL2CPP | IL2CPP |
-| How the data is packaged | one OBB holding `data.unity3d` | a folder of loose files (`sharedassets1.assets`, `level1`, `resources.assets`, ...) |
-| Sound bank | `…/GeneratedSoundBanks/Android/English(US)/Global.bnk` in the OBB | `Pistol Whip_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows/English(US)/Global.bnk` |
-| Custom levels | `/sdcard/Android/data/com.cloudheadgames.pistolwhip/files/CustomLevels/zip` | believed: `C:\Users\Public\PistolWhip\Sideloads\zip` (see below) |
+1. Open the app. If it finds both a Quest and the Steam game, it asks once where you play ("Quest headset" / "Steam on this PC"); otherwise it uses the one it finds. If Steam keeps the game somewhere unusual, "Choose folder…" (in Steam: right-click Pistol Whip, Manage, Browse local files).
+2. **Set up Gunkata**: one button. Close Pistol Whip first; the app never closes it. It takes a minute or two.
+3. **Library**: pick a level, press **Install in Pistol Whip**. Start the game from Steam (the app offers "Start Pistol Whip"); the level is under **Remixes > Local**.
 
-So the kit needed to learn a second build, and a second way of delivering a patch (a folder Steam owns, not a file the app copies to a headset).
+### The mod.io screen
 
-## What has been done
+The first time you open REMIXES on Steam, the game asks whether you agree to mod.io (the game's mod service) creating an account for you from your Steam display name, avatar and ID, and to Cloudhead Games' EULA and Privacy Policy, with NO THANKS and I AGREE. Local levels are listed only after I AGREE. That choice is between you and the game. The app says this after setup and after your first level, and does nothing about it.
 
-All of it on a Mac, from a Steam copy of the game downloaded for inspection. **The game cannot run on that Mac. Nothing below has been played.**
+## What the app changes on your PC
 
-1. **A read-only probe**, `tools/probe_game.py`, that writes facts about an installed copy: file names, sizes, sha256 hashes, object counts, and for every object the kit depends on whether an object of the same class and name exists, where, and how large. No game content, nothing personal.
-2. **A comparison**, `tools/compare_probe.py`, of the Quest report and the Steam report. The two reports are in `docs/platforms/`, and so is the result, [quest-vs-steam-1.6.0.3.txt](platforms/quest-vs-steam-1.6.0.3.txt).
-3. **Build descriptions**, `modkit/kit/platforms/`. Everything the kit knew about the Quest build (file names, object ids, byte offsets, hashes, where the sound bank is) moved out of the code into one description per build. There are two: `quest-1.6.0.2` (supported) and `steam-windows-1.6.0.3` (desktop-verified).
-4. **A build for Steam.** `gunkata_modkit.py --platform steam-windows-1.6.0.3 build` reads a Steam game folder and writes the three files that change into a separate folder, with a manifest. `verify` then passes every check the kit runs on a Quest build.
-5. **A "loose files" installer**, `modkit/kit/platforms/loose.py`: patch a game folder in place with a backup folder beside it, check every hash, restore. It is tested against a made-up folder and **switched off**: it only runs for a build whose description says "supported", and Steam's says "desktop-verified".
-
-### What the comparison found
-
-Quest 1.6.0.2 against Steam 1.6.0.3:
-
-- `sharedassets1.assets` and `level1`, the two files the kit changes, have the **same number of objects of every class** (45 713 and 17 887), and every one of the 136 objects the kit starts from is there **under the same id**, with the same size. 45 of them (meshes, mostly) are byte for byte the same; the rest differ only in the ids they hold.
-- All 49 script classes the kit and the sequence reader depend on exist, each with the **same serialized sizes and the same number of instances**. Those sizes are what the hand-parsed offsets rest on. The enemy sequence database is the same shape.
-- What differs: the ids of script classes and shaders (they live in `globalgamemanagers.assets`, which shifted), `resources.assets` (12 objects fewer), and the sound bank's audio (encoded for Windows). The bank has the same structure: version 140, the same 8 188 objects of the same kinds, the pistol events and the sound set the kit patches are present with the same sizes.
-
-Verdict per feature, from the data's shape:
-
-| Feature | Verdict |
+| What | Where |
 |---|---|
-| Obstacle set "Hidden" | likely works as is |
-| Prop materials (Flat, Paint) | likely works as is |
-| Enemy packs (Marines, Programs, your own) | likely works as is |
-| Projectiles, muzzle flashes, deaths | likely works as is |
-| Bolter sound | likely works as is |
-| Boltgun mesh, gun-case entry | likely works as is |
+| Three game files, replaced by Gunkata's | `Pistol Whip_Data\sharedassets1.assets`, `Pistol Whip_Data\level1`, `Pistol Whip_Data\StreamingAssets\Audio\GeneratedSoundBanks\Windows\English(US)\Global.bnk` |
+| Your originals of those three, saved before anything changes | `Pistol Whip.gunkata-backup\` beside the game folder (never inside it, never overwritten, never deleted by the app) |
+| Levels | `%PUBLIC%\PistolWhip\Sideloads\zip\` (the game imports each into `…\Sideloads\mix\<name>\` at its next start and removes the ZIP) |
+| The app's own files | `%APPDATA%\Gunkata` |
 
-"Likely works as is" means: the same code, with the Steam description, builds and verifies. It does not mean the game loads the result.
+Every other file of the game is left alone. Each file is replaced in one step (written beside it, then renamed) and hashed afterwards; on any failure the originals go back. Nothing is uploaded or shared, and nothing of the game is downloaded.
 
-### What the Steam build produces
+## Undoing it
 
-From an untouched Steam 1.6.0.3 folder, base kit plus the two built-in packs:
+- In the app: Settings, **Restore original game**.
+- Or in Steam: right-click Pistol Whip, Properties, Installed Files, **Verify integrity of game files**. Steam puts its own files back. A game update does the same. The app notices and says "Steam restored your game files — set up again".
 
-| File (under the game folder) | Before | After |
-|---|---|---|
-| `Pistol Whip_Data/sharedassets1.assets` | 87 085 048 bytes | 93 393 136 bytes |
-| `Pistol Whip_Data/level1` | 2 850 596 bytes | 2 850 936 bytes |
-| `Pistol Whip_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows/English(US)/Global.bnk` | 39 936 823 bytes | 40 591 803 bytes |
-
-Every other file of the game is left alone, including the `.resS` and `.resource` files beside them. Two builds give the same bytes. `verify` reloads the three files and confirms: no object of the game is lost; the only stock objects that differ are the lists that grow (and the pistol mesh); 7 322 objects are added and each belongs to the base or to one pack; every reference resolves; the result equals an independent rebuild.
-
-## What cannot be known from a Mac
-
-- **Whether the game starts with the patched files.** The patched files are written by the same serializer as on Quest, where the game loads them. On PC they are standalone files rather than entries of a bundle, and no patched standalone file has been loaded by the game yet.
-- **Whether the PC game checks its files.** No sign of it was found, but nothing was run.
-- **Where the PC game reads custom levels**, for certain. The game's program names a folder `/PistolWhip/Sideloads` with sub-folders `/zip` and `/mix`, a fallback `C:/Users/Public/PistolWhip/Sideloads`, and a method `GetRemixSideloadPathForPC`; the Quest folder name `CustomLevels` does not appear in the PC program at all. So the belief is `C:\Users\Public\PistolWhip\Sideloads\zip`. That is read from names, not from a running game.
-- **Whether the PC level loader accepts a Gunkata level as the Quest one does.** The same loader classes are there (`CustomLevelLoader`, `RemixDataJson0p4`, `level.pw`, the sequence and prop dictionaries) and the data they read is the same shape. Whether culling, timing and materials look the same in a PC headset is for a player to say.
-- **How it plays.** That is always a headset question.
-
-## How you can help
-
-You need to own Pistol Whip on Steam. Nothing here shares or distributes game files.
-
-### In five minutes: run the probe
-
-This tells us whether your copy is the build described here (Steam updates games; yours may be newer), and where your game keeps custom levels.
-
-1. Install [Python](https://www.python.org/downloads/) 3.9 or newer. On Windows, tick "Add python.exe to PATH".
-2. In a terminal: `pip install UnityPy`
-3. Download [`tools/probe_game.py`](../tools/probe_game.py) (one file; you do not need the rest of the repository) and run it:
-
-   ```sh
-   python probe_game.py
-   ```
-
-   It looks for the game in your Steam libraries. If it does not find it: `python probe_game.py --path "D:\SteamLibrary\steamapps\common\Pistol Whip"` (in Steam: right-click the game, Manage, Browse local files).
-4. Attach the file it writes, `gunkata-probe.json`, to the [Steam issue](https://github.com/mikecerisano/gunkata/issues).
-
-**What the file contains:** the game's version and Unity version; names and sizes of the game's files and the sha256 of its data files; how many objects of each kind each data file holds; for each object the kit depends on, its id, size and sha256; the structure of the sound bank (counts and ids, no audio); which custom-level folders exist and the names of their sub-folders; from Steam's record of the install, the app id, build id and depot ids.
-
-**What it does not contain:** any game data (no meshes, textures, audio, code or level content); your Steam account id (the field is never read into the report); your user name; any path above the game folder. It is plain text, about 400 kB. Open it before you send it.
-
-**What the probe does not do:** change, create or delete anything in the game folder; copy game files anywhere; use the network.
-
-### In half an hour: try the patch
-
-This is the test that matters, and only someone with a PC and a headset can do it. It is unofficial and at your own risk. Steam can always put your game back (step 6).
-
-1. Clone the repository and install the kit's Python packages (Python 3.12): `pip install -r modkit/requirements.txt`
-2. With the game closed, build the patched files into a new folder. The game folder is only read:
-
-   ```sh
-   python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 build "D:\SteamLibrary\steamapps\common\Pistol Whip" patched --work work
-   python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 verify "D:\SteamLibrary\steamapps\common\Pistol Whip" patched --work work
-   ```
-
-   If `build` says a file "is not the original file of steam-windows-1.6.0.3", your copy is another version: stop, and send the probe report instead.
-3. `patched\gunkata-manifest.json` lists three files. **Copy your originals of those three somewhere safe first.** Then copy the three files from `patched\Pistol Whip_Data\…` over the ones in the game folder, keeping the folder layout.
-4. Start the game from Steam and look for, in this order:
-   - Does it reach the menu? If it crashes or hangs, that is the answer; go to step 6.
-   - Play any stock scene. It should play exactly as before, except that the default pistol is a **boltgun** and its shot is a heavier **bolter** sound. Enemies, obstacles and colours of stock scenes must be unchanged.
-   - Optional: put a Gunkata level zip (see the [README](../README.md)) in `C:\Users\Public\PistolWhip\Sideloads\zip`, start the game and look under **Remixes → Local**. In the level: do the Marines or Programs appear, in colour, with their own projectiles? Do invisible obstacles still knock you?
-5. Tell us what happened in the Steam issue: what you saw at each point, your headset, and the game's log (`Player.log`, under `%USERPROFILE%\AppData\LocalLow\` in the Cloudhead Games folder) if it crashed.
-6. **To undo:** copy your three originals back, or in Steam: right-click the game, Properties, Installed Files, **Verify integrity of game files**. Steam re-downloads the three files.
-
-## What happens next
-
-- A report that the patched game starts and stock scenes play unchanged moves the Steam description from "desktop-verified" to "supported". That switches on the in-place installer, which the desktop app can then use: back up, patch, verify, restore.
-- A report from another game version means a new description. The probe report is what it is made from: `tools/compare_probe.py quest.json yours.json --draft FILE` fills in every id it can identify.
-- The desktop app needs a Windows build and a Steam page in its setup. That work has not started; it waits for the first played report.
-
-No dates. It depends on someone with a PC trying it.
-
-## Open questions
-
-- **Version.** Steam is 1.6.0.3 where Quest is 1.6.0.2. The data the kit touches is the same shape, but the two programs are not the same build, and Steam will update again. Each version needs its own description; the kit refuses files it does not know.
-- **Steam's file verification.** "Verify integrity of game files" restores the originals. That is the uninstall route, and it also means a game update or a verification silently removes the patch. The app will have to notice and say so.
-- **Anti-tamper.** None found by reading. Unknown until the patched game is started.
-- **Custom levels folder.** Believed `C:\Users\Public\PistolWhip\Sideloads\zip`; unconfirmed. Under Proton on Linux that would be inside the game's compatibility prefix.
-- **The level loader.** Same classes and same data shapes as on Quest. Unplayed.
-- **Other PC stores.** The Meta PC and Viveport copies are different installs. Nothing is known about them; the probe works on any folder you point it at.
+Your levels stay in the levels folder either way and work again once Gunkata is set up.
 
 ## Ownership
 
-The same rule as on Quest: Gunkata works on **your own installed copy** and distributes nothing of the game. On PC that means the app will patch only a copy that Steam installed in a Steam library and that has the hashes of the original files, will keep your originals beside it, and will never download, upload or share game files. The build descriptions in this repository hold hashes, ids, names, sizes and offsets: identification, not content.
+The app works only on a copy Steam installed in a Steam library and finished installing: Steam's install record for the game (app 1079800) beside the folder, the game's own program and Steam's part of it (`steam_api64.dll`), and the three files matching the 1.6.0.3 originals or a Gunkata build. Of Steam's record it keeps four fields (app id, install folder, build id, install state). It never keeps, stores, logs or shows your Steam account name or id. It distributes nothing of the game.
+
+## What was tested, and how
+
+**The kit on the real Steam build** (on a Mac, from a Steam copy of the files): the patch builds and verifies, byte for byte the same each time; the enemy movements read from the Steam files are the same 115 definitions as the Quest 1.6.0.2 file, so a level charted on either plays on both; the in-place installer backs up, patches, restores and refuses what it should (`modkit/test_*.py`, `tests/test_platforms.py`).
+
+**The game on Windows**: a Windows 11 virtual machine with the real Steam game installed and signed in, and a scripted virtual headset and controllers. The patched game boots, plays stock scenes, and lists and runs a custom level from the Sideloads folder. The game showed the mod.io screen the first time REMIXES was opened.
+
+**The app**: its Steam logic is tested against a made-up Steam library (every state on the Setup page, setup and restore cut off and finished, Steam restoring the files, another version, the game running, installing and removing levels, levels with their own enemies) and against the real Steam files through the frozen helper; it type-checks for Windows. An end-to-end run of the Windows app on that virtual machine is the next step.
+
+**Not yet**: a person playing a Gunkata level in a PC VR headset. Whether culling, timing, materials and the new guns look and feel right on PC is for a player to say. Reports are welcome as issues on the repository, with the game's log if something went wrong: `%USERPROFILE%\AppData\LocalLow\Cloudhead Games, Ltd_\Pistol Whip\Player.log`.
+
+## For developers
+
+- The build description is `modkit/kit/platforms/steam_windows_1_6_0_3.py` (status "supported", experimental); the in-place installer is `modkit/kit/platforms/loose.py`. The helper commands, all with `--platform steam-windows-1.6.0.3`: `status GAME_DIR`, `patch GAME_DIR --work DIR [--packs …] [--legacy-pistol-swap]`, `restore GAME_DIR`, `sequences GAME_DIR OUT`.
+- The app's side is `app/core/src/steam.rs` and `app/core/src/target.rs`; `app/README.md`, "Steam on this PC", has the details and the tests.
+- `tools/probe_game.py` and `tools/compare_probe.py` still describe any copy of the game you point them at. A new game version needs a new description, made from a probe report (`tools/compare_probe.py quest.json yours.json --draft FILE`). The Meta PC and Viveport copies are not supported.
+- Under Proton on Linux the levels folder would be inside the game's compatibility prefix; the app does not offer Steam there.

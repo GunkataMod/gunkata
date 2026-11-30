@@ -240,10 +240,7 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
     let mut current: Option<(String, String)> = None;
     let finish = |current: &mut Option<(String, String)>, levels: &mut Vec<InstalledLevel>| {
         if let Some((name, text)) = current.take() {
-            let level: serde_json::Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or_default();
-            let field = |key: &str| level[key].as_str().unwrap_or("").to_string();
-            levels.push(InstalledLevel { title: field("sceneDisplayName"), artist: field("songArtist"), mapper: field("mapper"),
-                                         requires: requires_from_level(&level), stem: level_stem(&name), older: false, needs_pack: false, name, location: "mix".into() });
+            levels.push(installed_from_level(&name, "mix", &text));
         }
     };
     for line in output.stdout.lines() {
@@ -256,18 +253,30 @@ pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
         } else if in_zips {
             let name = line.trim();
             if !name.is_empty() {
-                levels.push(InstalledLevel { name: name.to_string(), location: "zip".into(), title: String::new(), stem: level_stem(name),
-                                             older: false, needs_pack: false, artist: String::new(), mapper: String::new(), requires: Vec::new() });
+                levels.push(installed_from_level(name, "zip", ""));
             }
         } else if let Some((_, text)) = current.as_mut() {
             text.push_str(line);
             text.push('\n');
         }
     }
-    // Imported levels first, each group by name: the headset's own order depends on its locale.
-    levels.sort_by_key(|level| (level.location != "mix", level.name.to_lowercase()));
-    mark_older(&mut levels);
+    sort_levels(&mut levels);
     Ok(levels)
+}
+
+/// One level in a game's levels folder: an imported one, described by its `level.pw` (`text`), or a ZIP (`text` empty).
+/// The same for a headset and for the Steam copy on a PC.
+pub fn installed_from_level(name: &str, location: &str, text: &str) -> InstalledLevel {
+    let level: serde_json::Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or_default();
+    let field = |key: &str| level[key].as_str().unwrap_or("").to_string();
+    InstalledLevel { title: field("sceneDisplayName"), artist: field("songArtist"), mapper: field("mapper"), requires: requires_from_level(&level),
+                     stem: level_stem(name), older: false, needs_pack: false, name: name.to_string(), location: location.into() }
+}
+
+/// Imported levels first, each group by name (a headset's own order depends on its locale), older copies marked.
+pub fn sort_levels(levels: &mut [InstalledLevel]) {
+    levels.sort_by_key(|level| (level.location != "mix", level.name.to_lowercase()));
+    mark_older(levels);
 }
 
 /// A name that is one path component and nothing else. Everything deleted on the headset passes through here.

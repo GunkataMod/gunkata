@@ -27,6 +27,9 @@ Meta Quest Store (tools/read_game_identity.py printed these values for a purchas
   "signature": "e1f8fb05"              the short hash in signatures:[...]; null: the line is not printed
   "dump_style": "modern"               "legacy": only installerPackageName (Android 10); "none": no installer fields
   "apk": true                          <serial>/data/app/base.apk exists and `pm path` names it
+
+A top-level "starts_server": true makes `devices` behave like the first adb command on a computer with no adb
+server: it "starts" one (the file FAKE_ADB_HOME/server-running) and says so on stderr. `kill-server` removes it.
 """
 import json
 import os
@@ -109,7 +112,15 @@ def main():
     if args == ['version']:
         print('Android Debug Bridge version 1.0.41 (fake)')
         return 0
+    if args == ['kill-server']:
+        # The server "runs" while this file exists (a `devices` with "starts_server" made it).
+        (HOME / 'server-running').unlink(missing_ok=True)
+        return 0
     if args[:1] == ['devices']:
+        if state.get('starts_server') and not (HOME / 'server-running').exists():
+            # As the real adb does when no server answers: it starts one and says so on stderr.
+            (HOME / 'server-running').write_text('1', encoding='utf-8')
+            print('* daemon not running; starting now at tcp:5037\n* daemon started successfully', file=sys.stderr)
         print('List of devices attached')
         for device in state['devices']:
             if device['state'] == 'no permissions':

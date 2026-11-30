@@ -10,7 +10,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use gunkata_core::error::{err, AppError, Result};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::jobs::Gate;
-use gunkata_core::{config, device, fetcher, install, library, modkit, ownership, packs, platform, remote, review, settings, submit, tools, update, welcome, Env};
+use gunkata_core::{adbserver, config, device, fetcher, install, library, modkit, ownership, packs, platform, remote, review, settings, steam, submit, target, tools, update, welcome, Env};
+use gunkata_core::target::Target;
 
 mod updates;
 
@@ -26,6 +27,19 @@ struct Running {
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
     tauri::async_runtime::spawn_blocking(work).await
         .unwrap_or_else(|error| Err(err("internal", format!("The app hit an internal error: {error}"), "Try again; if it repeats, restart the app.")))
+}
+
+/// Run `work` on the target the window names: "steam" (the Steam copy of the game on this PC) or a headset's serial.
+fn on_target<T>(env: &Env, target: &str, serial: &str, work: impl FnOnce(&dyn Target) -> Result<T>) -> Result<T> {
+    if target == "steam" {
+        if !steam::supported() {
+            return Err(target::refuse_steam_here());
+        }
+        let kit = steam::HelperKit { env };
+        return work(&target::Steam { system: &steam::RealSystem, kit: &kit });
+    }
+    let adb = headset(env, serial)?;
+    work(&target::Quest { adb: &adb })
 }
 
 fn headset(env: &Env, serial: &str) -> Result<gunkata_core::adb::Adb> {
@@ -67,6 +81,8 @@ struct Overview {
     update_required: bool,
     /// Levels may bring enemy packs of their own (the remote config can switch this off; on when it says nothing).
     packs_enabled: bool,
+    /// The Steam copy of the game can be used here (the Windows app). Elsewhere the app says only that Windows has it.
+    steam_supported: bool,
 }
 
 /// Whether this start is the first one ever, decided once in `main` before anything writes to the data folder.
@@ -85,7 +101,7 @@ async fn overview(first: State<'_, FirstLaunch>) -> Result<Overview> {
                       song_cache_dir: fetcher::cache_dir(&env.data).to_string_lossy().to_string(), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
                       licences: submit::LICENCES.to_vec(), welcome, licences_url: config::licences_url(&remote.repository_url),
                       update_required: remote.too_old(VERSION), packs_enabled: remote.packs_enabled(), repository_url: remote.repository_url, tip_url: remote.tip_url,
-                      motd: remote.motd, api_base: remote.api_base, features: remote.features,
+                      motd: remote.motd, api_base: remote.api_base, features: remote.features, steam_supported: steam::supported(),
                       settings: env.settings, version: VERSION })
     }).await
 }
@@ -299,54 +315,98 @@ async fn review_list() -> Result<Vec<review::Item>> {
 }
 
 #[tauri::command]
-async fn installed(serial: String) -> Result<Vec<device::InstalledLevel>> {
+async fn installed(serial: String, target: Option<String>) -> Result<Vec<device::InstalledLevel>> {
     blocking(move || {
         let env = Env::load();
-        let adb = headset(&env, &serial)?;
-        device::require_game(&adb)?;
-        let mut levels = device::list_levels(&adb)?;
-        packs::flag_installed(&env, &adb, &mut levels);
-        Ok(levels)
+        on_target(&env, target.as_deref().unwrap_or(""), &serial, |place| place.list_installed(&env))
     }).await
 }
 
-/// Remove a level from the headset. Returns the enemy packs in the game file that no level on the headset needs
+/// Remove a level from the headset or the Steam game. Returns the enemy packs in the game that no installed level needs
 /// any more: they stay unless the person asks for them to be taken out (the "packs_sync" job).
 #[tauri::command]
-async fn remove_installed(serial: String, name: String, location: String) -> Result<Vec<packs::PackRef>> {
+async fn remove_installed(serial: String, name: String, location: String, target: Option<String>) -> Result<Vec<packs::PackRef>> {
     blocking(move || {
         let env = Env::load();
-        let adb = headset(&env, &serial)?;
-        device::remove_level(&adb, &name, &location)?;
-        // The level is gone either way; not knowing what it leaves behind is not a failure of the removal.
-        Ok(packs::after_removal(&env, &adb, &name).unwrap_or_default())
+        on_target(&env, target.as_deref().unwrap_or(""), &serial, |place| place.remove_level(&env, &name, &location))
     }).await
 }
 
-/// The enemy packs the app knows of, for the Settings page: on this computer, and in the game of the headset in use.
+/// The enemy packs the app knows of, for the Settings page: on this computer, and in the game in use.
 #[tauri::command]
-async fn enemy_packs(serial: String) -> Result<Vec<packs::Listed>> {
+async fn enemy_packs(serial: String, target: Option<String>) -> Result<Vec<packs::Listed>> {
     blocking(move || {
         let env = Env::load();
-        let adb = if serial.is_empty() { None } else { headset(&env, &serial).ok() };
-        // With no headset to ask (unplugged, asleep), the packs on this computer are still listed.
-        packs::list(&env, adb.as_ref()).or_else(|_| packs::list(&env, None))
+        let target = target.unwrap_or_default();
+        if target.is_empty() && serial.is_empty() {
+            return packs::list(&env, None);
+        }
+        // With no game to ask (an unplugged headset, a missing Steam copy), the packs on this computer are still listed.
+        on_target(&env, &target, &serial, |place| place.packs(&env)).or_else(|_| packs::list(&env, None))
     }).await
 }
 
 #[tauri::command]
-async fn remove_pack(serial: String, sha256: String) -> Result<()> {
+async fn remove_pack(serial: String, sha256: String, target: Option<String>) -> Result<()> {
     blocking(move || {
         let env = Env::load();
-        let adb = if serial.is_empty() { None } else { Some(headset(&env, &serial)?) };
-        packs::remove(&env, adb.as_ref(), &sha256)
+        let target = target.unwrap_or_default();
+        if target.is_empty() && serial.is_empty() {
+            return packs::remove(&env, None, &sha256);
+        }
+        on_target(&env, &target, &serial, |place| place.remove_pack(&env, &sha256))
     }).await
 }
 
-/// "Remove older versions of this level": every copy of the level that a newer copy on the headset replaces.
+/// "Remove older versions of this level": every copy of the level that a newer copy replaces.
 #[tauri::command]
-async fn remove_older(serial: String, stem: String) -> Result<Vec<String>> {
-    blocking(move || device::remove_older(&headset(&Env::load(), &serial)?, &stem)).await
+async fn remove_older(serial: String, stem: String, target: Option<String>) -> Result<Vec<String>> {
+    blocking(move || {
+        if target.as_deref() == Some("steam") {
+            return steam::remove_older(&steam::RealSystem, &stem);
+        }
+        device::remove_older(&headset(&Env::load(), &serial)?, &stem)
+    }).await
+}
+
+/// Pistol Whip on Steam: found or not, whether it is a copy Gunkata works with, and Gunkata on it.
+#[tauri::command]
+async fn steam_status() -> Result<steam::Status> {
+    blocking(|| {
+        let env = Env::load();
+        if !steam::supported() {
+            return Ok(steam::Status { supported: false, state: "unsupported".into(), ..Default::default() });
+        }
+        steam::status(&env, &steam::RealSystem, &steam::HelperKit { env: &env })
+    }).await
+}
+
+/// "Choose folder…": the game folder (or a Steam library) the person picked, remembered when Steam's record agrees.
+/// An empty folder goes back to finding the game through Steam.
+#[tauri::command]
+async fn steam_choose(folder: String) -> Result<steam::Status> {
+    blocking(move || {
+        if !steam::supported() {
+            return Err(target::refuse_steam_here());
+        }
+        let data = platform::data_dir();
+        let mut chosen = settings::load(&data);
+        chosen.steam_game_dir = if folder.trim().is_empty() { String::new() } else { steam::from_chosen(std::path::Path::new(folder.trim()))?.game_dir.to_string_lossy().to_string() };
+        settings::save(&data, &chosen)?;
+        let env = Env::load();
+        steam::status(&env, &steam::RealSystem, &steam::HelperKit { env: &env })
+    }).await
+}
+
+/// "Start Pistol Whip": Steam's own link. Only when the person presses it.
+#[tauri::command]
+async fn steam_launch() -> Result<()> {
+    blocking(|| {
+        if !steam::supported() {
+            return Err(target::refuse_steam_here());
+        }
+        platform::open_external(steam::LAUNCH_URL).map_err(|error| err("open_failed", format!("Steam could not be asked to start the game: {error}"), "Start Pistol Whip from your Steam library."))
+    }).await
 }
 
 #[tauri::command]
@@ -419,13 +479,17 @@ const HELPER_STEPS: [&str; 3] = fetcher::INSTALL_STAGES;
 /// result arrive as "job-progress" and "job-finished" events. One runs at a time, and each can be cancelled.
 #[tauri::command]
 fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: String, request: Option<install::Request>,
-             draft: Option<submit::Draft>) -> Result<Vec<String>> {
-    let request = request.unwrap_or_default();
+             draft: Option<submit::Draft>, target: Option<String>) -> Result<Vec<String>> {
+    let mut request = request.unwrap_or_default();
+    let target = target.unwrap_or_default();
+    if target == "steam" {
+        request.target = "steam".into();
+    }
+    if target == "steam" && !steam::supported() {
+        return Err(target::refuse_steam_here());
+    }
     let labels: Vec<String> = match kind.as_str() {
-        "install" => install::steps(&request).iter().map(|label| label.to_string()).collect(),
-        "patch" => modkit::PATCH_STEPS.iter().map(|label| label.to_string()).collect(),
-        "restore" => modkit::RESTORE_STEPS.iter().map(|label| label.to_string()).collect(),
-        "packs_sync" => packs::SYNC_STEPS.iter().map(|label| label.to_string()).collect(),
+        "install" | "patch" | "restore" | "packs_sync" => target::steps(&kind, &target, &request).unwrap_or_default(),
         "helper_install" | "helper_update" => HELPER_STEPS.iter().map(|label| label.to_string()).collect(),
         "submit" => submit::STAGES.iter().map(|label| label.to_string()).collect(),
         _ => return Err(err("internal", "Unknown job.", "Restart the app and try again.")),
@@ -463,11 +527,11 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
             _ => {
                 let mut job = Job::new(&label_refs, &cancel, &report);
                 match kind.as_str() {
-                    "install" if serial.is_empty() => json(serde_json::to_value(install::install(&env, None, &request, &mut job)?)),
-                    "install" => json(serde_json::to_value(install::install(&env, Some(&headset(&env, &serial)?), &request, &mut job)?)),
-                    "patch" => json(serde_json::to_value(modkit::patch(&env, &headset(&env, &serial)?, &mut job, request.without_missing_packs)?)),
-                    "packs_sync" => json(serde_json::to_value(packs::sync(&env, &headset(&env, &serial)?, &mut job)?)),
-                    _ => json(serde_json::to_value(modkit::restore(&env, &headset(&env, &serial)?, &mut job)?)),
+                    "install" if serial.is_empty() && target != "steam" => json(serde_json::to_value(install::install(&env, None, &request, &mut job)?)),
+                    "install" => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.install_level(&env, &request, &mut job))?)),
+                    "patch" => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.setup(&env, &mut job, request.without_missing_packs))?)),
+                    "packs_sync" => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.sync_packs(&env, &mut job))?)),
+                    _ => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.restore(&env, &mut job))?)),
                 }
             }
         })();
@@ -607,7 +671,14 @@ fn update_install(app: AppHandle) -> Result<()> {
                     updates::apply(&gate, &updates.give_up, &|| set_phase(&worker, "waiting"), || {
                         set_phase(&worker, "installing");
                         gunkata_core::log::line(&platform::data_dir(), &format!("update: installing version {}", found.version));
-                        found.install(&bytes).map_err(|error| format!("The update could not be installed: {error}"))
+                        // The installer replaces the app's files, its adb among them: a server the app started must
+                        // not hold that file open, and nothing may start it again meanwhile. (On Windows `install`
+                        // starts the installer and ends this process, so this is the last chance.)
+                        gunkata_core::log::line(&platform::data_dir(), &adbserver::stop_ours(true));
+                        found.install(&bytes).map_err(|error| {
+                            adbserver::reopen();
+                            format!("The update could not be installed: {error}")
+                        })
                     })
                 }).await.unwrap_or_else(|error| Err(format!("The update could not be installed: {error}")))
             }
@@ -652,6 +723,31 @@ async fn tokio_sleep(time: std::time::Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(time)).await;
 }
 
+/// Make the window fit the screen it opened on: on a 1024 x 768 display the size asked for in tauri.conf.json
+/// is larger than the screen. The sizes are worked out in `platform::fit_window`.
+fn fit_to_screen(window: &tauri::WebviewWindow) {
+    let monitor = window.current_monitor().ok().flatten().or_else(|| window.primary_monitor().ok().flatten());
+    let (Some(monitor), Ok(inner), Ok(outer)) = (monitor, window.inner_size(), window.outer_size()) else { return };
+    let work = monitor.work_area();
+    let frame = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
+    let fit = platform::fit_window((inner.width, inner.height), frame, (work.position.x, work.position.y, work.size.width, work.size.height));
+    if !fit.smaller {
+        return;
+    }
+    // The smallest size the window may be given (tauri.conf.json) must not be larger than what fits.
+    let scale = monitor.scale_factor();
+    let (least_wide, least_high) = ((MIN_WIDTH * scale) as u32, (MIN_HEIGHT * scale) as u32);
+    if fit.width < least_wide || fit.height < least_high {
+        let _ = window.set_min_size(Some(tauri::PhysicalSize::new(fit.width.min(least_wide), fit.height.min(least_high))));
+    }
+    let _ = window.set_size(tauri::PhysicalSize::new(fit.width, fit.height));
+    let _ = window.set_position(tauri::PhysicalPosition::new(fit.x, fit.y));
+}
+
+/// `minWidth` and `minHeight` of the window in tauri.conf.json (a test keeps them the same).
+const MIN_WIDTH: f64 = 820.0;
+const MIN_HEIGHT: f64 = 560.0;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -664,13 +760,97 @@ fn main() {
             if let Ok(dir) = app.path().resource_dir() {
                 platform::set_resource_dir(dir);
             }
+            if let Some(window) = app.get_webview_window("main") {
+                fit_to_screen(&window);
+            }
             start_background(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![overview, save_settings, devices, load_library, library_image, check_audio, song_plan, song_helper,
                                                  clear_song_cache, open_url, reveal, submit_describe, review_list,
                                                  installed, remove_installed, remove_older, modkit_status, enemy_packs, remove_pack, start_job, job_status, cancel_job,
+                                                 steam_status, steam_choose, steam_launch,
                                                  update_status, update_check, update_install])
-        .run(tauri::generate_context!())
-        .expect("the window could not be opened");
+        .build(tauri::generate_context!())
+        .expect("the window could not be opened")
+        .run(|app, event| {
+            // The window closed, Quit was chosen, or the app restarts after an update: stop the adb server if
+            // the app started it (`adbserver`), so that nothing of the app is left running.
+            if let tauri::RunEvent::Exit = event {
+                app.state::<Updates>().give_up.store(true, Ordering::SeqCst);
+                gunkata_core::log::line(&platform::data_dir(), &adbserver::stop_ours(true));
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    fn config() -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_smallest_window_is_the_one_in_the_config_and_fits_a_small_screen() {
+        let window = &config()["app"]["windows"][0];
+        assert_eq!((window["minWidth"].as_f64(), window["minHeight"].as_f64()), (Some(super::MIN_WIDTH), Some(super::MIN_HEIGHT)));
+        assert!(super::MIN_WIDTH <= 1000.0 && super::MIN_HEIGHT <= 640.0, "a 1024 x 720 screen, less a taskbar and the title bar");
+    }
+
+    /// The installer and the uninstaller stop an adb left running from the app's own folder, and only that one.
+    #[test]
+    fn the_installer_stops_only_the_apps_own_adb() {
+        let hooks = config()["bundle"]["windows"]["nsis"]["installerHooks"].as_str().expect("installerHooks").to_string();
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(&hooks)).unwrap();
+        for part in ["!macro NSIS_HOOK_PREINSTALL", "!macro NSIS_HOOK_PREUNINSTALL", "GUNKATA_INSTDIR", "$INSTDIR"] {
+            assert!(text.contains(part), "{part} in {hooks}");
+        }
+        let code: String = text.lines().filter(|line| !line.trim_start().starts_with(';')).collect::<Vec<_>>().join("\n").to_lowercase();
+        for never in ["taskkill", "kill-server", "/im", "stop-process -name", "nsprocess", "killall"] {
+            assert!(!code.contains(never), "{never}: an adb is never stopped by name alone, and no server is asked to stop");
+        }
+    }
+
+    /// The same command the installer runs, run for real: of two programs called adb.exe, the one inside the
+    /// "install folder" is stopped and the one elsewhere is left running.
+    #[cfg(windows)]
+    #[test]
+    fn the_installers_command_stops_the_adb_in_its_folder_and_no_other() {
+        use std::process::{Command, Stdio};
+        let hooks = config()["bundle"]["windows"]["nsis"]["installerHooks"].as_str().unwrap().to_string();
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(&hooks)).unwrap();
+        // The line between the markers, as NSIS passes it on: `$$` is how a `$` is written there.
+        let line = text.lines().find(|line| line.contains("-Command \"")).expect("the PowerShell line");
+        let script = line.split("-Command \"").nth(1).unwrap().rsplit_once('"').unwrap().0.replace("$$", "$");
+        let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        let dir = tempfile::tempdir().unwrap();
+        // The folder by its long name, as an installation folder is known (the temporary folder may be a short one).
+        let root = gunkata_core::platform::simplified(&dir.path().canonicalize().unwrap());
+        let (ours, other) = (root.join("Gunkata App").join("platform-tools"), root.join("Gunkata App elsewhere").join("platform-tools"));
+        let start = |folder: &Path| {
+            std::fs::create_dir_all(folder).unwrap();
+            let program = folder.join("adb.exe");
+            // Any program that stays running will do: the command interpreter, waiting on a pipe that is kept open.
+            std::fs::copy(Path::new(&system).join("System32").join("cmd.exe"), &program).unwrap();
+            Command::new(&program).arg("/k").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+        };
+        let (mut inside, mut outside) = (start(&ours), start(&other));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(inside.try_wait().unwrap().is_none() && outside.try_wait().unwrap().is_none(), "both stand-ins run");
+        let status = Command::new(Path::new(&system).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe"))
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .env("GUNKATA_INSTDIR", root.join("Gunkata App")).status().unwrap();
+        assert!(status.success());
+        let mut gone = false;
+        for _ in 0..50 {
+            gone = inside.try_wait().unwrap().is_some();
+            if gone { break; }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let spared = outside.try_wait().unwrap().is_none();
+        let _ = (inside.kill(), outside.kill(), inside.wait(), outside.wait());
+        assert!(gone, "the adb.exe inside the install folder was stopped");
+        assert!(spared, "the adb.exe in another folder, whose name only begins the same, was left running");
+    }
 }

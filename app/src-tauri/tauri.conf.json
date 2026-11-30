@@ -37,6 +37,11 @@
       "../vendor/platform-tools/": "platform-tools/",
       "../THIRD_PARTY.md": "THIRD_PARTY.md"
     },
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "14.0",
       "hardenedRuntime": true,

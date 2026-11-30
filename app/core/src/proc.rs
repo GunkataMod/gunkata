@@ -45,11 +45,20 @@ pub fn run(command: &mut Command, limits: Limits) -> Result<Output> {
             }
         }
     });
-    let (error_sender, error_receiver) = mpsc::channel::<String>();
+    // What the child writes to stderr is kept as it arrives: a background process the child started (the adb
+    // server, the first time) may hold that pipe open for ever too, and what adb itself said must not be lost.
+    let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let (error_sender, error_receiver) = mpsc::channel::<()>();
+    let keep = said.clone();
     std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = stderr.read_to_end(&mut bytes);
-        let _ = error_sender.send(String::from_utf8_lossy(&bytes).to_string());
+        let mut chunk = [0u8; 4096];
+        loop {
+            match stderr.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(count) => keep.lock().unwrap().extend_from_slice(&chunk[..count]),
+            }
+        }
+        let _ = error_sender.send(());
     });
     let started = Instant::now();
     let mut lines = Vec::new();
@@ -93,7 +102,8 @@ pub fn run(command: &mut Command, limits: Limits) -> Result<Output> {
         None => child.wait().map_err(|error| io(&format!("Could not wait for {name}"), error))?,
     };
     drop(reader);
-    let stderr = error_receiver.recv_timeout(Duration::from_millis(500)).unwrap_or_default();
+    let _ = error_receiver.recv_timeout(Duration::from_millis(500));
+    let stderr = String::from_utf8_lossy(&said.lock().unwrap()).to_string();
     match stopped {
         Some("cancelled") => Err(err("cancelled", "Cancelled.", "")),
         Some(_) => Err(err("timeout", format!("{name} did not answer in time."),

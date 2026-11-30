@@ -27,6 +27,18 @@ pub fn cache_path(data: &Path) -> PathBuf {
     data.join("sequences").join("sequences.json")
 }
 
+/// Where the sequences read from the Steam copy of the game on this PC are kept (Pistol Whip 1.6.0.3: its own list).
+pub fn steam_cache_path(data: &Path) -> PathBuf {
+    data.join("sequences").join("steam-sequences.json")
+}
+
+/// A cache read from either game, for checks that only need the names of the game's own sequences (a submission):
+/// the Quest one when this computer has it, else the Steam one.
+pub fn any_cache_path(data: &Path) -> PathBuf {
+    let quest = cache_path(data);
+    if quest.is_file() { quest } else if steam_cache_path(data).is_file() { steam_cache_path(data) } else { quest }
+}
+
 /// Where the game file sits while it is being read. It never outlives the reading.
 fn pulled_path(data: &Path) -> PathBuf {
     data.join("sequences").join(format!("{OBB_NAME}.part"))

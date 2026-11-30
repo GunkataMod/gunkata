@@ -254,9 +254,9 @@ Built and checked on a desktop with a three-colour test pack; not yet used by a 
 
 ## Reserved for later
 
-Specified so the names are not used for anything else. Kit 0.8 refuses a pack that has either key (`unsupported`).
+Specified so the names are not used for anything else. Kit 0.9 refuses a pack that has either key (`unsupported`).
 
-- `player_guns`: a gun-case entry. A static mesh on the stock pistol's four bones (`magazine` and the rest), a name, and a sound set from `sounds`. The kit can already add one such entry (`--gun-entry`, the Boltgun), not yet played in a headset.
+- `player_guns`: a gun-case entry. A static mesh on the stock pistol's four bones (`magazine` and the rest), a name, and a sound set from `sounds`. The kit already adds such entries from its own list: since kit 0.9.0 every build puts the Boltgun and the Magnum at the end of the pistols in the gun case (modkit/README.md, "The guns"); desktop-verified, not yet played in a headset.
 - `sounds`: synthesised PCM only. 16-bit little-endian, 48 kHz, mono or stereo, each at most 0.5 s, at most 16 samples and 1 MiB in all, raw sample files listed in `files` like meshes. No compressed audio and no container formats, so there is nothing to parse but numbers.
 
 ## Names, and what happens when two packs want the same one
@@ -283,15 +283,16 @@ The public level index keeps names unique across authors, first come, first serv
 
 **Applying packs.** One set of packs gives one file, whatever order they are named in:
 
-1. The kit's base steps (hidden obstacles, the twelve prop materials, the boltgun).
+1. The kit's base steps (hidden obstacles, the twelve prop materials; with `--legacy-pistol-swap`, first of all, the boltgun mesh on the default pistol).
 2. The kit's own packs, together.
 3. Every other pack, one after another in the order of their ids.
+4. The kit's guns, each as its own gun-case entry (the default since kit 0.9.0), in one block of object ids per gun after every pack.
 
-Each group writes its shared meshes, materials and enemies, then appends its sets to the game's lists, then writes its shots and deaths, then its prop materials. Every pack after the kit's own gets one contiguous block of object ids. **Adding a pack moves nothing that was written before it:** every object of the smaller build is in the larger one with the same id and the same bytes, apart from the lists that grow.
+Each group writes its shared meshes, materials and enemies, then appends its sets to the game's lists, then writes its shots and deaths, then its prop materials. Every pack after the kit's own gets one contiguous block of object ids. **Adding a pack moves nothing that was written before it:** every object of the smaller build is in the larger one with the same id and the same bytes, apart from the lists that grow and the kit's guns, which are written after every pack and so move up by the pack's block (their bytes are the same up to those ids).
 
 The kit's own two packs are the exception inside their group. They were one piece of code before there were packs, which interleaved their objects and shared six materials. Each of their objects carries a `rank` and they are written together in rank order with identical materials shared, which reproduces that build byte for byte. `rank` is refused in any other pack.
 
-**The build key.** `packs key` gives one hash for a build before it is made: the kit's source digest, the game file's sha256, the options, and each pack's id, version and sha256. Equal keys mean equal files (on one operating system and numpy version; see `modkit/README.md`).
+**The build key.** `packs key` gives one hash for a build before it is made: the kit's source digest, the game file's sha256, the options (`gun_case=1` for the default since 0.9.0, `legacy_pistol_swap=1` for the old one), and each pack's id, version and sha256. Equal keys mean equal files (on one operating system and numpy version; see `modkit/README.md`).
 
 ## What the kit computes
 
@@ -432,7 +433,7 @@ A game file on a headset is recognised by its sha256 against this record. `modki
 
 ## Tested, and not
 
-On a desktop: the kit's own two packs reproduce the kit's reference builds byte for byte, with and without `--gun-entry`. The base alone, each pack alone, and the two with the example pack build and pass `verify`. `modkit/test_packs.py` breaks a good pack in about sixty ways and checks each refusal.
+On a desktop: the kit's own two packs reproduce the kit's reference builds byte for byte, with and without `--gun-entry`; `--gun-case` builds to its own recorded hash. The base alone, each pack alone, and the two with the example pack build and pass `verify`. `modkit/test_packs.py` breaks a good pack in about sixty ways and checks each refusal.
 
 Also on a desktop: a pack made through `gunkata/packkit.py` (the test level's three tiers, with both kinds of death and its own shots) builds with the kit's two and passes `verify`; `tests/test_packkit.py` covers the authoring path on synthetic skeletons, `tests/test_share.py` the shared format and the collision rule.
 

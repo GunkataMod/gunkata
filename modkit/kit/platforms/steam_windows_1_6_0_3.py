@@ -1,4 +1,5 @@
-"""steam_windows_1_6_0_3 - the build description of Pistol Whip 1.6.0.3 for Windows (Steam). Desktop-verified, not played.
+"""steam_windows_1_6_0_3 - the build description of Pistol Whip 1.6.0.3 for Windows (Steam). Supported (experimental):
+booted and run in a Windows VM, not played in a headset.
 
 Identification only: hashes, object ids, names, sizes and byte offsets. No game content. The description is the JSON
 below, kept in a Python module so that it travels with the kit's code wherever the kit is frozen.
@@ -9,8 +10,9 @@ BUILD = json.loads(r'''
 {
  "format": 1,
  "id": "steam-windows-1.6.0.3",
- "status": "desktop-verified",
- "note": "Pistol Whip 1.6.0.3 for Windows, as Steam installs it. Written by tools/compare_probe.py from a probe of a Steam-installed copy: every object was found by class and name. DESKTOP-VERIFIED ONLY: the kit builds and verifies a patched set of files from it, but the result has not been played on a PC, so patching a game folder in place stays switched off (platforms/loose.py needs status \"supported\"). Identification only: hashes, ids, names, sizes, offsets. See docs/steam.md.",
+ "status": "supported",
+ "experimental": true,
+ "note": "Pistol Whip 1.6.0.3 for Windows, as Steam installs it. Written by tools/compare_probe.py from a probe of a Steam-installed copy: every object was found by class and name. SUPPORTED (EXPERIMENTAL) since kit 0.9.0: a patched game was seen in a Windows VM to boot, list and run a custom level; it has not been played in a headset. A game folder can be patched in place (platforms/loose.py: backup beside the folder, verify, restore). Identification only: hashes, ids, names, sizes, offsets. See docs/steam.md.",
  "platform": "steam",
  "os": "windows",
  "game": {"name": "Pistol Whip", "version": "1.6.0.3", "unity": "2022.3.62f2", "scripting_backend": "il2cpp", "steam_appid": "1079800", "steam_depot": "1079801"},

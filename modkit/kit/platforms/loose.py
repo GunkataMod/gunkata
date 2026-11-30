@@ -12,8 +12,12 @@ Unity and imports the standard library only.
         files/...         the originals, at their paths relative to the game folder
 
 The rules:
-  * A file is saved before it is replaced, and only if it is the ORIGINAL (its sha256 is the one the build
-    description records). Anything else stops with `not_original` and nothing is written.
+  * A game folder is patched only when each file to be replaced is the ORIGINAL (its sha256 is the one the build
+    description records), or is the Gunkata build recorded in installed.json (or one the caller names as a known
+    Gunkata build) AND its original is in an intact backup. Anything else stops with `not_original` and nothing is
+    written: a file Steam updated, a file changed by hand, a build whose backup is gone.
+  * A file is saved before it is replaced, and only if it is the original. The saved copy is hashed against the
+    recorded original before any file of the game is touched.
   * The backup is never deleted and never overwritten. A saved file that no longer has its recorded hash stops
     everything with `backup_damaged`.
   * A replacement is copied to a temporary name in the same folder and renamed over the game's file, so a file is
@@ -23,10 +27,12 @@ The rules:
   * `restore` puts every saved original back, checks the hashes and keeps the backup.
   * Paths are relative to the game folder and may not leave it; links are refused.
 
-DISABLED until a build description of this container type exists and is marked "supported": `install` and
-`restore` take the build description and refuse a stub. Today the only description of this type is
-steam_windows_1_6_0_3.py, which is "desktop-verified" (built and checked, never played), so nothing outside the tests can patch a
-folder. The kit writes the patched files of such a build to an OUTPUT folder (pw_modkit.cmd_build) and never to the game. See docs/steam.md.
+Enabled only for a build description of this container type whose status is "supported": `install` and `restore`
+take the build description and refuse any other (`disabled`). steam_windows_1_6_0_3.py is "supported" and marked
+experimental (kit 0.9.0): proven in a Windows VM to boot, list and run a custom level; not yet played in a headset.
+Whether the game is running is the caller's check (gunkata_modkit.py refuses `game_running` on Windows when
+"Pistol Whip.exe" is in the task list, and the app checks before it calls); on Windows a replace over a file the
+game holds open also fails, and the originals are then put back. See docs/steam.md.
 """
 import hashlib
 import json
@@ -158,12 +164,13 @@ def status(game_dir, originals):
         path = _inside(game_dir, relative)
         found[relative] = sha256(path) if os.path.isfile(path) else None
     installed = _read_json(os.path.join(backup_dir(game_dir), INSTALLED))
+    mine = (installed or {}).get('files') if isinstance((installed or {}).get('files'), dict) else {}
     if any(value is None for value in found.values()):
         state = 'missing'
     elif all(found[r] == originals[r] for r in originals):
         state = 'original'
-    elif installed and installed.get('files') == found:
-        state = 'patched'
+    elif mine and set(mine) <= set(found) and all(found[r] == (mine[r] if r in mine else originals[r]) for r in originals):
+        state = 'patched'                             # every replaced file is the installed one, every other the original
     else:
         state = 'unknown'
     return {'state': state, 'files': found, 'backup': os.path.isfile(os.path.join(backup_dir(game_dir), MANIFEST)), 'installed': installed}
@@ -220,11 +227,13 @@ def _put_back(game_dir, manifest, only=None):
             raise LooseError('hash_mismatch', '%s could not be restored: the copy does not match the saved original.' % relative)
 
 
-def install(build, game_dir, replacements, record=None):
+def install(build, game_dir, replacements, record=None, known_patched=None):
     """Replace files of the game folder. `replacements` = {relative path: path of the new file}.
 
-    The originals' hashes come from the build description (container.files[relative].sha256). Each file is saved
-    first (backup), then replaced, then hashed again; on any failure the originals are put back.
+    The originals' hashes come from the build description (container.files[relative].sha256). A file that is not the
+    original may be replaced only when its original is in the backup and the file is the build installed.json records,
+    or one of `known_patched` ({relative: set of sha256 of known Gunkata builds}). Each file is saved first (backup),
+    then replaced, then hashed again; on any failure the originals are put back.
     -> {'files': {relative: sha256 of the new file}, 'backup': folder}"""
     require_enabled(build)
     game_dir = os.path.abspath(game_dir)
@@ -239,10 +248,15 @@ def install(build, game_dir, replacements, record=None):
     now = status(game_dir, originals)
     manifest = read_backup(game_dir)
     saved = set((manifest or {}).get('files', {}))
-    for relative in originals:                        # a file that is not the original may only be replaced when its original is saved
-        if now['files'][relative] != originals[relative] and relative not in saved:
-            raise LooseError('not_original', '%s is not the original file of this build of the game. Let Steam verify the '
-                             'game files, then try again. Nothing was written.' % relative)
+    recorded = ((now.get('installed') or {}).get('files') or {}) if isinstance((now.get('installed') or {}).get('files'), dict) else {}
+    for relative in originals:                        # not the original: only a known Gunkata build whose original is saved
+        current = now['files'][relative]
+        if current == originals[relative]:
+            continue
+        known = current is not None and (recorded.get(relative) == current or current in (known_patched or {}).get(relative, ()))
+        if relative not in saved or not known:
+            raise LooseError('not_original', '%s is neither the original file of this build of the game nor a Gunkata build whose '
+                             'original is saved. Let Steam verify the game files, then try again. Nothing was written.' % relative)
     wanted = {relative: sha256(new_file) for relative, new_file in replacements.items()}
     _need_space(game_dir, sum(os.path.getsize(path) for path in replacements.values()) + (64 << 20))
     manifest = backup(game_dir, {r: h for r, h in originals.items() if now['files'][r] == h or r not in saved})

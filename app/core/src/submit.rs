@@ -400,10 +400,11 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
         drop(decoded);
         let print_file = work.join("fingerprint.json");
         std::fs::write(&print_file, serde_json::to_vec(&print).expect("a fingerprint serialises")).map_err(|error| io("Could not write a scratch file", error))?;
-        let cache = sequences::cache_path(&env.data);
+        let cache = sequences::any_cache_path(&env.data);
         if opened.has_sequences && !cache.is_file() {
             return Err(err("no_sequences", "The app has not read the enemy movements from your game yet, and it needs them to check that this level uses only the game's own.",
-                           "Send any level to your headset once (Library page). The app reads them then."));
+                           if crate::steam::supported() { "Install any level from the Library once, to your headset or to Pistol Whip on Steam. The app reads them then." }
+                           else { "Send any level to your headset once (Library page). The app reads them then." }));
         }
         let packs = work.join("packs");
         let mut args: Vec<std::ffi::OsString> = vec!["pack".into(), draft.level_zip.clone().into(), packs.clone().into(), "--json".into(), "--overwrite".into(),

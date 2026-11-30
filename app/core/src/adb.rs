@@ -1,5 +1,6 @@
 //! A thin, typed wrapper around the `adb` program. Nothing here knows about Pistol Whip.
 use crate::error::{err, AppError, Result};
+use crate::adbserver;
 use crate::platform;
 use crate::proc::{self, Limits, Output};
 use std::path::{Path, PathBuf};
@@ -41,13 +42,31 @@ impl Adb {
         Adb { path: self.path.clone(), serial: Some(serial.to_string()) }
     }
 
+    /// Every command here needs the adb server and starts it when none runs. Whether one was already running is
+    /// noted before the first (`adbserver`), so that the app can stop, when it closes, a server it started.
+    fn server_wanted(&self) -> Result<()> {
+        let port = adbserver::port();
+        if adbserver::tracker().before(&self.path, &|| adbserver::listening(port)) {
+            Ok(())
+        } else {
+            Err(err("closing", "The app is closing.", "Start it again."))
+        }
+    }
+
+    fn server_seen(&self, output: &Output) {
+        adbserver::tracker().after(&self.path, &output.stderr);
+        adbserver::tracker().after(&self.path, &output.stdout);
+    }
+
     pub fn run(&self, args: &[&str], timeout: Duration) -> Result<Output> {
         let mut command = platform::command(&self.path);
         if let Some(serial) = &self.serial {
             command.args(["-s", serial]);
         }
         command.args(args);
+        self.server_wanted()?;
         let output = proc::run(&mut command, Limits { timeout: Some(timeout), ..Default::default() })?;
+        self.server_seen(&output);
         if !output.ok {
             if let Some(problem) = connection_problem(&output.stderr).or_else(|| connection_problem(&output.stdout)) {
                 return Err(problem);
@@ -102,8 +121,10 @@ impl Adb {
             }
         };
         let watched = watch.on_bytes.is_some() && total > 0;
+        self.server_wanted()?;
         let output = proc::run(&mut command, Limits { timeout: Some(TRANSFER), cancel: watch.cancel, on_line: None,
                                                       on_tick: if watched { Some(&tick) } else { None } })?;
+        self.server_seen(&output);
         if !output.ok {
             if let Some(problem) = connection_problem(&output.stderr).or_else(|| connection_problem(&output.stdout)) {
                 return Err(problem);

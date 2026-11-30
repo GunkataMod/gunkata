@@ -13,7 +13,7 @@ pub struct Settings {
     /// Empty: the mod-kit helper inside the app. Otherwise a program with the same interface
     /// (modkit/gunkata_modkit.py's), for development and tests.
     pub modkit_helper: String,
-    /// Build the patch with the Boltgun as its own gun instead of on the default pistol. Not yet played.
+    /// Obsolete since kit 0.9.0 (the gun case is the default build): kept so older settings files still read. Never acted on.
     pub modkit_gun_entry: bool,
     /// The first-run guide has been finished or skipped.
     pub setup_done: bool,
@@ -37,6 +37,11 @@ pub struct Settings {
     pub ytdlp_release_base: String,
     /// Look for a new version of the app at start and once a day. Off: only "Check now" looks.
     pub auto_update: bool,
+    /// Where the person plays: "quest" (a headset over USB), "steam" (the Steam copy on this PC), or "" (not chosen:
+    /// the app uses the one it finds, and asks only when it finds both).
+    pub target: String,
+    /// The Pistol Whip folder the person chose ("Choose folder…"). Empty: the app finds it through Steam.
+    pub steam_game_dir: String,
 }
 
 /// The GitHub repository of the public level index: submissions are opened there as issues, by the user, in the browser.
@@ -52,7 +57,8 @@ impl Default for Settings {
     fn default() -> Self {
         Settings { adb_path: String::new(), index_source: String::new(), modkit_helper: String::new(), modkit_gun_entry: false, setup_done: false,
                    max_offset_seconds: 5.0, serial: String::new(), ytdlp_path: String::new(), song_choice: String::new(), maintainer: false,
-                   review_dir: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true }
+                   review_dir: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true,
+                   target: String::new(), steam_game_dir: String::new() }
     }
 }
 

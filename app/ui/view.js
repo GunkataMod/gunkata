@@ -61,6 +61,8 @@
   // The one question a level with enemies of its own asks before its first send (core/src/packs.rs, REBUILD_QUESTION).
   const REBUILD_TIME = 'Gunkata rebuilds your game file and copies it to the headset (about 1.5 GB). This usually takes one to two minutes.';
   const REBUILD_QUESTION = 'This level adds new enemies to your game. ' + REBUILD_TIME;
+  // The same on the Steam copy of the game (core/src/steam.rs, REBUILD_QUESTION).
+  const REBUILD_TIME_STEAM = 'Gunkata sets itself up again in your game\'s files with them, from your original files. This usually takes a minute or two.';
 
   function songLine(level) {
     return [level.song && level.song.artist, level.song && level.song.title].filter(Boolean).join(' – ');
@@ -194,25 +196,28 @@
     'Checking it is the right recording', 'Building the level', 'Sending to headset', 'Verifying'];
   const SAVE_STAGES = ['Getting the level', 'Reading the enemy movements from your game (once)', 'Getting the song',
     'Checking it is the right recording', 'Building the level', 'Saving the ZIP'];
+  // A level installed on the Steam copy of the game (core/src/install.rs, STEAM_STEPS).
+  const STEAM_STAGES = ['Getting the level', 'Checking your game', 'Reading the enemy movements from your game (once)', 'Getting the song',
+    'Checking it is the right recording', 'Building the level', 'Adding it to Pistol Whip', 'Verifying'];
 
   // What a long operation is called while it runs, on the strip that is shown on every page.
-  function jobTitle(kind, context, saveOnly) {
+  function jobTitle(kind, context, saveOnly, steam) {
     const name = context && context.level && context.level.title ? '\u201c' + context.level.title + '\u201d' : 'a level';
     return ({
-      install: saveOnly ? 'Saving ' + name + ' as a ZIP' : 'Sending ' + name + ' to the headset',
+      install: saveOnly ? 'Saving ' + name + ' as a ZIP' : steam ? 'Installing ' + name + ' in Pistol Whip' : 'Sending ' + name + ' to the headset',
       patch: 'Setting up Gunkata on your game',
       restore: 'Restoring your original game',
       helper_install: 'Installing the song helper',
       helper_update: 'Updating the song helper',
       submit: 'Checking your level and making the submission file',
-      packs_sync: 'Rebuilding your game file',
+      packs_sync: steam ? 'Setting Gunkata up again' : 'Rebuilding your game file',
     })[kind] || 'Working';
   }
 
   // The steps a job shows before the backend has named them: the known list for a send, with the first one running.
-  function plannedSteps(kind, saveOnly) {
+  function plannedSteps(kind, saveOnly, steam) {
     if (kind !== 'install') return [];
-    return (saveOnly ? SAVE_STAGES : SEND_STAGES).map((label, index) => ({ label, state: index ? '' : 'running', detail: '', fraction: null }));
+    return (saveOnly ? SAVE_STAGES : steam ? STEAM_STAGES : SEND_STAGES).map((label, index) => ({ label, state: index ? '' : 'running', detail: '', fraction: null }));
   }
 
   // One bar for a job: how far it is, and what it is doing in plain words. `determinate` is true when the running
@@ -333,9 +338,10 @@
   }
 
   // The welcome note's paragraphs as text. The tip sentence is part of its paragraph only when there is a tip page.
-  function welcomeParagraphs(note, hasTip) {
+  // `steam`: the Windows app, where a paragraph's `steam` wording (Quest or Steam) replaces its text.
+  function welcomeParagraphs(note, hasTip, steam) {
     return ((note && note.paragraphs) || []).map((paragraph) => (typeof paragraph === 'string' ? paragraph
-      : [paragraph.text, hasTip ? paragraph.tip : ''].filter(Boolean).join(' ')));
+      : [steam && paragraph.steam ? paragraph.steam : paragraph.text, hasTip ? paragraph.tip : ''].filter(Boolean).join(' ')));
   }
 
   function splitTags(text) {
@@ -397,6 +403,7 @@
   // The app carries a kit with features the game on the headset does not have yet.
   function kitUpdateAvailable(status) {
     if (!status || !status.file || status.file.kind !== 'patched') return false;
+    if (status.update_available) return true;
     return (status.kit_features || []).some((feature) => !(status.file.features || []).includes(feature));
   }
 
@@ -439,16 +446,66 @@
   }
 
   /** What the install does about the game's enemy sequences, which a shared level names and never carries. */
-  function sequencesNote(level) {
+  function sequencesNote(level, steam) {
     const count = ((level && level.sequences) || []).length;
     if (!count) return 'This level carries nothing of the game\'s.';
+    if (steam) {
+      return 'This level carries nothing of the game\'s. It names ' + count + ' of the game\'s enemy movement' + (count === 1 ? '' : 's')
+        + '; the app reads them from your own Steam copy of Pistol Whip on this PC, the first time only, and keeps just the movements.';
+    }
     return 'This level carries nothing of the game\'s. It names ' + count + ' of the game\'s enemy movement'
       + (count === 1 ? '' : 's') + '; the app reads them from your own copy of Pistol Whip, whether or not Gunkata is already on it. '
       + 'The first time, that means copying the game\'s data file (1.6 GB) from the headset to this computer, reading it, and deleting '
       + 'the copy. Only the movements read from it are kept, on this computer, and later installs skip the step.';
   }
 
-  const api = { ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
+  // ---------------------------------------------------------------- where you play: a Quest, or Steam on this PC
+
+  // Which target to use. `saved` is the person's choice ("quest", "steam" or ""). Without one, the one that is there;
+  // with both (or neither) there, "" (the window asks with two cards). Off Windows there is only the Quest.
+  function chooseTarget(steamSupported, saved, questFound, steamFound) {
+    if (!steamSupported) return 'quest';
+    if (saved === 'quest' || saved === 'steam') return saved;
+    if (questFound && !steamFound) return 'quest';
+    if (steamFound && !questFound) return 'steam';
+    return '';
+  }
+
+  // The Steam status (core/src/steam.rs, Status) in the shape `kitGate` reads, so a level asks the same of either game.
+  function steamGate(steam) {
+    if (!steam || !steam.state) return null;
+    const patched = steam.state === 'set_up' || steam.state === 'update_available';
+    return { file: { kind: patched ? 'patched' : steam.state === 'not_set_up' || steam.state === 'restored_by_steam' ? 'stock' : 'unknown', features: steam.features || [] },
+      kit_features: steam.kit_features || [] };
+  }
+
+  // Steam states in which the game can be used at all: anything else is said, with what to do, and blocks installs.
+  const STEAM_REFUSED = ['not_found', 'not_eligible', 'steam_busy', 'wrong_version', 'unknown', 'files_missing'];
+
+  // The Steam setup: three steps, each "done", "current" or "todo".
+  function steamSetupSteps(steam) {
+    const found = !!(steam && steam.found);
+    const usable = found && !STEAM_REFUSED.includes(steam.state);
+    const ready = usable && (steam.state === 'set_up' || steam.state === 'update_available');
+    const steps = [
+      { id: 'steam-find', done: found, title: 'Find Pistol Whip in Steam',
+        detail: found ? 'Found in your Steam library' + (steam.chosen ? ' (the folder you chose).' : '.') : steam ? steam.message + ' ' + steam.hint : 'Looking in your Steam libraries…' },
+      { id: 'steam-check', done: usable, title: 'Check the game',
+        detail: usable ? 'Pistol Whip ' + (steam.game_version || '') + ', installed by Steam. It is the version Gunkata is made for.'
+          : found ? steam.message + ' ' + steam.hint : 'The app checks that Steam installed it and which version it is.' },
+      { id: 'steam-patch', done: ready && steam.state === 'set_up', title: 'Set up Gunkata on your game',
+        detail: ready ? (steam.state === 'set_up' ? 'Gunkata is on your game. Install levels from the Library.' : steam.message)
+          : 'Adds Gunkata\'s enemies, colours and obstacles to your own copy of the game, on this PC. Needed once per game version.' },
+    ];
+    let current = false;
+    return steps.map((step) => {
+      const state = step.done ? 'done' : current ? 'todo' : 'current';
+      if (!step.done) current = true;
+      return { id: step.id, title: step.title, detail: step.detail, link: '', state };
+    });
+  }
+
+  const api = { chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, windowRows, ratingText, workoutLine, fileSize, songDecision, songFailure, sendProgress,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs };

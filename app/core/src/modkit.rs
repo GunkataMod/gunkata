@@ -27,11 +27,44 @@ pub struct KnownFile {
     pub label: String,
     pub features: Vec<String>,
     /// The asset packs in the build, as the helper recorded them. Empty for the original and for builds made before packs.
-    #[serde(default)]
+    /// known_builds.json may name them by id only.
+    #[serde(default, deserialize_with = "packs_or_ids")]
     pub packs: Vec<PackRef>,
     /// The helper's one hash for "which build is this": its source, the game file, the options and the packs.
     #[serde(default)]
     pub build_key: String,
+    /// The kit version that made it, when it is known (known_builds.json records it from kit 0.9.0 on).
+    #[serde(default)]
+    pub kit_version: String,
+    /// "gun-case" (the default from kit 0.9.0), "pistol-swap" (every kit before) or "gun-entry"; "" when not recorded.
+    #[serde(default)]
+    pub gun_layout: String,
+}
+
+/// A list of packs as records, or as ids (known_builds.json names the packs of its reference builds by id). An id of
+/// one of the kit's own packs gets that pack's version and hash; another id is kept as it is.
+fn packs_or_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<PackRef>, D::Error> {
+    let values: Vec<serde_json::Value> = Deserialize::deserialize(deserializer)?;
+    let own: Vec<BuiltinPack> = serde_json::from_value(serde_json::from_str::<serde_json::Value>(include_str!("../../../modkit/known_builds.json"))
+        .ok().map(|list| list["builtin_packs"].clone()).unwrap_or_default()).unwrap_or_default();
+    Ok(values.into_iter().map(|value| match value.as_str() {
+        Some(id) => match own.iter().find(|pack| pack.id == id) {
+            Some(pack) => PackRef { id: pack.id.clone(), version: pack.version.clone(), sha256: pack.sha256.clone(), builtin: true, ..Default::default() },
+            None => PackRef { id: id.to_string(), ..Default::default() },
+        },
+        None => serde_json::from_value(value).unwrap_or_default(),
+    }).collect())
+}
+
+impl KnownFile {
+    /// The kit version that made this build: recorded, or read from a label "Mod kit 0.8.0 built on …".
+    pub fn kit(&self) -> String {
+        if !self.kit_version.is_empty() {
+            return self.kit_version.clone();
+        }
+        self.label.strip_prefix("Mod kit ").and_then(|rest| rest.split(' ').next())
+            .filter(|word| word.chars().next().is_some_and(|c| c.is_ascii_digit())).unwrap_or("").to_string()
+    }
 }
 
 /// One of the kit's own asset packs (`builtin_packs` in known_builds.json): inside the helper, never a file here.
@@ -49,6 +82,52 @@ struct KnownList {
     files: Vec<KnownFile>,
     #[serde(default)]
     builtin_packs: Vec<BuiltinPack>,
+    #[serde(default)]
+    reference_builds: serde_json::Value,
+    /// Gunkata builds of a game installed as a folder (Steam), by the sha256 of each file they replace.
+    #[serde(default)]
+    folder_builds: Vec<serde_json::Value>,
+}
+
+/// The folder builds known_builds.json lists for `platform` (`{label, kit_version, packs: [ids], files: {path: sha256}}`).
+pub fn folder_builds(platform: &str) -> Vec<serde_json::Value> {
+    bundled().folder_builds.into_iter().filter(|entry| entry["platform"].as_str() == Some(platform)).collect()
+}
+
+/// Where the kit's guns are, said after Gunkata is set up (kit 0.9.0 and later).
+pub const GUN_CASE_TIP: &str = "Open the gun case, pistols, last page, to pick the Boltgun or the Magnum.";
+/// What the 0.9.0 update means, under its one line.
+pub const UPDATE_DETAIL: &str = "Your game has an older Gunkata build. In this one the default pistol is the game's own again, and the Boltgun and the Magnum are new guns at the end of the pistols in the gun case, each with its own sound. Patch once more to get them. Your levels are not affected.";
+
+/// What a newer kit brings, in one line after "Update available: ". The 0.9.0 kit's default build is the gun case.
+pub fn update_note(from: &str, to: &str) -> String {
+    if crate::steam::older(from, "0.9.0") && !crate::steam::older(to, "0.9.0") || from.is_empty() && !crate::steam::older(to, "0.9.0") {
+        "Boltgun and Magnum are now in the gun case.".into()
+    } else {
+        format!("Gunkata {to} is in this app.").replace("  ", " ")
+    }
+}
+
+/// A Gunkata build on a game is older than the kit inside this app: made by an older kit version, or one of the
+/// bundled builds that is not what this kit builds with the person's gun option (`reference_builds` in known_builds.json).
+pub fn build_is_older(file: &GameFile, known: &[KnownFile], app_kit: &str) -> bool {
+    if file.kind != "patched" {
+        return false;
+    }
+    let Some(entry) = known.iter().rev().find(|entry| entry.sha256 == file.sha256) else { return false };
+    let made_by = entry.kit();
+    // The kit's own rule (APP-NOTES 0.9.0): older when made by an older kit, or with another gun layout than the gun case.
+    if !entry.gun_layout.is_empty() && entry.gun_layout != "gun-case" {
+        return true;
+    }
+    if !made_by.is_empty() {
+        return crate::steam::older(&made_by, app_kit);
+    }
+    let reference = bundled().reference_builds;
+    // From kit 0.9.0 the gun options build the default too (the gun case); the pistol swap is the older build.
+    let wanted = reference["default"].as_str().map(str::to_string);
+    // Only the base and the kit's own packs are in a bundled build: one with other packs was made here and has a version.
+    wanted.is_some_and(|wanted| wanted != file.sha256)
 }
 
 pub fn builtin_packs() -> Vec<BuiltinPack> {
@@ -141,6 +220,7 @@ pub struct State {
     /// Every pack in the build, and its build key, as the helper reported them.
     pub built_packs: Vec<PackRef>,
     pub build_key: String,
+    pub gun_layout: String,
 }
 
 fn load_state(data: &Path) -> State {
@@ -196,7 +276,7 @@ pub fn game_file_hinted(env: &Env, adb: &Adb) -> Result<GameFile> {
             return Ok(None);
         }
         let kit = answer["base"]["kit_version"].as_str().unwrap_or("").to_string();
-        Ok(Some(KnownFile { sha256: file.sha256.clone(), kind: "patched".into(), game_version: supported_version(),
+        Ok(Some(KnownFile { sha256: file.sha256.clone(), kind: "patched".into(), game_version: supported_version(), kit_version: kit.clone(), gun_layout: answer["gun_layout"].as_str().unwrap_or("").to_string(),
                             label: format!("Mod kit {kit} built on another computer").replace("  ", " "),
                             features: serde_json::from_value(answer["features"].clone()).unwrap_or_default(),
                             packs: packs_of(&answer["packs"]), build_key: answer["build_key"].as_str().unwrap_or("").to_string() }))
@@ -311,6 +391,12 @@ pub struct Status {
     pub patcher_problem: String,
     pub gun_entry: bool,
     pub kit_features: Vec<String>,
+    /// The game has Gunkata, made by an older kit than the one in this app (or without some of its features):
+    /// "Update available: <update_note>" with one button.
+    pub update_available: bool,
+    pub update_note: String,
+    /// What the update means, in a few sentences.
+    pub update_detail: String,
 }
 
 pub fn status(env: &Env, adb: &Adb) -> Result<Status> {
@@ -319,14 +405,20 @@ pub fn status(env: &Env, adb: &Adb) -> Result<Status> {
     let supported = supported_version();
     let kit = helper_version(env);
     let file = game_file_hinted(env, adb)?;
+    let app_kit = kit.as_ref().map(|kit| kit.kit_version.clone()).unwrap_or_default();
+    let lacking = file.kind == "patched" && bundled().kit_features.iter().any(|feature| !file.features.contains(feature));
+    let update_available = kit.is_ok() && (lacking || build_is_older(&file, &known_files(&env.data), &app_kit));
+    let made_by = known_files(&env.data).iter().rev().find(|entry| entry.sha256 == file.sha256).map(KnownFile::kit).unwrap_or_default();
     Ok(Status {
+        update_note: if update_available { update_note(&made_by, &app_kit) } else { String::new() }, update_available,
+        update_detail: if update_available { UPDATE_DETAIL.into() } else { String::new() },
         version_supported: game.version == supported, supported_version: supported, game,
         original_elsewhere: file.kind == "patched" && !paths.backup.is_file(),
         file, backup_present: paths.backup.is_file(),
         backup_path: paths.backup.to_string_lossy().to_string(), built_present: paths.built.is_file(),
         patcher_found: kit.is_ok(), patcher_version: kit.as_ref().map(|kit| kit.kit_version.clone()).unwrap_or_default(),
         patcher_problem: kit.err().map(|error| error.message).unwrap_or_default(),
-        gun_entry: env.settings.modkit_gun_entry, kit_features: bundled().kit_features,
+        gun_entry: false, kit_features: bundled().kit_features,
     })
 }
 
@@ -377,7 +469,8 @@ pub(crate) fn run_helper(env: &Env, args: &[&std::ffi::OsStr], timeout: Duration
             "no_space" => "Free some space on this computer and run it again. Nothing on the headset was changed.",
             _ => "Nothing on the headset was changed. Run it again; if it repeats, download the app again.",
         };
-        let code = if ["not_original", "no_space"].contains(&code) { format!("patcher_{code}") } else { "patcher_failed".to_string() };
+        // The codes a caller acts on keep their name; the PC builds' installer adds the ones after "no_space".
+        let code = if ["not_original", "no_space", "game_running", "backup_damaged", "no_backup", "disabled", "hash_mismatch", "in_use"].contains(&code) { format!("patcher_{code}") } else { "patcher_failed".to_string() };
         Err(err(&code, format!("The patcher refused: {}", result["message"].as_str().unwrap_or("no reason given")), hint))
     }
 }
@@ -525,7 +618,8 @@ pub fn patch(env: &Env, adb: &Adb, job: &mut Job, without_missing: bool) -> Resu
 fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra, state: &mut State) -> Result<(String, bool)> {
     let data = &env.data;
     let paths = paths(data);
-    let gun_entry = env.settings.modkit_gun_entry;
+    // Kit 0.9.0 builds the gun case by default and takes `--gun-entry` to mean the same: the old option asks for nothing.
+    let gun_entry = false;
     // A build kept from an older version of the app is not reused: "Update Gunkata on your game" builds again.
     if !state.built_sha256.is_empty() && state.built_from_sha256 == original && state.built_gun_entry == gun_entry && state.built_extra == extra.hashes()
         && state.kit_version == kit.kit_version && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
@@ -536,9 +630,6 @@ fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra
     }
     let mut args: Vec<&std::ffi::OsStr> = vec!["build".as_ref(), paths.backup.as_os_str(), paths.building.as_os_str(),
                                                "--work".as_ref(), paths.work.as_os_str()];
-    if gun_entry {
-        args.push("--gun-entry".as_ref());
-    }
     // The default build (the kit's own packs) is asked for as it always was; other packs are named after them.
     if !extra.folders.is_empty() {
         args.push("--packs".as_ref());
@@ -567,7 +658,7 @@ fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra
     std::fs::rename(&paths.building, &paths.built).map_err(|error| io("Could not store the patched file", error))?;
     *state = State { built_sha256: hash.clone(), built_from_sha256: original.to_string(), built_features: features, built_gun_entry: gun_entry,
                      kit_version: result["kit_version"].as_str().unwrap_or("").to_string(), verified: false, built_extra: extra.hashes(),
-                     built_packs, build_key: result["build_key"].as_str().unwrap_or("").to_string() };
+                     built_packs, build_key: result["build_key"].as_str().unwrap_or("").to_string(), gun_layout: result["gun_layout"].as_str().unwrap_or("").to_string() };
     save_state(data, state)?;
     Ok((hash, false))
 }
@@ -602,7 +693,7 @@ fn verify_file(env: &Env, job: &Job, built: &str, extra: &Extra, state: &mut Sta
     }
     state.verified = true;
     save_state(data, state)?;
-    remember_build(data, KnownFile { sha256: built.to_string(), kind: "patched".into(), game_version: supported_version(),
+    remember_build(data, KnownFile { sha256: built.to_string(), kind: "patched".into(), game_version: supported_version(), kit_version: state.kit_version.clone(), gun_layout: state.gun_layout.clone(),
                                      label: format!("Mod kit {} built on this computer", state.kit_version).replace("  ", " "),
                                      features: state.built_features.clone(), packs: state.built_packs.clone(), build_key: state.build_key.clone() })?;
     // The intermediate files (about 1 GB) are only needed while building and checking.
@@ -719,7 +810,7 @@ pub fn patch_with(env: &Env, adb: &Adb, job: &mut Job, extra: &Extra) -> Result<
         done((), format!("sha256 {built} on the headset."))
     })?;
 
-    Ok(Outcome { file: classify(&built, &known_files(data)), message: "Your game is patched. Start Pistol Whip on the headset.".into(), needs_pack: Vec::new() })
+    Ok(Outcome { file: classify(&built, &known_files(data)), message: format!("Your game is patched. Start Pistol Whip on the headset. {GUN_CASE_TIP}"), needs_pack: Vec::new() })
 }
 
 pub const RESTORE_STEPS: [&str; 4] = [
@@ -763,4 +854,44 @@ pub fn restore(env: &Env, adb: &Adb, job: &mut Job) -> Result<Outcome> {
         done((), format!("sha256 {original} on the headset."))
     })?;
     Ok(Outcome { file: classify(&original, &known_files(data)), message: "The original game file is back. Start Pistol Whip on the headset.".into(), needs_pack: Vec::new() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_of_an_older_kit_offers_the_update_and_the_current_default_does_not() {
+        let known = bundled().files;
+        let app_kit = "0.9.0";
+        // The build every kit before 0.9.0 made by default (the pistol swap) is on many headsets.
+        let swap = classify("57a87be070f978fc9ca98195facb741cca19a8d6eeee817b7c874f072e5bae9d", &known);
+        assert_eq!(swap.kind, "patched");
+        assert!(build_is_older(&swap, &known, app_kit));
+        // What this kit builds by default is not older.
+        let default = bundled().reference_builds["default"].as_str().unwrap().to_string();
+        let current = GameFile { kind: "patched".into(), sha256: default.clone(), ..classify(&default, &known) };
+        assert!(!build_is_older(&current, &known, app_kit));
+        // A build made here records its kit version.
+        let mine = vec![KnownFile { sha256: "ab".into(), kind: "patched".into(), game_version: supported_version(), label: "Mod kit 0.8.0 built on this computer".into(),
+                                    features: vec![], packs: vec![], build_key: String::new(), kit_version: String::new(), gun_layout: String::new() }];
+        assert!(build_is_older(&classify("ab", &mine), &mine, app_kit), "the version is read from the label of an older record");
+        assert!(!build_is_older(&classify("ab", &mine), &mine, "0.8.0"));
+        assert!(!build_is_older(&classify("cd", &mine), &mine, app_kit), "an unknown file is not an update case");
+    }
+
+    #[test]
+    fn the_update_says_what_is_new_in_one_line() {
+        assert_eq!(update_note("0.8.0", "0.9.0"), "Boltgun and Magnum are now in the gun case.");
+        assert_eq!(update_note("", "0.9.0"), "Boltgun and Magnum are now in the gun case.");
+        assert_eq!(update_note("0.9.0", "0.9.1"), "Gunkata 0.9.1 is in this app.");
+    }
+
+    #[test]
+    fn known_builds_may_name_their_packs_by_id() {
+        let entry: KnownFile = serde_json::from_str(r#"{"sha256": "x", "kind": "patched", "game_version": "1.6.0.2", "label": "l", "features": [],
+            "packs": ["gunkata.marines", "someone.else", {"id": "a.b", "version": "1.0.0", "sha256": "c"}]}"#).unwrap();
+        assert_eq!(entry.packs.iter().map(|pack| (pack.id.as_str(), pack.builtin)).collect::<Vec<_>>(), [("gunkata.marines", true), ("someone.else", false), ("a.b", false)]);
+        assert_eq!(entry.packs[0].sha256, builtin_packs()[0].sha256);
+    }
 }

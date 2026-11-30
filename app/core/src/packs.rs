@@ -287,11 +287,17 @@ fn serial_of(adb: &Adb) -> String {
 /// tool, by a reinstall). The headset is asked; the corrected record is kept.
 pub fn reconcile(adb: &Adb, data: &Path) -> Result<Headset> {
     let serial = serial_of(adb);
-    let mut records = load_records(data, &serial);
-    if records.levels.is_empty() {
-        return Ok(records);
+    if load_records(data, &serial).levels.is_empty() {
+        return Ok(Headset::default());
     }
     let present: Vec<String> = device::list_levels(adb)?.iter().map(|level| level_key(&level.name)).collect();
+    reconcile_at(data, &serial, &present)
+}
+
+/// `reconcile` for any place levels are installed (a headset's serial, or `steam::RECORD_KEY`), given the levels there now.
+pub fn reconcile_at(data: &Path, serial: &str, present: &[String]) -> Result<Headset> {
+    let serial = serial.to_string();
+    let mut records = load_records(data, &serial);
     let before = records.levels.len();
     records.levels.retain(|key, _| present.contains(key));
     if records.levels.len() != before {
@@ -302,7 +308,11 @@ pub fn reconcile(adb: &Adb, data: &Path) -> Result<Headset> {
 
 /// Note that a level was sent (or, with no packs of its own, forget what an older copy of it needed).
 pub fn remember(adb: &Adb, data: &Path, remote_name: &str, record: LevelRecord) -> Result<()> {
-    let serial = serial_of(adb);
+    remember_at(data, &serial_of(adb), remote_name, record)
+}
+
+pub fn remember_at(data: &Path, serial: &str, remote_name: &str, record: LevelRecord) -> Result<()> {
+    let serial = serial.to_string();
     let mut records = load_records(data, &serial);
     let key = level_key(remote_name);
     let changed = if record.packs.is_empty() { records.levels.remove(&key).is_some() } else { records.levels.insert(key, record.clone()) != Some(record) };
@@ -451,6 +461,15 @@ pub fn for_patch(env: &Env, adb: &Adb, without_missing: bool) -> Result<PatchPla
         return Ok(PatchPlan::default());
     }
     let present: Vec<String> = device::list_levels(adb)?.iter().map(|level| level_key(&level.name)).collect();
+    for_patch_at(env, &serial_of(adb), &present, without_missing)
+}
+
+/// `for_patch` for any place, given the names of the levels there now.
+pub fn for_patch_at(env: &Env, serial: &str, present: &[String], without_missing: bool) -> Result<PatchPlan> {
+    let records = load_records(&env.data, serial);
+    if records.levels.values().all(|level| level.packs.is_empty() || level.needs_pack) {
+        return Ok(PatchPlan::default());
+    }
     let mut kept = records.clone();
     kept.levels.retain(|key, _| present.contains(key));
     let off = !env.remote.packs_enabled();
@@ -476,10 +495,14 @@ pub fn for_patch(env: &Env, adb: &Adb, without_missing: bool) -> Result<PatchPla
 
 /// The game file on the headset was built without the enemies of these levels: remember that they need their pack.
 pub fn mark_needing(adb: &Adb, data: &Path, keys: &[(String, String)]) -> Result<()> {
+    mark_needing_at(data, &serial_of(adb), keys)
+}
+
+pub fn mark_needing_at(data: &Path, serial: &str, keys: &[(String, String)]) -> Result<()> {
     if keys.is_empty() {
         return Ok(());
     }
-    let serial = serial_of(adb);
+    let serial = serial.to_string();
     let mut records = load_records(data, &serial);
     for (key, _) in keys {
         if let Some(level) = records.levels.get_mut(key) {
@@ -494,8 +517,14 @@ pub fn mark_needing(adb: &Adb, data: &Path, keys: &[(String, String)]) -> Result
 /// enemies the Gunkata game file on the headset does not hold (a level put there by hand, or one whose enemies
 /// a later build left out).
 pub fn flag_installed(env: &Env, adb: &Adb, levels: &mut [device::InstalledLevel]) {
-    let records = load_records(&env.data, &serial_of(adb));
-    let file = modkit::game_file_hinted(env, adb).ok().filter(|file| file.kind == "patched");
+    let file = modkit::game_file_hinted(env, adb).ok();
+    flag_installed_at(env, &serial_of(adb), file.as_ref(), levels)
+}
+
+/// `flag_installed` for any place, given what Gunkata on its game holds (`file`).
+pub fn flag_installed_at(env: &Env, serial: &str, file: Option<&modkit::GameFile>, levels: &mut [device::InstalledLevel]) {
+    let records = load_records(&env.data, serial);
+    let file = file.filter(|file| file.kind == "patched");
     for level in levels {
         let marked = records.levels.get(&level_key(&level.name)).is_some_and(|record| record.needs_pack);
         let lacking = file.as_ref().is_some_and(|file| level.requires.iter().any(|feature| feature.starts_with("enemySet:") && !file.features.contains(feature)));
@@ -506,12 +535,16 @@ pub fn flag_installed(env: &Env, adb: &Adb, levels: &mut [device::InstalledLevel
 /// After a level was removed from the headset: forget it, and name the packs in the game file that no level
 /// on the headset needs any more.
 pub fn after_removal(env: &Env, adb: &Adb, name: &str) -> Result<Vec<PackRef>> {
-    let serial = serial_of(adb);
-    let mut records = load_records(&env.data, &serial);
+    after_removal_at(env, &serial_of(adb), name, &|| modkit::game_file_hinted(env, adb))
+}
+
+/// `after_removal` for any place; `file` says what Gunkata on its game holds, asked only when the level brought packs.
+pub fn after_removal_at(env: &Env, serial: &str, name: &str, file: &dyn Fn() -> Result<modkit::GameFile>) -> Result<Vec<PackRef>> {
+    let mut records = load_records(&env.data, serial);
     let Some(removed) = records.levels.remove(&level_key(name)) else { return Ok(Vec::new()) };
-    save_records(&env.data, &serial, &records)?;
+    save_records(&env.data, serial, &records)?;
     let still: Vec<PackRef> = required(&records, None).into_iter().map(|(pack, _)| pack).collect();
-    let file = modkit::game_file_hinted(env, adb)?;
+    let file = file()?;
     Ok(removed.packs.into_iter().filter(|pack| !still.iter().any(|have| have.sha256 == pack.sha256) && file.has_pack(&pack.sha256)).collect())
 }
 
@@ -579,6 +612,15 @@ fn describe_stored(folder: &Path, sha256: &str) -> PackRef {
 /// Every pack the app knows of: in the store, in the game file of the headset (when one is given), or needed
 /// by a level on it. The kit's own come first.
 pub fn list(env: &Env, adb: Option<&Adb>) -> Result<Vec<Listed>> {
+    let place = match adb {
+        Some(adb) => Some((reconcile(adb, &env.data)?, modkit::game_file_hinted(env, adb)?)),
+        None => None,
+    };
+    list_at(env, place)
+}
+
+/// `list` for any place: its records, and what Gunkata on its game holds.
+pub fn list_at(env: &Env, place: Option<(Headset, modkit::GameFile)>) -> Result<Vec<Listed>> {
     let mut all: Vec<Listed> = Vec::new();
     let mut add = |pack: PackRef, change: &dyn Fn(&mut Listed)| {
         let at = match all.iter().position(|have| have.pack.sha256 == pack.sha256) {
@@ -590,9 +632,7 @@ pub fn list(env: &Env, adb: Option<&Adb>) -> Result<Vec<Listed>> {
         };
         change(&mut all[at]);
     };
-    if let Some(adb) = adb {
-        let records = reconcile(adb, &env.data)?;
-        let file = modkit::game_file_hinted(env, adb)?;
+    if let Some((records, file)) = place {
         for mut pack in file.packs.clone() {
             pack.builtin = is_builtin(&pack.sha256);
             add(pack, &|listed| listed.in_game = true);
@@ -630,13 +670,18 @@ pub fn list(env: &Env, adb: Option<&Adb>) -> Result<Vec<Listed>> {
 /// Take a pack out of the store. Refused while a level on the headset needs it or the game file holds it
 /// (`pack_in_game`: the window offers the rebuild that takes it out first); never possible for the kit's own.
 pub fn remove(env: &Env, adb: Option<&Adb>, sha256: &str) -> Result<()> {
+    remove_with(env, &|| list(env, adb), sha256)
+}
+
+/// `remove`, with the list of packs (and where each is used) from any place.
+pub fn remove_with(env: &Env, listed: &dyn Fn() -> Result<Vec<Listed>>, sha256: &str) -> Result<()> {
     if is_builtin(sha256) {
         return Err(err("pack_builtin", "This pack is part of Gunkata itself and cannot be removed.", "\"Restore original game\" on this page takes all of Gunkata off your game."));
     }
     if !hash_ok(sha256) {
         return Err(err("bad_input", "That is not a pack.", ""));
     }
-    if let Some(found) = list(env, adb)?.into_iter().find(|listed| listed.pack.sha256 == sha256) {
+    if let Some(found) = listed()?.into_iter().find(|listed| listed.pack.sha256 == sha256) {
         if !found.used_by.is_empty() {
             return Err(err("pack_in_use", format!("\"{}\" is needed by a level on your headset: {}.", found.pack.label(), found.used_by.join(", ")),
                            "Remove that level on the Installed page first. Nothing was changed."));

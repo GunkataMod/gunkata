@@ -620,8 +620,8 @@ class CommandLine(unittest.TestCase):
         two = run('packs', 'key', '--packs', sentinels, 'builtin:programs', 'builtin:marines')[2]
         self.assertEqual(one['build_key'], two['build_key'])
         self.assertEqual([p['id'] for p in one['packs']], ['gunkata.marines', 'gunkata.programs', 'example.sentinels'])
-        default, base, gun = run('packs', 'key')[2], run('packs', 'key', '--packs')[2], run('packs', 'key', '--gun-entry')[2]
-        self.assertEqual(len({one['build_key'], default['build_key'], base['build_key'], gun['build_key']}), 4)
+        default, base, legacy = run('packs', 'key')[2], run('packs', 'key', '--packs')[2], run('packs', 'key', '--legacy-pistol-swap')[2]
+        self.assertEqual(len({one['build_key'], default['build_key'], base['build_key'], legacy['build_key']}), 4)
         self.assertEqual((base['packs'], [p['id'] for p in default['packs']]), ([], ['gunkata.marines', 'gunkata.programs']))
 
     def test_packs_that_clash_are_refused_before_anything_is_built(self):

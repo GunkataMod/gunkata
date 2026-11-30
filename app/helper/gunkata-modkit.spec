@@ -22,7 +22,8 @@ with open(digest_file, 'w', encoding='ascii') as file:
     file.write(tool.source_digest() + '\n')
 
 # Parts of UnityPy the kit never reaches. fmod_toolkit carries FMOD's library, which may not be redistributed.
-# (Pillow stays: UnityPy imports it when it loads, although the kit never touches a texture.)
+# (Pillow stays: UnityPy imports it when it loads. The kit writes the gun icons' textures as raw RGBA32 and reads
+# them back the same way, so UnityPy's texture export is not needed.)
 EXCLUDED = ['fmod_toolkit', 'pyfmodex', 'tkinter', 'unittest', 'pydoc', 'doctest', 'setuptools', 'pkg_resources',
             'numpy.f2py', 'numpy.testing', 'numpy.distutils']
 
@@ -39,8 +40,9 @@ analysis = Analysis(
            # The kit's own asset packs (Marines, Programs): plain data the build reads. Without them every build is
            # refused with `missing_builtin_packs`.
            (os.path.join(MODKIT, 'packs'), 'packs'),
-           # pw_meshpatch.py is loaded from its path, and the kit looks for both beside its modules.
-           (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'),
+           # pw_meshpatch.py is loaded from its path, and the kit looks for it and every gun's OBJ (pw_gun.GUNS: the
+           # Boltgun, the Magnum) beside its modules. A gun added to the list adds its OBJ here.
+           (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'), (os.path.join(KIT, 'magnum.obj'), '.'),
            # The "sequences" command loads the level package's sequence reader from its path.
            (os.path.join(ROOT, 'gunkata', 'sequences.py'), '.')]
           + collect_data_files('UnityPy') + collect_data_files('archspec'),
