@@ -83,6 +83,8 @@ def encode(d, arrs):
 # the CPU and the math libraries (measured on Windows x64 against macOS: at most 6.6e-16, in normal and tangent
 # components that are zero in exact arithmetic); a real difference (a vertex moved by 0.1 mm is 1e-4) is far above it.
 MESH_ATOL = 1e-6
+# Two normal components this close (as float32 unit vectors) are a tie: the face's UV projection may go either way.
+TIE = 1e-6
 
 
 def _float_close(a, b):
@@ -149,11 +151,25 @@ def mesh_close(written, expected):
     a, b = decode(written), decode(expected)
     if set(a) != set(b):
         return worst, 'channels %s' % sorted(set(a) ^ set(b))
+    # A flat-shaded face takes its UVs by projecting onto the plane of its normal's largest component. When two components
+    # are equal in exact arithmetic (a 45-degree face) either projection is that rule, and which one rounding picks
+    # differs between computers: the build writes the kit's own enemies from their pack data, verify regenerates them from
+    # the model code, and on Windows the two may pick differently. On those vertices only, the uv and the tangent (which
+    # follows the uv) may be either; positions, normals and everything else must still match.
+    either = np.zeros(len(a['pos']) if 'pos' in a else 0, bool)
+    if 'normal' in a and 'normal' in b and a['normal'].shape == b['normal'].shape and _float_close(a['normal'], b['normal'])[1]:
+        top = np.sort(np.abs(a['normal'].astype('f8')), axis=1)
+        either = top[:, -1] - top[:, -2] <= TIE
     for name in sorted(a):
         x, y = a[name], b[name]
         if x.shape != y.shape or x.dtype != y.dtype:
             return worst, '%s: shape %s %s, %s %s expected' % (name, x.shape, x.dtype, y.shape, y.dtype)
         if x.dtype.kind == 'f':
+            if name in ('uv0', 'tangent') and either.any():
+                keep = ~either
+                if not np.isfinite(x[either]).all():
+                    return worst, '%s is not a number on a vertex' % name
+                x, y = x[keep], y[keep]
             w, ok = _float_close(x, y)
             worst = max(worst, w)
             if not ok:

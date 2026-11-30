@@ -283,6 +283,35 @@ class CommandLine(unittest.TestCase):
         bent = [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0.6, 1e-3, 0.8]]
         self.assertIn('normal differs', pm.mesh_close(base, mesh(pos, bent, [0, 0, 1, 2], [0, 1, 2, 1, 3, 2]))[1])
 
+    def test_a_45_degree_face_may_take_either_projection_and_nothing_else_may_differ(self):
+        """Seen on Windows: the Warlord written from its pack data and regenerated from the model code took the other
+        planar UV projection on a face whose normal has two equal components. That is allowed there, and only there."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit'))
+        import copy
+        import numpy as np
+        import pw_meshpatch as pm
+        r = 0.70710677
+        channel = lambda fmt, dim: {'stream': 0, 'offset': 0, 'format': fmt, 'dimension': dim}
+        def mesh(normal, uv, tangent):
+            chans = [channel(0, 3), channel(0, 3), channel(0, 4), channel(0, 0), channel(0, 2)] + [channel(0, 0)] * 9
+            at = 0
+            for c in chans:
+                if c['dimension']:
+                    c['offset'] = at; at += 4 * c['dimension']
+            d = {'m_Name': 'm', 'm_IndexFormat': 0, 'm_IndexBuffer': np.array([0, 1, 2], '<u2').tobytes(),
+                 'm_VertexData': {'m_VertexCount': 3, 'm_Channels': chans, 'm_DataSize': b''}}
+            pm.encode(d, dict(pos=np.array([[0, 0, 0], [0, 1, 0], [1, 0, -1]], 'f4'), normal=np.asarray(normal, 'f4'),
+                              tangent=np.asarray(tangent, 'f4'), uv0=np.asarray(uv, 'f4')))
+            return d
+        tie = [[r, 0, r]] * 3
+        written = mesh(tie, [[0.5, 0.5], [0.5, 0.95], [0.05, 0.5]], [[0, 0, 1, -1]] * 3)
+        other = mesh(tie, [[0.5, 0.5], [0.95, 0.5], [0.5, 0.05]], [[1, 0, 0, -1]] * 3)
+        self.assertEqual(pm.mesh_close(written, other)[1], '', 'either projection of a tied face')
+        plain = [[0, 0, 1]] * 3
+        self.assertIn('uv0 differs', pm.mesh_close(mesh(plain, [[0.5, 0.5], [0.5, 0.95], [0.05, 0.5]], [[1, 0, 0, -1]] * 3),
+                                                   mesh(plain, [[0.5, 0.5], [0.95, 0.5], [0.5, 0.05]], [[1, 0, 0, -1]] * 3))[1], 'not on a face without a tie')
+        self.assertIn('normal differs', pm.mesh_close(written, mesh([[r, 0, r], [r, 0, r], [0, 0, 1]], [[0.5, 0.5]] * 3, [[1, 0, 0, -1]] * 3))[1])
+
     def test_the_kit_source_names_no_machine(self):
         kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
         for name in sorted(name for name in os.listdir(kit) if os.path.isfile(os.path.join(kit, name))):
