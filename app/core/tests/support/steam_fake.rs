@@ -43,12 +43,14 @@ pub struct FakeKit {
     /// A file to hand over as "the sequences read from the game".
     pub sequences: Mutex<Option<PathBuf>>,
     pub calls: Mutex<Vec<String>>,
+    /// The gun layout of the builds it makes ("gun-case" from kit 0.9.0; "pistol-swap" for an older build).
+    pub layout: Mutex<String>,
 }
 
 impl Default for FakeKit {
     fn default() -> Self {
         FakeKit { version: Mutex::new("0.9.0".into()), die_after_first: AtomicBool::new(false), no_steam: AtomicBool::new(false),
-                  sequences: Mutex::new(None), calls: Mutex::new(Vec::new()) }
+                  sequences: Mutex::new(None), calls: Mutex::new(Vec::new()), layout: Mutex::new("gun-case".into()) }
     }
 }
 
@@ -82,8 +84,19 @@ impl Kit for FakeKit {
         steam::FILES.iter().map(|(path, _)| (path.to_string(), gunkata_core::hashing::sha256_bytes(&original(path)))).collect()
     }
 
-    fn status(&self, _game_dir: &Path) -> Result<Option<serde_json::Value>> {
-        Ok(None)
+    /// As the kit's own `status`: a folder whose files are the ones recorded in `installed.json` beside it (written
+    /// at patch time) is that build, whatever its hashes; anything else it does not vouch for.
+    fn status(&self, game: &Path) -> Result<Option<serde_json::Value>> {
+        let record: serde_json::Value = match fs::read_to_string(backup(game).join("installed.json")) {
+            Ok(text) => serde_json::from_str(&text).unwrap(),
+            Err(_) => return Ok(None),
+        };
+        let matches = steam::FILES.iter().all(|(relative, _)| {
+            let now = gunkata_core::hashing::sha256_file(&steam::file_path(game, relative)).unwrap_or_default();
+            record["files"][*relative].as_str() == Some(now.as_str())
+        });
+        Ok(matches.then(|| serde_json::json!({"state": "patched", "kit_version": record["kit_version"], "gun_layout": record["gun_layout"],
+                                                  "features": record["features"], "packs": [], "build_key": "key"})))
     }
 
     fn patch(&self, game: &Path, _work: &Path, extra: &Extra, job: &Job) -> Result<serde_json::Value> {
@@ -115,7 +128,11 @@ impl Kit for FakeKit {
             "author": pack.author, "provides": {"enemy_sets": pack.enemy_sets, "prop_materials": pack.prop_materials}})));
         let mut features = gunkata_core::modkit::kit_features();
         features.extend(extra.refs.iter().flat_map(|pack| pack.features()));
-        Ok(serde_json::json!({"files": files, "kit_version": self.version.lock().unwrap().clone(), "features": features, "packs": packs, "build_key": "key"}))
+        let layout = self.layout.lock().unwrap().clone();
+        fs::write(backup(game).join("installed.json"), serde_json::json!({"files": files, "kit_version": self.version.lock().unwrap().clone(),
+            "gun_layout": layout, "features": features}).to_string()).unwrap();
+        Ok(serde_json::json!({"files": files, "kit_version": self.version.lock().unwrap().clone(), "features": features, "packs": packs, "build_key": "key",
+                              "gun_layout": layout}))
     }
 
     fn restore(&self, game: &Path, _job: &Job) -> Result<serde_json::Value> {
@@ -127,6 +144,7 @@ impl Kit for FakeKit {
             }
             fs::copy(&saved, steam::file_path(game, relative)).unwrap();
         }
+        let _ = fs::remove_file(backup(game).join("installed.json"));
         Ok(serde_json::json!({}))
     }
 

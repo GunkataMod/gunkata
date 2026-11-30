@@ -398,6 +398,18 @@ async fn steam_choose(folder: String) -> Result<steam::Status> {
     }).await
 }
 
+/// "Let Steam verify the game files": Steam's own repair, which puts the original files back. Only when pressed.
+#[tauri::command]
+async fn steam_validate() -> Result<()> {
+    blocking(|| {
+        if !steam::supported() {
+            return Err(target::refuse_steam_here());
+        }
+        platform::open_external(steam::VALIDATE_URL).map_err(|error| err("open_failed", format!("Steam could not be asked to verify the game: {error}"),
+            "In Steam: right-click Pistol Whip, Properties, Installed Files, \"Verify integrity of game files\"."))
+    }).await
+}
+
 /// "Start Pistol Whip": Steam's own link. Only when the person presses it.
 #[tauri::command]
 async fn steam_launch() -> Result<()> {
@@ -536,6 +548,12 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
             }
         })();
         app.state::<Running>().gate.end_job();
+        // What a job came to, in the log: a failed setup or send says why there, for a report.
+        let target_word = if target == "steam" { " (Steam)" } else { "" };
+        match &outcome {
+            Ok(_) => gunkata_core::log::line(&env.data, &format!("job {kind}{target_word}: done")),
+            Err(error) => gunkata_core::log::line(&env.data, &format!("job {kind}{target_word}: {} — {} {}", error.code, error.message, error.hint)),
+        }
         let end = match outcome {
             Ok(result) => JobEnd { kind: kind.clone(), ok: true, result, error: None },
             Err(error) => JobEnd { kind: kind.clone(), ok: false, result: serde_json::Value::Null, error: Some(error) },
@@ -769,7 +787,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![overview, save_settings, devices, load_library, library_image, check_audio, song_plan, song_helper,
                                                  clear_song_cache, open_url, reveal, submit_describe, review_list,
                                                  installed, remove_installed, remove_older, modkit_status, enemy_packs, remove_pack, start_job, job_status, cancel_job,
-                                                 steam_status, steam_choose, steam_launch,
+                                                 steam_status, steam_choose, steam_launch, steam_validate,
                                                  update_status, update_check, update_install])
         .build(tauri::generate_context!())
         .expect("the window could not be opened")

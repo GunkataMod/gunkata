@@ -99,6 +99,14 @@ pub const GUN_CASE_TIP: &str = "Open the gun case, pistols, last page, to pick t
 /// What the 0.9.0 update means, under its one line.
 pub const UPDATE_DETAIL: &str = "Your game has an older Gunkata build. In this one the default pistol is the game's own again, and the Boltgun and the Magnum are new guns at the end of the pistols in the gun case, each with its own sound. Patch once more to get them. Your levels are not affected.";
 
+/// `update_note`, for a build whose gun layout is known: any layout but the gun case is the update to the gun case.
+pub fn update_note_for(from: &str, to: &str, layout: &str) -> String {
+    if !layout.is_empty() && layout != "gun-case" && !crate::steam::older(to, "0.9.0") {
+        return "Boltgun and Magnum are now in the gun case.".into();
+    }
+    update_note(from, to)
+}
+
 /// What a newer kit brings, in one line after "Update available: ". The 0.9.0 kit's default build is the gun case.
 pub fn update_note(from: &str, to: &str) -> String {
     if crate::steam::older(from, "0.9.0") && !crate::steam::older(to, "0.9.0") || from.is_empty() && !crate::steam::older(to, "0.9.0") {
@@ -408,9 +416,11 @@ pub fn status(env: &Env, adb: &Adb) -> Result<Status> {
     let app_kit = kit.as_ref().map(|kit| kit.kit_version.clone()).unwrap_or_default();
     let lacking = file.kind == "patched" && bundled().kit_features.iter().any(|feature| !file.features.contains(feature));
     let update_available = kit.is_ok() && (lacking || build_is_older(&file, &known_files(&env.data), &app_kit));
-    let made_by = known_files(&env.data).iter().rev().find(|entry| entry.sha256 == file.sha256).map(KnownFile::kit).unwrap_or_default();
+    let entry = known_files(&env.data).into_iter().rev().find(|entry| entry.sha256 == file.sha256);
+    let made_by = entry.as_ref().map(KnownFile::kit).unwrap_or_default();
+    let layout = entry.map(|entry| entry.gun_layout).unwrap_or_default();
     Ok(Status {
-        update_note: if update_available { update_note(&made_by, &app_kit) } else { String::new() }, update_available,
+        update_note: if update_available { update_note_for(&made_by, &app_kit, &layout) } else { String::new() }, update_available,
         update_detail: if update_available { UPDATE_DETAIL.into() } else { String::new() },
         version_supported: game.version == supported, supported_version: supported, game,
         original_elsewhere: file.kind == "patched" && !paths.backup.is_file(),
@@ -456,13 +466,23 @@ pub(crate) fn run_helper(env: &Env, args: &[&std::ffi::OsStr], timeout: Duration
         }
     };
     let output = proc::run(&mut command, Limits { timeout: Some(timeout), cancel, on_line: Some(&on_line), on_tick: None })?;
+    // A helper that failed leaves its reason and, for an internal check, its traceback on stderr: kept in the app's log.
+    let keep_stderr = |output: &proc::Output| {
+        let tail: Vec<&str> = output.stderr.lines().filter(|line| !line.trim().is_empty()).collect();
+        let tail = &tail[tail.len().saturating_sub(12)..];
+        if !tail.is_empty() {
+            crate::log::line(&env.data, &format!("helper {}: {}", args.first().map(|arg| arg.to_string_lossy().to_string()).unwrap_or_default(), tail.join(" | ")));
+        }
+    };
     let Some(result) = result.into_inner() else {
+        keep_stderr(&output);
         return Err(err("patcher_failed", format!("The patcher stopped without an answer: {}", output.last_line()),
                        "Nothing on the headset was changed. Try again; if it repeats, download the app again."));
     };
     if result["ok"] == true {
         Ok(result)
     } else {
+        keep_stderr(&output);
         let code = result["code"].as_str().unwrap_or("failed");
         let hint = match code {
             "not_original" => "Nothing on the headset was changed. The backup on this computer is not the file the kit patches: move it somewhere else, then patch again from a headset that has the original game (reinstall Pistol Whip from the store to get it).",

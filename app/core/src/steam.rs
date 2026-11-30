@@ -33,6 +33,8 @@ pub const DATA: &str = "Pistol Whip_Data";
 pub const STEAM_API: &str = "steam_api64.dll";
 /// How the game is started: Steam's own link. The app offers it as a button and never starts the game by itself.
 pub const LAUNCH_URL: &str = "steam://rungameid/1079800";
+/// Steam's own "Verify integrity of game files" for Pistol Whip. Offered as a button when only Steam can put the originals back.
+pub const VALIDATE_URL: &str = "steam://validate/1079800";
 /// The three files the kit changes, relative to the game folder, with the sha256 each has as Steam installs 1.6.0.3.
 pub const FILES: [(&str, &str); 3] = [
     ("Pistol Whip_Data/sharedassets1.assets", "50e83946622ad40f6bed9c84e9363429e7a7ff24b15f91d9115033fc17df53cb"),
@@ -71,7 +73,8 @@ impl System for RealSystem {
                 command.args(["query", key, "/v", value]);
                 if let Ok(output) = crate::proc::run(&mut command, crate::proc::Limits { timeout: Some(Duration::from_secs(10)), ..Default::default() }) {
                     if let Some(found) = parse_reg_value(&output.stdout, value) {
-                        roots.push(PathBuf::from(found));
+                        // Steam writes SteamPath with forward slashes ("c:/program files (x86)/steam"): shown as Windows writes paths.
+                        roots.push(PathBuf::from(found.replace('/', "\\")));
                     }
                 }
             }
@@ -521,6 +524,8 @@ fn steam_refusal(mut error: AppError) -> AppError {
     if ["patcher_game_running", "patcher_in_use"].contains(&error.code.as_str()) || lower.contains("being used by another process") {
         return running_error();
     }
+    // The kit's own sentence already says it; the hint does not repeat it.
+    let said = error.message.contains("Nothing was changed");
     error.hint = match error.code.as_str() {
         "patcher_backup_damaged" => "Nothing was changed, and the backup was left as it is. In Steam: right-click Pistol Whip, Properties, Installed Files, \"Verify integrity of game files\" puts the originals back.".into(),
         "patcher_no_backup" => "Nothing was changed. In Steam: right-click Pistol Whip, Properties, Installed Files, \"Verify integrity of game files\" puts the originals back; then set Gunkata up again.".into(),
@@ -529,6 +534,9 @@ fn steam_refusal(mut error: AppError) -> AppError {
         "patcher_no_space" => "Free some space on this computer (about 2 GB) and try again. Nothing was changed.".into(),
         _ => "Your game's files are as they were, or the patcher put them back. Try again; if it repeats, \"Verify integrity of game files\" in Steam puts the originals back.".into(),
     };
+    if said {
+        error.hint = error.hint.replace("Nothing was changed. ", "").replace(" Nothing was changed.", "");
+    }
     error
 }
 
@@ -581,6 +589,9 @@ pub struct Status {
     pub modio_note: String,
     /// Steam support is experimental: one plain sentence the Setup page shows.
     pub experimental: String,
+    /// Gunkata's files are on the game without the backup the kit makes (copied in by hand, as the 0.8 instructions
+    /// said): nothing can be set up again or restored from here until Steam puts the originals back.
+    pub needs_steam_verify: bool,
 }
 
 impl Status {
@@ -696,14 +707,16 @@ pub fn status(env: &Env, system: &dyn System, kit: &dyn Kit) -> Result<Status> {
     if all_original {
         status.game_version = GAME_VERSION.into();
         status.can_setup = status.patcher_found;
-        if record.working == here {
-            // A setup or restore that stopped with the originals in place (before it changed anything, or rolled back).
-            status.set("not_set_up", "Not set up", "Your game has its original files: the last setup did not finish, and nothing of it was left behind.",
-                       "Press \"Set up Gunkata\" whenever you like.");
-        } else if record.installed_in == here {
+        if record.installed_in == here {
+            // Gunkata was on this game and the originals are back without "Restore": Steam verified or updated it. (A
+            // setup that failed since does not change that: it leaves the originals as it found them.)
             status.set("restored_by_steam", "Steam restored your game files",
                        "Steam restored your game files, so Gunkata is no longer on your game. (Steam does that when it updates the game or verifies its files.)",
                        "Press \"Set up Gunkata\" to set it up again. Your levels are still installed and work again once it is.");
+        } else if record.working == here {
+            // A setup that stopped with the originals in place (before it changed anything, or rolled back).
+            status.set("not_set_up", "Not set up", "Your game has its original files: the last setup did not finish, and nothing of it was left behind.",
+                       "Press \"Set up Gunkata\" whenever you like.");
         } else {
             status.set("not_set_up", "Not set up yet", "Your game has its original files: Gunkata is not set up on it yet.",
                        "Press \"Set up Gunkata\". It takes a minute or two, and \"Restore original game\" undoes it at any time (so does \"Verify integrity of game files\" in Steam).");
@@ -724,8 +737,21 @@ pub fn status(env: &Env, system: &dyn System, kit: &dyn Kit) -> Result<Status> {
         }
         let lacking = modkit::kit_features().iter().any(|feature| !build.features.contains(feature));
         let other_layout = !build.gun_layout.is_empty() && build.gun_layout != "gun-case";
+        if !backup_dir(&install.game_dir).is_dir() {
+            // Known Gunkata files, but not put there by the kit: no saved originals to build from or to restore.
+            status.can_setup = false;
+            status.can_restore = false;
+            status.needs_steam_verify = true;
+            let older_build = older(&build.kit_version, &status.app_kit_version) || lacking || other_layout;
+            status.update_note = if older_build { modkit::update_note_for(&build.kit_version, &status.app_kit_version, &build.gun_layout) } else { String::new() };
+            status.set(if older_build { "update_available" } else { "set_up" }, if older_build { "Update available" } else { "Set up (copied in by hand)" },
+                       if older_build { format!("Update available: {} Your game has Gunkata {} copied in by hand, without the backup of your original files that this app makes.", status.update_note, build.kit_version) }
+                       else { format!("Your game has Gunkata {} copied in by hand, without the backup of your original files that this app makes. Levels can be installed.", build.kit_version) },
+                       "To update or undo it, Steam first puts the original files back: press \"Let Steam verify the game files\" (or in Steam: right-click Pistol Whip, Properties, Installed Files, \"Verify integrity of game files\"). Then press \"Set up Gunkata\".");
+            return Ok(status);
+        }
         if status.patcher_found && (older(&build.kit_version, &status.app_kit_version) || lacking || other_layout) {
-            status.update_note = update_note(&build.kit_version, &status.app_kit_version);
+            status.update_note = modkit::update_note_for(&build.kit_version, &status.app_kit_version, &build.gun_layout);
             status.set("update_available", "Update available", format!("Update available: {}", status.update_note),
                        format!("{} Press \"Update Gunkata\": it takes a minute or two.", modkit::UPDATE_DETAIL));
         } else {

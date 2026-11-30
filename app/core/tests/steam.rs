@@ -159,6 +159,21 @@ fn files_steam_put_back_are_recognised_and_set_up_again() {
 }
 
 #[test]
+fn a_failed_setup_does_not_hide_that_steam_restored_the_files() {
+    // Seen on Windows: Gunkata was on the game, a later setup failed (the originals left as they were), then Steam
+    // verified the game. The page must say Steam restored the files, not that the last setup did not finish.
+    let dir = tempfile::tempdir().unwrap();
+    let world = SteamWorld::new(dir.path());
+    let env = env(dir.path());
+    setup(&env, &world).unwrap();
+    world.kit.die_after_first.store(true, std::sync::atomic::Ordering::SeqCst);
+    world.kit.version.lock().unwrap().replace_range(.., "0.9.1");
+    assert!(setup(&env, &world).is_err());
+    world.steam_verifies();
+    assert_eq!(status(&env, &world).state, "restored_by_steam");
+}
+
+#[test]
 fn a_setup_that_was_cut_off_says_so_and_finishes_when_pressed_again() {
     let dir = tempfile::tempdir().unwrap();
     let world = SteamWorld::new(dir.path());
@@ -313,4 +328,68 @@ fn the_target_trait_drives_the_steam_game_like_a_headset() {
     let (restored, _) = run(&steam::RESTORE_STEPS, |job| place.restore(&env, job));
     restored.unwrap();
     assert!(!place.eligibility(&env).unwrap().message.contains("7656"));
+}
+
+// ---------------------------------------------------------------- builds made on this computer (hashes in no list)
+
+#[test]
+fn a_build_made_here_is_recognised_by_what_was_written_not_by_a_list_of_hashes() {
+    // The fake kit's builds, like a Windows build, have hashes that known_builds.json does not hold.
+    let dir = tempfile::tempdir().unwrap();
+    let world = SteamWorld::new(dir.path());
+    let env = env(dir.path());
+    setup(&env, &world).unwrap();
+    let after_setup = status(&env, &world);
+    assert_eq!(after_setup.state, "set_up");
+    // The app restarted: its record is what it wrote at setup.
+    assert_eq!(status(&env, &world).state, "set_up");
+    // Its record lost (another computer, a cleared data folder): the kit's record beside the game says what it is.
+    std::fs::remove_file(steam::folder(&env.data).join("record.json")).unwrap();
+    let relearnt = status(&env, &world);
+    assert_eq!((relearnt.state.as_str(), relearnt.kit_version.as_str(), relearnt.can_restore), ("set_up", "0.9.0", true));
+    assert!(steam::load_record(&env.data).builds.iter().any(|build| build.kit_version == "0.9.0"), "learnt and kept");
+    // Steam put the originals back, and setting up again, interrupted, restored: all from the app's own record.
+    world.steam_verifies();
+    assert_eq!(status(&env, &world).state, "restored_by_steam");
+    setup(&env, &world).unwrap();
+    world.kit.die_after_first.store(true, std::sync::atomic::Ordering::SeqCst);
+    *world.kit.version.lock().unwrap() = "0.9.1".into();
+    assert!(setup(&env, &world).is_err());
+    assert_eq!(status(&env, &world).state, "interrupted");
+    restore(&env, &world).unwrap();
+    assert_eq!(status(&env, &world).state, "not_set_up");
+    // A file nobody recorded stays unknown.
+    std::fs::write(world.file(1), b"CHANGED BY HAND").unwrap();
+    assert_eq!(status(&env, &world).state, "unknown");
+}
+
+#[test]
+fn an_older_build_made_here_offers_the_update_from_its_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = SteamWorld::new(dir.path());
+    let env = env(dir.path());
+    *world.kit.version.lock().unwrap() = "0.9.0".into();
+    *world.kit.layout.lock().unwrap() = "pistol-swap".into();      // what --legacy-pistol-swap makes
+    setup(&env, &world).unwrap();
+    std::fs::remove_file(steam::folder(&env.data).join("record.json")).unwrap();
+    *world.kit.layout.lock().unwrap() = "gun-case".into();
+    let offered = status(&env, &world);
+    assert_eq!(offered.state, "update_available");
+    assert!(offered.can_setup && offered.message.contains("Boltgun and Magnum"));
+    setup(&env, &world).unwrap();
+    assert_eq!(status(&env, &world).state, "set_up");
+}
+
+#[test]
+fn gunkata_files_without_the_kits_backup_offer_only_steams_repair() {
+    // How the 0.8 instructions left a Steam game: the files copied in by hand, no backup of the originals beside it.
+    let dir = tempfile::tempdir().unwrap();
+    let world = SteamWorld::new(dir.path());
+    let env = env(dir.path());
+    setup(&env, &world).unwrap();
+    std::fs::remove_dir_all(steam::backup_dir(&world.game())).unwrap();
+    let shown = status(&env, &world);
+    assert_eq!((shown.state.as_str(), shown.can_setup, shown.can_restore, shown.needs_steam_verify), ("set_up", false, false, true));
+    assert!(shown.hint.contains("Let Steam verify the game files"), "{}", shown.hint);
+    assert_eq!(steam::VALIDATE_URL, "steam://validate/1079800");
 }

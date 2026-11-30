@@ -81,6 +81,7 @@ async function boot(options) {
     steam_status: () => { if (!world.steamSupported) throw new Error('steam_status on a system without Steam support'); return world.steam; },
     steam_choose: (args) => { world.steam = Object.assign({}, world.steam, { found: !!args.folder || world.steam.found, chosen: !!args.folder, game_dir: args.folder }); return world.steam; },
     steam_launch: () => {},
+    steam_validate: () => {},
     update_status: () => world.update,
     update_check: () => { if (world.nextUpdate) world.update = Object.assign({}, world.update, world.nextUpdate); return world.update; },
     update_install: () => { world.update = Object.assign({}, world.update, { phase: 'downloading', downloaded: 0, total: 1000 }); },
@@ -1797,4 +1798,23 @@ test('the Installed page and Settings work on the Steam game: its levels folder,
   assert.deepEqual(app.commands('enemy_packs').pop(), { serial: '', target: 'steam' });
   await app.press('Restore original game', panel);
   assert.deepEqual(app.jobs('restore').map((call) => call.target), ['steam']);
+});
+
+
+test('Gunkata copied in by hand (no backup): nothing offers to patch; Steam is asked to put the originals back', async () => {
+  const handCopied = Object.assign({}, STEAM_SET_UP, { state: 'update_available', title: 'Update available', kit_version: '0.8.0', can_setup: false, can_restore: false,
+    needs_steam_verify: true, message: 'Update available: Boltgun and Magnum are now in the gun case. Your game has Gunkata 0.8.0 copied in by hand, without the backup of your original files that this app makes.',
+    hint: 'To update or undo it, Steam first puts the original files back: press "Let Steam verify the game files".' });
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: handCopied, settings: Object.assign({}, STEAM_SETTINGS, { setup_done: true, target: 'steam' }) });
+  await app.document.getElementById('tab-setup').click();
+  await flush();
+  const root = app.page('setup');
+  assert.ok(app.button('Update Gunkata', root).disabled, 'the update cannot run without the originals');
+  await app.press('Let Steam verify the game files', root);
+  assert.equal(app.commands('steam_validate').length, 1);
+  assert.match(root.querySelector('#steam-verify').textContent, /When it has finished, press “Check again”/);
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  assert.ok(app.button('Restore original game', app.page('settings')).disabled);
+  assert.ok(app.button('Let Steam verify the game files', app.page('settings')));
 });

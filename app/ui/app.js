@@ -223,6 +223,14 @@
     return rerender();
   }
 
+  // Gunkata's files copied in by hand (no backup of the originals): only Steam can put the originals back.
+  function verifyButton() {
+    return h('div', { class: 'row', id: 'steam-verify' }, button('Let Steam verify the game files', () => invoke('steam_validate').then(() => {
+      state.steamVerifyAsked = true; rerender();
+    }).catch((error) => { state.linkError = error; rerender(); }), 'action', busy()),
+    state.steamVerifyAsked ? h('span', { class: 'small muted' }, 'Steam is checking the game. When it has finished, press “Check again”.') : null);
+  }
+
   function startPistolWhip() {
     return invoke('steam_launch').catch((error) => { state.linkError = error; rerender(); });
   }
@@ -754,7 +762,8 @@
       h('div', { class: 'row spread' }, h('strong', null, 'Your game'), h('span', { class: 'status ' + (ok ? 'ok' : steam.state === 'not_set_up' ? '' : 'warn') }, steam.title)),
       ok ? null : h('p', { id: 'steam-message' }, steam.message),
       ok ? null : h('p', { class: 'small muted' }, steam.hint),
-      steam.patcher_found ? null : h('p', null, h('span', { class: 'status bad' }, 'Cannot set up Steam yet. '), steam.patcher_problem)));
+      steam.patcher_found ? null : h('p', null, h('span', { class: 'status bad' }, 'Cannot set up Steam yet. '), steam.patcher_problem),
+      steam.needs_steam_verify ? verifyButton() : null));
     if (steam.running) {
       parts.push(h('div', { class: 'panel', id: 'steam-running' }, h('p', null, h('strong', null, 'Pistol Whip is running.')),
         h('p', null, 'Close it first (in the headset, or quit it in Steam). Gunkata never closes the game itself.'),
@@ -1992,7 +2001,9 @@
         : h('div', null,
           h('div', { class: 'row spread' }, h('strong', null, 'Pistol Whip on Steam' + (steam.game_version ? ' ' + steam.game_version : '')),
             h('span', { class: 'status ' + (steam.state === 'set_up' ? 'ok' : steam.state === 'not_set_up' ? '' : 'warn') }, steam.title)),
-          steam.state === 'set_up' ? null : h('p', { class: 'small' }, steam.message),
+          steam.state === 'set_up' && !steam.needs_steam_verify ? null : h('p', { class: 'small' }, steam.message),
+          steam.needs_steam_verify ? h('p', { class: 'small' }, steam.hint) : null,
+          steam.needs_steam_verify ? verifyButton() : null,
           h('p', { class: 'small muted' }, 'Your original files are kept beside the game folder, in “Pistol Whip.gunkata-backup”. Two ways back to them: “Restore original game” here, or in Steam: right-click Pistol Whip, Properties, Installed Files, “Verify integrity of game files”.'),
           steamDetails()),
       h('div', { class: 'row' },

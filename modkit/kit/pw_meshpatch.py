@@ -78,6 +78,92 @@ def encode(d, arrs):
     vd['m_DataSize'] = bytes(buf)
 
 
+# How far a regenerated mesh's float data may be from the written one and still be "the same mesh" in verify: an absolute
+# 1e-6 plus two units in the last place of the channel's own type. The noise this absorbs is rounding that depends on
+# the CPU and the math libraries (measured on Windows x64 against macOS: at most 6.6e-16, in normal and tangent
+# components that are zero in exact arithmetic); a real difference (a vertex moved by 0.1 mm is 1e-4) is far above it.
+MESH_ATOL = 1e-6
+
+
+def _float_close(a, b):
+    """-> (worst absolute difference, all within tolerance) for two float arrays of one type."""
+    a = np.asarray(a); b = np.asarray(b)
+    x = a.astype('f8'); y = b.astype('f8')
+    same = (x == y) | (np.isnan(x) & np.isnan(y))          # equal values, infinities included, and NaN against NaN
+    with np.errstate(invalid='ignore'):
+        diff = np.where(same, 0.0, np.abs(x - y))
+    allowed = MESH_ATOL + 2 * np.spacing(np.abs(a).astype(a.dtype)).astype('f8')
+    worst = float(np.nanmax(diff)) if diff.size else 0.0
+    with np.errstate(invalid='ignore'):
+        ok = np.all(same | (diff <= allowed))
+    return worst, bool(ok)
+
+
+def _tree_close(a, b, path=''):
+    """Compare two mesh typetrees: numbers within tolerance, everything else exactly. -> (worst, problem or '')."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        if set(a) != set(b):
+            return 0.0, '%s: fields %s' % (path or 'mesh', sorted(set(a) ^ set(b)))
+        worst = 0.0
+        for k in a:
+            w, why = _tree_close(a[k], b[k], path + '.' + str(k))
+            worst = max(worst, w)
+            if why:
+                return worst, why
+        return worst, ''
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        if len(a) != len(b):
+            return 0.0, '%s: %d items, %d expected' % (path, len(a), len(b))
+        worst = 0.0
+        for i, (x, y) in enumerate(zip(a, b)):
+            w, why = _tree_close(x, y, '%s[%d]' % (path, i))
+            worst = max(worst, w)
+            if why:
+                return worst, why
+        return worst, ''
+    if isinstance(a, (bool, np.bool_)) or isinstance(b, (bool, np.bool_)):
+        return 0.0, ('' if a == b else '%s: %r, %r expected' % (path, a, b))
+    if isinstance(a, (float, np.floating)) or isinstance(b, (float, np.floating)):
+        # A mesh's float fields are stored as float32: compare what would be written.
+        w, ok = _float_close(np.float32(a), np.float32(b))
+        return w, ('' if ok else '%s: %r, %r expected' % (path, a, b))
+    if isinstance(a, (bytes, bytearray, memoryview)) or isinstance(b, (bytes, bytearray, memoryview)):
+        return 0.0, ('' if bytes(a) == bytes(b) else '%s: bytes differ' % path)
+    return 0.0, ('' if a == b else '%s: %r, %r expected' % (path, a, b))
+
+
+def mesh_close(written, expected):
+    """Is the mesh typetree `written` (as read back from the built file) the mesh `expected` (regenerated in verify)?
+
+    Everything that is not float vertex data must be identical: the name, the counts, the channel table, the submeshes,
+    the index buffer, every integer channel (bone indices). Float channels and float fields (positions, normals,
+    tangents, uvs, weights, bind poses, bounds) may differ by rounding noise within MESH_ATOL. -> (worst, problem or '').
+    The noise exists because a build regenerates its meshes from numbers: macOS and Windows round a few operations
+    differently, so a build made on Windows is not byte for byte the one made on a Mac; this is what says it is the same."""
+    def body(d):
+        d = dict(d); vd = dict(d['m_VertexData']); vd['m_DataSize'] = len(bytes(vd['m_DataSize'])); d['m_VertexData'] = vd
+        return d
+    worst, why = _tree_close(body(written), body(expected))
+    if why:
+        return worst, why
+    a, b = decode(written), decode(expected)
+    if set(a) != set(b):
+        return worst, 'channels %s' % sorted(set(a) ^ set(b))
+    for name in sorted(a):
+        x, y = a[name], b[name]
+        if x.shape != y.shape or x.dtype != y.dtype:
+            return worst, '%s: shape %s %s, %s %s expected' % (name, x.shape, x.dtype, y.shape, y.dtype)
+        if x.dtype.kind == 'f':
+            w, ok = _float_close(x, y)
+            worst = max(worst, w)
+            if not ok:
+                i = int(np.argmax(np.abs(x.astype('f8') - y.astype('f8')).reshape(-1)))
+                return worst, '%s differs by %.3g (element %d: %r, %r expected)' % (name, w, i, x.reshape(-1)[i], y.reshape(-1)[i])
+        elif not np.array_equal(x, y):
+            return worst, '%s differs (integers must be identical)' % name
+    return worst, ''
+
+
 def bindposes(d):
     return [np.array([[m['e%d%d' % (r, c)] for c in range(4)] for r in range(4)]) for m in d['m_BindPose']]
 

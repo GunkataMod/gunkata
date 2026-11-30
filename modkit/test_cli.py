@@ -245,6 +245,44 @@ class CommandLine(unittest.TestCase):
         a, b = (0.1, -0.2, 0.3), (1e-3, 4.0, 2.7)
         self.assertEqual(pm._dot3(a, b), (0.1 * 1e-3 + -0.2 * 4.0) + 0.3 * 2.7)
 
+    def test_a_mesh_is_the_same_mesh_within_rounding_noise_and_not_otherwise(self):
+        """verify compares a regenerated mesh with the written one: rounding noise of the kind measured between macOS
+        and Windows passes; a moved vertex, a changed index, a changed bone index or another vertex count fails."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit'))
+        import copy
+        import numpy as np
+        import pw_meshpatch as pm
+        channel = lambda fmt, dim: {'stream': 0, 'offset': 0, 'format': fmt, 'dimension': dim}
+        channels = [channel(0, 3), channel(0, 3), channel(0, 4)] + [channel(0, 0)] * 9 + [channel(0, 0), channel(10, 1)]
+        def mesh(pos, normal, bone, idx):
+            d = {'m_Name': 'm', 'm_IndexFormat': 0, 'm_IndexBuffer': np.asarray(idx, '<u2').tobytes(),
+                 'm_SubMeshes': [{'indexCount': len(idx)}], 'm_LocalAABB': {'m_Center': {'x': 0.5, 'y': 0.0, 'z': 0.0}},
+                 'm_VertexData': {'m_VertexCount': len(pos), 'm_Channels': copy.deepcopy(channels), 'm_DataSize': b''}}
+            # offsets within the stream, in channel order
+            at = 0
+            for c in d['m_VertexData']['m_Channels']:
+                if c['dimension'] & 0xF:
+                    c['offset'] = at; at += pm.FMT[c['format']][1] * (c['dimension'] & 0xF)
+            tangent = np.concatenate([np.cross(normal, [0, 1, 0]), -np.ones((len(pos), 1))], 1)
+            pm.encode(d, dict(pos=np.asarray(pos, 'f4'), normal=np.asarray(normal, 'f4'), tangent=tangent.astype('f4'), bi=np.asarray(bone, '<u4')[:, None]))
+            return d
+        pos = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [12.5, 3, -40]]
+        normal = [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0.6, 0, 0.8]]
+        base = mesh(pos, normal, [0, 0, 1, 2], [0, 1, 2, 1, 3, 2])
+        self.assertEqual(pm.mesh_close(base, copy.deepcopy(base)), (0.0, ''))
+        noisy = [[1.65e-17, 6.5e-16, 1], [0, 0, 1], [-4.5e-18, 0, 1], [0.6, 0, 0.8]]   # the measured noise
+        worst, why = pm.mesh_close(base, mesh(pos, noisy, [0, 0, 1, 2], [0, 1, 2, 1, 3, 2]))
+        self.assertEqual(why, ''); self.assertLess(worst, 1e-15)
+        far = copy.deepcopy(base); far['m_LocalAABB']['m_Center']['x'] = 0.5 + 3e-8   # float32 rounding of a bound
+        self.assertEqual(pm.mesh_close(base, far)[1], '')
+        moved = [list(p) for p in pos]; moved[3][2] += 1e-4
+        self.assertIn('pos differs', pm.mesh_close(base, mesh(moved, normal, [0, 0, 1, 2], [0, 1, 2, 1, 3, 2]))[1])
+        self.assertIn('m_IndexBuffer', pm.mesh_close(base, mesh(pos, normal, [0, 0, 1, 2], [0, 1, 2, 1, 2, 3]))[1])
+        self.assertIn('bi differs', pm.mesh_close(base, mesh(pos, normal, [0, 0, 1, 1], [0, 1, 2, 1, 3, 2]))[1])
+        self.assertRegex(pm.mesh_close(base, mesh(pos[:3], normal[:3], [0, 0, 1], [0, 1, 2, 1, 0, 2]))[1], 'm_VertexCount|m_IndexBuffer')
+        bent = [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0.6, 1e-3, 0.8]]
+        self.assertIn('normal differs', pm.mesh_close(base, mesh(pos, bent, [0, 0, 1, 2], [0, 1, 2, 1, 3, 2]))[1])
+
     def test_the_kit_source_names_no_machine(self):
         kit = os.path.join(os.path.dirname(os.path.abspath(cli.__file__)), 'kit')
         for name in sorted(name for name in os.listdir(kit) if os.path.isfile(os.path.join(kit, name))):

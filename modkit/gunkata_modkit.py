@@ -889,7 +889,9 @@ def sequences_folder(args, build):
     if not os.path.isdir(game_dir):
         raise Refusal('no_folder', f'{game_dir} is not a folder. For {build.id} the game is its folder.')
     now = folder_status(game_dir, build)
-    if now['state'] not in ('original', 'patched'):
+    # A known Gunkata build copied in by hand has no kit backup (`looks_like`): its sequence database is untouched all
+    # the same, as it is in none of the files a build replaces, so it reads like the original.
+    if now['state'] not in ('original', 'patched') and not (now['state'] == 'unknown' and now.get('looks_like')):
         raise Refusal('not_original', f"{now['label']}, so its enemy sequences are not read. Let Steam verify the game files "
                       '(Properties, Installed Files, "Verify integrity of game files"), then try again. Nothing was written.', state=now['state'])
     reader = load_sequence_reader()
@@ -924,12 +926,13 @@ def sequences_folder(args, build):
         raise Refusal('not_original', f'The game files do not have the layout of {build.id}: {error}. Nothing was written.') from error
     digest = _folder_digest(build)
     os.makedirs(os.path.dirname(output), exist_ok=True)
-    contents = {'version': reader.FORMAT, 'source': {'data_sha256': digest, 'game_version': doc['game']['version'], 'read_from': now['state'],
+    contents = {'version': reader.FORMAT, 'source': {'data_sha256': digest, 'game_version': doc['game']['version'],
+                                                     'read_from': 'patched' if now.get('looks_like') else now['state'],
                                                      'platform': build.id},
                 'sequences': sequences}
     write_atomic(output, json.dumps(contents, ensure_ascii=False, separators=(',', ':')))
     return {'output': output, 'count': len(sequences), 'data_sha256': digest, 'game_version': doc['game']['version'],
-            'read_from': now['state'], 'platform': build.id, 'names': [sequence['name'] for sequence in sequences]}
+            'read_from': 'patched' if now.get('looks_like') else now['state'], 'platform': build.id, 'names': [sequence['name'] for sequence in sequences]}
 
 
 def cmd_sequences(args):

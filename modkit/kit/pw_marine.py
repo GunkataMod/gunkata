@@ -1407,7 +1407,7 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None, others=False):
     mesh, and Rigidbody masses. The fx objects themselves are checked by pw_fx.verify_fx.
     others = the build also holds other packs' enemy sets (pw_packs.verify checks those): the kit's sets are then
     found among them by name, in their order, and their RagdollDB profiles as one block in MODELS order."""
-    pm = pm or meshpatch()
+    pm = pm or meshpatch(); close_report = []
     oa, f = A.files[SA1], B.files[SA1]; head = lambda pid: K.mb_head(f.objects[pid].get_raw_data())
     # --- the sets resolve by name; stock sets byte-identical and in place
     oraw, nraw = oa.objects[ENEMY_DB].get_raw_data(), f.objects[ENEMY_DB].get_raw_data()
@@ -1615,7 +1615,9 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None, others=False):
             assert md['m_VertexData']['m_Channels'] == od_['m_VertexData']['m_Channels'] and len(md['m_SubMeshes']) == len(smr['m_Materials'])
             assert slots or len(md['m_SubMeshes']) == len(od_['m_SubMeshes'])
             nv = md['m_VertexData']['m_VertexCount']; T = mm['idx'].reshape(-1, 3)
-            assert nv == exp['verts'] and len(T) == exp['tris'] and K.write_tree(f.objects[model_mesh], exp_d) == f.objects[model_mesh].get_raw_data()
+            assert nv == exp['verts'] and len(T) == exp['tris']
+            worst, why = pm.mesh_close(md, exp_d); assert not why, 'mesh %d "%s" is not the regenerated mesh: %s' % (model_mesh, m['mesh'], why)
+            close_report.append(worst)
             assert mm['bi'].max() < len(sk['names']) and T.max() < nv and (mm['bi'][:, 1:] == 0).all()
             if 'bw' in mm: assert (mm['bw'][:, 0] == 1).all() and np.allclose(mm['bw'].sum(1), 1)
             assert sum(s_['indexCount'] for s_ in md['m_SubMeshes']) == T.size and all(s_['indexCount'] for s_ in md['m_SubMeshes'])
@@ -1628,7 +1630,8 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None, others=False):
             assert len(T) + (len(boltgun_triangles(1.0)) if m['gun'] else 0) <= MAX_TRIS
         if m.get('mount'):
             o = f.objects[mount_mesh]; xd = o.read_typetree(); stock_m = B.files[m['mount']['mesh'][0]].objects[m['mount']['mesh'][1]].read_typetree()
-            assert o.type.name == 'Mesh' and K.write_tree(o, xexp[0]) == o.get_raw_data() and xd['m_BindPose'] == stock_m['m_BindPose'] and xd['m_Name'] == m['mount']['name']
+            worst, why = pm.mesh_close(xd, xexp[0]); assert not why, 'mount mesh %d is not the regenerated mesh: %s' % (mount_mesh, why); close_report.append(worst)
+            assert o.type.name == 'Mesh' and xd['m_BindPose'] == stock_m['m_BindPose'] and xd['m_Name'] == m['mount']['name']
             assert xd['m_VertexData']['m_Channels'] == stock_m['m_VertexData']['m_Channels'] and mount_mesh not in mesh_ids; mesh_ids.add(mount_mesh)
             print('            mount mesh %d "%s": %d triangles %s on the %d bones of stock "%s" (all geometry on %s), materials %s'
                   % (mount_mesh, xd['m_Name'], xexp[1]['tris'], [s_['indexCount'] // 3 for s_ in xd['m_SubMeshes']], len(xd['m_BindPose']), stock_m['m_Name'],
@@ -1636,7 +1639,8 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None, others=False):
         tot_p = 0
         for part, pid_ in sorted(part_ids.items()):
             o = f.objects[pid_]; pd, pinfo = pexp[part]; fn_, sp_ = m['statics'][1][part][0]; stock_p = (B.files[fn_]).objects[sp_].read_typetree()
-            assert o.type.name == 'Mesh' and K.write_tree(o, pd) == o.get_raw_data() and pd['m_VertexData']['m_Channels'] == stock_p['m_VertexData']['m_Channels']
+            worst, why = pm.mesh_close(o.read_typetree(), pd); assert not why, 'static part %d is not the regenerated mesh: %s' % (pid_, why); close_report.append(worst)
+            assert o.type.name == 'Mesh' and pd['m_VertexData']['m_Channels'] == stock_p['m_VertexData']['m_Channels']
             assert pid_ not in mesh_ids and len(pd['m_SubMeshes']) == len(stock_p['m_SubMeshes']); mesh_ids.add(pid_); tot_p += pinfo['tris']
         if part_ids:
             assert set(part_ids) == set(m['statics'][1]) and tot_p <= MAX_TRIS
@@ -1648,10 +1652,13 @@ def verify_marine_set(A, B, new_ids, pm=None, fx=None, others=False):
         o = f.objects[pid]; d = o.read_typetree(); g = pm.decode(d)
         exp_d, exp = gun_mesh(B.files[RES], arg) if what == 'gun' else arc_mesh(B.files[RES]) if what == 'arc' else shield_mesh(oa, arg)
         ref = stock_gun if what in ('gun', 'arc') else oa.objects[SHIELDS[arg][0]].read_typetree()
-        assert K.write_tree(o, exp_d) == o.get_raw_data() and d['m_VertexData']['m_Channels'] == ref['m_VertexData']['m_Channels']
+        worst, why = pm.mesh_close(d, exp_d); assert not why, 'mesh %d "%s" is not the regenerated mesh: %s' % (pid, d['m_Name'], why); close_report.append(worst)
+        assert d['m_VertexData']['m_Channels'] == ref['m_VertexData']['m_Channels']
         assert g['idx'].max() < len(g['pos']) and len(d['m_SubMeshes']) == len(ref['m_SubMeshes'])
         print('  mesh %d "%s": %d vertices, %d triangles %s, static (%s)' % (pid, d['m_Name'], len(g['pos']), len(g['idx']) // 3,
                                                                            [s_['indexCount'] // 3 for s_ in d['m_SubMeshes']], '%s %s' % (what, arg)))
+    print('  regenerated meshes: %d, each the mesh written (largest float difference %.3g; allowed %.0e plus 2 ulp)'
+          % (len(close_report), max(close_report, default=0.0), pm.MESH_ATOL))
     assert len(mesh_ids) == sum(model_meshes(m) for m in MODELS) + len(GUN_SCALES) + len(SHIELD_KINDS) + any(m.get('gun_swap') for m in MODELS) and not mesh_ids & clone_ids and mesh_ids <= new_ids
     assert all(f.objects[i].type.name == 'Mesh' for i in mesh_ids)
     assert len(clone_ids) == sum(sum(m['objects']) for m in MODELS)
