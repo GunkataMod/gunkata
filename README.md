@@ -5,7 +5,7 @@
 <h1 align="center">Gunkata</h1>
 
 <p align="center">
-  <b>Pistol Whip levels choreographed to the music, with their own enemies, set pieces and lighting, on your Meta Quest. Play the ones that exist, or give your own AI assistant a song and a theme and make one.</b>
+  <b>Pistol Whip levels choreographed to the music, with their own enemies, set pieces and lighting, on Meta Quest or Steam. Play the ones that exist, or give your own AI assistant a song and a theme and make one.</b>
 </p>
 
 <p align="center">
@@ -18,13 +18,14 @@
   <a href="https://github.com/mikecerisano/gunkata/releases/latest"><img src="https://img.shields.io/github/v/release/mikecerisano/gunkata?label=release&color=2BE4FF&labelColor=12161F" alt="Latest release"></a>
   <a href="https://github.com/mikecerisano/gunkata/releases"><img src="https://img.shields.io/github/downloads/mikecerisano/gunkata/total?label=downloads&color=14B4DA&labelColor=12161F" alt="Downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2BE4FF?labelColor=12161F" alt="MIT licence"></a>
-  <img src="https://img.shields.io/badge/platform-Mac%20%2B%20Meta%20Quest-14B4DA?labelColor=12161F" alt="Platform: Mac and Meta Quest">
-  <img src="https://img.shields.io/badge/Pistol%20Whip-1.6.0.2-0C86AA?labelColor=12161F" alt="Game version 1.6.0.2">
+  <img src="https://img.shields.io/badge/app-Mac%20%2B%20Windows-14B4DA?labelColor=12161F" alt="App: Mac and Windows">
+  <img src="https://img.shields.io/badge/Pistol%20Whip-Quest%201.6.0.2%20%C2%B7%20Steam%201.6.0.3-0C86AA?labelColor=12161F" alt="Game version: Quest 1.6.0.2, Steam 1.6.0.3">
   <img src="https://img.shields.io/badge/unofficial-fan%20project-8A96A6?labelColor=12161F" alt="Unofficial fan project">
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikecerisano/gunkata/releases/latest"><b>Download the app for Mac</b></a> ·
+  <a href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-macos-aarch64.dmg"><b>Download for Mac</b></a> ·
+  <a href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-windows-x64-setup.exe"><b>Download for Windows</b></a> ·
   <a href="https://mikecerisano.github.io/gunkata/">Website</a> ·
   <a href="#play-the-levels">Play the levels</a> ·
   <a href="#make-your-own">Make your own</a> ·
@@ -33,33 +34,38 @@
 </p>
 
 <p align="center">
-  <b>Early release.</b> Mac (Apple silicon) and Meta Quest; tested on Quest 3 with game version 1.6.0.2. There is an experimental Windows build that nobody has tried with a headset yet.
+  <b>Version 0.3.0.</b> Tested on Quest 3 with game version 1.6.0.2. <b>Steam support is experimental</b>: not yet played in a headset on a PC (<a href="#steam-experimental--tell-us-how-it-goes">how it was tested</a>).
 </p>
 
 Gunkata is a desktop app that puts levels on your headset, a kit of enemies and effects it adds to your own copy of the game, and a level builder your AI assistant can drive. It is free and open source (MIT). It is an unofficial fan project: see [the notice](#unofficial-no-game-files-no-music) below.
 
 ## Play the levels
 
-**[Download the app for Mac](https://github.com/mikecerisano/gunkata/releases/latest)**, then:
+Download the app: **[Mac](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-macos-aarch64.dmg)** (Apple silicon, signed and notarized) or **[Windows](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-windows-x64-setup.exe)** (64-bit). Then:
 
-1. **Install the app.**
-2. **Plug in your Quest and set up once.** Gunkata adds its enemies, colours and effects to your own copy of the game, and keeps a backup.
-3. **Pick a level and send it.** Every level then just works.
+| Meta Quest, over USB (Mac or Windows) | Pistol Whip on Steam (Windows app, same PC) |
+|---|---|
+| 1. Plug in your Quest. | 1. Open the app. It finds your Steam copy. |
+| 2. Set up once. | 2. Set up in one click. |
+| 3. Pick a level and send it. | 3. Pick a level and install it. |
 
-**Windows (experimental):** download `Gunkata-…-windows-x64-setup.exe` from the [latest release](https://github.com/mikecerisano/gunkata/releases/latest). The installer is not signed with a Windows certificate, so Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**. This build was made and tested on a build server and has not been tried by a person with a headset; if you try it, please [open an issue](https://github.com/mikecerisano/gunkata/issues) and say what worked and what did not.
+Setting up adds Gunkata's enemies, colours, effects and two guns to your own copy of the game, and keeps a backup. Every level then just works. On Steam, the game shows a mod.io consent screen the first time you open Remixes; your local levels appear after you answer it.
 
-You need an Apple-silicon Mac (or, experimentally, a 64-bit Windows 10 or 11 PC), a Meta Quest in developer mode with a USB cable, and Pistol Whip 1.6.0.2 from the Meta Quest Store. The app gets each level's song from the level itself when its audio is cleared for sharing, and otherwise from your own copy.
+You need to own Pistol Whip: 1.6.0.2 from the Meta Quest Store, with the Quest in developer mode and a USB cable, or 1.6.0.3 on Steam. The app gets each song from the link to the recording the level was made to, from the level itself when its audio is cleared for sharing, or from your own file.
 
-**Turning on developer mode.** In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app's first-run guide covers this, and [Meta's own guide](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup) has the details.
+**Windows warnings.** The installer is not signed with a Windows certificate. Edge says the file "isn't commonly downloaded": choose **Keep**. When you open it, "Windows protected your PC" appears: choose **More info**, then **Run anyway**. Then Next, Next, Next, Finish.
+
+**Turning on developer mode (Quest).** In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app's first-run guide covers this, and [Meta's own guide](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup) has the details.
 
 How it fits together:
 
-- **Setting up patches your own copy of the game once.** That one patch adds everything in Gunkata's kit: its own enemy sets (the Space-Marine-style *Marines* and the neon *Programs*), the paint colours, the invisible rising obstacles, the projectile and death effects, and the boltgun.
+- **Setting up patches your own copy of the game once.** That one patch adds everything in Gunkata's kit: its own enemy sets (the Space-Marine-style *Marines* and the neon *Programs*), the paint colours, the invisible rising obstacles, the projectile and death effects, and two guns, a Boltgun and a Magnum, at the end of the gun case. The default pistol stays as the game ships it.
 - **A level is a small file**, about half a megabyte without its song. It carries its own chart, scenery, set pieces and lighting, and names the enemy set and obstacles it uses. Sending one is quick and, for a level on the built-in enemies, changes nothing in the game itself.
-- **A level can bring its own enemies.** They come with the level as a data-only pack: models, colours and options, nothing that runs. The app adds them to your game when you install the level, the first time: Gunkata rebuilds your game file from the backup and copies it to the headset (about 1.5 GB), which usually takes one to two minutes. After that it takes no extra time. The built-in sets are already there.
-- **Your original game file is backed up on your computer**, and "Restore original game" puts it back.
+- **A level can bring its own enemies.** They come with the level as a data-only pack: models, colours and options, nothing that runs. The app adds them to your game when you install the level, the first time: Gunkata rebuilds your game file from the backup and, on Quest, copies it to the headset (about 1.5 GB), which usually takes one to two minutes. After that it takes no extra time. The built-in sets are already there.
+- **Your original game is backed up on your computer**, and "Restore original game" puts it back. On Steam, "Verify integrity of game files" also undoes it.
+- **If you set up with an earlier version**, press "Update Gunkata on your game" once to get the two guns.
 
-### The three levels
+### The four levels
 
 <p align="center">
   <img src="docs/media/three-worlds.jpg" alt="Three headset captures side by side: a black ship over a blue neon grid with three enemies running under it, a black helicopter outside the windows of a hotel lobby, and the red Warhound with a skull and eagle banner standing over a grey battlefield" width="1280">
@@ -111,7 +117,15 @@ A gothic far-future trench siege (`emperor`): shellfire on the band's dead stops
   <img src="docs/media/capture-basilica-5.jpg" width="32%" alt="Close under the Warhound: its skull and eagle banner">
 </p>
 
-All of the pictures above were captured in a Quest 3 headset. The Scrap Basilica recording is eleven seconds long, so its Thunderhawk, drop pods and trench are not shown yet.
+### Ring Assault
+
+The Halo theme in drum and bass (`halo`, John B's "Halo Theme (Drum & Bass Version)"): from a crash-site beach through a Covenant landing zone, a Forerunner gate, a light bridge over a shaft and a control room, out to a snow canyon under a walker. It brings its own enemy pack: Grunt, Elite, Brute, Jackal with shield, a Ghost rider and a floating monitor, with plasma shots.
+
+<img src="docs/media/cover-halo.png" width="180" alt="The level's cover: a four-legged walker over a dark purple canyon">
+
+<sub>The level's cover, drawn by the project's tools. There is no headset capture of this level yet.</sub>
+
+Apart from the Ring Assault cover, all of the pictures above were captured in a Quest 3 headset. The Scrap Basilica recording is eleven seconds long, so its Thunderhawk, drop pods and trench are not shown yet.
 
 How the pictures are made: the scripts in [docs/media/src/](docs/media/src/).
 
@@ -215,14 +229,14 @@ The builder checks a level at a desk before anyone puts a headset on. These are 
 
 ## The desktop app
 
-`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, set Gunkata up on your game once, pick a level, press Send. Its first run is one guide: connect the headset, check the game, then "Patch my game", which adds the whole kit to your own copy and backs the original up on your computer. When a level needs something a newer kit added, the app says so and offers "Update Gunkata on your game", which patches again from that backup. After that it shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. "Restore original game" in its Settings puts your own file back at any time, and it packs a level you built for submission. It works only with a copy of the game bought from the Meta Quest Store ([Who this is for](#who-this-is-for)), and it keeps itself up to date from this repository's releases. It bundles adb and the kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
+`app/` is a Tauri app (Rust and plain HTML) for players: plug in the headset, set Gunkata up on your game once, pick a level, press Send. Its first run is one guide: connect the headset, check the game, then "Patch my game", which adds the whole kit to your own copy and backs the original up on your computer. When a level needs something a newer kit added, the app says so and offers "Update Gunkata on your game", which patches again from that backup. After that it shows a level library you can search, sort and filter, gets the song (from the level itself when its audio is cleared for sharing, from your own file, or from the link the level was built with if you install the optional song helper), checks it is the right recording, lines it up and pushes the level. "Restore original game" in its Settings puts your own file back at any time, and it packs a level you built for submission. It works with a copy of the game bought from the Meta Quest Store and, in the Windows app, with the Steam copy on the same PC (experimental) ([Who this is for](#who-this-is-for)). It keeps itself up to date from this repository's releases. It bundles adb and the kit. The song helper (yt-dlp, a third-party program) is not bundled: the app offers to install it and works without it. Building it: [app/README.md](app/README.md).
 
 <p align="center">
   <img src="docs/media/app-library.png" alt="The app's library page with three levels, a search box and filters" width="49%">
   <img src="docs/media/app-make.png" alt="The app's Make a level page, with the steps and a starter prompt filled in from two fields" width="49%">
 </p>
 
-**Download:** the Mac build (Apple silicon) is the [latest release](https://github.com/mikecerisano/gunkata/releases/latest), which also has an experimental, untested Windows installer (see [Play the levels](#play-the-levels)). A Linux build has not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
+**Download:** [Mac](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-macos-aarch64.dmg) (Apple silicon) or [Windows](https://github.com/mikecerisano/gunkata/releases/download/v0.3.0/Gunkata-0.3.0-windows-x64-setup.exe) (64-bit), from the [latest release](https://github.com/mikecerisano/gunkata/releases/latest). A Linux build has not been made yet ([Status](#status)). The screenshots here are the app's real pages running against a stand-in backend, not a headset session.
 
 ## The mod kit and what it changes
 
@@ -231,11 +245,11 @@ Some things a level might want are not in the game. The kit (`modkit/`) adds the
 - two enemy sets, *Marines* and *Programs*, with their own projectiles, muzzle flashes and deaths;
 - an obstacle set that collides but draws nothing, so a prop can be the obstacle;
 - flat and painted prop materials;
-- a boltgun that replaces the default pistol's mesh and sound.
+- two guns, a Boltgun and a Magnum, added at the end of the gun case; the default pistol stays as the game ships it.
 
 The patch is made once per game, not once per level: a level names the enemy set and obstacles it uses, and installing a level on the built-in sets changes nothing in the game. A level with enemies of its own carries them as an asset pack, plain data that the kit reads and checks ([docs/packs.md](docs/packs.md)); the app then builds the game file again from your backup with that pack added, once per pack. Only what a pack cannot express (a new mechanism, player guns, sounds) is added to the kit here in the repository and reaches players with an app update.
 
-Nothing a stock level uses is changed, the kit refuses any file but the original 1.6.0.2 one, and putting your saved original back ("Restore original game", or reinstalling the game) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
+Nothing a stock level uses is changed, the kit refuses any file but the original (Quest 1.6.0.2, Steam 1.6.0.3), and putting your saved original back ("Restore original game"; reinstalling the game on Quest; "Verify integrity of game files" on Steam) undoes it. Details, and what has and has not been tested: [modkit/README.md](modkit/README.md).
 
 <p align="center">
   <img src="docs/media/modkit.svg" alt="Your game's data file goes through the kit on your computer and comes out with two enemy sets, an invisible obstacle set, new materials and a bolter added. Your original file is kept, and Restore puts it back." width="1280">
@@ -269,13 +283,15 @@ Mike
 
 ## Who this is for
 
-Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest headset. The released desktop app checks for exactly that and does not work with other platforms or with other copies of the game: sideloaded, repackaged or modified. This project gives no help obtaining the game any other way. Contributions that add other legitimate platforms, such as the Steam version, are welcome.
+Owners of Pistol Whip: the Meta Quest Store version (1.6.0.2) on a Meta Quest headset, or the Steam version (1.6.0.3) on a Windows PC. The released app checks for exactly those and does not work with other copies of the game: sideloaded, repackaged or modified. This project gives no help obtaining the game any other way.
+
+## Steam: experimental — tell us how it goes
+
+The Windows app finds Pistol Whip on Steam, sets it up in one click, installs and removes levels, and restores the original game. It was tested on the real Steam game in a Windows virtual machine with a simulated headset: the patched game starts, lists custom levels, plays them and shows the kit's enemies, gun and colours. It has not yet been played by a person in a headset on a PC. If you play it, please [open an issue](https://github.com/mikecerisano/gunkata/issues) and say what worked and what did not. Details: [docs/steam.md](docs/steam.md).
 
 ## Help wanted
 
-- **Steam (PC VR), first.** Not supported yet. The kit now builds and verifies a patch for the Steam build (1.6.0.3) on a desktop, but nobody has run it. If you own the game on Steam: a 5-minute read-only probe tells us whether your copy is the one described, and a half-hour test tells us whether it works. [docs/steam.md](docs/steam.md) has the status and the steps.
-- **Other platforms.** The app's checks are written for the Quest build only.
-- **The app on Windows.** There is an experimental build, made and tested on a build server; nobody has used it with a headset. Try it and [report](https://github.com/mikecerisano/gunkata/issues) what worked and what did not.
+- **Other platforms.** The app's checks are written for the Quest and Steam builds only.
 - **The app on Linux.** It has never been built there.
 - **More worlds and enemy sets.** How the worlds are built is in [docs/worlds.md](docs/worlds.md). A world travels inside its level, and so can its enemies, as an asset pack made with `python3 -m gunkata pack` ([docs/packs.md](docs/packs.md)).
 - **Playtests.** Headset reports on the example levels, with the game version and what felt off and where.
@@ -286,7 +302,7 @@ Early, and honest about it:
 
 - **Tested on one Quest 3 with Pistol Whip 1.6.0.2, by one player.** The example levels have been played there through several rounds of feedback. The newest changes to each have desktop checks only.
 - **The mod kit** builds and verifies byte for byte on a desktop. An earlier build (enemy sets and effects) was played in the headset; the latest additions and the separate gun-case entry have not been.
-- **The desktop app** runs on macOS (Apple silicon). It has been driven against one real Quest 3: finding the headset, the store-copy check, patch, restore, recovery from an interrupted transfer, fetching a song from its link and sending a level. Version 0.1.0 updated itself to 0.1.1 on that Mac. Windows and Linux builds have not been made, and Intel Macs are not supported.
+- **The desktop app** runs on macOS (Apple silicon). It has been driven against one real Quest 3: finding the headset, the store-copy check, patch, restore, recovery from an interrupted transfer, fetching a song from its link and sending a level. Version 0.1.0 updated itself to 0.1.1 on that Mac. The Windows build installs on Windows 11 (checked on a real machine); with Steam it was tested in a virtual machine as above. Linux has not been built, and Intel Macs are not supported.
 - **The automatic first draft** has been compared with the built-in charts at a desk and has never been played.
 - A game update will stop the mod kit and the sequence extraction until they are re-derived for the new version, and with them the app. Stock-game builds (`--stock`) already on a headset should keep working.
 - **The guided setup in the app** (patching as the last step of the first run, and "Send to headset" leading into it) is tested against a fake headset only.
@@ -303,7 +319,7 @@ Early, and honest about it:
 
 - Gunkata is not affiliated with, endorsed by or supported by Cloudhead Games, the developer of Pistol Whip, or by any rights holder of the songs the example levels were charted to or of the worlds they evoke.
 - This repository contains no game files, no data copied from the game and no music. The game's enemy sequence definitions are read from your own copy at setup. You need to own the game and the songs you use.
-- The mod kit modifies your own installed copy of the game, at your own risk. It is pinned to game version 1.6.0.2.
+- The mod kit modifies your own installed copy of the game, at your own risk. It is pinned to game version 1.6.0.2 on Quest and 1.6.0.3 on Steam.
 
 The full text is in [NOTICE](NOTICE).
 
