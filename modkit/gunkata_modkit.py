@@ -10,6 +10,8 @@
     gunkata_modkit.py packs key [--packs PACK ...] [--gun-entry]
     gunkata_modkit.py packs bases
     gunkata_modkit.py sequences GAME.obb OUT.json [--known-sha256 HASH]
+    gunkata_modkit.py platforms
+    gunkata_modkit.py --platform steam-windows-1.6.0.3 build|verify GAME_FOLDER OUT_FOLDER --work DIR
 
 Everything it prints on stdout is one JSON object per line:
 
@@ -66,7 +68,9 @@ KIT = RESOURCES if FROZEN else os.path.join(HERE, 'kit')
 # Source files whose contents decide the bytes of a build. The models come from kit/pinned_models/, the kit's
 # frozen copy of gunkata/imperium.py and gunkata/modelkit.py (see kit/pinned_models/__init__.py).
 KIT_SOURCES = ('pw_modkit.py', 'pw_marine.py', 'pw_models.py', 'pw_fx.py', 'pw_gun.py', 'pw_meshpatch.py', 'boltgun.obj',
-               'packs.py', 'pack_bases.py', 'pw_packs.py')
+               'packs.py', 'pack_bases.py', 'pw_packs.py',
+               # the description of the one supported build (object ids, offsets, hashes) and the code that reads it
+               'platforms/__init__.py', 'platforms/quest_1_6_0_2.py')
 PINNED_MODELS = ('imperium.py', 'modelkit.py')
 # Sidecars written before the project was renamed carry the old tool name; they are still believed.
 TOOLS = (TOOL, 'whipfit-modkit')
@@ -165,10 +169,25 @@ def pinned_models_digest():
     return digest.hexdigest()
 
 
+PLATFORM = None                  # --platform: the build of the game to work on; None is the Quest build
+
+
+def platform_build():
+    """The description of the build this run works on (kit/platforms/). It is chosen before the kit is imported."""
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    import platforms
+    try:
+        return platforms.select(PLATFORM) if PLATFORM else platforms.active()
+    except platforms.PlatformError as error:
+        raise Refusal('bad_platform', str(error)) from error
+
+
 def load_kit():
     """Import the kit. Its modules and its pinned model code are all under kit/; nothing else of the repository is used."""
     if KIT not in sys.path:
         sys.path.insert(0, KIT)
+    platform_build()
     try:
         import pw_modkit
     except ImportError as error:
@@ -340,7 +359,84 @@ def _options(args):
     return {'gun_entry': bool(args.gun_entry), 'no_sound': False, 'no_boltgun': False}
 
 
+def _folder_digest(build):
+    """One hash for the original files of a game folder: what the build key takes as "the game file"."""
+    lines = ['%s %s' % (rel, info['sha256']) for rel, info in sorted(build.container('files').items())]
+    return hashlib.sha256('\n'.join([build.id] + lines).encode()).hexdigest()
+
+
+def build_folder(args, build):
+    """``build`` for a game installed as a folder (the PC builds): ORIGINAL is the game folder, which is only
+    read; OUT is a new folder outside it that gets the files that change and a manifest. Nothing is installed."""
+    original, output, work = (os.path.abspath(path) for path in (args.original, args.out, args.work))
+    if not os.path.isdir(original):
+        raise Refusal('no_file', f'{original} is not a folder. For {build.id} the original is the game folder.')
+    if os.path.isdir(output) and os.listdir(output):
+        raise Refusal('not_empty', f'{output} is not empty. Name a new folder: nothing is ever overwritten.')
+    progress('Reading the asset packs')
+    packs = load_packs(args.packs)
+    kit = load_kit()
+    options = _options(args)
+    os.makedirs(work, exist_ok=True)
+    os.makedirs(output, exist_ok=True)
+    free = shutil.disk_usage(output).free
+    if free < (1 << 30):
+        raise Refusal('no_space', f'Building needs about 1 GB free in {output}; there are {free / 1e9:.1f} GB. Nothing was written.')
+    progress('Checking that these are the original game files')
+    kit.cmd_build(argparse.Namespace(
+        obb=original, out=output, work=work, force=False,
+        meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
+        no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'], packs=packs))
+    with open(os.path.join(output, kit.MANIFEST_NAME), encoding='utf-8') as file:
+        manifest = json.load(file)
+    features, names, extras = describe_build(kit, options, packs)
+    applied = pack_records(packs)
+    input_digest = _folder_digest(build)
+    record = {
+        'format': FORMAT, 'tool': TOOL, 'kit_version': KIT_VERSION, 'kit_source_sha256': source_digest(),
+        'platform': build.id, 'platform_status': build.doc.get('status'), 'game_version': build.doc['game']['version'],
+        'input_sha256': input_digest, 'files': manifest['files'],
+        'options': {'gun_entry': options['gun_entry']},
+        'base': {'kit_version': KIT_VERSION, 'features': list(BASE_FEATURES)},
+        'packs': applied,
+        'build_key': build_key(input_digest, options, applied),
+        'features': features, 'names': names, 'also': extras,
+    }
+    write_atomic(sidecar_path(output), json.dumps(record, indent=1) + '\n')
+    return dict(record, output=output, sidecar=sidecar_path(output))
+
+
+def verify_folder(args, build):
+    original, output, work = (os.path.abspath(path) for path in (args.original, args.out, args.work))
+    for path in (original, output):
+        if not os.path.isdir(path):
+            raise Refusal('no_file', f'{path} is not a folder.')
+    record = read_sidecar(output)
+    if record is None or record.get('platform') != build.id:
+        raise Refusal('no_description', f'{sidecar_path(output)} is missing or is of another build: verify checks a folder '
+                      'that "build" wrote, together with the JSON beside it.')
+    progress('Reading the asset packs')
+    recorded = record.get('packs')
+    packs = load_packs(args.packs)
+    have = [(pack.id, pack.version, pack.sha256) for pack in packs]
+    if have != [(pack.get('id'), pack.get('version'), pack.get('sha256')) for pack in recorded]:
+        raise Refusal('packs_mismatch', 'This folder was built with other asset packs than the ones given.', packs=recorded)
+    own = {(entry['id'], entry['version'], entry['sha256']) for entry in builtin_packs()}
+    kit = load_kit()
+    os.makedirs(work, exist_ok=True)
+    with open(os.path.join(output, kit.MANIFEST_NAME), encoding='utf-8') as file:
+        if json.load(file)['files'] != record.get('files'):
+            raise Refusal('hash_mismatch', 'The manifest in the folder is not the one recorded when it was built. Build it again.')
+    kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None, packs=packs,
+                                      deep=bool(have) and set(have) == own))
+    return {'verified': True, 'platform': build.id, 'platform_status': build.doc.get('status'), 'files': record['files'],
+            'kit_version': record.get('kit_version'), 'features': record.get('features', []), 'packs': pack_records(packs)}
+
+
 def cmd_build(args):
+    build = platform_build()
+    if build.container('type') == 'loose-files':
+        return build_folder(args, build)
     original, output, work = (os.path.abspath(path) for path in (args.original, args.out, args.work))
     if not os.path.isfile(original):
         raise Refusal('no_file', f'{original} does not exist.')
@@ -393,6 +489,9 @@ def cmd_build(args):
 
 
 def cmd_verify(args):
+    build = platform_build()
+    if build.container('type') == 'loose-files':
+        return verify_folder(args, build)
     original, output, work = (os.path.abspath(path) for path in (args.original, args.out, args.work))
     for path in (original, output):
         if not os.path.isfile(path):
@@ -470,6 +569,22 @@ def cmd_packs(args):
     return dict(kit.import_packs().public_bases(), pack_format=1)
 
 
+def cmd_platforms(args):
+    """Every build of the game the kit has a description for, and whether it is supported. Needs no game file."""
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    import platforms
+    builds = []
+    for build_id in platforms.available():
+        doc = platforms.load(build_id).doc
+        note = {'supported': 'built, verified and played', 'desktop-verified': 'builds and verifies on a desktop into an output folder; not played, so not installed'}
+        builds.append({'id': build_id, 'status': doc.get('status'), 'platform': doc.get('platform'),
+                       'game_version': (doc.get('game') or {}).get('version'),
+                       'container': (doc.get('container') or {}).get('type'),
+                       'objects': len(doc.get('objects') or {}), 'means': note.get(doc.get('status'), 'not usable')})
+    return {'default': platforms.DEFAULT, 'builds': builds}
+
+
 def load_sequence_reader():
     """gunkata/sequences.py, loaded from its path: beside the kit when frozen, in the repository otherwise.
 
@@ -514,6 +629,8 @@ def cmd_sequences(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--platform', metavar='BUILD', help='The build of the game to work on (see "platforms"). Default: the '
+                        'Quest build. For a PC build, ORIGINAL is the game folder (only read) and OUT a new folder for the files that change.')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('version', help='Say which kit this is.')
     p = commands.add_parser('status', help='Name a game file from its hash.')
@@ -543,6 +660,7 @@ def main(argv=None):
     q.add_argument('--packs', nargs='*', default=None, metavar='PACK', help=packs_help)
     q.add_argument('--gun-entry', action='store_true')
     actions.add_parser('bases', help='The allow-list a pack chooses from: slots, bases, bones, options.')
+    commands.add_parser('platforms', help='The builds of the game the kit has a description for.')
     p = commands.add_parser('sequences', help="Read the enemy sequences out of the player's own game file.")
     p.add_argument('original', help='The game file (.obb), original or patched by the kit, or a data.unity3d '
                                     'taken out of the original.')
@@ -550,6 +668,8 @@ def main(argv=None):
     p.add_argument('--known-sha256', action='append', metavar='HASH',
                    help='sha256 of a game file the caller knows to be a build of the kit (may be repeated).')
     args = parser.parse_args(argv)
+    global PLATFORM
+    PLATFORM = args.platform
     lines = _Lines()
     sys.stdout = lines
     status = 0

@@ -26,6 +26,12 @@ with open(digest_file, 'w', encoding='ascii') as file:
 EXCLUDED = ['fmod_toolkit', 'pyfmodex', 'tkinter', 'unittest', 'pydoc', 'doctest', 'setuptools', 'pkg_resources',
             'numpy.f2py', 'numpy.testing', 'numpy.distutils']
 
+# kit/platforms/: the description of each build of the game (object ids, offsets, hashes) and the code that reads
+# it. The kit's modules bind to one when they are imported; every module of the package is named, so that none is
+# left out because nothing imports it in a way PyInstaller sees.
+PLATFORMS = ['platforms'] + ['platforms.' + name[:-3] for name in sorted(os.listdir(os.path.join(KIT, 'platforms')))
+                             if name.endswith('.py') and name != '__init__.py']
+
 analysis = Analysis(
     [os.path.join(MODKIT, 'gunkata_modkit.py')],
     pathex=[KIT],
@@ -39,7 +45,7 @@ analysis = Analysis(
            (os.path.join(ROOT, 'gunkata', 'sequences.py'), '.')]
           + collect_data_files('UnityPy') + collect_data_files('archspec'),
     hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'pw_fx', 'pw_gun', 'packs', 'pack_bases', 'pw_packs', 'pinned_models',
-                   'pinned_models.imperium', 'pinned_models.modelkit',
+                   'pinned_models.imperium', 'pinned_models.modelkit'] + PLATFORMS + [
                    'numpy', 'zlib', 'copy', 'zipfile', 'struct', 'hashlib', 'time', 'argparse', 'tempfile', 'importlib.util']
                   + [name for name in collect_submodules('UnityPy') if '.export.' not in name],
     excludes=EXCLUDED,
@@ -68,7 +74,7 @@ share = Analysis(
     datas=[(os.path.join(ROOT, 'tools', 'preview_scene.py'), '.'), (os.path.join(ROOT, 'tools', 'target_pose.py'), '.'),
            (os.path.join(ROOT, 'tools', 'enemy_models.py'), '.'), (os.path.join(ROOT, 'gunkata', 'scene.py'), '.')],
     hiddenimports=['pw_modkit', 'pw_marine', 'pw_models', 'packs', 'pack_bases', 'pinned_models', 'pinned_models.imperium',
-                   'pinned_models.modelkit', 'stat', 'functools', 'struct', 'hashlib', 'copy', 'time', 'shutil',
+                   'pinned_models.modelkit'] + PLATFORMS + ['stat', 'functools', 'struct', 'hashlib', 'copy', 'time', 'shutil',
                    'importlib.util',
                    'numpy', 'PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'argparse', 'collections', 'dataclasses',
                    'itertools', 'json', 'math', 'os', 'subprocess', 'pathlib', 'zipfile', 're', 'urllib.parse'],

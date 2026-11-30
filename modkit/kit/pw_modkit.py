@@ -34,24 +34,34 @@ data.unity3d is checked by sha256 and every hand-parsed structure is asserted be
 """
 import sys, os, struct, argparse, hashlib, importlib.util, shutil, zipfile, time
 
-U = struct.unpack_from
-DATA_NAME = 'assets/bin/Data/data.unity3d'
-DATA_SHA256 = 'cd7e73c5c5b589901db9df601db424b25e8d2ccf4211ba17ed4152efed549f07'   # data.unity3d of 1.6.0.2
-SA1, LV1, RES = 'sharedassets1.assets', 'level1', 'resources.assets'
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path: sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import platforms                                                  # noqa: E402  (the build descriptions, same folder)
 
-LEVEL_ASSET_DB = 38093            # MonoBehaviour "LevelAssetDB" (LevelAssetDatabase) in sharedassets1.assets
+U = struct.unpack_from
+# Everything that holds for one build of the game comes from its description (platforms/, one module per build): how the data
+# is packaged, the names of the serialized files, object ids, hand-parsed offsets, hashes. Nothing below this block
+# names an object of the game by number. The comments say what each symbol is in the Quest build 1.6.0.2.
+P = platforms.active()
+CONTAINER = P.container('type')                         # 'obb-zip': one OBB file. 'loose-files': a game folder (the PC builds)
+DATA_NAME = P.container('data', 'entry', default=None)  # assets/bin/Data/data.unity3d inside the OBB
+DATA_SHA256 = P.container('data', 'sha256', default=None)       # of the original
+SA1, LV1, RES, GGM = P.file('sa1'), P.file('lv1'), P.file('res'), P.file('scripts')
+
+LEVEL_ASSET_DB = P.obj('level_asset_db')                # MonoBehaviour "LevelAssetDB" (LevelAssetDatabase) in sharedassets1.assets
 SOURCE_SET, NEW_SET = 'Rocks', 'Hidden'
 # reference objects that identify the three script classes found on the Rocks prefabs
-REF_PLAYERKILLER, REF_RISE, REF_HEIGHT = 39112, 43293, 42268
-SCENE_APPEARANCE = 14577          # MonoBehaviour SceneAppearanceManager in level1
-LIVEMAT_ARRAY_AT = 392            # offset of SceneAppearanceManager.materials (count) in that object
-REF_GLOW, LIVE_GLOW = 98, 79      # RefMat_Glow / (DoNotEdit)LiveMat_Glow in resources.assets
-BOLT_MESH = 742
+REF_PLAYERKILLER, REF_RISE, REF_HEIGHT = (P.obj('script_ref.PlayerKiller.obstacle'), P.obj('script_ref.DynamicObstacleRise'),
+                                          P.obj('script_ref.PlayerHeightComponent'))
+SCENE_APPEARANCE = P.obj('scene_appearance')            # MonoBehaviour SceneAppearanceManager in level1
+LIVEMAT_ARRAY_AT = P.layout('scene_appearance_materials_at')    # offset of SceneAppearanceManager.materials (count) in that object
+REF_GLOW, LIVE_GLOW = P.obj('material.RefMat_Glow'), P.obj('material.LiveMat_Glow')      # in resources.assets
+GLOW_SHADER = P.ref('shader.Glow')                      # Cloudhead/Universal/HighEnd/Glow
+BOLT_MESH = P.obj('mesh.player_gun')                    # the default pistol's mesh, sharedassets1.assets
 FLAT_COLOURS = [('Red', (0.85, 0.06, 0.05)), ('Gold', (1.0, 0.72, 0.12)), ('Blue', (0.10, 0.35, 1.0)),
                 ('Bone', (0.89, 0.85, 0.74))]
 # shaded paints: _HueMaster of a PW_Props clone. Values are what the material inspector would show (sRGB).
-LIVE_PROPS_ND = 89                # (DoNotEdit)LiveMat_Props_NoDistortion in resources.assets (its RefMat is looked up)
-PROPS_SHADER = ('globalgamemanagers.assets', 66)      # Cloudhead/Universal/HighEnd/PW_Props
+LIVE_PROPS_ND = P.obj('material.LiveMat_Props_NoDistortion')   # in resources.assets (its RefMat is looked up)
+PROPS_SHADER = P.ref('shader.PW_Props')                 # Cloudhead/Universal/HighEnd/PW_Props
 PAINT_KEYWORDS = ['CH_ENABLE_EDGES']
 PAINT_COLOURS = [('Blue', (0.07, 0.16, 0.62)), ('Red', (0.50, 0.03, 0.03)), ('Gold', (0.85, 0.60, 0.15)),
                  ('Bone', (0.85, 0.80, 0.66)), ('Gunmetal', (0.26, 0.28, 0.31)), ('Black', (0.03, 0.03, 0.035)),
@@ -60,19 +70,18 @@ PAINT_EDGE_MIX = 0.35             # _EdgeLightHue and _LineColor = paint mixed t
 N_NEW_MATERIAL_OBJECTS = 2 * (len(FLAT_COLOURS) + len(PAINT_COLOURS))
 
 # ---- Wwise bank
-BANK_NAME = 'assets/Audio/GeneratedSoundBanks/Android/English(US)/Global.bnk'
-BANK_SHA256 = '88a91a3117655e7d4195b80dd96ffa16078bff3b235e1f20e1bbd26fb30640a7'    # Global.bnk of 1.6.0.2
-PISTOL_EVENTS = (1912351994, 240720241)   # Play_Pistol_Shoot_P_Left / _Right
-PISTOL_SWITCH = 666154170         # switch container on state group PlayerWeaponSoundSet (target of both events)
-SFX01_STATE = 2872857548          # state SFX_01
-SFX01_ROOT = 68393303             # child of PISTOL_SWITCH played for SFX_01 (switch on GameState: menu / gameplay)
+# .../GeneratedSoundBanks/<Android or Windows>/English(US)/Global.bnk: an entry of the OBB, or a path under the game folder
+BANK_NAME = P.container('sound_bank', 'entry', default=None) or P.container('sound_bank', 'path')
+BANK_SHA256 = P.container('sound_bank', 'sha256')       # of the original
+BANK_VERSION = P.wwise('bank_version')                  # 140: Wwise 2021.1
+PISTOL_EVENTS = tuple(P.wwise('pistol_events'))         # Play_Pistol_Shoot_P_Left / _Right
+PISTOL_SWITCH = P.wwise('pistol_switch')                # switch container on state group PlayerWeaponSoundSet (target of both events)
+SFX01_STATE = P.wwise('sfx01_state')                    # state SFX_01
+SFX01_ROOT = P.wwise('sfx01_root')                      # child of PISTOL_SWITCH played for SFX_01 (switch on GameState: menu / gameplay)
 CODEC_VORBIS, CODEC_PCM = 0x00040001, 0x00010001
-NEW_MEDIA_BASE = 1073000001       # 16 unused media ids above every stock id, below 2^30
+NEW_MEDIA_BASE = P.wwise('new_media_base')              # 16 unused media ids above every stock id, below 2^30
 # stock media of the SFX_01 pistol shot -> layer it plays in (random containers of 5, plus one trigger sample)
-BOLTER_LAYERS = [('trigger', [74703658]),
-                 ('kick', [840450958, 200928878, 1033618255, 552080594, 234548023]),
-                 ('boom', [801118334, 1038359114, 213538178, 944542605, 360018806]),
-                 ('tail', [81373197, 378218762, 795490260, 951624871, 152301038])]
+BOLTER_LAYERS = [(layer, list(ids)) for layer, ids in P.wwise('bolter_layers')]
 
 
 # ------------------------------------------------------------------ generic helpers
@@ -448,7 +457,7 @@ def bnk_parse(b):
     HIRC item = u8 type, u32 size, then `size` bytes starting with the u32 id; body offset = first byte after the id."""
     ch = bnk_chunks(b); c = {t: (o, n) for t, o, n in ch}
     assert [t for t, _, _ in ch] == [b'BKHD', b'DIDX', b'DATA', b'HIRC'], [t for t, _, _ in ch]
-    assert U('<I', b, c[b'BKHD'][0])[0] == 140, 'bank version is not 140 (Wwise 2021.1)'
+    assert U('<I', b, c[b'BKHD'][0])[0] == BANK_VERSION, 'bank version is not %d (Wwise 2021.1)' % BANK_VERSION
     o, n = c[b'DIDX']; didx = [U('<III', b, o + 12 * i) for i in range(n // 12)]
     ho, hn = c[b'HIRC']; q = ho + 4; items = {}; order = []
     for _ in range(U('<I', b, ho)[0]):
@@ -747,6 +756,114 @@ def rewrite_obb(obb, out_path, repl):
     print('wrote %s (%d bytes, %+d), replaced %s' % (out_path, os.path.getsize(out_path), os.path.getsize(out_path) - size, sorted(repl)))
 
 
+# ------------------------------------------------------------------ loose files (a game installed as a folder)
+MANIFEST_NAME = 'gunkata-manifest.json'
+
+
+class LooseData:
+    """The serialized files of a game folder, opened one by one and shaped like an opened data.unity3d: `.files` is
+    {name: SerializedFile} and each file's `.parent` is this object, which is all the kit's steps use.
+    With `overlay`, a file that exists in that folder is read from there instead (the patched files of a build)."""
+
+    def __init__(self, game_dir, overlay=None):
+        import UnityPy
+        self.files, self.envs, self.sources = {}, [], {}
+        data_dir = P.container('data_folder')
+        for name in P.container('data', 'files'):
+            rel = '%s/%s' % (data_dir, name); path = os.path.join(game_dir, data_dir, name)
+            if overlay and os.path.isfile(os.path.join(overlay, data_dir, name)): path = os.path.join(overlay, data_dir, name)
+            env = UnityPy.load(path); f = env.file; assert hasattr(f, 'objects') and f.name == name, (name, 'is not a serialized file')
+            f.parent = self; self.files[name] = f; self.envs.append(env); self.sources[rel] = path
+
+
+def loose_originals(game_dir):
+    """Every file the description lists has the recorded sha256: the folder holds the original files of this build.
+    -> {relative path: (sha256, bytes)}"""
+    out = {}
+    for rel, want in sorted(P.container('files').items()):
+        path = os.path.join(game_dir, *rel.split('/')); assert os.path.isfile(path), '%s is missing from the game folder' % rel
+        got = sha256(path)
+        assert got == want['sha256'], '%s is not the original file of %s (sha256 %s)' % (rel, P.id, got)
+        out[rel] = (got, os.path.getsize(path))
+    return out
+
+
+def _outside(game_dir, out_dir):
+    g, o = os.path.realpath(game_dir), os.path.realpath(out_dir)
+    assert o != g and not (o + os.sep).startswith(g + os.sep) and not (g + os.sep).startswith(o + os.sep), \
+        'the output folder must be outside the game folder: the kit never writes into a game folder'
+
+
+def cmd_build_loose(a):
+    """a.obb = the game folder (only read), a.out = an empty folder OUTSIDE it. Writes the files that change, at
+    their paths relative to the game folder, and gunkata-manifest.json: which files, with the sha256 and size each
+    has before and after. Nothing else is copied, and nothing is written to the game folder."""
+    import json
+    game, out = os.path.abspath(a.obb), os.path.abspath(a.out)
+    assert os.path.isdir(game), '%s is not a folder' % game
+    _outside(game, out)
+    pm = import_meshpatch(a.meshpatch); os.makedirs(out, exist_ok=True)
+    before = loose_originals(game)
+    bf = LooseData(game)
+    found = platforms.crosscheck(P, bf.files)
+    print('build description %s: %d objects found by name, %d through their GameObject, %d told apart by id only, '
+          '%d in a file that is not opened; %d script classes; all agree with the recorded ids'
+          % (P.id, found['by_name'], found['by_owner'], found['pinned'], found['absent_file'], found['scripts']))
+    blocks, ledger = apply_steps(pm, bf, None, a, list(a.packs))
+    print('new pathIDs in %s: %s' % (SA1, '; '.join('%s %d..%d' % b for b in blocks)))
+    data_dir = P.container('data_folder'); written = {}
+    for name, f in bf.files.items():
+        if not getattr(f, 'is_changed', False): continue
+        rel = '%s/%s' % (data_dir, name); assert rel in before, (rel, 'changed, but the description does not list it as a file the kit replaces')
+        path = os.path.join(out, *rel.split('/')); os.makedirs(os.path.dirname(path), exist_ok=True)
+        t = time.time(); data = f.save()
+        with open(path, 'wb') as fh: fh.write(data)
+        print('saved %s  %d bytes  %.1fs' % (rel, len(data), time.time() - t)); written[rel] = path
+    if not a.no_sound:
+        with open(os.path.join(game, *BANK_NAME.split('/')), 'rb') as fh: bank = fh.read()
+        if a.gun_entry: nb = import_gun().add_pistol_sound_set(bank, bolter_media(bank))
+        else: nb = patch_bank(bank, None)
+        path = os.path.join(out, *BANK_NAME.split('/')); os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as fh: fh.write(nb)
+        written[BANK_NAME] = path
+    manifest = {'format': 1, 'tool': 'gunkata-modkit', 'build': P.id, 'game_version': P.doc['game']['version'],
+                'note': 'The files of the game this build replaces, relative to the game folder. Every other file of the game is unchanged.',
+                'files': {rel: {'before': {'sha256': before[rel][0], 'bytes': before[rel][1]},
+                                'after': {'sha256': sha256(path), 'bytes': os.path.getsize(path)}} for rel, path in sorted(written.items())}}
+    with open(os.path.join(out, MANIFEST_NAME), 'w', encoding='utf-8') as fh:
+        json.dump(manifest, fh, indent=1, sort_keys=True); fh.write('\n')
+    for rel, entry in manifest['files'].items():
+        print('changed %s: %d -> %d bytes, sha256 %s' % (rel, entry['before']['bytes'], entry['after']['bytes'], entry['after']['sha256']))
+    after = loose_originals(game); assert after == before, 'a file of the game folder changed while building'
+    print('built', out, '(%d files; the game folder was only read)' % len(written))
+    return ledger
+
+
+def open_loose_pair(a):
+    """verify, loose files: the manifest against both folders. -> (A, B, bank_old, bank_new)"""
+    import json
+    game, out = os.path.abspath(a.obb), os.path.abspath(a.out); _outside(game, out)
+    before = loose_originals(game)
+    with open(os.path.join(out, MANIFEST_NAME), encoding='utf-8') as fh: manifest = json.load(fh)
+    assert manifest.get('build') == P.id, ('the manifest is of another build', manifest.get('build'))
+    have = sorted(os.path.relpath(os.path.join(d, n), out).replace(os.sep, '/') for d, _, ns in os.walk(out) for n in ns)
+    assert have == sorted(list(manifest['files']) + [MANIFEST_NAME]), ('the output folder holds other files than the manifest lists', have)
+    for rel, entry in manifest['files'].items():
+        path = os.path.join(out, *rel.split('/'))
+        assert rel in before and (entry['before']['sha256'], entry['before']['bytes']) == before[rel], (rel, 'was not built from this original')
+        assert (sha256(path), os.path.getsize(path)) == (entry['after']['sha256'], entry['after']['bytes']), (rel, 'is not the file the manifest records')
+    data_dir = P.container('data_folder')
+    data = sorted(rel for rel in manifest['files'] if rel != BANK_NAME)
+    assert set(data) <= {'%s/%s' % (data_dir, SA1), '%s/%s' % (data_dir, LV1)}, data
+    print('folder: %d files replaced (%s), each built from the recorded original and equal to the manifest; nothing else in the output'
+          % (len(manifest['files']), ', '.join(sorted(manifest['files']))))
+    bank_old = bank_new = None
+    if BANK_NAME in manifest['files']:
+        with open(os.path.join(game, *BANK_NAME.split('/')), 'rb') as fh: bank_old = fh.read()
+        with open(os.path.join(out, *BANK_NAME.split('/')), 'rb') as fh: bank_new = fh.read()
+    return LooseData(game), LooseData(game, overlay=out), bank_old, bank_new
+
+
 # ------------------------------------------------------------------ build
 def apply_boltgun(pm, bf, data_path, obj):
     """run pw_meshpatch.cmd_replace unchanged on the bundle that is already open (its load/save are stubbed so the
@@ -790,6 +907,7 @@ def apply_steps(pm, bf, data, a, packs):
 
 def cmd_build(a):
     """a.packs = the asset packs to apply (packs.Pack objects, already read and checked)."""
+    if CONTAINER == 'loose-files': return cmd_build_loose(a)
     for p in (a.obb, a.out):
         ap = os.path.realpath(p)
         assert a.out != a.obb
@@ -800,6 +918,12 @@ def cmd_build(a):
     got = sha256(data)
     assert got == DATA_SHA256 or a.force, 'data.unity3d is not the 1.6.0.2 original (sha256 %s); --force to try anyway' % got
     env, bf = pm.load(data)
+    # every object the description names is found again in this file by its class and name; a recorded id that is
+    # not the object of that name stops the build here, before anything is changed
+    found = platforms.crosscheck(P, bf.files)
+    print('build description %s: %d objects found by name, %d through their GameObject, %d told apart by id only, '
+          '%d in a file that is not in this container; %d script classes; all agree with the recorded ids'
+          % (P.id, found['by_name'], found['by_owner'], found['pinned'], found['absent_file'], found['scripts']))
     blocks, ledger = apply_steps(pm, bf, data, a, list(a.packs))
     print('new pathIDs in %s: %s' % (SA1, '; '.join('%s %d..%d' % b for b in blocks)))
     new_data = os.path.join(a.work, 'new', 'data.unity3d'); os.makedirs(os.path.dirname(new_data), exist_ok=True)
@@ -875,18 +999,21 @@ def verify_bank(old, new):
 def cmd_verify(a):
     import UnityPy
     t = time.time()
-    with zipfile.ZipFile(a.obb) as zo, zipfile.ZipFile(a.out) as zn:
-        io, inn = zo.infolist(), zn.infolist()
-        assert [i.filename for i in io] == [i.filename for i in inn], 'entry list differs'
-        diff = [x.filename for x, y in zip(io, inn) if (x.CRC, x.file_size, x.compress_type) != (y.CRC, y.file_size, y.compress_type)]
-        assert sorted(diff) in ([DATA_NAME], sorted([DATA_NAME, BANK_NAME])), diff
-        bad = zn.testzip(); assert bad is None, bad
-        bank_old, bank_new = (zo.read(BANK_NAME), zn.read(BANK_NAME)) if BANK_NAME in diff else (None, None)
-    print('zip: %d entries, same names/order, CRC test OK, only %s differ' % (len(io), diff))
-    od = os.path.join(a.work, 'orig', 'data.unity3d')
-    if not os.path.exists(od) or sha256(od) != DATA_SHA256: extract_data(a.obb, od)
-    nd = extract_data(a.out, os.path.join(a.work, 'verify', 'data.unity3d'))
-    A = list(UnityPy.load(od).files.values())[0]; B = list(UnityPy.load(nd).files.values())[0]
+    if CONTAINER == 'loose-files':
+        A, B, bank_old, bank_new = open_loose_pair(a); od = None
+    else:
+        with zipfile.ZipFile(a.obb) as zo, zipfile.ZipFile(a.out) as zn:
+            io, inn = zo.infolist(), zn.infolist()
+            assert [i.filename for i in io] == [i.filename for i in inn], 'entry list differs'
+            diff = [x.filename for x, y in zip(io, inn) if (x.CRC, x.file_size, x.compress_type) != (y.CRC, y.file_size, y.compress_type)]
+            assert sorted(diff) in ([DATA_NAME], sorted([DATA_NAME, BANK_NAME])), diff
+            bad = zn.testzip(); assert bad is None, bad
+            bank_old, bank_new = (zo.read(BANK_NAME), zn.read(BANK_NAME)) if BANK_NAME in diff else (None, None)
+        print('zip: %d entries, same names/order, CRC test OK, only %s differ' % (len(io), diff))
+        od = os.path.join(a.work, 'orig', 'data.unity3d')
+        if not os.path.exists(od) or sha256(od) != DATA_SHA256: extract_data(a.obb, od)
+        nd = extract_data(a.out, os.path.join(a.work, 'verify', 'data.unity3d'))
+        A = list(UnityPy.load(od).files.values())[0]; B = list(UnityPy.load(nd).files.values())[0]
     assert list(A.files) == list(B.files)
     changed, added = {}, {}
     for fn, fa in A.files.items():
@@ -997,7 +1124,7 @@ def cmd_verify(a):
         assert mf == lf == sid and mp in new_ids and lp in new_ids and props == []
         for pid in (mp, lp):
             d = f.objects[pid].read_typetree(); sh = d['m_Shader']
-            assert ext_names(f)[sh['m_FileID'] - 1] == 'globalgamemanagers.assets' and sh['m_PathID'] == 102
+            assert (ext_names(f)[sh['m_FileID'] - 1], sh['m_PathID']) == GLOW_SHADER
             col = dict(d['m_SavedProperties']['m_Colors'])['_Color']
             assert all(abs(col[k] - v) < 1e-6 for k, v in zip('rgb', rgb))
         print('  material "%s" live pathID %d ref pathID %d  _Color %s  shader globalgamemanagers.assets#102 (HighEnd/Glow)'
@@ -1034,7 +1161,7 @@ def cmd_verify(a):
     boltgun = A.files[SA1].objects[BOLT_MESH].get_raw_data() != f.objects[BOLT_MESH].get_raw_data()
     assert not (has_gun and boltgun), 'a gun-entry build must leave the stock pistol mesh alone'
     sound = has_gun and A.files[SA1].objects[G.GUN_PARAMS].get_raw_data() != f.objects[G.GUN_PARAMS].get_raw_data()
-    env, E = pm.load(od)
+    env, E = (None, LooseData(os.path.abspath(a.obb))) if CONTAINER == 'loose-files' else pm.load(od)
     with contextlib.redirect_stdout(io.StringIO()):
         blocks, ledger = apply_steps(pm, E, od, argparse.Namespace(no_boltgun=not boltgun and not has_gun, gun_entry=has_gun, no_sound=not sound,
                                                                     boltgun=os.path.join(home, 'boltgun.obj')), packs)
@@ -1076,7 +1203,7 @@ def cmd_verify(a):
         same_smr = all(CB.files[fn].objects[p].get_raw_data() == B.files[fn].objects[p].get_raw_data() for fn, p in smr)
         print('boltgun mesh identical to %s: %s; %d SkinnedMeshRenderers identical: %s' % (a.compare_mesh, same, len(smr), same_smr))
         assert same and same_smr
-    print('VERIFY OK  (%.0fs)  sha256 %s' % (time.time() - t, sha256(a.out)))
+    print('VERIFY OK  (%.0fs)  %s' % (time.time() - t, 'build %s, folder %s' % (P.id, a.out) if CONTAINER == 'loose-files' else 'sha256 %s' % sha256(a.out)))
 
 
 if __name__ == '__main__':

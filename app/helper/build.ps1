@@ -54,6 +54,9 @@ foreach ($pack in "marines", "programs") {
 $key = (& $modkit packs key) -join "`n"
 if ($LASTEXITCODE -ne 0 -or $key -notmatch '"ok": true') { throw "gunkata-modkit cannot name the default build: $key" }
 Write-Host "gunkata-modkit: packs ok"
+# The descriptions of the game's builds (kit/platforms/) are a package the kit binds to when it starts.
+$builds = (& $modkit platforms) -join "`n"
+if ($LASTEXITCODE -ne 0 -or $builds -notmatch '"default": "quest-1.6.0.2"') { throw "gunkata-modkit does not carry the build descriptions (kit/platforms): $builds" }
 & $share validate --help | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "gunkata-share does not start" }
 Write-Host "gunkata-share: ok"

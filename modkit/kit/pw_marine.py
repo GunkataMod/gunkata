@@ -45,20 +45,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = HERE
 sys.path.insert(0, HERE)
 import pw_modkit as K                                            # noqa: E402  (read only, never edited)
+import pack_bases as _B                                          # noqa: E402  (which stock prefab each model is built on)
 sys.modules.setdefault('pw_marine', sys.modules[__name__])       # pw_models imports this module by name
 
 U = struct.unpack_from
 SA1, RES = K.SA1, K.RES
 
-ENEMY_DB, ENEMY_SETS_AT = 38037, 1448        # MonoBehaviour "EnemyDB" (EnemyDatabase); offset of enemySets count (stock)
-POOL_AT, POOL_STOCK = 388, 12                # EnemyDatabase.projectilePoolSizes: count, then 20-byte entries
+P = K.P                                      # the active build description (platforms/)
+ENEMY_DB, ENEMY_SETS_AT = P.obj('enemy_db'), P.layout('enemy_db_sets_at')    # MonoBehaviour "EnemyDB" (EnemyDatabase); offset of enemySets count (stock)
+POOL_AT, POOL_STOCK = P.layout('enemy_db_pool_at'), P.layout('enemy_db_pool_stock')                # EnemyDatabase.projectilePoolSizes: count, then 20-byte entries
 #                                              (PPtr<Projectile> prefab, int size, int 1). pw_fx may append entries,
 #                                              which moves enemySets: use sets_at(raw), never the constant, on a built file
-RAGDOLL_DB = 38098                           # MonoBehaviour "RagdollDB" (RagdollDatabase), profiles count at body
+RAGDOLL_DB = P.obj('ragdoll_db')             # MonoBehaviour "RagdollDB" (RagdollDatabase), profiles count at body
 STOCK_SETS = ['Normal', 'Robots', 'Outlaws', 'Targets', 'TheWayHome', 'Majesty', 'Skeletons', 'Fantasy']
 NEW_SETS = [('Marines', 'Normal'), ('Programs', 'Robots')]      # (new set, stock set it is a copy of)
-SRC_GUN_MESH = 883                           # EnemyGun (resources.assets)
-SRC_SHIELD_MESH = 847                        # riot_shield_modern (sharedassets1), MeshFilter under Left_gun_jnt/Shield
+SRC_GUN_MESH = P.obj('mesh.EnemyGun')        # EnemyGun (resources.assets)
+SRC_SHIELD_MESH = P.obj('mesh.riot_shield_modern')   # riot_shield_modern (sharedassets1), MeshFilter under Left_gun_jnt/Shield
 GUN_NAME, SHIELD_NAME = 'EnemyBoltgun', 'EnemyStormShield'
 ROOT_SCALE = 1.15                            # localScale of the root Transform of the trooper clones (live and ragdoll)
 TALL_SCALE = 1.08                            # the same for the Marines on the taller 2SH / 4SH skeletons
@@ -66,27 +68,32 @@ SERGEANT_SCALE = 1.12                        # the two-shot sergeant: a little l
 MUZZLE0 = (0.0, 0.135, 0.60)                 # bolter muzzle in "Enemy Gun" space at gun scale 1
 MAX_TRIS = 3000                              # skinned mesh + its gun, per model (stock: 1.4k..4.4k)
 
+def _stock(base, **over):
+    """live / rag / src_mesh / rag_mesh of a stock prefab, from the build description by way of pack_bases."""
+    b = _B.BASES[base]; d = {k: b[k] for k in ('live', 'rag', 'src_mesh', 'rag_mesh') if k in b}; d.update(over); return d
+
+
 # One entry per re-skinned enemy. live / rag = pathIDs of the stock Enemy and Ragdoll MonoBehaviours that are cloned
 # (everything else is looked up from them and asserted). slot = index in EnemySet.prefabs (the EnemyType enum:
 # 0 Normal, 1 Tough, 2 ChuckNorris/Heavy, 3 FlyingBomb, 4 Minigun Turret, 5 Shield, 6 Boss, 7 Normal Turret,
 # 8 Mounted, 9 Trap). src_mesh / rag_mesh = the mesh of the one SkinnedMeshRenderer that gets the new mesh.
 MODELS = [
-    dict(key='marine', main='Blue', set='Marines', slot=0, live=44119, rag=45548, src_mesh=651, rag_mesh=651, objects=(302, 212),
+    dict(key='marine', main='Blue', set='Marines', slot=0, **_stock('henchman_1sh'), objects=(302, 212),
          mesh='enm_1SH_Marine_geo', live_name='Enemy_Marine_1SH', rag_name='Ragdoll_Enemy_Marine_1SH',
          gun=0.72, scale=ROOT_SCALE, png='marine_bind.png'),
-    dict(key='sergeant', main='Blue', set='Marines', slot=1, live=43512, rag=44556, src_mesh=655, rag_mesh=655, objects=(302, 212),
+    dict(key='sergeant', main='Blue', set='Marines', slot=1, **_stock('henchman_2sh'), objects=(302, 212),
          mesh='enm_2SH_MarineSergeant_geo', live_name='Enemy_Marine_2SH', rag_name='Ragdoll_Enemy_Marine_2SH',
          gun=0.72, scale=SERGEANT_SCALE, png='sergeant_bind.png'),
-    dict(key='warlord', main='Blue', set='Marines', slot=2, live=43813, rag=43402, src_mesh=658, rag_mesh=658, objects=(302, 212),
+    dict(key='warlord', main='Blue', set='Marines', slot=2, **_stock('henchman_4sh'), objects=(302, 212),
          mesh='enm_4SH_MarineWarlord_geo', live_name='Enemy_Marine_4SH', rag_name='Ragdoll_Enemy_Marine_4SH',
          gun=0.92, scale=TALL_SCALE, png='heavy_bind.png'),
-    dict(key='skull', rig='skull', order=['glow', 'Bone', 'GlowRed'], main=None, set='Marines', slot=3, live=44587, rag=41864, src_mesh=584, rag_mesh=584, objects=(60, 17),
+    dict(key='skull', rig='skull', order=['glow', 'Bone', 'GlowRed'], main=None, set='Marines', slot=3, **_stock('flying_skull'), objects=(60, 17),
          mesh='Enemy_ServoSkull', live_name='Enemy_ServoSkull', rag_name='Ragdoll_ServoSkull',
          gun=None, scale=1.0, png='servoskull.png'),
-    dict(key='shield', main='Blue', set='Marines', slot=5, live=44529, rag=41070, src_mesh=658, rag_mesh=514, objects=(303, 658),
+    dict(key='shield', main='Blue', set='Marines', slot=5, **_stock('henchman_shield'), objects=(303, 658),
          mesh='enm_Shield_Marine_geo', live_name='Enemy_Marine_Shield', rag_name='Ragdoll_Enemy_Marine_Shield',
          gun=0.72, shield='storm', scale=TALL_SCALE, png='shield_bind.png'),
-    dict(key='program', main='Black', set='Programs', slot=0, gun_swap=True, live=42185, rag=44267, src_mesh=653, rag_mesh=653, objects=(252, 162),
+    dict(key='program', main='Black', set='Programs', slot=0, gun_swap=True, **_stock('robot_1sh'), objects=(252, 162),
          mesh='enm_1SH_Program_geo', live_name='Enemy_Program_1SH', rag_name='Ragdoll_Enemy_Program_1SH',
          gun=None, scale=1.0, png='program_bind.png'),
     # ---- out6: the slots that were still stock. Optional keys:
@@ -101,40 +108,40 @@ MODELS = [
     #   glow       material slot for the 'glow' submesh of static parts (default: the stock palette glow)
     #   gun_swap   every MeshFilter that holds a stock enemy gun (ARC_SRC) gets the Programs' own pistol mesh; the gun
     #              transforms, Muzzle and the gun glow material stay (gun = scale is the Marines' boltgun instead)
-    dict(key='assault', parts='assault', main='Blue', set='Marines', slot=8, from_set='Robots', live=45659, rag=44267, src_mesh=653, rag_mesh=653,
+    dict(key='assault', parts='assault', main='Blue', set='Marines', slot=8, from_set='Robots', **_stock('robot_mounted'),
          objects=(340, 162), mesh='enm_Assault_Marine_geo', live_name='Enemy_Marine_Assault', rag_name='Ragdoll_Enemy_Marine_Assault',
-         gun=0.72, gun_src=(SA1, 480, 'Enemy Gun 2089'), scale=SERGEANT_SCALE, png='assault_bind.png',
-         mount=dict(mesh=(RES, 519), build='hidden', name='Mount_Hidden', order=None)),
-    dict(key='mtrap', parts='marine', legacy=True, main=None, set='Marines', slot=9, live=39194, rag=45548, rag_share='marine', src_mesh=651, rag_mesh=None,
+         gun=0.72, gun_src=_B.BASES['robot_mounted']['gun_src'], scale=SERGEANT_SCALE, png='assault_bind.png',
+         mount=dict(mesh=_B.BASES['robot_mounted']['mount']['mesh'], build='hidden', name='Mount_Hidden', order=None)),
+    dict(key='mtrap', parts='marine', legacy=True, main=None, set='Marines', slot=9, **_stock('henchman_trap'), rag_share='marine',
          objects=(329, 0), mesh='enm_Trap_Marine_geo', live_name='Enemy_Glitch_Marine_1SH', rag_name=None, gun=0.72, scale=ROOT_SCALE, png='trap_marine_bind.png',
-         statics=('cog_orb', {'orb': ((SA1, 525), None)})),
-    dict(key='tarantula', kind='static', main='Blue', set='Marines', slot=7, live=41539, rag=45078, objects=(74, 61), mesh=None,
+         statics=('cog_orb', _B.BASES['henchman_trap']['statics'])),
+    dict(key='tarantula', kind='static', main='Blue', set='Marines', slot=7, **_stock('turret'), objects=(74, 61), mesh=None,
          live_name='Enemy_Marine_Tarantula', rag_name='Ragdoll_Enemy_Marine_Tarantula', gun=None, scale=1.0, png='tarantula.png',
-         statics=('tarantula', {'base': ((SA1, 661), (SA1, 761)), 'body': ((SA1, 675), (SA1, 811)), 'barrel': ((SA1, 674), (SA1, 823)), 'gun': ((SA1, 778), (SA1, 778))})),
-    dict(key='bastion', kind='static', main='Blue', set='Marines', slot=4, live=43031, rag=43798, objects=(80, 72), mesh=None,
+         statics=('tarantula', _B.BASES['turret']['statics'])),
+    dict(key='bastion', kind='static', main='Blue', set='Marines', slot=4, **_stock('turret_minigun'), objects=(80, 72), mesh=None,
          live_name='Enemy_Marine_Bastion', rag_name='Ragdoll_Enemy_Marine_Bastion', gun=None, scale=1.0, png='bastion.png',
-         statics=('bastion', {'base': ((SA1, 671), (SA1, 482)), 'swivel': ((SA1, 673), (SA1, 638)), 'gun': ((SA1, 670), (SA1, 725)), 'drum': ((SA1, 672), (SA1, 775))})),
-    dict(key='ptough', main='Black', set='Programs', slot=1, gun_swap=True, live=44027, rag=45371, src_mesh=647, rag_mesh=647, objects=(263, 162),
+         statics=('bastion', _B.BASES['turret_minigun']['statics'])),
+    dict(key='ptough', main='Black', set='Programs', slot=1, gun_swap=True, **_stock('robot_2sh'), objects=(263, 162),
          mesh='enm_2SH_Program_geo', live_name='Enemy_Program_2SH', rag_name='Ragdoll_Enemy_Program_2SH', gun=None, scale=1.06, png='program_tough_bind.png'),
-    dict(key='pheavy', main='Black', set='Programs', slot=2, gun_swap=True, live=44210, rag=39887, src_mesh=648, rag_mesh=648, objects=(263, 162),
+    dict(key='pheavy', main='Black', set='Programs', slot=2, gun_swap=True, **_stock('robot_4sh'), objects=(263, 162),
          mesh='enm_4SH_Program_geo', live_name='Enemy_Program_4SH', rag_name='Ragdoll_Enemy_Program_4SH', gun=None, scale=1.12, png='program_heavy_bind.png'),
-    dict(key='bit', rig='skull', order=['glow', 'Black', 'GlowOrange'], main=None, set='Programs', slot=3, live=44587, rag=41864, src_mesh=584, rag_mesh=584, objects=(60, 17),
+    dict(key='bit', rig='skull', order=['glow', 'Black', 'GlowOrange'], main=None, set='Programs', slot=3, **_stock('flying_skull'), objects=(60, 17),
          mesh='Enemy_ProgramBit', live_name='Enemy_ProgramBit', rag_name='Ragdoll_ProgramBit', gun=None, scale=1.0, png='program_bit.png'),
-    dict(key='pshield', main='Black', set='Programs', slot=5, gun_swap=True, live=44916, rag=39242, src_mesh=648, rag_mesh=586, objects=(263, 172),
+    dict(key='pshield', main='Black', set='Programs', slot=5, gun_swap=True, **_stock('robot_shield'), objects=(263, 172),
          mesh='enm_Shield_Program_geo', live_name='Enemy_Program_Shield', rag_name='Ragdoll_Enemy_Program_Shield', gun=None, shield='hardlight', shield_glow='GlowOrange', scale=1.0,
          png='program_shield_bind.png'),
-    dict(key='cycle', parts='program', main='Black', set='Programs', slot=8, gun_swap=True, live=45659, rag=44267, rag_share='program', src_mesh=653, rag_mesh=None,
+    dict(key='cycle', parts='program', main='Black', set='Programs', slot=8, gun_swap=True, **_stock('robot_mounted', rag_mesh=None), rag_share='program',
          objects=(340, 0), mesh='enm_Rider_Program_geo', live_name='Enemy_Program_Cycle', rag_name=None, gun=None, scale=1.0, png='program_cycle.png',
-         mount=dict(mesh=(RES, 519), build='cycle', name='LightCycle_geo', order=['main', 'GlowOrange', 'glow'])),
-    dict(key='ptrap', parts='program', legacy=True, main=None, set='Programs', slot=9, gun_swap=True, live=42951, rag=44267, rag_share='program', src_mesh=653, rag_mesh=None,
+         mount=dict(mesh=_B.BASES['robot_mounted']['mount']['mesh'], build='cycle', name='LightCycle_geo', order=['main', 'GlowOrange', 'glow'])),
+    dict(key='ptrap', parts='program', legacy=True, main=None, set='Programs', slot=9, gun_swap=True, **_stock('robot_trap'), rag_share='program',
          objects=(271, 0), mesh='enm_Trap_Program_geo', live_name='Enemy_Glitch_Program_1SH', rag_name=None, gun=None, scale=1.0, png='trap_program_bind.png',
-         statics=('cube_orb', {'orb': ((SA1, 525), None)})),
-    dict(key='pylon', kind='static', main='Black', glow='GlowOrange', set='Programs', slot=7, live=41539, rag=45078, objects=(74, 61), mesh=None,
+         statics=('cube_orb', _B.BASES['robot_trap']['statics'])),
+    dict(key='pylon', kind='static', main='Black', glow='GlowOrange', set='Programs', slot=7, **_stock('turret'), objects=(74, 61), mesh=None,
          live_name='Enemy_Program_Pylon', rag_name='Ragdoll_Enemy_Program_Pylon', gun=None, scale=1.0, png='pylon.png',
-         statics=('pylon', {'base': ((SA1, 661), (SA1, 761)), 'body': ((SA1, 675), (SA1, 811)), 'barrel': ((SA1, 674), (SA1, 823)), 'gun': ((SA1, 778), (SA1, 778))})),
-    dict(key='spire', kind='static', main='Black', glow='GlowOrange', set='Programs', slot=4, live=43031, rag=43798, objects=(80, 72), mesh=None,
+         statics=('pylon', _B.BASES['turret']['statics'])),
+    dict(key='spire', kind='static', main='Black', glow='GlowOrange', set='Programs', slot=4, **_stock('turret_minigun'), objects=(80, 72), mesh=None,
          live_name='Enemy_Program_Spire', rag_name='Ragdoll_Enemy_Program_Spire', gun=None, scale=1.0, png='spire.png',
-         statics=('spire', {'base': ((SA1, 671), (SA1, 482)), 'swivel': ((SA1, 673), (SA1, 638)), 'gun': ((SA1, 670), (SA1, 725)), 'drum': ((SA1, 672), (SA1, 775))})),
+         statics=('spire', _B.BASES['turret_minigun']['statics'])),
 ]
 MODEL = {m['key']: m for m in MODELS}
 is_static = lambda m: m.get('kind') == 'static'
@@ -146,11 +153,10 @@ SLOTS_LEFT_STOCK = {'Marines': [6], 'Programs': [6]}            # Boss: see NOTE
 # shaders, so the spawn/death dissolve and the hit flash keep working; they are NOT LiveMaterial entries of
 # SceneAppearanceManager, so the level palette never writes them (see NOTES). Per colour: the material and the
 # dissolve material SkinnedDissolve swaps in. Lit colours = _HueMaster (edge light = (r, g, b) below).
-SRC_BODY, SRC_GLOW = 65, 67                  # (DoNotEdit)LiveMat_Enemies / LiveMat_EnemyGlow (resources.assets)
-SRC_BODY_DIS, SRC_GLOW_DIS = 12, 26          # LiveMat_EnemiesDissolve / LiveMat_EnemyGlowDissolve (sharedassets1)
-SRC_SHIELDED = 23                            # LiveMat_Enemies_Shielded (sharedassets1), Killable.ShieldedMaterials[0]
-ENEMY_SHADERS = {'body': ('globalgamemanagers.assets', 112), 'body_dis': ('globalgamemanagers.assets', 79),
-                 'glow': ('globalgamemanagers.assets', 111), 'glow_dis': ('globalgamemanagers.assets', 87)}
+SRC_BODY, SRC_GLOW = P.obj('material.LiveMat_Enemies'), P.obj('material.LiveMat_EnemyGlow')          # (DoNotEdit)LiveMat_Enemies / LiveMat_EnemyGlow (resources.assets)
+SRC_BODY_DIS, SRC_GLOW_DIS = P.obj('material.LiveMat_EnemiesDissolve'), P.obj('material.LiveMat_EnemyGlowDissolve')    # (sharedassets1)
+SRC_SHIELDED = P.obj('material.LiveMat_Enemies_Shielded')    # LiveMat_Enemies_Shielded (sharedassets1), Killable.ShieldedMaterials[0]
+ENEMY_SHADERS = {k: P.ref('shader.enemy_' + k) for k in ('body', 'body_dis', 'glow', 'glow_dis')}   # in globalgamemanagers.assets
 EDGE_MIX = 0.5                               # _Edgelight_Tint of a lit colour = the colour mixed this far to white
 ENEMY_PAINTS = [('Blue', (0.10, 0.22, 0.80), None), ('Gold', (0.85, 0.60, 0.15), None), ('Bone', (0.85, 0.80, 0.66), None),
                 ('Red', (0.60, 0.05, 0.04), None), ('Black', (0.02, 0.02, 0.025), (1.0, 0.30, 0.04))]
@@ -180,11 +186,11 @@ def submesh_slots(m, parts, colours):
     return [m['main'] if c == 'main' else c for c in order], {k: order.index(COLOUR_SLOT[k]) for k in keys}
 GUN_SCALES = sorted({m['gun'] for m in MODELS if m['gun']})
 GUN_SRC = (RES, SRC_GUN_MESH, 'Enemy Gun')                      # default m['gun_src']
-ARC_SRC = [(RES, SRC_GUN_MESH), (SA1, 480)]                     # EnemyGun, EnemyGun_2089: the stock guns on the robot prefabs
+ARC_SRC = [(RES, SRC_GUN_MESH), P.ref('mesh.EnemyGun_2089')]                     # EnemyGun, EnemyGun_2089: the stock guns on the robot prefabs
 ARC_NAME = 'EnemyArcPistol'
 # shields: m['shield'] -> (stock mesh under <hand>_gun_jnt/Shield, new mesh name, builder of [submesh 0, submesh 1])
 SHIELDS = {'storm': (SRC_SHIELD_MESH, 'riot_shield_modern', SHIELD_NAME, lambda: storm_shield_triangles()),
-           'hardlight': (640, 'riot_shield_2089', 'EnemyHardLightShield', lambda: _models().hardlight_shield())}
+           'hardlight': (P.obj('mesh.riot_shield_2089'), 'riot_shield_2089', 'EnemyHardLightShield', lambda: _models().hardlight_shield())}
 SHIELD_KINDS = sorted({m['shield'] for m in MODELS if m.get('shield')})
 
 # script classes on the prefabs, identified by the m_Script of one known object each. The same-prefab PPtr offsets of
@@ -192,12 +198,11 @@ SHIELD_KINDS = sorted({m['shield'] for m in MODELS if m.get('shield')})
 #   Enemy (1248 bytes): m_GameObject | 13 shield GameObjects | shield SMR | 13 TargetableObjects | Left/Right gun
 #          holder, GunTransform | 11 ragdollBones | enableOnSpawn[0] | anim | muzzle | fireIndicatorRenderer |
 #          dissolve | avatarSkinnedMeshRenderer | 11 bodyParts | 5 playerKillers
-SCRIPT_REFS = {'Enemy': 44119, 'SkinnedDissolve': 38939, 'PassAnimateIKMessage': 42430, 'MeleeBodyPart': 42135,
-               'TargetableObject': 38985, 'PlayerKiller': 38982, 'AkGameObj': 41669, 'Ragdoll': 45548, 'AkAmbient': 45183,
-               # out6: the classes of the turrets, the mounted and the trap enemies
-               'UnskinnedEnemy': 41539, 'TurretAim': 39726, 'UnskinnedDissolve': 41061, 'PooledParticleSystem': 39598,
-               'EnemyMounted': 45659, 'TrapEnemy': 39194, 'TrapMeleeBodyPart': 39883, 'GlitchTargetPositioner': 44326,
-               'LookAtPlayer': 40333}
+SCRIPT_REFS = {kind: P.obj('script_ref.' + kind) for kind in (
+    'Enemy', 'SkinnedDissolve', 'PassAnimateIKMessage', 'MeleeBodyPart', 'TargetableObject', 'PlayerKiller', 'AkGameObj', 'Ragdoll', 'AkAmbient',
+    # out6: the classes of the turrets, the mounted and the trap enemies
+    'UnskinnedEnemy', 'TurretAim', 'UnskinnedDissolve', 'PooledParticleSystem', 'EnemyMounted', 'TrapEnemy', 'TrapMeleeBodyPart',
+    'GlitchTargetPositioner', 'LookAtPlayer')}
 # Same-prefab PPtr offsets of those classes, by serialized size. Derived by scanning every instance in the enemy and
 # ragdoll prefabs of 1.6.0.2 (one offset list per class and size, except UnskinnedEnemy 820 which has a second
 # variant on the shooting-range Targets that the kit never clones) and read against the il2cpp field order:
@@ -208,39 +213,12 @@ SCRIPT_REFS = {'Enemy': 44119, 'SkinnedDissolve': 38939, 'PassAnimateIKMessage':
 #     has no fireIndicatorRenderer); EnemyMounted adds Mountie[2] | Mount[1] | MountAnimator; TrapEnemy has 14
 #     targetables and 12 body parts (the floating target) and adds glitchTrapManager;
 #   TurretAim: muzzle | horizontalPivot | verticalPivot | (pitchMin, pitchMax) | enemy.
-PINNED = {
-    ('UnskinnedEnemy', 820): [0, 80, 92, 120, 132, 148, 160, 172, 328, 340, 352, 368, 408, 480, 592, 620, 632, 644, 660, 672, 684, 744, 760, 772, 784, 808],
-    ('UnskinnedEnemy', 880): [0, 80, 92, 120, 132, 148, 160, 172, 184, 340, 352, 364, 376, 392, 432, 616, 644, 656, 668, 680, 696, 708, 720, 732, 792, 808, 820, 832, 844, 868],
-    ('TurretAim', 88): [0, 32, 44, 56, 76],
-    ('PooledParticleSystem', 44): [0, 32],
-    ('EnemyMounted', 1344): ([0] + [80 + 12 * i for i in range(13)] + [264] + [292 + 12 * i for i in range(13)] + [616, 628, 640]
-                             + [656 + 12 * i for i in range(11)] + [792, 816, 832, 904, 1016, 1028]
-                             + [1044 + 12 * i for i in range(11)] + [1180 + 12 * i for i in range(5)] + [1292, 1304, 1320, 1332]),
-    ('TrapEnemy', 1296): ([0] + [80 + 12 * i for i in range(13)] + [264] + [292 + 12 * i for i in range(14)] + [588, 600, 612]
-                          + [628 + 12 * i for i in range(12)] + [776, 800, 816, 1000, 1012]
-                          + [1028 + 12 * i for i in range(12)] + [1176 + 12 * i for i in range(5)] + [1284]),
-    ('TrapEnemy', 1284): ([0] + [80 + 12 * i for i in range(13)] + [264] + [292 + 12 * i for i in range(14)] + [588, 600, 612]
-                          + [628 + 12 * i for i in range(11)] + [764, 788, 804, 876, 988, 1000]
-                          + [1016 + 12 * i for i in range(12)] + [1164 + 12 * i for i in range(5)] + [1272]),
-    ('GlitchTargetPositioner', 120): [0, 36, 48, 60, 72, 84, 96, 108],
-    ('LookAtPlayer', 44): [0],
-}
+PINNED = {(key.split('/')[0], int(key.split('/')[1])): list(offsets) for key, offsets in P.layout('script_pptrs').items()}
 KILLABLE_KINDS = ('Enemy', 'EnemyMounted', 'TrapEnemy')         # humanoids: Killable.ShieldedMaterials (count) at 236
-ENEMY_PPTRS = {
-    1248: ([0] + [80 + 12 * i for i in range(13)] + [264] + [292 + 12 * i for i in range(13)] + [576, 588, 600]
-           + [616 + 12 * i for i in range(11)] + [752, 776, 792, 864, 976, 988]
-           + [1004 + 12 * i for i in range(11)] + [1140 + 12 * i for i in range(5)]),
-    # shield henchman: 12 ragdollBones and 12 bodyParts (the shield is one of each)
-    1272: ([0] + [80 + 12 * i for i in range(13)] + [264] + [292 + 12 * i for i in range(13)] + [576, 588, 600]
-           + [616 + 12 * i for i in range(12)] + [764, 788, 804, 876, 988, 1000]
-           + [1016 + 12 * i for i in range(12)] + [1164 + 12 * i for i in range(5)]),
-    # flying skull: one of everything
-    684: [0, 80, 92, 132, 160, 340, 356, 380, 396, 468, 580, 592, 608, 624],
-    # the robot shield enemy that sits (stock) inside Ragdoll_Enemy_Henchmen_Shield
-    1308: ([0] + [80 + 12 * i for i in range(13)] + [264] + [292 + 12 * i for i in range(16)] + [588, 600, 612]
-           + [628 + 12 * i for i in range(12)] + [776, 800, 816, 888, 1000, 1012]
-           + [1028 + 12 * i for i in range(12)] + [1176 + 12 * i for i in range(7)]),
-}
+# Enemy by serialized size: 1248 the henchmen and robots; 1272 the shield henchman (12 ragdollBones and 12 bodyParts:
+# the shield is one of each); 684 the flying skull (one of everything); 1308 the robot shield enemy that sits
+# (stock) inside Ragdoll_Enemy_Henchmen_Shield
+ENEMY_PPTRS = {int(size): list(offsets) for size, offsets in P.layout('enemy_pptrs').items()}
 NATIVE = {'GameObject', 'Transform', 'MeshFilter', 'MeshRenderer', 'SkinnedMeshRenderer', 'Animator', 'CapsuleCollider',
           'BoxCollider', 'SphereCollider', 'Rigidbody', 'CharacterJoint', 'ParticleSystem', 'ParticleSystemRenderer',
           'MeshCollider'}
@@ -698,8 +676,8 @@ def _file(f, fid):
     return f if fid == 0 else f.parent.files[K.ext_names(f)[fid - 1]]
 
 
-BODY_MATS = {(RES, SRC_BODY), (SA1, 16), (SA1, 21)}              # LiveMat_Enemies, _Enemies_Glitch, _Enemies_Glitch_Orb
-GLOW_MATS = {(RES, SRC_GLOW), (RES, 68)}                         # LiveMat_EnemyGlow, LiveMat_EnemyGlow_Gun
+BODY_MATS = {(RES, SRC_BODY), P.ref('material.LiveMat_Enemies_Glitch'), P.ref('material.LiveMat_Enemies_Glitch_Orb')}
+GLOW_MATS = {(RES, SRC_GLOW), P.ref('material.LiveMat_EnemyGlow_Gun')}
 
 
 def _mat_key(f, pp):

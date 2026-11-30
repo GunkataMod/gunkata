@@ -1,6 +1,6 @@
 # The mod kit
 
-Gunkata levels use things Pistol Whip does not ship. The mod kit adds them to **your own copy** of the game's data file. It is for Pistol Whip on Quest, version **1.6.0.2 only**.
+Gunkata levels use things Pistol Whip does not ship. The mod kit adds them to **your own copy** of the game's data file. It is for Pistol Whip on Quest, version **1.6.0.2 only**. A second build, Steam 1.6.0.3, builds and verifies on a desktop but has not been played: see "Other builds of the game" below and [docs/steam.md](../docs/steam.md).
 
 This folder is source code and data of our own. It contains no game files, no patched files, and no audio or meshes taken from the game. Everything derived from the game is produced on your computer, from your file, when you run it. The enemies it adds come from **asset packs**: folders of plain data (our own geometry, colours and options) in `packs/`. The bolter sound is synthesised.
 
@@ -81,7 +81,7 @@ The game file is a ZIP. Two entries in it are replaced and everything else is co
 - `assets/bin/Data/data.unity3d`, the Unity data. The kit loads it with UnityPy, clones existing prefabs (the "Rocks" obstacles with their renderers off; for each pack the henchman, robot, turret, rider and other enemy prefabs it names, with the pack's meshes on the game's own skeletons; projectiles and ragdolls), builds the new meshes, appends the new sets to the game's tables of obstacle sets, enemy sets, ragdolls and materials, and saves.
 - `…/Global.bnk`, the Wwise sound bank. Sixteen synthesised PCM samples are appended and the default pistol's sound objects are pointed at them. No stock sample is overwritten.
 
-The kit's modules are in `kit/`: `pw_modkit.py` (obstacles, materials, sound bank, the ZIP rewrite, the build and verify commands), `packs.py` (the one reader of asset packs: strict, data only), `pack_bases.py` (the allow-list of stock objects a pack may build on), `pw_packs.py` (applies packs: the one path that adds enemy sets), `pw_marine.py` and `pw_fx.py` (the cloning machinery that path uses: prefab clones, script layouts, projectiles, flashes, deaths), `pw_gun.py` (the gun-case entry), `pw_meshpatch.py` (mesh replacement), and `boltgun.obj`, the Gunkata boltgun exported by `bolter_export.py`. `pw_marine.py`, `pw_models.py` and `kit/pinned_models/` also hold the model code the kit's own two packs were generated from; a build does not run it.
+The kit's modules are in `kit/`: `platforms/` (the build descriptions), `pw_modkit.py` (obstacles, materials, sound bank, the ZIP rewrite, the build and verify commands), `packs.py` (the one reader of asset packs: strict, data only), `pack_bases.py` (the allow-list of stock objects a pack may build on), `pw_packs.py` (applies packs: the one path that adds enemy sets), `pw_marine.py` and `pw_fx.py` (the cloning machinery that path uses: prefab clones, script layouts, projectiles, flashes, deaths), `pw_gun.py` (the gun-case entry), `pw_meshpatch.py` (mesh replacement), and `boltgun.obj`, the Gunkata boltgun exported by `bolter_export.py`. `pw_marine.py`, `pw_models.py` and `kit/pinned_models/` also hold the model code the kit's own two packs were generated from; a build does not run it.
 
 ### Packs are applied in one order
 
@@ -96,6 +96,21 @@ The kit parses several of the game's structures by hand, at offsets that hold fo
 - When the game updates, the kit will refuse it. It has to be re-derived for the new version; there is no "try anyway" in this interface.
 
 What the source does contain about the game is identification, not content: sha256 hashes of the three files, object IDs, names of the game's prefabs and script classes, byte offsets of fields in those classes, and Wwise event and sample IDs.
+
+### Other builds of the game
+
+Everything above that belongs to one build (the names of the files, the object ids, the byte offsets, the hashes, where the sound bank is) is not in the code. It is in a **build description**, one per build, in `kit/platforms/`; the modules take their constants from the description that is active. `gunkata_modkit.py platforms` lists them:
+
+| Build | Status | What that means |
+|---|---|---|
+| `quest-1.6.0.2` | supported | Built, verified and played. The default; nothing about it changed, and it gives the same bytes as before. |
+| `steam-windows-1.6.0.3` | desktop-verified | `--platform steam-windows-1.6.0.3 build GAME_FOLDER OUT_FOLDER` reads the Steam game folder and writes the three files that change, with `gunkata-manifest.json` (each file's sha256 and size before and after), into a folder outside it; `verify` passes. **Never run in the game.** Nothing is installed. |
+
+When a build starts, every object the description names is looked up again in the player's file **by class and name** (a mesh or material by its own name, a component by the name of its GameObject, its script and its size). Where a name is unique, the recorded id has to be the object found; where several objects share a name, the recorded id has to be one of them. A disagreement stops the build before anything is changed.
+
+A PC build is a folder Steam owns, so a patch has to replace files in place. `kit/platforms/loose.py` does that with a backup folder beside the game folder, hashes before and after, and a restore; it is unit-tested and switched off until a description of that kind is "supported", which needs someone to have played the result.
+
+A new build is described from facts, not files: `tools/probe_game.py` writes a report of an installed copy (names, sizes, hashes, counts; no content), `tools/compare_probe.py` compares it with the Quest report and writes a draft description. [docs/steam.md](../docs/steam.md) is the status.
 
 ### The same input gives the same output
 
@@ -131,6 +146,7 @@ gunkata_modkit.py     the command line described above
 known_builds.json     sha256 of the original, of the kit's reference builds and of its own packs (hashes only)
 requirements.txt      the Python packages, pinned
 kit/                  the patching code, the pack reader and the allow-list
+kit/platforms/        one description per build of the game (ids, offsets, hashes), and the loose-files container
 kit/pinned_models/    the model code the kit's own packs were generated from
 packs/marines/        the kit's own packs: pack.json and mesh files, our own data
 packs/programs/

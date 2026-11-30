@@ -271,7 +271,8 @@ Owners of the Meta Quest Store version of Pistol Whip (1.6.0.2), on a Meta Quest
 
 ## Help wanted
 
-- **Other platforms.** The Steam version first. The mod kit and the app's checks are written for the Quest build only.
+- **Steam (PC VR), first.** Not supported yet. The kit now builds and verifies a patch for the Steam build (1.6.0.3) on a desktop, but nobody has run it. If you own the game on Steam: a 5-minute read-only probe tells us whether your copy is the one described, and a half-hour test tells us whether it works. [docs/steam.md](docs/steam.md) has the status and the steps.
+- **Other platforms.** The app's checks are written for the Quest build only.
 - **The app on Windows and Linux.** It has only ever been built and run on a Mac.
 - **More worlds and enemy sets.** How the worlds are built is in [docs/worlds.md](docs/worlds.md). A world travels inside its level, and so can its enemies, as an asset pack made with `python3 -m gunkata pack` ([docs/packs.md](docs/packs.md)).
 - **Playtests.** Headset reports on the example levels, with the game version and what felt off and where.

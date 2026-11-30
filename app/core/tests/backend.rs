@@ -2944,6 +2944,10 @@ fn the_frozen_helper_carries_the_kits_own_packs_and_reads_a_pack() {
     assert!(key["ok"] == true && key["build_key"].as_str().is_some_and(|key| key.len() == 64) && key["packs"].as_array().unwrap().len() == 2, "{key}");
     let bases = helper_result(&helper, &["packs".as_ref(), "bases".as_ref()]);
     assert!(bases["ok"] == true, "{bases}");
+    // The descriptions of the game's builds are frozen in, and the Quest build is the one the helper works on.
+    let builds = helper_result(&helper, &["platforms".as_ref()]);
+    assert!(builds["ok"] == true && builds["default"] == "quest-1.6.0.2", "{builds}");
+    assert!(builds["builds"].as_array().unwrap().iter().any(|build| build["id"] == "quest-1.6.0.2" && build["status"] == "supported"), "{builds}");
 }
 
 /// The frozen helper builds the default game file (the base and the kit's own two packs: the build that was played

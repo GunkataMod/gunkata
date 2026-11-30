@@ -51,6 +51,8 @@ for pack in marines programs; do
 done
 "$HERE/dist/gunkata-modkit/gunkata-modkit" packs key | grep -q '"ok": true' || { echo "gunkata-modkit cannot name the default build" >&2; exit 1; }
 echo "gunkata-modkit: packs ok"
+# The descriptions of the game's builds (kit/platforms/) are a package the kit binds to when it starts.
+"$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"default": "quest-1.6.0.2"' || { echo "gunkata-modkit does not carry the build descriptions (kit/platforms)" >&2; exit 1; }
 "$HERE/dist/gunkata-modkit/gunkata-share" validate --help > /dev/null && echo "gunkata-share: ok"
 # The share helper draws preview frames with files it loads from their paths; a missing one only shows when a level is packed.
 for name in preview_scene.py target_pose.py enemy_models.py scene.py; do

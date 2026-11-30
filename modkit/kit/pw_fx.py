@@ -44,25 +44,25 @@ HOME = HERE
 if HERE not in sys.path: sys.path.insert(0, HERE)
 import pw_modkit as K                                             # noqa: E402  (never edited from here)
 M = K.import_marine()                                             # pw_marine, as it is when this runs
+import pack_bases as _B                                           # noqa: E402  (the stock shots, by symbol)
 
 U = struct.unpack_from
 SA1, RES = K.SA1, K.RES
-STOCK_TOP = 45713                                                 # highest pathID of sharedassets1 in 1.6.0.2
+P = K.P                                                           # the active build description (platforms/)
+STOCK_TOP = P.layout('stock_top')['path_id']                      # highest pathID of sharedassets1 in the original
 
 # ---- stock objects (sharedassets1 unless noted). Every one is asserted by name / layout before it is used.
-PROJ = dict(Normal=40670, Cheap_Normal=40666, Laser=39956, Cheap_Laser=40671)    # Projectile MonoBehaviours
-PROJ_NAMES = {40670: 'EnemyProjectile', 40666: 'EnemyProjectile_Cheap_Normal', 39956: 'EnemyProjectile_Laser_Spiral',
-              40671: 'EnemyProjectile_Cheap_Laser'}
-FLASH = dict(Normal=32528, Robots=32662)                          # ParticleSystems (EnemySet.muzzleFlash)
-FLASH_NAMES = {32528: 'EnemyMuzzleFlash_Normal', 32662: 'EnemyMuzzleFlash_Robots'}
-MESH_FLASH_PSR = 32794                                            # stock mesh-mode flash renderer (player BackFlash)
-MESH_FLASH_MAT = 93                                               # Player_MuzzleFlashSingleFire (URP particles unlit)
-MESH_FLASH_MESH = 623                                             # MuzzleFlash_02: layout pos, normal, uv0
-LASER_MAT = (RES, 124)                                            # "EnemyProjectileMat laser"
+PROJ = {k: P.obj('projectile.' + k) for k in ('Normal', 'Cheap_Normal', 'Laser', 'Cheap_Laser')}    # Projectile MonoBehaviours
+PROJ_NAMES = {pid: P.name('projectile.' + k) for k, pid in PROJ.items()}     # root GameObject names: EnemyProjectile, ..._Cheap_Normal, ..._Laser_Spiral, ..._Cheap_Laser
+FLASH = {k: P.obj('muzzle_flash.' + k) for k in ('Normal', 'Robots')}       # ParticleSystems (EnemySet.muzzleFlash)
+FLASH_NAMES = {pid: P.name('muzzle_flash.' + k) for k, pid in FLASH.items()}  # EnemyMuzzleFlash_Normal, EnemyMuzzleFlash_Robots
+MESH_FLASH_PSR = P.obj('flash_renderer_like')                                            # stock mesh-mode flash renderer (player BackFlash)
+MESH_FLASH_MAT = P.obj('material.Player_MuzzleFlashSingleFire')                                               # Player_MuzzleFlashSingleFire (URP particles unlit)
+MESH_FLASH_MESH = P.obj('mesh.MuzzleFlash_02')                                             # MuzzleFlash_02: layout pos, normal, uv0
+LASER_MAT = P.ref('material.EnemyProjectileMat_laser')                                            # "EnemyProjectileMat laser"
 # script classes on the cloned prefabs: reference object -> offsets of the same-prefab PPtrs (pinned, asserted)
-SCRIPTS = {'Projectile': (40670, 204, [0, 60, 112, 180, 192]),    # m_GameObject, renderer, soundSource, originalArtGO, grazeProjectileGO
-           'AkGameObj': (43268, 80, [0]),
-           'RotateVFXAroundZAxisTowardsPlayer': (41955, 56, [0, 44])}
+# Projectile (204 bytes): m_GameObject, renderer, soundSource, originalArtGO, grazeProjectileGO
+SCRIPTS = {kind: (P.obj(s['ref']), s['size'], list(s['pptr_offsets'])) for kind, s in P.layout('fx_scripts').items()}
 NATIVE = {'GameObject', 'Transform', 'MeshFilter', 'MeshRenderer', 'ParticleSystem', 'ParticleSystemRenderer'}
 
 # ---- look
@@ -359,8 +359,8 @@ def _add_shots(bf, set_name, spec):
 
 def marine_spec():
     return dict(proj=PROJ['Normal'], cheap=PROJ['Cheap_Normal'], flash=FLASH['Normal'],
-                shots=[('projectile', PROJ['Normal'], (RES, 4568), bolter_round, 'BolterRound', 'EnemyProjectile_Bolter'),
-                       ('cheap', PROJ['Cheap_Normal'], (RES, 839), bolter_round_cheap, 'BolterRound_Cheap', 'EnemyProjectile_Cheap_Bolter')],
+                shots=[('projectile', PROJ['Normal'], _B.SHOTS['Normal']['projectile']['mesh'], bolter_round, 'BolterRound', 'EnemyProjectile_Bolter'),
+                       ('cheap', PROJ['Cheap_Normal'], _B.SHOTS['Normal']['cheap']['mesh'], bolter_round_cheap, 'BolterRound_Cheap', 'EnemyProjectile_Cheap_Bolter')],
                 flash_mesh='MuzzleFlash_BolterStar', flash_material='MuzzleFlash_Bolter', flash_name='EnemyMuzzleFlash_Marines',
                 flash_tris=star_triangles([STAR_R] * 4, 0.085, tongue=(0.07, 0.5)))
 
@@ -368,8 +368,8 @@ def marine_spec():
 def program_spec():
     return dict(proj=PROJ['Laser'], cheap=PROJ['Cheap_Laser'], flash=FLASH['Robots'],
                 bolt_colours=PROGRAM_BOLT, bolt_material='EnemyProjectileMat program',
-                shots=[('projectile', PROJ['Laser'], (SA1, 827), thin_bolt(0.6), 'ProgramBolt', 'EnemyProjectile_Program'),
-                       ('cheap', PROJ['Cheap_Laser'], (SA1, 559), thin_bolt(0.8), 'ProgramBolt_Cheap', 'EnemyProjectile_Cheap_Program')],
+                shots=[('projectile', PROJ['Laser'], _B.SHOTS['Robots']['projectile']['mesh'], thin_bolt(0.6), 'ProgramBolt', 'EnemyProjectile_Program'),
+                       ('cheap', PROJ['Cheap_Laser'], _B.SHOTS['Robots']['cheap']['mesh'], thin_bolt(0.8), 'ProgramBolt_Cheap', 'EnemyProjectile_Cheap_Program')],
                 flash_mesh='MuzzleFlash_ProgramBurst', flash_material='MuzzleFlash_Program', flash_name='EnemyMuzzleFlash_Programs',
                 flash_tris=star_triangles([NEEDLE_R[i % 2] for i in range(8)], 0.045, front=0.10, back=0.04),
                 flash_keys=PROGRAM_FLASH_KEYS)
@@ -1067,9 +1067,9 @@ def cmd_preview(a):
     os.makedirs(a.dir, exist_ok=True); data = original_data(a.obb, a.work); env, bf = pm().load(data); f, res = bf.files[SA1], bf.files[RES]
     _quiet(kit_steps, bf, data, False); out = fx_steps(bf); bg = (16, 18, 24); txt = (225, 225, 235)
     # ---- projectiles: side view, stock above new
-    rows = [('stock EnemyProjectile (U3DMesh)', res.objects[4568].read_typetree()), ('Marines: BolterRound', rtree(f.objects[out['Marines']['projectile_mesh']])),
-            ('stock cheap', res.objects[839].read_typetree()), ('Marines: BolterRound_Cheap', rtree(f.objects[out['Marines']['cheap_mesh']])),
-            ('stock EnemyProjectile_Laser_Spiral (BulletLaser_04)', f.objects[827].read_typetree())]
+    rows = [('stock EnemyProjectile (U3DMesh)', res.objects[_B.SHOTS['Normal']['projectile']['mesh'][1]].read_typetree()), ('Marines: BolterRound', rtree(f.objects[out['Marines']['projectile_mesh']])),
+            ('stock cheap', res.objects[_B.SHOTS['Normal']['cheap']['mesh'][1]].read_typetree()), ('Marines: BolterRound_Cheap', rtree(f.objects[out['Marines']['cheap_mesh']])),
+            ('stock EnemyProjectile_Laser_Spiral (BulletLaser_04)', f.objects[_B.SHOTS['Robots']['projectile']['mesh'][1]].read_typetree())]
     if out['Programs']: rows += [('Programs: ProgramBolt (red/orange material)', rtree(f.objects[out['Programs']['projectile_mesh']])),
                                  ('Programs: ProgramBolt_Cheap', rtree(f.objects[out['Programs']['cheap_mesh']]))]
     W, H = 1500, 150; im = Image.new('RGB', (W, H * len(rows)), bg); dr = ImageDraw.Draw(im)

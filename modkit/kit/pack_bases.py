@@ -1,19 +1,24 @@
-"""pack_bases.py - the allow-list an asset pack chooses from (Pistol Whip Quest 1.6.0.2). Pure data, no imports.
+"""pack_bases.py - the allow-list an asset pack chooses from. Pure data: the only import is the build description.
 
 A pack never names an object of the game. It names one of the symbols below and the kit looks the objects up
 here, then asserts each of them in the player's file before it clones anything. What is here about the game is
-identification only: object ids, bone names, the order of material slots. See docs/packs.md.
+identification only: bone names, the order of material slots, object counts. The object ids themselves belong to
+one build of the game and come from its description (platforms/quest_1_6_0_2.py, section "pack_bases"); this
+file says which stock object each base is, by symbol. See docs/packs.md.
 
   SLOTS        EnemySet.prefabs index (the game's EnemyType) by the name a pack uses
   STOCK_SETS   the stock enemy sets, and BASED_ON the ones a pack set may be a copy of
   BASES        stock enemy prefabs a pack enemy may be a re-skin of
   SHOTS        per BASED_ON set: its stock projectile / cheap projectile / muzzle flash and their meshes
 """
+import platforms
+
+_BUILD = platforms.active()
 SLOTS = ['Normal', 'Tough', 'Heavy', 'FlyingBomb', 'MinigunTurret', 'Shield', 'Boss', 'Turret', 'Mounted', 'Trap']
 STOCK_SETS = ['Normal', 'Robots', 'Outlaws', 'Targets', 'TheWayHome', 'Majesty', 'Skeletons', 'Fantasy']
 BASED_ON = ['Normal', 'Robots']
 
-SA1, RES = 'sharedassets1.assets', 'resources.assets'
+SA1, RES = _BUILD.file('sa1'), _BUILD.file('res')
 
 _FINGERS = ['Hand%s%d' % (f, i) for f in ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky') for i in (1, 2, 3)]
 _ARM = ['Shoulder', 'Arm', 'ForeArm', 'Hand']
@@ -31,10 +36,33 @@ HORSE = sorted(['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Neck1', 'Neck2',
                + [s + n for s in ('L ', 'R ') for n in ('Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger0', 'Thigh', 'Calf',
                                                         'HorseLink', 'Foot', 'Toe0')])                               # 42
 
-_TURRET = {'base': ((SA1, 661), (SA1, 761)), 'body': ((SA1, 675), (SA1, 811)), 'barrel': ((SA1, 674), (SA1, 823)), 'gun': ((SA1, 778), (SA1, 778))}
-_MINIGUN = {'base': ((SA1, 671), (SA1, 482)), 'swivel': ((SA1, 673), (SA1, 638)), 'gun': ((SA1, 670), (SA1, 725)), 'drum': ((SA1, 672), (SA1, 775))}
-_ORB = {'orb': ((SA1, 525), None)}
-_GUN_2089 = (SA1, 480, 'Enemy Gun 2089')
+
+
+def _ids(base):
+    """The ids of one base in the active build, in the shapes the kit reads: live / rag (pathIDs of the stock Enemy
+    and Ragdoll scripts), src_mesh / rag_mesh (pathIDs in sharedassets1), shield_src (pathID, mesh name),
+    gun_src (file, pathID, name of the gun transform), mount mesh (file, pathID), statics {part: (live, ragdoll)}."""
+    d = _BUILD.base(base); out = {'live': _BUILD.obj(d['live']), 'rag': _BUILD.obj(d['rag'])}
+    for key in ('src_mesh', 'rag_mesh'):
+        if key in d: out[key] = _BUILD.obj(d[key]) if d[key] else None
+    if 'shield_src' in d: out['shield_src'] = (_BUILD.obj(d['shield_src']), _BUILD.name(d['shield_src']))
+    if 'gun_src' in d: out['gun_src'] = _BUILD.ref(d['gun_src'][0]) + (d['gun_src'][1],)
+    if 'mount_mesh' in d: out['mount_mesh'] = _BUILD.ref(d['mount_mesh'])
+    if 'statics' in d: out['statics'] = {part: tuple(_BUILD.ref(x) if x else None for x in pair) for part, pair in d['statics'].items()}
+    return out
+
+
+def _base(name, mount=None, **structure):
+    """One BASES entry: the build's ids for `name` and what holds for the prefab whatever its ids are."""
+    ids = _ids(name); mesh = ids.pop('mount_mesh', None)
+    if mount is not None: structure['mount'] = dict(mount, mesh=mesh)
+    return dict(structure, **ids)
+
+
+def _shot(set_name, which, shapes):
+    d = _BUILD.shot(set_name)[which]
+    return dict(mb=_BUILD.obj(d['mb']), mesh=_BUILD.ref(d['mesh']), shapes=shapes)
+
 
 # Per base. What a pack may read (docs/packs.md prints this table):
 #   slot       the one slot an enemy on this base may fill
@@ -48,55 +76,53 @@ _GUN_2089 = (SA1, 480, 'Enemy Gun 2089')
 #   ragdoll    'own' (a ragdoll of its own is cloned), 'share' (it must name the enemy whose ragdoll it uses),
 #              'either'
 #   death      death options that may be asked for: 'detach', 'cubes'
-# What only the kit reads: `set` (the stock set whose slot holds the prefab), live / rag (the stock Enemy and
-# Ragdoll scripts), src_mesh / rag_mesh, objects (object count of the live and of the ragdoll prefab), and the
-# stock meshes behind gun, shield, mount and parts.
+# What only the kit reads: `set` (the stock set whose slot holds the prefab), objects (object count of the live and
+# of the ragdoll prefab), and what _ids() adds from the build description: live / rag (the stock Enemy and Ragdoll
+# scripts), src_mesh / rag_mesh and the stock meshes behind gun, shield, mount and parts.
 BASES = {
-    'henchman_1sh': dict(slot='Normal', set='Normal', live=44119, rag=45548, src_mesh=651, rag_mesh=651, objects=(302, 212),
+    'henchman_1sh': _base('henchman_1sh', slot='Normal', set='Normal', objects=(302, 212),
                          bones=HENCHMAN, submeshes=2, guns=['main'], ragdoll='own', death=['detach', 'cubes']),
-    'henchman_2sh': dict(slot='Tough', set='Normal', live=43512, rag=44556, src_mesh=655, rag_mesh=655, objects=(302, 212),
+    'henchman_2sh': _base('henchman_2sh', slot='Tough', set='Normal', objects=(302, 212),
                          bones=HENCHMAN, submeshes=2, guns=['main'], ragdoll='own', death=['detach', 'cubes']),
-    'henchman_4sh': dict(slot='Heavy', set='Normal', live=43813, rag=43402, src_mesh=658, rag_mesh=658, objects=(302, 212),
+    'henchman_4sh': _base('henchman_4sh', slot='Heavy', set='Normal', objects=(302, 212),
                          bones=HENCHMAN, submeshes=2, guns=['main'], ragdoll='own', death=['detach', 'cubes']),
-    'flying_skull': dict(slot='FlyingBomb', set='Normal', live=44587, rag=41864, src_mesh=584, rag_mesh=584, objects=(60, 17),
+    'flying_skull': _base('flying_skull', slot='FlyingBomb', set='Normal', objects=(60, 17),
                          bones=SKULL, submeshes=3, guns=[], ragdoll='own', death=['detach'], rig='skull'),
-    'henchman_shield': dict(slot='Shield', set='Normal', live=44529, rag=41070, src_mesh=658, rag_mesh=514, objects=(303, 658),
+    'henchman_shield': _base('henchman_shield', slot='Shield', set='Normal', objects=(303, 658),
                             bones=HENCHMAN, submeshes=2, guns=['main'], ragdoll='own', death=[],
-                            shield=['glow', 'body'], shield_src=(847, 'riot_shield_modern')),
-    'henchman_trap': dict(slot='Trap', set='Normal', live=39194, rag=45548, src_mesh=651, rag_mesh=None, objects=(329, 0),
+                            shield=['glow', 'body']),
+    'henchman_trap': _base('henchman_trap', slot='Trap', set='Normal', objects=(329, 0),
                           bones=HENCHMAN, submeshes=2, guns=['main'], ragdoll='share', death=[],
-                          parts={'orb': ['body', 'glow']}, statics=_ORB),
-    'turret': dict(slot='Turret', set='Normal', live=41539, rag=45078, objects=(74, 61), bones=None, guns=[], ragdoll='own', death=[],
-                   parts={'base': ['body'], 'body': ['body', 'glow'], 'barrel': ['body', 'glow'], 'gun': ['glow']}, statics=_TURRET),
-    'turret_minigun': dict(slot='MinigunTurret', set='Normal', live=43031, rag=43798, objects=(80, 72), bones=None, guns=[], ragdoll='own', death=[],
-                           parts={'base': ['glow', 'body'], 'swivel': ['body'], 'gun': ['body', 'glow'], 'drum': ['glow', 'body']}, statics=_MINIGUN),
-    'robot_1sh': dict(slot='Normal', set='Robots', live=42185, rag=44267, src_mesh=653, rag_mesh=653, objects=(252, 162),
+                          parts={'orb': ['body', 'glow']}),
+    'turret': _base('turret', slot='Turret', set='Normal', objects=(74, 61), bones=None, guns=[], ragdoll='own', death=[],
+                   parts={'base': ['body'], 'body': ['body', 'glow'], 'barrel': ['body', 'glow'], 'gun': ['glow']}),
+    'turret_minigun': _base('turret_minigun', slot='MinigunTurret', set='Normal', objects=(80, 72), bones=None, guns=[], ragdoll='own', death=[],
+                           parts={'base': ['glow', 'body'], 'swivel': ['body'], 'gun': ['body', 'glow'], 'drum': ['glow', 'body']}),
+    'robot_1sh': _base('robot_1sh', slot='Normal', set='Robots', objects=(252, 162),
                       bones=ROBOT, submeshes=2, guns=['swap'], ragdoll='own', death=['detach', 'cubes']),
-    'robot_2sh': dict(slot='Tough', set='Robots', live=44027, rag=45371, src_mesh=647, rag_mesh=647, objects=(263, 162),
+    'robot_2sh': _base('robot_2sh', slot='Tough', set='Robots', objects=(263, 162),
                       bones=ROBOT_2SH, submeshes=2, guns=['swap'], ragdoll='own', death=['detach', 'cubes']),
-    'robot_4sh': dict(slot='Heavy', set='Robots', live=44210, rag=39887, src_mesh=648, rag_mesh=648, objects=(263, 162),
+    'robot_4sh': _base('robot_4sh', slot='Heavy', set='Robots', objects=(263, 162),
                       bones=ROBOT_4SH, submeshes=2, guns=['swap'], ragdoll='own', death=['detach', 'cubes']),
-    'robot_shield': dict(slot='Shield', set='Robots', live=44916, rag=39242, src_mesh=648, rag_mesh=586, objects=(263, 172),
+    'robot_shield': _base('robot_shield', slot='Shield', set='Robots', objects=(263, 172),
                          bones=ROBOT_4SH, submeshes=2, guns=['swap'], ragdoll='own', death=[],
-                         shield=['body', 'glow'], shield_src=(640, 'riot_shield_2089')),
-    'robot_mounted': dict(slot='Mounted', set='Robots', live=45659, rag=44267, src_mesh=653, rag_mesh=653, objects=(340, 162),
-                          bones=ROBOT, submeshes=2, guns=['main', 'swap'], gun_src=_GUN_2089, ragdoll='either', death=['detach'],
-                          mount=dict(bones=HORSE, submeshes=2, mesh=(RES, 519))),
-    'robot_trap': dict(slot='Trap', set='Robots', live=42951, rag=44267, src_mesh=653, rag_mesh=None, objects=(271, 0),
+                         shield=['body', 'glow']),
+    'robot_mounted': _base('robot_mounted', slot='Mounted', set='Robots', objects=(340, 162),
+                          bones=ROBOT, submeshes=2, guns=['main', 'swap'], ragdoll='either', death=['detach'],
+                          mount=dict(bones=HORSE, submeshes=2)),
+    'robot_trap': _base('robot_trap', slot='Trap', set='Robots', objects=(271, 0),
                        bones=ROBOT, submeshes=2, guns=['swap'], ragdoll='share', death=[],
-                       parts={'orb': ['body', 'glow']}, statics=_ORB),
+                       parts={'orb': ['body', 'glow']}),
     # the turrets sit in the same slots of "Robots"
 }
 
 # Shots a set may re-shape, by the stock set it is a copy of. Each projectile: the stock Projectile script, its
 # art mesh, the number of submeshes of that mesh and the shapes that may be applied to it.
 SHOTS = {
-    'Normal': dict(projectile=dict(mb=40670, mesh=(RES, 4568), shapes=['slug', 'radial']),
-                   cheap=dict(mb=40666, mesh=(RES, 839), shapes=['streak', 'radial']),
-                   flash=32528, tint=False),
-    'Robots': dict(projectile=dict(mb=39956, mesh=(SA1, 827), shapes=['radial']),
-                   cheap=dict(mb=40671, mesh=(SA1, 559), shapes=['radial']),
-                   flash=32662, tint=True),
+    'Normal': dict(projectile=_shot('Normal', 'projectile', ['slug', 'radial']), cheap=_shot('Normal', 'cheap', ['streak', 'radial']),
+                   flash=_BUILD.obj(_BUILD.shot('Normal')['flash']), tint=False),
+    'Robots': dict(projectile=_shot('Robots', 'projectile', ['radial']), cheap=_shot('Robots', 'cheap', ['radial']),
+                   flash=_BUILD.obj(_BUILD.shot('Robots')['flash']), tint=True),
 }
 # colours of the stock laser material a set based on "Robots" may give its bolts: pack key -> material property
 TINTS = {'base': '_Base_Tint', 'tint': '_Tint', 'frame': '_Frame_Tint', 'fresnel': '_Fresnel_Tint', 'emission': '_EmissionColor'}

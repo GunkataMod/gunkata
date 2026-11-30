@@ -1,0 +1,65 @@
+Comparison of two probe reports
+  reference: quest-1.6.0.2.probe.json
+  other:     steam-windows-1.6.0.3.probe.json
+
+GENERAL
+  game version                   1.6.0.2                | 1.6.0.3                <-- differs
+  Unity version                  2022.3.62f2            | 2022.3.62f2            
+  scripting backend              il2cpp                 | il2cpp                 
+  data layout                    data.unity3d           | loose files            <-- differs
+  type trees in the data         False                  | False                  
+  script class names readable    the kit's record of this build (the scripts file is not in this container) | MonoScript objects of this copy 
+
+DATA FILES (objects: reference / other)
+  resources.assets          57573 / 57561  class counts differ: {'GameObject': (16677, 16671), 'MonoBehaviour': (7099, 7097), 'MonoScript': (5, 7), 'Transform': (16242, 16236)}
+  level2                        7 / 7      same count of every class
+  sharedassets2.assets          9 / 9      same count of every class
+  level1                    17887 / 17887  same count of every class
+  sharedassets1.assets      45713 / 45713  same count of every class
+
+OBJECTS THE KIT DEPENDS ON
+  same bytes (sha256 equal)                        45
+  found, same size and shape (ids inside differ)   91
+  found once, different size                       0
+  several fit the name                             0
+  MISSING                                          0
+  not in the reference container                   6
+      shader.Glow                                  not in the reference container (the scripts file is in the Quest APK); 1 found here
+      shader.PW_Props                              not in the reference container (the scripts file is in the Quest APK); 1 found here
+      shader.enemy_body                            the shader of material.LiveMat_Enemies: "Cloudhead/Universal/HighEnd/Enemies"
+      shader.enemy_body_dis                        the shader of material.LiveMat_EnemiesDissolve: "Cloudhead/Universal/HighEnd/Enemies_Dissolve"
+      shader.enemy_glow                            the shader of material.LiveMat_EnemyGlow: "Cloudhead/Universal/HighEnd/PW_UnlitColor"
+      shader.enemy_glow_dis                        the shader of material.LiveMat_EnemyGlowDissolve: "Cloudhead/Universal/HighEnd/PW_UnlitColorDissolve"
+
+SCRIPT CLASSES (hand-parsed layouts are compared by serialized size)
+  same: 49
+
+ENEMY SEQUENCES
+  18 of 18 script classes have the same sizes and counts: likely works as is
+
+SOUND BANK
+  bank: Pistol Whip_Data/StreamingAssets/Audio/GeneratedSoundBanks/Windows/English(US)/Global.bnk (39936823 bytes), reference 39622111 bytes; sha256 differs
+  bank version 140, reference 140; HIRC objects 8188 / 8188; media in bank 1340 / 1340
+  HIRC object kinds equal
+  event 1912351994: present, same kind and size
+  event 240720241: present, same kind and size
+  switch 666154170: present, same kind and size
+  SFX_01 root 68393303: present, same kind and size
+  pistol layer "trigger": 1 of 1 stock samples in the bank, 0 the same size (reference: 1 in the bank)
+  pistol layer "kick": 5 of 5 stock samples in the bank, 1 the same size (reference: 5 in the bank)
+  pistol layer "boom": 5 of 5 stock samples in the bank, 0 the same size (reference: 5 in the bank)
+  pistol layer "tail": 5 of 5 stock samples in the bank, 0 the same size (reference: 5 in the bank)
+
+VERDICT PER KIT FEATURE (desktop evidence: shape of the data, not a played game)
+  Obstacles (set "Hidden")                       LIKELY WORKS AS IS
+      4 objects: same_shape 4
+  Prop materials (Flat, Paint)                   LIKELY WORKS AS IS
+      6 objects: no_reference 2, same_shape 4
+  Enemy packs (Marines, Programs, any pack)      LIKELY WORKS AS IS
+      86 objects: no_reference 4, same_content 36, same_shape 46
+  Effects (projectiles, muzzle flashes, deaths)  LIKELY WORKS AS IS
+      16 objects: same_content 8, same_shape 8
+  Sound (bolter shot in the Wwise bank)          LIKELY WORKS AS IS
+      1 objects: same_shape 1
+  Gun (boltgun mesh, gun-case entry)             LIKELY WORKS AS IS
+      34 objects: same_content 5, same_shape 29

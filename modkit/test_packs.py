@@ -588,7 +588,12 @@ class BuiltIn(unittest.TestCase):
         imports = sorted(set(re.findall(r'(?m)^\s*(?:import|from)\s+([A-Za-z_][\w.]*)', text)))
         self.assertEqual(imports, ['hashlib', 'json', 'math', 'numpy', 'os', 'pack_bases', 're', 'stat', 'zipfile'])
         with open(os.path.join(HERE, 'kit', 'pack_bases.py'), encoding='utf-8') as file:
-            self.assertEqual(re.findall(r'(?m)^\s*(?:import|from)\s+\S+', file.read()), [], 'the allow-list is data')
+            self.assertEqual(re.findall(r'(?m)^\s*(?:import|from)\s+\S+', file.read()), ['import platforms'],
+                             'the allow-list is data: its one import is the build description it takes object ids from')
+        for name, imports in (('__init__.py', ['.', 'struct']), ('quest_1_6_0_2.py', ['json']), ('steam_windows_1_6_0_3.py', ['json'])):
+            with open(os.path.join(HERE, 'kit', 'platforms', name), encoding='utf-8') as file:
+                self.assertEqual(sorted(re.findall(r'(?m)^\s*(?:import|from)\s+(\S+)', file.read())), imports,
+                                 'the build descriptions are JSON, read with the standard library')
 
 
 @unittest.skipIf(PK is None, 'the pack reader needs numpy (modkit/requirements.txt)')

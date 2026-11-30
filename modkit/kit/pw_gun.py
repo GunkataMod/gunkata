@@ -31,25 +31,22 @@ import pw_modkit as K                                            # noqa: E402  (
 
 U = struct.unpack_from
 SA1 = K.SA1
-GUN_SETTINGS = 38398                 # GunSkinManagerSettings "GunSkinManager Settings (Launch)"
-GUN_DB = 38171                       # "Gun Skin Database (Fantasy Pack)" = last of additionalSkinDatabases
-GUN_PARAMS, DEFAULT_SOUNDS_AT = 38531, 928       # GunParameters; offset of defaultGunSounds (count)
-SRC_UNLOCK = 38378                   # GunSkinUnlockData "Glock 22" (key gun_glock22)
-SRC_PLAYER_GO, SRC_PLAYER_SMR, N_PLAYER = 9421, 31910, 124      # "Player Gun (Glock 22)"
-SRC_DISPLAY_GO, SRC_DISPLAY_SMR, N_DISPLAY = 7869, 31884, 15    # "Display Glock (Inert)"
-SRC_MESH = K.BOLT_MESH               # 742, the stock pistol mesh (4 bones)
-STATE_REF_LIKE = 37857               # WwiseStateReference of SFX_01 (identifies the script class)
+P = K.P                              # the active build description (platforms/)
+GUN_SETTINGS = P.obj('gun.settings')         # GunSkinManagerSettings "GunSkinManager Settings (Launch)"
+GUN_DB = P.obj('gun.skin_database')          # "Gun Skin Database (Fantasy Pack)" = last of additionalSkinDatabases
+GUN_PARAMS, DEFAULT_SOUNDS_AT = P.obj('gun.parameters'), P.layout('gun_parameters_default_sounds_at')   # GunParameters; offset of defaultGunSounds (count)
+SRC_UNLOCK = P.obj('gun.unlock_glock22')     # GunSkinUnlockData "Glock 22" (key gun_glock22)
+SRC_PLAYER_GO, SRC_PLAYER_SMR, N_PLAYER = P.obj('gun.player_prefab'), P.obj('gun.player_renderer'), P.layout('gun_player_objects')        # "Player Gun (Glock 22)"
+SRC_DISPLAY_GO, SRC_DISPLAY_SMR, N_DISPLAY = P.obj('gun.display_prefab'), P.obj('gun.display_renderer'), P.layout('gun_display_objects')  # "Display Glock (Inert)"
+SRC_MESH = K.BOLT_MESH               # the stock pistol mesh (4 bones)
+STATE_REF_LIKE = P.obj('gun.state_ref_like')    # WwiseStateReference of SFX_01 (identifies the script class)
 NEW_KEY, NEW_NAME, NEW_TITLE = 'gun_boltgun', 'Boltgun', 'Boltgun'
 PLAYER_NAME, DISPLAY_NAME, MESH_NAME = 'Player Gun (Boltgun)', 'Display Boltgun (Inert)', 'Boltgun_geo'
 BONE_MAP = 'magazine=0,default=2'    # as K.apply_boltgun
 # same-prefab PPtr offsets of every script object of "Player Gun (Glock 22)", found by scanning for
 # (fileID 0, pathID inside the prefab) on 4-byte boundaries and pinned here; the build asserts the scan still
 # gives exactly this, so a coincidental bit pattern cannot be rewritten unnoticed.
-PLAYER_REFS = {40482: [0], 42719: [0], 42717: [0, 68, 80, 104, 116, 128, 400], 42715: [0, 32],
-               42713: [0, 32, 44, 68, 80, 92], 45264: [0, 32, 80], 43055: [0, 36], 39277: [0],
-               42283: [0, 32, 52, 64, 76], 45590: [0, 488], 43368: [0, 52], 43397: [0, 492], 42928: [0], 42786: [0],
-               44643: [0, 52], 44667: [0, 488], 44638: [0, 488], 39065: [0, 32], 42723: [0, 32],
-               42725: [0, 32, 44, 56, 68], 43169: [0, 52, 64], 39355: [0, 488], 42721: [0, 32], 39054: [0, 32]}
+PLAYER_REFS = {P.obj(r['object']): list(r['pptr_offsets']) for r in P.layout('gun_player_refs')}
 
 
 def meshpatch():
@@ -418,8 +415,8 @@ def verify_gun_entry(A, B, new_ids, obj=None):
 # the 47 HIRC items of the SFX_01 branch (3 switch, 4 blend, 8 random, 32 Sound) under new ids, root id 469617510,
 # Sounds pointing at the bolter PCM media, and adds the root to the switch's child list. SFX_01 itself is not touched.
 SFX07_STATE, SFX07_ROOT, SFX07_NAME = 2872857546, 469617510, 'SFX_07'
-NEW_NODE_BASE = 1074000001           # 46 unused HIRC ids (checked against every 4-byte pattern of the HIRC chunk)
-N_BRANCH = 47
+NEW_NODE_BASE = P.wwise('new_node_base')           # 46 unused HIRC ids (checked against every 4-byte pattern of the HIRC chunk)
+N_BRANCH = P.wwise('branch_nodes')
 
 
 def _branch(bank, bk, root):

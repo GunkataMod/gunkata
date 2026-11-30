@@ -39,7 +39,7 @@ F = K.import_fx()
 
 U = struct.unpack_from
 SA1, RES = K.SA1, K.RES
-LIKE_MESH = 651                                                   # any Mesh of sharedassets1: the type entry new meshes get
+LIKE_MESH = K.P.obj('mesh.enm_1SH_Henchmen_geo_LOD2')                                                   # any Mesh of sharedassets1: the type entry new meshes get
 ROLE_OF_KEY = {'armour': 'body', 'glow': 'glow'}
 CUBE_NAME = 'DerezCube_'
 
