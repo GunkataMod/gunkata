@@ -147,6 +147,52 @@ class PackKitTests(unittest.TestCase):
         # A slot the pack leaves alone is the stock enemy, drawn as the plain figure.
         self.assertEqual(models.enemy_model('Sentinels', 'Shield'), models.build(models.GENERIC))
 
+    def test_the_headset_sheet_shows_dim_bodies_bright_glows_and_forty_pixel_figures(self):
+        import numpy as np
+        pack = packkit.EnemyPack('tests.dim', 'Dimmed', author='Tester')
+        group = pack.enemy_set('Dimmed')
+        group.body('Pale', (.8, .8, .8))                     # a pale paint: the headset still shows it dim
+        group.glow('Void', (0, 0, 0))                        # a black glow is drawn true black
+        enemy = skeleton_fixture.figure(group.enemy('Normal', 'henchman_1sh'), 'Pale')
+        vent = Shape()
+        vent.box(tuple(enemy.joints['Spine2'] + (0, 0, .14)), (.2, .06, .02))
+        enemy.part('Spine2', 'Void', vent)
+        folder = self.scratch / 'dim'
+        pack.write(folder)
+        output = self.scratch / 'headset.png'
+        notes = packkit.preview(folder, output, 200, headset=True, glow=(255, 255, 255), background=(100, 100, 100))
+        self.assertEqual(notes, ['Dimmed / Normal'])
+        self.assertEqual(output.read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
+        models = packkit._enemy_models()
+        sheet, _ = models.headset_sheet(folder, size=200, glow=(255, 255, 255), background=(100, 100, 100))
+        pixels = np.asarray(sheet).astype(int)
+        near = pixels[20:200]
+        figure = np.any(near != 100, axis=2)
+        white = np.all(near == 255, axis=2)                   # the level's glow, exactly
+        black = np.all(near == 0, axis=2)                     # the pack's black glow
+        self.assertTrue(white.any() and black.any())
+        body = figure & ~white & ~black
+        self.assertGreater(body.sum(), 10 * white.sum())
+        self.assertLess(near[body].sum(axis=1).max(), 3 * 255 * .6)    # bodies dim, glow brightest
+        plain, _ = models.pack_sheet(folder, size=200, glow=(255, 255, 255))
+        plain_body = np.asarray(plain).astype(int)[20:200, :200]
+        self.assertGreater(np.percentile(plain_body[np.any(plain_body != (40, 42, 50), axis=2)].sum(axis=1), 50),
+                           np.percentile(near[body].sum(axis=1), 50))
+        # The far row: the figure at fighting distance, about 40 pixels tall.
+        far = np.any(pixels[200:200 + models.FAR_HEIGHT + 24] != 100, axis=2)
+        rows = np.nonzero(far.any(axis=1))[0]
+        self.assertTrue(36 <= rows.max() - rows.min() + 1 <= 44, rows.max() - rows.min() + 1)
+        self.assertIn('desk approximation', models.HEADSET_CAPTION)
+
+    def test_the_plain_preview_is_unchanged_by_default(self):
+        models = packkit._enemy_models()
+        first, _ = models.pack_sheet(TEST_PACK, size=120)
+        notes = packkit.preview(TEST_PACK, self.scratch / 'plain.png', 120)
+        from PIL import Image
+        with Image.open(self.scratch / 'plain.png') as again:
+            self.assertEqual(list(first.convert('RGB').getdata()), list(again.convert('RGB').getdata()))
+        self.assertEqual(len(notes), 3)
+
     def test_a_level_records_its_packs_and_builds_only_with_valid_ones(self):
         resolved = packkit.resolve(scenes.LEVEL_PACKS['sentinels_test'], 'Sentinels', key='sentinels_test')
         self.assertEqual([(entry['id'], entry['builtin']) for entry in resolved], [('example.sentinel-squad', False)])

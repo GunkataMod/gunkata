@@ -290,6 +290,31 @@ def _pack_report(path):
     return pack, warnings
 
 
+def _hex_rgb(text):
+    text = text.strip().lstrip("#")
+    if len(text) != 6:
+        raise argparse.ArgumentTypeError(f"{text!r} is not RRGGBB")
+    try:
+        return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not RRGGBB") from None
+
+
+def _drawing_options(parser):
+    """--headset, --glow and --background, for `pack build` and `pack preview`."""
+    parser.add_argument("--headset", action="store_true",
+                        help="Draw the headset-style review sheet: dim tinted silhouettes, only glow parts bright, "
+                             "near and at fighting distance (about 40 px tall).")
+    parser.add_argument("--glow", type=_hex_rgb, metavar="RRGGBB", help="The level's glow colour for GLOW parts.")
+    parser.add_argument("--background", type=_hex_rgb, metavar="RRGGBB",
+                        help="Backdrop of the --headset sheet (default a mid grey).")
+
+
+def _preview_options(args):
+    """packkit.preview keyword arguments from --headset, --glow and --background."""
+    return {"headset": args.headset, "glow": args.glow, "background": args.background}
+
+
 def _pack(args):
     from . import packkit
 
@@ -324,7 +349,7 @@ def _pack(args):
             print(f"Pack written to {folder} and accepted by the mod kit's reader.")
             _pack_report(folder)
             if args.preview:
-                print("\n".join("  " + note for note in packkit.preview(folder, args.preview)))
+                print("\n".join("  " + note for note in packkit.preview(folder, args.preview, **_preview_options(args))))
                 print(f"Preview: {args.preview}")
         elif args.action == "validate":
             for target in args.targets:
@@ -335,7 +360,7 @@ def _pack(args):
             paths = _pack_targets(args.target)
             for index, path in enumerate(paths):
                 output = args.output if len(paths) == 1 else args.output.with_name(f"{args.output.stem}-{index + 1}{args.output.suffix}")
-                print("\n".join(packkit.preview(path, output)))
+                print("\n".join(packkit.preview(path, output, **_preview_options(args))))
                 print(f"Preview: {output}")
         else:
             _, bases = packkit.reader()
@@ -445,11 +470,13 @@ def _parser():
     built = actions.add_parser("build", help="Run the level's enemy_pack() and write gunkata/levels/KEY/packs/<id>/.")
     built.add_argument("key")
     built.add_argument("--preview", type=Path, help="Also draw every enemy to this PNG.")
+    _drawing_options(built)
     checked = actions.add_parser("validate", help="Check packs with the mod kit's own reader and for readability.")
     checked.add_argument("targets", nargs="+", metavar="KEY_OR_PATH")
     drawn = actions.add_parser("preview", help="Draw every enemy of a pack: front, three-quarter, back.")
     drawn.add_argument("target", metavar="KEY_OR_PATH")
     drawn.add_argument("output", type=Path)
+    _drawing_options(drawn)
     listed = actions.add_parser("bases", help="List the stock prefabs an enemy can be built on.")
     listed.add_argument("--bones", action="store_true", help="Also print each base's bone names.")
     pack.set_defaults(run=_pack)

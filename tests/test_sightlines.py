@@ -42,6 +42,29 @@ class SightlineTests(unittest.TestCase):
         self.assertTrue(all(eye["head"] is None for eye in eyes.values()))
         self.assertIsNone(geometry.between(np.array([0, 1.25, 0]), np.array([0, 1.25, 2]), 0, 0))
 
+    def test_a_see_through_pane_hides_nothing_and_a_solid_one_does(self):
+        from gunkata.modelkit import BODY, Node, prop
+        from tools.preview_scene import all_signals, matrix, parse_node
+
+        def scene(material):
+            node = Node("Pane")
+            node.shape(material).box((0, 2.0, 0), (3.0, 4.0, .03))
+            model = parse_node(prop(node.name, node)["object"])
+
+            class Placed:
+                world = []
+                placements = [(node.name, np.array([0, 0, 6.0]), matrix((0, 0, 6.0), (0, 0, 0, 1), (1, 1, 1)), model,
+                               tuple(all_signals(model)), [(-1e9, 1e9)])]
+
+                def geometry(self, at, reference_z):
+                    return iter(())
+            return Placed()
+
+        eye, enemy = np.array([0, 1.65, 0]), np.array([0, 1.04, 12])
+        self.assertEqual(GeometryIndex(scene(BODY)).between(eye, enemy, 0, 0)["object"], "Pane")
+        for material in ("(DoNotEdit)LiveMat_Glass_LaserWall", "(DoNotEdit)LiveMat_Additive_LaserGlow"):
+            self.assertIsNone(GeometryIndex(scene(material)).between(eye, enemy, 0, 0), material)
+
     def test_the_games_own_obstacles_hide_targets_in_a_scene_without_shells(self):
         class Bare:
             placements, world = [], []

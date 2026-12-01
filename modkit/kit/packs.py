@@ -23,7 +23,8 @@ import numpy as np
 import pack_bases as B
 
 FORMAT = 1
-FEATURES = ('enemy-set/1', 'prop-materials/1')          # what this kit can apply
+FEATURES = ('enemy-set/1', 'prop-materials/1', 'prop-materials/2')     # what this kit can apply
+SEE_THROUGH_FEATURE = 'prop-materials/2'               # the see-through kinds, glass and additive (Quest only)
 RESERVED_CONTENT = ('player_guns', 'sounds')            # specified in docs/packs.md, not applied by this kit
 
 # ---- limits (docs/packs.md, "Limits"). The loader refuses anything beyond them.
@@ -63,9 +64,13 @@ RE_SHA = re.compile(r'^[0-9a-f]{64}$')
 RESERVED_ID_PREFIX = 'gunkata.'
 RESERVED_SETS = ('Marines', 'Programs')
 RESERVED_PROP = {'Flat': ('Red', 'Gold', 'Blue', 'Bone'),
-                 'Paint': ('Blue', 'Red', 'Gold', 'Bone', 'Gunmetal', 'Black', 'Green', 'White')}
+                 'Paint': ('Blue', 'Red', 'Gold', 'Bone', 'Gunmetal', 'Black', 'Green', 'White'),
+                 'Glass': (), 'Additive': ()}
 MATERIAL_KINDS = ('enemy_body', 'enemy_glow')
-PROP_KINDS = {'paint': 'Paint', 'flat': 'Flat'}
+PROP_KINDS = {'paint': 'Paint', 'flat': 'Flat', 'glass': 'Glass', 'additive': 'Additive'}
+PROP_KIND_ORDER = ('Flat', 'Paint', 'Glass', 'Additive')     # the order a pack's prop materials are written in
+SEE_THROUGH = ('Glass', 'Additive')
+OPACITY_RANGE = (0.05, 0.95)                            # glass: the share of the colour over what is behind it
 STOCK_GLOW, STOCK_KEEP, ROLE_BODY, ROLE_GLOW = 'stock:glow', 'stock:keep', 'role:body', 'role:glow'
 
 
@@ -720,7 +725,12 @@ def load(path, kit_version='0.0.0', game_version='1.6.0.2', builtin_hashes=()):
         kind = PROP_KINDS[p.choice('kind', sorted(PROP_KINDS))]; name = p.text('name', RE_NAME, 24)
         if name in RESERVED_PROP[kind]:
             fail('reserved', p.at('name'), 'the kit itself adds the %s material "%s"' % (kind, name))
-        props.append(dict(kind=kind, name=name, colour=colour(p, 'colour'), material='(DoNotEdit)LiveMat_%s_%s' % (kind, name))); p.done()
+        entry = dict(kind=kind, name=name, colour=colour(p, 'colour'), material='(DoNotEdit)LiveMat_%s_%s' % (kind, name))
+        if kind == 'Glass':
+            entry['opacity'] = p.number('opacity', *OPACITY_RANGE)
+        if kind in SEE_THROUGH and SEE_THROUGH_FEATURE not in features:
+            fail('bad_choice', p.at('kind'), 'a %s material needs "%s" in requires.features' % (p.raw('kind'), SEE_THROUGH_FEATURE))
+        props.append(entry); p.done()
     if len({p['material'] for p in props}) != len(props):
         fail('duplicate', 'prop_materials', 'two prop materials have the same kind and name')
     for name in listed:

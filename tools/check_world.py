@@ -14,9 +14,16 @@ Every line names the object, the time and the number it failed on. The checks, a
   detached  (notes) A model's still parts that touch nothing else of the same rigid body (within TOUCH metres): a
             dish that floats beside the mast it was meant to stand on.
   menu      (a report, not a check) How much of the game's menu panel scenery hides when the player dies
-            against each obstacle. The panel's place and size are estimates: MENU_* below.
+            against each obstacle. The panel's place and size are estimates: MENU_* below. A pack's see-through
+            materials (glass, additive) hide none of it.
   ending    Seconds from the last thing that happens (a chart row, an event, a tween step, a colour cue) to
             the end of the level.
+  cover     (mod-kit builds only: their obstacles are invisible) Rays straight down the lane at a grid on each
+            collider's near face, below COVER_TOP: the share that meets scenery within COVER_FRONT in front of the
+            face or inside the collider, with the scene posed for the moment of contact and COVER_LEAD seconds
+            before. Writes `bare` (not covered at contact), `late` (covered at contact, not 1 s before) and
+            `oversize` (scenery more than OVERSIZE outside the collider on the side the player passes). A pane of a
+            pack's see-through material counts as cover: the player sees it, and it marks the obstacle.
 
 The exit status is 1 while any MUST FIX line remains. A level's code can allow a finding on purpose, with a
 reason: `checks_allow` in its Level (gunkata/levels/__init__.py), or WORLD_ALLOW in gunkata/scenes.py for the
@@ -41,7 +48,9 @@ else:
     from target_pose import WORLD_SPEED
 
 MUST_FIX, WARN, NOTE, ALLOWED = "MUST FIX", "WARN", "note", "allowed"
-CHECKS = ("depth", "rides", "detached", "menu", "ending")
+CHECKS = ("depth", "rides", "detached", "menu", "ending", "cover")
+COVER_FINDINGS = ("bare", "late", "oversize")    # the lines the `cover` check writes
+ORDER = CHECKS + COVER_FINDINGS
 EYE_Y = 1.65
 
 # -- riding ------------------------------------------------------------------------------------------------
@@ -66,6 +75,25 @@ COLLIDER_HALF_DEPTH = .375      # the game's obstacles are 0.75 m deep: the eye 
 # -- the ending --------------------------------------------------------------------------------------------------
 DEAD_AIR = 3.0                  # seconds. Seven seconds of black after the last event read as broken in the headset;
                                 # docs/worlds.md asks for about 2 s (`ends` on the Level)
+
+# -- what stands over each obstacle ----------------------------------------------------------------------------------
+# In a mod-kit build (obstacle set "Hidden") the game's pillars and bars are invisible: the scenery over them is all the
+# player sees. Three levels shipped an obstacle with nothing over it at contact (a prop that had not arrived yet, or
+# stood beside the collider). Rules of thumb, from the shells (gunkata/obstacle_shells.py) and the pirates level's own
+# test (tests/test_level_pirates.py), not measured in a headset.
+MODKIT_OBSTACLE_SET = "Hidden"
+COVER_SHARE = .85               # this share of the rays at a collider's near face must meet scenery
+COVER_TOP = 2.2                 # m: the part of a collider the player can hit (a pillar's top is out of reach)
+COVER_FRONT = .15               # m in front of the near face a surface may stand and still count as over it
+COVER_INSIDE = .75              # m behind the near face: a surface anywhere inside the collider counts
+COVER_STEP = .15                # m between rays across the near face
+COVER_INSET = .04               # m: the outermost rays this far inside the face's edges (a shell is exactly its size)
+COVER_LEAD = (1.0, .5)          # seconds before contact also looked at; the first decides `late` (two beats at 120)
+OVERSIZE = .12                  # m: scenery further than this outside the collider on the side the player passes
+                                # (round limbs that circumscribe a square collider stay inside it)
+OVERSIZE_HEAD = 1.8             # m: only below head height
+OVERSIZE_FRONT = .45            # m in front of the near face looked at (worlds.md: within 0.8 m of the centre)
+OVERSIZE_REACH = .6             # m beside a pillar looked at: further out is the room, not the prop
 
 
 @dataclass
@@ -549,6 +577,57 @@ def detached_parts(triangles, tolerance=TOUCH):
     return sorted(out, key=lambda item: -item[0])
 
 
+# ================================================================================================ cover
+def obstacle_label(obstacle):
+    """How a line names an obstacle's place: a pillar's placement or x; a bar spans the lane."""
+    if obstacle["type"] != "Sidestep":
+        return ""
+    if "placement" in obstacle:
+        return obstacle["placement"]
+    return f"x {float(obstacle['localOffset'].split(',')[0]):+.2f}"
+
+
+def face_rays(boxes, top=COVER_TOP, step=COVER_STEP, inset=COVER_INSET):
+    """(n, 2): x and y of the rays at the near faces of a collider's boxes, below `top`, `inset` inside their edges."""
+    rects = [(lo[0] + inset, hi[0] - inset, lo[1] + inset, min(hi[1], top) - inset) for lo, hi in boxes]
+    rects = [r for r in rects if r[1] > r[0] and r[3] > r[2]]
+    x0, x1 = min(r[0] for r in rects), max(r[1] for r in rects)
+    y0, y1 = min(r[2] for r in rects), max(r[3] for r in rects)
+    xs = np.linspace(x0, x1, max(2, math.ceil((x1 - x0) / step) + 1))
+    ys = np.linspace(y0, y1, max(2, math.ceil((y1 - y0) / step) + 1))
+    grid = np.stack(np.meshgrid(xs, ys), axis=-1).reshape(-1, 2)
+    keep = np.zeros(len(grid), dtype=bool)
+    for a, b, c, d in rects:
+        keep |= (grid[:, 0] >= a - 1e-9) & (grid[:, 0] <= b + 1e-9) & (grid[:, 1] >= c - 1e-9) & (grid[:, 1] <= d + 1e-9)
+    return grid[keep]
+
+
+def ray_hits(rays, z0, z1, triangles):
+    """For rays along +z through the points (x, y) of `rays`: the index of the nearest triangle each meets between z0
+    and z1, or -1."""
+    out = np.full(len(rays), -1)
+    if not len(triangles) or not len(rays):
+        return out
+    best = np.full(len(rays), np.inf)
+    step = max(1, 400000 // len(rays))
+    for start in range(0, len(triangles), step):
+        tri = triangles[start:start + step]
+        a, e1, e2 = tri[:, 0], tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+        den = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+        ok = np.abs(den) > 1e-12                    # a face edge-on to the rays is not met
+        safe = np.where(ok, den, 1)
+        px, py = rays[:, None, 0] - a[None, :, 0], rays[:, None, 1] - a[None, :, 1]
+        u = (px * e2[None, :, 1] - py * e2[None, :, 0]) / safe
+        v = (e1[None, :, 0] * py - e1[None, :, 1] * px) / safe
+        z = a[None, :, 2] + u * e1[None, :, 2] + v * e2[None, :, 2]
+        met = ok[None] & (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9) & (z >= z0) & (z <= z1)
+        z = np.where(met, z, np.inf)
+        nearest, where = z.min(axis=1), z.argmin(axis=1)
+        better = nearest < best
+        best[better], out[better] = nearest[better], where[better] + start
+    return out
+
+
 # ================================================================================================ the checks
 class WorldCheck:
     def __init__(self, package, *, difficulty=None, allow=(), animated_detached=False):
@@ -568,7 +647,7 @@ class WorldCheck:
     def add(self, check, verdict, at, subject, text, other="", **data):
         if verdict in (MUST_FIX, WARN):
             for rule, pattern, reason in self.allow:
-                if rule == check and (fnmatch(subject, pattern) or (other and fnmatch(other, pattern))):
+                if (rule == check or (rule == "cover" and check in COVER_FINDINGS)) and (fnmatch(subject, pattern) or (other and fnmatch(other, pattern))):
                     verdict, text = ALLOWED, f"{text} (allowed: {reason})"
                     break
         self.findings.append(Finding(check, verdict, at, subject, text, other, data))
@@ -793,6 +872,143 @@ class WorldCheck:
             self.add("ending", NOTE, at, "the ending",
                      f"the level ends {air:.1f} s after {what} ({at:.2f}s). [{listing}]", dead_air=round(air, 2))
 
+    # -------------------------------------------------------------------------------- cover
+    def _scenery(self, at, lo, hi):
+        """(triangles, the name of each) of everything there at `at` seconds, posed for that time, inside the box lo-hi."""
+        if not hasattr(self, "_static_bounds"):
+            self._static_bounds = [(name, triangles, windows, triangles.reshape(-1, 3).min(0), triangles.reshape(-1, 3).max(0))
+                                   for name, triangles, windows, _ in self.static]
+            self._rest = {}
+        found, names = [], []
+
+        def take(name, triangles):
+            keep = np.all(triangles.max(axis=1) >= lo, axis=1) & np.all(triangles.min(axis=1) <= hi, axis=1)
+            if keep.any():
+                found.append(triangles[keep])
+                names.extend([name] * int(keep.sum()))
+
+        for name, triangles, windows, t_lo, t_hi in self._static_bounds:
+            if np.all(t_hi >= lo) and np.all(t_lo <= hi) and present(windows, at):
+                take(name, triangles)
+        for index, placement in enumerate(self.scene.placements):
+            name, _, transform, root, scripts, windows = placement
+            if not scripts or not present(windows, at):
+                continue
+            overrides = pose(self.scene, placement, at)
+            if not overrides and index in self._rest:
+                triangles = self._rest[index]
+            else:
+                parts = [node_triangles(node, world) for node, world, _ in frames(root, transform, overrides)]
+                parts = [part for part in parts if len(part)]
+                triangles = np.concatenate(parts) if parts else np.zeros((0, 3, 3))
+                if not overrides:
+                    self._rest[index] = triangles
+            if len(triangles):
+                take(name, triangles)
+        if not found:
+            return np.zeros((0, 3, 3)), np.array([], dtype=object)
+        return np.concatenate(found), np.array(names, dtype=object)
+
+    def cover(self):
+        scene = self.scene
+        obstacle_set = scene.level.get("obstacleSet")
+        if obstacle_set != MODKIT_OBSTACLE_SET:
+            self.add("cover", NOTE, None, "the obstacles",
+                     f"not checked: a stock-game build (obstacle set {obstacle_set or 'default'!r}), where the game draws "
+                     f"its own obstacles")
+            return
+        entries = []
+        for row in scene.beat_data:
+            cue = float(row["time"])
+            z = cue * WORLD_SPEED + .5
+            for obstacle in (*row.get("obstacles", ()), *row.get("dynamicObstacles", ())):
+                entries.append((cue, z, obstacle, Scene.collider_boxes(obstacle, z)))
+        late = bare = 0
+        for cue, z, obstacle, boxes in entries:
+            subject = f"{obstacle['type']} {obstacle_label(obstacle)}".replace("  ", " ").strip() + f" at {cue:.2f}s"
+            rays = face_rays(boxes)
+            near = z - COLLIDER_HALF_DEPTH
+            z0, z1 = near - COVER_FRONT, near + COVER_INSIDE
+            lo = np.array([rays[:, 0].min() - .01, rays[:, 1].min() - .01, z0])
+            hi = np.array([rays[:, 0].max() + .01, rays[:, 1].max() + .01, z1])
+            shares, over = {}, defaultdict(int)
+            for lead in (0.0, *COVER_LEAD):
+                triangles, names = self._scenery(cue - lead, lo, hi)
+                hit = ray_hits(rays, z0, z1, triangles)
+                shares[lead] = float((hit >= 0).mean())
+                if lead == 0.0:
+                    for name in names[hit[hit >= 0]]:
+                        over[name] += 1
+            who = ", ".join(f"{name} ({count * 100 / len(rays):.0f}%)"
+                            for name, count in sorted(over.items(), key=lambda item: -item[1])[:3])
+            top = max(over, key=over.get) if over else ""
+            before = ", ".join(f"{shares[lead] * 100:.0f}% {lead:g} s before" for lead in COVER_LEAD)
+            if shares[0.0] < COVER_SHARE:
+                bare += 1
+                self.add("bare", MUST_FIX, cue, subject,
+                         f"{shares[0.0] * 100:.0f}% of its near face below {COVER_TOP:g} m has scenery over it at contact "
+                         f"({before}); " + (f"over it: {who}" if who else "nothing stands over it") +
+                         ". The collider is invisible in a mod-kit build: put the prop over it", other=top,
+                         covered=round(shares[0.0], 3))
+            elif shares[COVER_LEAD[0]] < COVER_SHARE:
+                late += 1
+                self.add("late", WARN, cue, subject,
+                         f"covered {shares[0.0] * 100:.0f}% at contact but {before}: the player cannot see it coming. "
+                         f"Over it at contact: {who}. Have the prop over it two beats before", other=top,
+                         covered=round(shares[0.0], 3), before=round(shares[COVER_LEAD[0]], 3))
+            self._oversize(cue, z, obstacle, boxes, entries, subject)
+        self.add("cover", NOTE, None, "the obstacles",
+                 f"{len(entries)} obstacles: {len(entries) - bare - late} covered at contact and {COVER_LEAD[0]:g} s "
+                 f"before, {late} covered late, {bare} bare")
+
+    def _oversize(self, cue, z, obstacle, boxes, entries, subject):
+        """A note when scenery stands more than OVERSIZE outside the collider on the side the player passes."""
+        near, far = z - COLLIDER_HALF_DEPTH, z + COLLIDER_HALF_DEPTH
+        regions = []                    # (lo, hi, how far a point is outside the collider)
+        if obstacle["type"] == "Sidestep":
+            (x0, _, _), (x1, _, _) = boxes[0]
+            centre = (x0 + x1) / 2
+            if centre <= 1e-6:          # the player passes on the right
+                regions.append(((x1 + OVERSIZE, .05, near - OVERSIZE_FRONT), (x1 + OVERSIZE_REACH, OVERSIZE_HEAD, far),
+                                lambda p, x1=x1: p[:, 0] - x1))
+            if centre >= -1e-6:
+                regions.append(((x0 - OVERSIZE_REACH, .05, near - OVERSIZE_FRONT), (x0 - OVERSIZE, OVERSIZE_HEAD, far),
+                                lambda p, x0=x0: x0 - p[:, 0]))
+        else:
+            low = boxes[0][0][1]
+            inner = min(b[1][0] for b in boxes if b[0][0] > 0)          # the right post's inner face
+            regions.append(((-inner + OVERSIZE, .05, near - OVERSIZE_FRONT),
+                            (inner - OVERSIZE, min(low - OVERSIZE, OVERSIZE_HEAD), far),
+                            lambda p, inner=inner, low=low: np.minimum(np.minimum(p[:, 0] + inner, inner - p[:, 0]),
+                                                                       low - p[:, 1])))
+        others = [box for c, zz, o, bs in entries if abs(zz - z) < 3.0 for box in bs]
+        worst = {}
+        for lo, hi, outside in regions:
+            lo, hi = np.array(lo, float), np.array(hi, float)
+            if np.any(hi <= lo):
+                continue
+            triangles, names = self._scenery(cue, lo, hi)
+            if not len(triangles):
+                continue
+            middles = (triangles + np.roll(triangles, -1, axis=1)) / 2
+            points = np.concatenate([triangles, middles, triangles.mean(axis=1, keepdims=True)], axis=1)   # (t, 7, 3)
+            owner = np.repeat(names, 7)
+            points = points.reshape(-1, 3)
+            inside = np.all(points >= lo, axis=1) & np.all(points <= hi, axis=1)
+            for b_lo, b_hi in others:           # a neighbouring obstacle's own prop is not this one's
+                inside &= ~(np.all(points >= np.array(b_lo) - OVERSIZE, axis=1) & np.all(points <= np.array(b_hi) + OVERSIZE, axis=1))
+            if not inside.any():
+                continue
+            amounts = outside(points[inside])
+            for name, amount in zip(owner[inside], amounts):
+                worst[name] = max(worst.get(name, 0.0), float(amount))
+        if worst:
+            listing = ", ".join(f"{name} ({amount * 100:.0f} cm)" for name, amount in sorted(worst.items(), key=lambda i: -i[1])[:3])
+            self.add("oversize", NOTE, cue, subject,
+                     f"scenery stands up to {max(worst.values()) * 100:.0f} cm outside the collider below {OVERSIZE_HEAD:g} m "
+                     f"where the player passes: {listing}. The player dodges further than the collider asks",
+                     other=max(worst, key=worst.get), outside=round(max(worst.values()), 3))
+
     def run(self, only=CHECKS):
         for check in CHECKS:
             if check in only:
@@ -819,8 +1035,11 @@ def allowances(scene_name, track=None):
 LEGEND = """\
 Desktop estimate from the ZIP's own geometry. It has not been checked against a headset.
   MUST FIX  depth     a part that rides with the player reaches past the draw depth (about 47 m).
+            bare      (mod-kit builds: their obstacles are invisible) under 85% of an obstacle's near face below
+                      2.2 m has scenery over it at the moment of contact: the player meets a bare collider.
   WARN      rides     scenery passes through a part that keeps pace with the player: the player sees it cut through.
             ending    more than 3 s between the last thing that happens and the end of the level: set `ends`.
+            late      an obstacle covered at contact but under 85% covered 1 s before: it is not seen coming.
   note      depth     a moving part never inside the draw depth while it moves, a still prop (or part of one, or of
                       the ground) never inside it while it exists: probably never drawn.
             rides     a part rides with the player and nothing passes through it.
@@ -830,6 +1049,9 @@ Desktop estimate from the ZIP's own geometry. It has not been checked against a 
                       when the player dies against each obstacle. A report: whether the game draws its menu over
                       scenery is not known yet.
             ending    how long the level runs on after the last thing that happens.
+            oversize  scenery stands more than 12 cm outside an obstacle's collider below head height on the side
+                      the player passes: the player dodges further than the collider asks.
+            cover     how many obstacles were looked at; a stock-game build is not (the game draws its obstacles).
   allowed   a finding the level's code allows on purpose (checks_allow in its Level), with its reason.
 A level passes when it has no MUST FIX line and every WARN has been looked at."""
 
@@ -842,7 +1064,7 @@ def describe(package, findings, track, menu_shares=None):
              f"{counts[MUST_FIX]} must fix, {counts[WARN]} warn, {counts[NOTE]} notes, {counts[ALLOWED]} allowed"]
     order = {MUST_FIX: 0, WARN: 1, ALLOWED: 2, NOTE: 3}
     shown = defaultdict(int)
-    for item in sorted(findings, key=lambda f: (order[f.verdict], CHECKS.index(f.check),
+    for item in sorted(findings, key=lambda f: (order[f.verdict], ORDER.index(f.check),
                                                  f.at if f.at is not None else -1, f.subject)):
         if item.check == "menu":
             continue

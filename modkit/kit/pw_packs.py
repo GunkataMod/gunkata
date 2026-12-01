@@ -266,7 +266,11 @@ def apply(bf, packs):
     """add everything `packs` hold to the opened bundle. -> ledger = [(pack id, what, first pathID, last pathID)]:
     every object this call adds is in exactly one entry."""
     packs = PK.check_together(packs); f = bf.files[SA1]; ledger = []; names = {}
-    for p, s in set_order(packs):                                 # object names: no two packs may write the same prefab name
+    see_through = sorted({p.id for p in packs for x in p.prop_materials if x['kind'] in K.TRANSLUCENT})
+    if see_through and not K.translucent_supported():
+        raise PK.PackError('unsupported', 'the build %s has no see-through prop materials (kinds "glass" and "additive", '
+                           'Quest 1.6.0.2 only); the packs %s ask for them' % (K.P.id, ', '.join(see_through)))
+    for p, s in set_order(packs):                               # object names: no two packs may write the same prefab name
         for n in [e['prefab_name'] for e in s['enemies']] + [e['ragdoll_name'] for e in s['enemies'] if 'ragdoll_name' in e]:
             if names.setdefault(n, p.id) != p.id:
                 raise PK.PackError('pack_conflict', 'the packs %s and %s both name a prefab "%s"' % (names[n], p.id, n))
@@ -372,11 +376,15 @@ def apply_group(bf, packs, added, ledger):
                 print('  death %s: %d Detachable pieces, mesh %d, objects %d..%d' % (key, len(r['pieces']), r['mesh'], r['first'], r['last']))
     # ---- stage 3: prop materials
     for p in packs:
-        for kind in ('Flat', 'Paint'):
-            cols = [(x['name'], tuple(x['colour'])) for x in p.prop_materials if x['kind'] == kind]
+        for kind in PK.PROP_KIND_ORDER:
+            cols = [(x['name'], tuple(x['colour'])) + ((x.get('opacity'),) if kind in K.TRANSLUCENT else ())
+                    for x in p.prop_materials if x['kind'] == kind]
             if cols:
                 first = max(f.objects) + 1
-                (K.add_flat_materials if kind == 'Flat' else K.add_paint_materials)(bf, cols, None)
+                if kind in K.TRANSLUCENT:
+                    K.add_translucent_materials(bf, kind, cols)
+                else:
+                    (K.add_flat_materials if kind == 'Flat' else K.add_paint_materials)(bf, cols, None)
                 ledger.append((p.id, 'prop materials %s' % kind, first, max(f.objects)))
 
 

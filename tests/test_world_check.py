@@ -20,7 +20,7 @@ def placed(node, x=0.0, y=0.0, z=0.0, windows=((-math.inf, math.inf),)):
 
 
 class FakeScene:
-    def __init__(self, placements, events=(), duration=60.0, rows=(), colors=()):
+    def __init__(self, placements, events=(), duration=60.0, rows=(), colors=(), obstacle_set=None):
         self.placements = list(placements)
         self.events = dict(events)
         self.duration = duration
@@ -29,6 +29,8 @@ class FakeScene:
         self.beat_data = list(rows)
         self.colors = list(colors)
         self.level = {"songLength": duration}
+        if obstacle_set:
+            self.level["obstacleSet"] = obstacle_set
 
 
 def checker(scene):
@@ -124,6 +126,80 @@ class WorldCheckTests(unittest.TestCase):
             (finding,) = world.findings
             self.assertEqual(finding.verdict, verdict)
             self.assertAlmostEqual(finding.data["dead_air"], duration - 50.0)
+
+
+    # ---- what stands over each obstacle (mod-kit builds: the game's obstacles are invisible)
+    CUE = 10.0                                      # the obstacle's centre is at z = 10 x 3 + 0.5
+
+    def cover(self, placements, rows, events=(), obstacle_set="Hidden"):
+        world = checker(FakeScene(placements, events, rows=rows, obstacle_set=obstacle_set))
+        world.cover()
+        return world.findings
+
+    def pillar_row(self):
+        return [{"time": self.CUE, "targets": [], "obstacles": [{"type": "Sidestep", "placement": "Right"}]}]
+
+    def pillar_shell(self, name="Shell", x=.375, wide=.75):
+        node = Node(name)
+        node.shape(BODY).box((0, 2.0, 0), (wide, 4.0, .75))
+        return placed(node, x=x, z=self.CUE * 3.0 + .5)
+
+    def verdicts(self, findings):
+        return sorted((f.check, f.verdict) for f in findings)
+
+    def test_an_obstacle_with_its_shell_over_it_is_covered(self):
+        self.assertEqual(self.verdicts(self.cover([self.pillar_shell()], self.pillar_row())), [("cover", W.NOTE)])
+        # A bar and its posts, each exactly the collider's size.
+        bar = Node("BarShell")
+        bar.shape(BODY).box((0, 1.375 + .375, 0), (4.0, .75, .75))
+        for x in (-1.625, 1.625):
+            bar.shape(BODY).box((x, 1.0, 0), (.75, 2.0, .75))
+        rows = [{"time": self.CUE, "targets": [], "obstacles": [{"type": "LimboShort"}]}]
+        self.assertEqual(self.verdicts(self.cover([placed(bar, z=self.CUE * 3.0 + .5)], rows)), [("cover", W.NOTE)])
+
+    def test_a_see_through_pane_over_an_obstacle_is_cover(self):
+        # The player sees a pane of glass or of added light: it marks the obstacle as well as a solid shell does.
+        for material in ("(DoNotEdit)LiveMat_Glass_LaserWall", "(DoNotEdit)LiveMat_Additive_LaserGlow"):
+            node = Node("ShellPane")
+            node.shape(material).box((0, 2.0, 0), (.75, 4.0, .75))
+            pane = placed(node, x=.375, z=self.CUE * 3.0 + .5)
+            self.assertEqual(self.verdicts(self.cover([pane], self.pillar_row())), [("cover", W.NOTE)], material)
+
+    def test_an_obstacle_with_nothing_over_it_is_bare(self):
+        for placements in ([], [self.pillar_shell(x=1.4)]):          # nothing at all, or a prop beside the collider
+            findings = self.cover(placements, self.pillar_row())
+            (bare,) = [f for f in findings if f.check == "bare"]
+            self.assertEqual(bare.verdict, W.MUST_FIX)
+            self.assertAlmostEqual(bare.at, self.CUE)
+            self.assertEqual(bare.data["covered"], 0.0)
+        # The level's code can allow it, by the obstacle or by the part over it.
+        world = checker(FakeScene([], rows=self.pillar_row(), obstacle_set="Hidden"))
+        world.allow = (("bare", "Sidestep Right at 10.00s", "a test"),)
+        world.cover()
+        self.assertEqual([f.verdict for f in world.findings if f.check == "bare"], [W.ALLOWED])
+
+    def test_a_prop_that_arrives_just_before_contact_is_late(self):
+        root = Node("Drop")
+        body = root.child("DropBody", at=(0, 30, 0))                  # rests 30 m up
+        body.shape(BODY).box((0, 2.0, 0), (.75, 4.0, .75))
+        body.tween("DropFalls", [("T", (0, 30, 0), (0, 0, 0), .2)])
+        prop_ = placed(root, x=.375, z=self.CUE * 3.0 + .5)
+        for fired, verdicts in ((self.CUE - .4, [("cover", W.NOTE), ("late", W.WARN)]),
+                                (self.CUE - 2.0, [("cover", W.NOTE)]),
+                                (self.CUE + .5, [("bare", W.MUST_FIX), ("cover", W.NOTE)])):
+            self.assertEqual(self.verdicts(self.cover([prop_], self.pillar_row(), {"DropFalls": [fired]})), verdicts, fired)
+
+    def test_a_prop_wider_than_its_collider_on_the_open_side_is_a_note(self):
+        # The pillar stands right of centre: the player passes on its left. Round limbs within 12 cm are fine.
+        for wide, x, noted in ((.95, .375, False), (1.4, .375 - .325, True), (1.4, .375 + .325, False)):
+            findings = self.cover([self.pillar_shell(wide=wide, x=x)], self.pillar_row())
+            self.assertEqual(any(f.check == "oversize" for f in findings), noted, (wide, x))
+            self.assertFalse([f for f in findings if f.verdict in (W.MUST_FIX, W.WARN)], (wide, x))
+
+    def test_a_stock_build_is_not_checked_for_cover(self):
+        (finding,) = self.cover([], self.pillar_row(), obstacle_set="Rocks")
+        self.assertEqual((finding.check, finding.verdict), ("cover", W.NOTE))
+        self.assertIn("stock", finding.text)
 
 
 if __name__ == "__main__":

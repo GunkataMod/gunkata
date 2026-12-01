@@ -414,6 +414,53 @@ class Reader(unittest.TestCase):
             manifest['provides']['prop_materials'] = ['(DoNotEdit)LiveMat_Paint_Gunmetal']
         self.refused('reserved', *self.changed(prop), contains='Gunmetal')
 
+    # ---- see-through prop materials (kit 0.10, feature prop-materials/2)
+    def see_through(self, manifest, files):
+        manifest['requires']['features'] = ['enemy-set/1', 'prop-materials/2']
+        manifest['prop_materials'] = [{'kind': 'glass', 'name': 'Wall', 'colour': [1.0, 0.1, 0.05], 'opacity': 0.45},
+                                      {'kind': 'additive', 'name': 'Wall', 'colour': [0.8, 0.05, 0.02]}]
+        manifest['provides']['prop_materials'] = ['(DoNotEdit)LiveMat_Additive_Wall', '(DoNotEdit)LiveMat_Glass_Wall']
+
+    def test_glass_and_additive_materials_load_with_their_feature(self):
+        pack = self.load(self.write(*self.changed(self.see_through)))
+        self.assertEqual(pack.provides['prop_materials'], ['(DoNotEdit)LiveMat_Additive_Wall', '(DoNotEdit)LiveMat_Glass_Wall'])
+        glass, additive = pack.prop_materials
+        self.assertEqual((glass['kind'], glass['opacity'], glass['material']), ('Glass', 0.45, '(DoNotEdit)LiveMat_Glass_Wall'))
+        self.assertEqual((additive['kind'], 'opacity' in additive), ('Additive', False))
+        self.assertEqual(PK.PROP_KIND_ORDER, ('Flat', 'Paint', 'Glass', 'Additive'),
+                         'the order packs write their prop materials in: a new kind goes last, so older builds keep their bytes')
+
+    def test_a_see_through_material_needs_its_feature_and_glass_its_opacity(self):
+        def no_feature(manifest, files):
+            self.see_through(manifest, files); manifest['requires']['features'] = ['enemy-set/1', 'prop-materials/1']
+        self.refused('bad_choice', *self.changed(no_feature), contains='prop-materials/2')
+
+        def no_opacity(manifest, files):
+            self.see_through(manifest, files); del manifest['prop_materials'][0]['opacity']
+        self.refused('missing_key', *self.changed(no_opacity), contains='opacity')
+        for value in (0.0, 1.0, 0.99, '0.5'):
+            def bad_opacity(manifest, files, value=value):
+                self.see_through(manifest, files); manifest['prop_materials'][0]['opacity'] = value
+            with self.subTest(opacity=value):
+                manifest, files = self.changed(bad_opacity)
+                with self.assertRaises(PK.PackError):
+                    self.load(self.write(manifest, files))
+
+        def opacity_elsewhere(manifest, files):
+            self.see_through(manifest, files); manifest['prop_materials'][1]['opacity'] = 0.5
+        self.refused('unknown_key', *self.changed(opacity_elsewhere), contains='opacity')
+
+    def test_an_older_kit_refuses_a_see_through_material(self):
+        manifest, files = self.changed(self.see_through)
+        old = dict(PK.__dict__)
+        try:
+            PK.FEATURES = ('enemy-set/1', 'prop-materials/1')         # kit 0.9's list
+            with self.assertRaises(PK.PackError) as caught:
+                self.load(self.write(manifest, files))
+            self.assertEqual(caught.exception.code, 'unsupported')
+        finally:
+            PK.FEATURES = old['FEATURES']
+
     def test_names_must_match_their_patterns(self):
         for path, value in ((('id',), 'Has Spaces'), (('id',), '../x'), (('version',), '1.0'), (('version',), 'v1.0.0'),
                             (('enemy_sets', 0, 'name'), 'cubes'), (('enemy_sets', 0, 'name'), 'Cu bes'),
@@ -579,6 +626,19 @@ class BuiltIn(unittest.TestCase):
         self.assertEqual([(e['slot'], e['base']) for e in pack.sets[0]['enemies']], [('Normal', 'henchman_1sh')])
         self.assertEqual([p.id for p in PK.check_together([pack] + cli.load_packs(None))], ['gunkata.marines', 'gunkata.programs', 'example.sentinels'],
                          "the kit's own packs are applied first, then the others by id")
+
+    def test_see_through_sources_are_described_for_quest_only(self):
+        import platforms
+        quest, steam = platforms.load('quest-1.6.0.2'), platforms.load('steam-windows-1.6.0.3')
+        found = quest.layout('see_through_materials')
+        self.assertEqual({kind: (found[kind]['material'], found[kind]['material_name'], found[kind]['shader'], found[kind]['shader_name'])
+                          for kind in ('Glass', 'Additive')},
+                         {'Glass': (89, 'OvershieldGunDisplay', 923, 'Unlit/TransparentColor'),
+                          'Additive': (6, 'WFX_M_StretchPalet', 925, 'WFX/Additive Alpha8')})
+        self.assertNotIn('see_through_materials', steam.doc['layouts'],
+                         'not confirmed from a Steam copy: a pack that asks for a see-through material is refused there')
+        with open(os.path.join(HERE, 'kit', 'pw_packs.py'), encoding='utf-8') as file:
+            self.assertIn('translucent_supported()', file.read(), 'apply() refuses see-through kinds where they are not described')
 
     def test_the_reader_runs_no_code_and_needs_no_game_library(self):
         with open(os.path.join(HERE, 'kit', 'packs.py'), encoding='utf-8') as file:

@@ -509,21 +509,76 @@ def pack_sheet(path, output=None, size=360, glow=(110, 245, 235)):
     return page, notes
 
 
-def _draw(model, yaw, size, zoom, glow, background=(40, 42, 50)):
-    """One z-buffered, flat-shaded tile of a model seen from the front, turned `yaw` degrees."""
+HEADSET_CAPTION = ('Headset-style desk approximation: dim tinted silhouettes, only glow parts bright. '
+                   'Top: near. Bottom: at fighting distance, actual size.')
+HEADSET_BODY = .5               # how bright a body's tint is against the plain preview's
+HEADSET_SHADE = (.9, .1)        # almost no light on the facets: a silhouette
+HEADSET_BACKGROUND = (104, 106, 112)
+FAR_HEIGHT = 40                 # pixels: an enemy at fighting distance in the headset
+
+
+def headset_paint(name, glow, lit, facing):
+    """RGB of a facet in the headset-style sheet: glow parts exactly their colour (a black glow is true black),
+    bodies a dim, nearly flat tint."""
+    if lit:
+        return np.array(colour_of(name, glow), float)
+    shade = HEADSET_SHADE[0] + HEADSET_SHADE[1] * min(1.0, max(0.0, float(facing)))
+    return np.array(headset_tint(colour_of(name, glow)), float) * HEADSET_BODY * shade
+
+
+def headset_sheet(path, output=None, size=360, glow=(110, 245, 235), background=HEADSET_BACKGROUND):
+    """Every enemy of a pack as the headset shows it, for judging readability. -> (PIL image, [notes])
+
+    One column per enemy. Top row: the enemy near, from the front. Bottom row: the same enemy at fighting
+    distance, FAR_HEIGHT pixels tall at actual size, drawn without smoothing: what survives there (outline, dark
+    gaps between parts, glow) is what a player reads. A desk approximation made by eye, not the game's shader."""
+    from PIL import Image, ImageDraw
+    pack = load_pack(path)
+    register_pack(pack)
+    rows = [(group, enemy) for group in pack.sets for enemy in group['enemies']]
+    types = {slot: kind for kind, slot in SLOT_OF_TYPE.items()}
+    far = FAR_HEIGHT + 24
+    strip = 40
+    page = Image.new('RGB', (max(1, len(rows)) * size, size + far + strip), tuple(background))
+    draw = ImageDraw.Draw(page)
+    draw.text((6, page.height - strip + 4), HEADSET_CAPTION[:HEADSET_CAPTION.index(' Top')], fill=(235, 238, 244))
+    draw.text((6, page.height - strip + 20), HEADSET_CAPTION[HEADSET_CAPTION.index('Top'):], fill=(235, 238, 244))
+    paint = lambda name, lit, facing: headset_paint(name, glow, lit, facing)
+    notes = []
+    for column, (group, enemy) in enumerate(rows):
+        model = enemy_model(group['name'], types[enemy['slot']])
+        high = max(float(triangles[..., 1].max()) for triangles, _, _ in model)
+        wide = max(float(np.abs(triangles[..., (0, 2)]).max()) for triangles, _, _ in model)
+        zoom = (size - 40) / max(high, 2 * wide, 2.2)
+        near = _draw(model, 0, size, zoom, glow, background=background, paint=paint)
+        page.paste(Image.fromarray(near), (column * size, 0))
+        small = _draw(model, 0, far, FAR_HEIGHT / max(high, 1e-6), glow, background=background, paint=paint, foot=4)
+        page.paste(Image.fromarray(small), (column * size + (size - far) // 2, size))
+        note = f"{group['name']} / {enemy['slot']}"
+        notes.append(note)
+        draw.text((column * size + 6, 4), note, fill=(235, 238, 244))
+    if output is not None:
+        page.save(output, 'PNG', optimize=True)
+    return page, notes
+
+
+def _draw(model, yaw, size, zoom, glow, background=(40, 42, 50), paint=None, foot=14):
+    """One z-buffered, flat-shaded tile of a model seen from the front, turned `yaw` degrees.
+
+    `paint(colour name, lit, facing 0..1)` -> RGB replaces the plain preview's colouring when given."""
     tile = np.zeros((size, size, 3), np.uint8)
     tile[:] = background
     depth = np.full((size, size), -np.inf)
     light = np.array((.45, .6, .66)) / np.linalg.norm((.45, .6, .66))
     view = _turn((0, yaw, 0))
     for triangles, colour, lit in model:
-        rgb = np.array(shown(colour, glow), float)
+        rgb = np.array(shown(colour, glow), float) if paint is None else None
         turned = triangles @ view.T
         normals = np.cross(turned[:, 1] - turned[:, 0], turned[:, 2] - turned[:, 0])
         normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
         for corners, normal in zip(turned, normals):
             xs = size / 2 - corners[:, 0] * zoom        # seen from in front
-            ys = size - 14 - corners[:, 1] * zoom
+            ys = size - foot - corners[:, 1] * zoom
             x0, x1 = int(max(0, xs.min())), int(min(size - 1, math.ceil(xs.max())))
             y0, y1 = int(max(0, ys.min())), int(min(size - 1, math.ceil(ys.max())))
             den = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
@@ -537,6 +592,9 @@ def _draw(model, yaw, size, zoom, glow, background=(40, 42, 50)):
             region = depth[y0:y1 + 1, x0:x1 + 1]
             inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4) & (z > region)
             region[inside] = z[inside]
+            if paint is not None:
+                tile[y0:y1 + 1, x0:x1 + 1][inside] = np.clip(paint(colour, lit, abs(float(normal @ light))), 0, 255)
+                continue
             shade = 1.0 if lit else body_shade(abs(float(normal @ light)))
             tile[y0:y1 + 1, x0:x1 + 1][inside] = np.clip(rgb * shade, 0, 255)
     return tile

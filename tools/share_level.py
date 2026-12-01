@@ -106,7 +106,7 @@ KIT_PROP_MATERIALS = {'Flat': ('Red', 'Gold', 'Blue', 'Bone'),
 # ---- asset packs (docs/packs.md): a level's own enemies and materials, as plain data
 META_NAME = 'gunkata.pw_meta'       # the entry of a built level that records the packs it needs
 PACKS_DIR = 'packs'                 # in a shared folder: packs/<id>/pack.json and the files it lists
-KIT_VERSION = '0.9.1'               # the mod kit whose reader checks the packs (modkit/gunkata_modkit.py)
+KIT_VERSION = '0.10.0'               # the mod kit whose reader checks the packs (modkit/gunkata_modkit.py)
 MAX_PACKS = 4                       # packs of its own that one level may bring
 MAX_PACKS_BYTES = 8 * 1024 * 1024   # all of them together
 PACK_ID = re.compile(r'[a-z0-9]+(?:[.-][a-z0-9]+)*')

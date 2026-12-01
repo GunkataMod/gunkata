@@ -95,91 +95,101 @@ def derezzed_chart(duration):
             c.foe(beat, side, 0, 'n', 'M', 'bs', dx=side * .6, dy=2.32,
                   dz=wing_z - (c.time(beat - c.pop_lead) * 3 + 12), perch=False)
 
+    # Identity: the light-cycle duel, a shooting level at speed. Each passage has one verb. The duel is
+    # pairs either side of the lane and call and response (a group on one side answered by the other);
+    # the speed is half-beat streams on the arpeggio and a near rush at the loudest bar. Footwork
+    # only where the drums are gone (a light-wall corridor), and the punches in three places that
+    # grow: four alternating guards on the kick, eight centred ones (backbeat, then every beat), and
+    # both hands against the carrier.
+
     # Beats 2-21. The riff alone. No one to shoot yet: a slalom on the riff's own
     # two-beat pulse, so the body is already moving when the level starts.
     c.section('Launch slalom', 0)
-    c.phrase(4, '|L . |R . |L . |R . - . |L . |R . ~ .')      # the last duck is a ribbon of light a skimmer lays across the lane
+    c.phrase(2, '|R . |L . |R . |L . |R . - . |L . |R . ~ . |R .')      # the last duck is a ribbon of light a skimmer lays across the lane
 
     # Beats 22-37. The filter closes and the drums are gone. The slalom goes on,
     # now with a squat closing each phrase.
     c.section('Filter slalom', 22)
-    c.phrase(22, '|R . |L . |R . _ .')
-    c.phrase(30, '|L . |R . |L . - .')
+    c.phrase(22, '|R . |L . |R . _ . |L . |R . |L . - .')
 
-    # Beats 38-53. One robot between leans, always on the side the lean carried
-    # you to, then on platforms overhead.
+    # Beats 38-53. Still no drums. The first shots, single and answered, the body still moving: a
+    # runner each side out of its pod as you lean round a pillar, a far one each side, then raised
+    # ones between leans and one up out of a squat.
     c.section('First shots', 38)
-    # Each robot is on the open side of the pillar still ahead. The third comes after the duck:
-    # a robot a beat before a bar stands behind its beam, and one at column 1 behind its post.
-    c.phrase(38, '|L n-2 |R n+2 |L . _ n-1')
+    c.phrase(38, '|L n-2 |R n+2 . nF+2^ . nF-2^ |R n+1^ |L n-1^ |R - . n+1^')     # a lean round a pillar into each, then up out of a squat
     pod(39, -2, runner=True)                       # the first two enemies of the level step out of pods of light,
     pod(41, 2, runner=True, slant=(.4, .5))        # one each side, eleven metres out
-    c.phrase(46, '|R n+1^ |L n-1^ |R . - n+1^')
 
-    # Beats 54-65. The build: a lean every two beats, then one on every beat for
-    # the last four, and nothing on the beat before the drop.
+    # Beats 54-65. The build: a lean every two beats, then a squat each, and the
+    # bar before the drop holds no one.
     c.section('Build', 54)
     c.phrase(54, '|L . |R . |L . |R . _ . - .')      # leans stay two beats apart: a lean takes that long to undo
 
-    # Beats 66-81. The drop lands on a guard for each hand. Light cycles pass with
-    # a rider beside each, then shots widening and rising; the mirror ends in a
-    # duck where the kick cuts out.
+    # Beats 66-81. The drop lands on a wall, two close in front of the derez wall as it falls and one over it; the light cycles pass with a
+    # rider beside each; pairs either side; then the duel proper: a group on the left climbing a
+    # row a step, answered by the same on the right.
     c.section('Arena riff', 66)
-    c.phrase(66, 's-&s+ . m-:rideBeat m+:rideBeat n-1^ n+1^ . _')
-    # Up out of the duck into a strike and a shot up on its side, both ways, one higher, and under again.
-    # Everyone is on a pad: the next duck bar's posts would hide column 1 on the floor.
-    c.phrase(74, 's- n-2^ s+ n+2^ n-1^^ . _ .')
+    c.phrase(66, 'nN-1&t0^&nN+1 . m-:rideBeat m+:rideBeat n-2^&n+2^ . n-1&n+1 . '
+                 't-2:rfs n-1^ n-2^^ . t+2:rfs n+1^ n+2^^ .')
 
-    # Beats 82-97. The kick comes back on a guard for each hand, then a look up and right.
-    # Sweep out and up, two strikes, and the shots step out on the side of the
-    # last strike. Nothing while the kick is out at 98.
+    # Beats 82-97. The kick comes back: the same verb, a new figure. A stream of four on the half
+    # beat sweeping in from a pad on the left, a climb up the left answered on the right, the stream
+    # mirrored, and a near rush.
+    # Nothing while the kick is out at 98.
     c.section('Kata', 82)
-    # A lean opens each pair of strikes: round the pillar into the first guard, and the sweep before it
-    # is on that pillar's open side.
-    c.phrase(82, DOUBLE + ' . n+1^&n+1^^ n-1 n-2 n-2^ |R s-- s+ n+1 n+2 n+2^ |L s+ s- .')
+    c.phrase(82, 'n-2^ n-1:rss n0:rss t+1:rfs . . . .', step=.5)
+    c.phrase(86, 'n-1:bs n-2^ n+1 n+2^')  # one row up, not two (a causeway crosses overhead at 47.5 s); -1 pops in (the gallery)
+    c.phrase(90, 'n+2^ n+1:bs n0:rss t-1:rfs . . . .', step=.5)   # +1 pops in: the gallery hides any run-in from that side
+    c.phrase(94, 'nN-1:bs nN+1:bs tN0 .')            # and a first near rush to close it: two pop in close, a Tough runs in
 
-    # Beats 102-109. The stutter: a strike, then a pair on one spot at half-beat pace and a
-    # Tough to finish, on each side. The first ship comes in to land far down the lane.
+    # Beats 102-109. The kick returns after the gunship: the first punches of the level, a guard for
+    # each hand in turn on the kick, the last a beat and a half after the one before, on the
+    # off-beat kick of the second bar. A rival cycle passes on the first. Then a bar to breathe.
     c.section('Stutter', 102)
-    c.phrase(102, 's+ . n+1 n+1 t+1 . s- . n-1 n-1 t-1 .', step=.5)
+    c.phrase(100, '|L |R')                                      # footwork alone while the kick is out (after the near Tough has passed)
+    c.phrase(102, 's- . . . s+ . . . s- . . s+', step=.5)
 
-    # Beats 110-125. The viaduct. Lean round a pillar into a guard, twice; shots up
-    # at the platforms either side of the landed ship; under the ship while the
-    # kick is out; and up into a guard for each hand as the kick returns for the
-    # loudest bars of the track. The same again for the second ship.
+    # Beats 110-125. The viaduct, the loudest bars yet. Pairs high on the pads either side of the
+    # landed ships, eight metres up so the hull hides no one, never on the beat the crew's beams
+    # strike and nobody while a ship lifts overhead; the ducks under the ships are the only dodges.
     c.section('Viaduct', 110)
-    c.phrase(110, '|R |L s- . . . ~ . ' + DOUBLE + ' . n0^&n0^^ . . . ~ .')
+    c.phrase(110, 'n-1^&n+1^ n0^^ . . n-2^^&n+2^^ . ~ . . . . . n-2^^&n+2^^ . ~ .')
     crew(113, 0)       # on the wings of the first ship, a second and a half after it sets down
     crew(121, 1)       # and of the second
 
-    # Beats 126-137. Peak, straight out from under the second ship: a strike and two shots that step
-    # out and up on its side at half-beat pace, both ways; a Tough on the last kick, then a heavy
-    # on the one kick left in the gap.
+    # Beats 126-137. Pursuit peak, straight out from under the second ship on the loudest bar of the
+    # track: a fan stepping out to the left at half-beat pace, then the near rush, Toughs sprinting in
+    # close from either side on every beat once the ship is clear overhead; then a heavy on the one
+    # kick left in the gap.
     c.section('Pursuit peak', 126)
-    c.phrase(126, 's- n-1 n-2^ . s+ n+1 n+2^ . t0', step=.5)
+    c.phrase(126, 'n0 n-1 n-2^ . tN+1 . tN-1 . tN+1 . tN-1 .', step=.5)
     c.phrase(134, 'cN0:drop')
     pod(134, 0, dist='N', hover=4.4, slant=(0, 2.0))     # out of a pod that comes in down the road and stops overhead
 
-    # Beats 138-160. The kick returns on both hands, with cycles and riders after;
-    # then the escape lane, a lean round each pillar into a guard wide on its open side with two
-    # shots stepping out and up from it, three strikes, and a wall on the platforms for the last kick.
+    # Beats 138-160. The escape lane, the last loud run before the break: the level's punch block,
+    # eight centred guards, on the backbeat and then on every beat, while the cycles race past. No
+    # obstacle anywhere in it. Then two streams stepping out from the centre, right then left, and
+    # the wall on the lift.
     c.section('Escape lane', 138)
-    c.phrase(138, 's-&s+ . m-:rideBeat m+:rideBeat n-1 n+1 t-1 .')
-    c.phrase(146, '|R&s-- n-1 n-2^ . |L&s++ n+1 n+2^ . . . s- . s+ s- n-1^&n0^&n+1^')
+    c.phrase(138, '|EL s0 |ER s0 |EL s0 |ER s0 s0 s0 s0 s0')     # an outer pillar before each backbeat guard: lean, punch
+    c.phrase(152, 'n0 n+1 n+2^ n+2^^', step=.5)      # a beat and a half clear of the last guard, then out from the centre
+    c.phrase(156, 'n0 n-1 n-2^ n-2^^', step=.5)
+    c.phrase(160, 'n-1^&n0^&n+1^')                  # appears on the lift deck as it stops (arrivals['lift'])
 
-    # Beats 161-183. No drums: the breather. Far platforms and a heavy either
-    # side, two beats apart, then footwork alone into the finale, as at the start.
+    # Beats 161-183. No drums: the breather, and the light-wall corridor comes back. A far one and a
+    # heavy as the drums stop; then footwork, broken once by the second heavy with its four beats of
+    # air: three pillars on the same side, each further in, squeeze you away from them, and the same
+    # from the other side, then two leans into the finale. Every pillar while a heavy stands is on
+    # the other half of the lane from it, so it is never hidden.
     c.section('Relay break', 161)
-    c.phrase(162, 'nF-2^ c-1:drop nF+2^ . nF-1^ c+1:drop nF+1^ .', step=2)      # the last one on the open side of the first pillar
+    c.phrase(162, 'nF-2^ . c-1:drop . |ER . |FR . |R . c+1:drop . . . |EL . |FL . |L . |R |L')
     pod(164, -1, hover=4.4, slant=(-.5, .4))       # each heavy falls out of a pod the gunship and the barge leave behind
     pod(172, 1, hover=4.4, slant=(.5, .4))
-    c.phrase(168, '|L')       # one lean between the heavies: the second drops on the side it opens
-    c.phrase(177, '|L . |R . |L |R .')
 
     # Beats 184-206. The carrier arrives on the biggest hit of the track: both
     # hands, then cycles and riders either side. Each falling fin throws a guard
     # at you with one shot between; a heavy, the lane clear while the carrier
-    # breaks apart, and both hands again on the final hit.
+    # breaks apart, and both hands again on the final hit. The one passage that mixes all three.
     c.section('Carrier', 184)
     c.phrase(184, 's-&s+ . m+:rideBeat m-:rideBeat n-2^ n+2^ . |R s+ n+1 |L s- cN0:drop . . . '
                   '|L n+1^ n-1^ t0^^ _ . s-&s+')      # rising over the last duck bar, which would hide them on the floor
@@ -377,112 +387,113 @@ def genesis_chart(duration):
     c.rising(60, 'Sidestep', x=-.375)
     c.phrase(62, '|R . |L . _ .')
 
-    # The ballroom (bars 1-14 of the groove). The drop: a guard for each hand as a
-    # limousine comes through the wall behind them, then shots that follow the car
-    # across. Verse: left and right on the kick, the Tough always the answer.
+    # From the drop on, the hotel is the brawler's level (docs/patterns.md, "Choosing an identity"):
+    # the fight comes in blocks, one verb at a time. Punch sequences of guards ride the stomp (kick on
+    # 1 and 3, snare on 2 and 4; a whole beat apart, as half a beat is under the 0.28 s guards need),
+    # mostly centred, and build the way Shred's do. Between the brawls the shooting is pure: walls,
+    # pairs, doors answered across the corridor, a near rush, a burst of pop-ins. Dodging is
+    # rationed: the lobby's footwork, one lean-duck in close quarters, one slalom in the bar, the
+    # helicopter's lean, two pillars in the garage's climax. Palette: strike chains of 4 to 15
+    # (centre runs, a guard for each hand on the downbeats, one-hand doubles), a wall then both hands,
+    # Toughs popping in answered by strikes, walls and pairs. A passage changes verb on bar 4 of a
+    # musical phrase or in a rest, so each four-bar block of the chart is one thing.
+    # Signatures: the wall then both hands (m(0)), the stomp build (m(32)), the bar's brawl of doubles
+    # under the roof light (m(166)), the fill brawl (m(205)), Toughs answered by strikes (m(240)), and
+    # the garage's guards, pillars, heavy and stutter (from m(345.5)).
+
+    # The ballroom (bars 19-26). The drop: a wall as the limousine comes through the wall, then both
+    # hands and a centre guard on the snare (The Way Home), twice, the second answered at once, each
+    # with two beats of air after it. Then a shooting block: a step out and up, the lifts, a wall,
+    # Toughs, the heavy on beat 5 of its phrase.
     c.section('Ballroom verse', m(0))
-    # The heavy is on beat 5 of its phrase, where the built-in charts put one, with three beats of air after it.
-    # Each answer takes a strike on a snare: after the Tough, and into the heavy.
-    run(0, ('s-&s+ . . . t0 s+ n+1 n+2', 'n+2^ . s+ s- n-1 n-2 n-2^ .', '. . . . n+1^ . . _',
-            'n-2 . t+1 s+ cN0 . . .'))
+    run(0, ('n-1&t0&n+1 . . . s-&s+ s0 . .', 'n-2^&t0&n+2^ . s-&s+ s0 . . n+1 n+2^',
+            '. . . . n-1&t0&n+1 . . .', 't-1:rfs . t+1:rfs . cN0 . . .'))
+    c.phrase(m(22), 'n+1^ n0^')
 
     lift(m(16), 1)
     lift(m(18), -1, 't')
 
-    # Chorus: sweep out and up into four strikes, a whole bar of kick and snare, mirrored; the bass
-    # push and two strikes on its last snare and kick; then a wall on the one kick of the two-bar
-    # break, and nothing.
+    # Chorus: the van's two shooters on the left, then the stomp build: a guard on the half-time
+    # snare, then on 1 and 3, then every beat, then hands alternating. Two beats of air, a step out
+    # and up, the rope wall on the one kick of the two-bar break, and nothing.
     c.section('Ballroom chorus', m(32))
-    sweep = 'n-1 n-2 n-2^ . s+ s- s+ s-'
-    run(32, (sweep, (sweep, 1, True),
-             ('n-1 . . n+1 . n-2 . n+2 t0 . s- . s+ . . .', .5, False), 'n-1^&n0^&n+1^ . . . . . . .'))
+    run(32, ('n-2 n-1 s0 . s0 . s0 .', 's0 . s0 . s0 s0 s0 s0', 's- s+ s- s+ . . n+1^ n+2^',
+             'n-1^&n0^&n+1^ . . . . . . .'))
 
-    # Close quarters (bars 17-24): an enemy on the open side of each pillar, then a heavy with air. Most
-    # are at arm's length beside the pillar. Four step out of guest-room doors further down the corridor,
-    # on alternate sides: the lean still brings the gun onto them.
+    # Close quarters (bars 35-42). The corridor's walls are 4.7 m out and its ceiling 4.4 m up, so
+    # everyone is on the floor in columns 0 and 1. Call and response: two on one side, a guest-room
+    # door flung open on the other and one more beside it, and so on across. Then the level's one
+    # lean-duck, each door and the near one on the open side of its pillar, a near one straight after
+    # the duck, and the breach heavy with its air.
     c.section('Close quarters', m(64))
-    run(64, ('nN+1&|L . nN-1&|R . |L . nN-1&|R .', '|R . nN+1&|L . nN-1&|R . |L .',
-             'nN+1&|L . |R . . . _ .', HEAVY_BREATH))
+    run(64, ('n-1 tN-1 n0 . . . nN+1 .', '. . tN-1:rss . n+1:brss . |L .', 'nN-1&|R . |R . |L . _ nN+1',
+             HEAVY_BREATH))
     door(m(68), 1)
     door(m(72), -1)
     door(m(78), 1)
     door(m(82), -1, 6.0)      # the nearer door: the far one is beyond the duck bar
 
-    # Fists (bars 25-32): a shot on each kick and a strike on each snare; dotted
-    # triples through the kick fill; a slalom of guards; then a wall.
+    # Fists (bars 43-50), the loudest groove. Three bars of shooting: a pair, a Tough, a near rush of
+    # Toughs on every beat, a wall. Then the brawl: both hands, the side-blast Tough, and centre runs
+    # with a guard for each hand on the third beat. Three beats of air, and the skylight wall.
     c.section('Fists', m(96))
-    # The snare comes and goes in these bars, so each bar is written to its own drums:
-    # a shot on a kick, a strike only where the snare actually is, a lean where it is not.
-    # The two leans are on kicks with no snare. A guard is wide on the open side of the second pillar,
-    # so the lean carries the strike (one beside the first would run through the second). The last
-    # bar's third beat is a kick too.
-    run(96, ('n-1 s- n-1 . |R . n-1 s+', 't-1 s- n-1 n-1 |R . |L&s++ .', 't-1 s- t+1 s+ n+1 . n-1 s-',
-             't+1 s+ t-1 s- n0 s+ s- .'))
+    run(96, ('n-1&n+1 . t0 . tN-1 tN+1 tN-1 tN+1', 'n-1&t0&n+1 tN0 . . s-&s+ . . .',
+             't-1 . . s0 s0 s0 s-&s+ .', 's0 s0 s-&s+ s0 . . . .'))
     # The wall that closes Fists comes down through a roof light just inside the bar, seen from the corridor.
     skylight(m(127), 'n-1:drop&n0:drop&n+1:drop')
 
-    # The bar (bars 33-46). The band thins out: the mezzanine, footwork alone, a
-    # stair up and back, heavies one at a time; then the full groove returns and
-    # strikes hand off to shots on each side.
+    # The bar (bars 51-66). The band thins out: far perches, then the level's slalom (footwork only),
+    # heavies out of the lifts with air, three through the roof light as the groove returns. Then the
+    # drop's figure comes back escalated: the drop through the roof is the wall, and the brawl is a
+    # guard for each hand on every downbeat with centre guards between. Bars 64-66 stay empty for
+    # the shelf and the chandelier.
     c.section('Bar', m(128))
-    run(128, ('nF-2^ . nF+2^ . tF+1^ . . .', SLALOM,      # off centre, or the slalom's pillars hide it
-              'n-1^ n0^ n+1^ . n+1 n0 n-1 .', '. . . . . . . .',
-              '. . . . . . . .', 's- s+ n+1 n+2 n+2^ . |L .',
-              's+ s- n-1 n-2 n-2^ . s- .'))      # one more on the last kick before it drops out
-
-    # A heavy steps out of a lift on each side; then the roof light goes and three drop in as the groove returns.
+    # Out wide: the slalom's pillars stand in the middle of the lane ahead and would hide a perch behind them.
+    c.phrase(m(128), 'nF-2^ . nF+2^ . tF+1^ . nF-2^ . nF-1^&nF+1^ . t+2^ .')
+    c.phrase(m(140), '|L . |R . |L . - . |R . _ .')
     lift(m(152), -1, 'c')
     lift(m(156), 1, 'c')
     skylight(m(161), 'n-1:drop&n+1:drop')
     c.phrase(m(163), 't0:drop')
-    c.phrase(m(164), 'n-1 s- n+1 s+')      # the groove is back: a shot on each kick, a strike on each snare
+    c.phrase(m(166), 's-&s+ . s0 . s0 . s-&s+ s0 s0 s0 s-&s+ s0 s0 s0')
 
-    # The gallery (bars 49-72). The music runs in four-bar phrases that each end in
-    # a snare fill: shots for three bars, strikes on the fill, and the fill grows
-    # each time round like a drum solo.
+    # The gallery (bars 67-90). Snare fills every few bars. Four-bar blocks in turn: shooting (a burst
+    # of pop-ins shot as a stream, the same a row up, the skylight pair, a wall), the brawl on the fills
+    # (the fill's own syncopation, every beat, one-hand doubles, both hands), shooting (the fill, triples,
+    # the tank heavy, a skylight), Toughs popping in answered by strikes (Good News), then the
+    # helicopter boss as a shooting passage with its one lean.
     c.section('Gallery', m(192))
-
-    def fill(bar_start, hits):
-        """Strikes on a snare fill. `hits` are (beats into the bar, offsets of the guards)."""
-        for offset, sides in hits:
-            for side in sides:
-                c.shield(m(bar_start + offset), dx=side)
-
-    left, right, both = (-.5,), (.5,), (-.5, .5)
-    c.phrase(m(192), 'n-2 n-1 n0 . n+2 n+1 n0 .', step=.5)
-    # The third bar of each phrase is shot, strike, shot, strike into the fill: a strike on the snare
-    # that ends bar two as the pair drop in, another on the snare between them and the Tough.
-    c.phrase(m(196), 'n-2^ n-1^ n0^ s- . s+ t+1 .')
+    # Out from under the fallen chandelier, a burst of pop-ins shot as a stream; then the same a row up.
+    c.phrase(m(192), 'n-2:bs n-1:bs n0:bs n+1:bs . . . . n+2^ n+1^ n0^ n-1^ n-2 . t+1:walk .', step=.5)
     skylight(m(200))
-    fill(204, ((1.0, left), (1.75, right), (3.0, left)))
-    c.phrase(m(208), 'n+1 n+2 n0 . n-1 n-2 n0 .', step=.5)
-    c.phrase(m(212), 'n-2^ n-1^ n0^ s- . s+ t+1 .', mirror=True)
-    skylight(m(216))
-    fill(220, ((1.0, right), (1.75, left), (3.0, right)))
+    c.phrase(m(202), 'n-1:rbs&n0:rbs&n+1:rbs')
+    for beat in (205, 205.75, 207):      # the fill: the snare on 2, the dotted one, the snare on 4
+        c.shield(m(beat))
+    c.phrase(m(208), 's0 s0 s0 s0 s- s- s+ s+ s0 s0 s-&s+ .')
+    c.phrase(m(221), 'n-1&t0&n+1')     # the next fill is shot, after two beats of air
+    c.phrase(m(223), 'n-2^&n+2^')
     c.phrase(m(224), TRIPLES, step=.5)
     c.phrase(m(232), 'cN0 . . .')
-    fill(236, ((1.0, both), (2.25, right), (3.0, left)))
-    c.phrase(m(240), 'n-1 . n+1 . n-2 . n+2 . n-2^ . n+2^ . . . s- .', step=.5)
-    # On the open side of the pillar, and so are both guards: the lean round it is into the second.
-    c.phrase(m(248), 'n-1^ s- |R .')
-    fill(252, ((1.75, left), (3.0, right)))       # the kick is out; the snare is late
-    c.phrase(m(256), KATA)
-    c.phrase(m(264), 'n+2^ . |L .')
-    fill(268, ((1.0, both), (1.75, right), (3.0, left)))
-    # The last phrase: the riff, a heavy, a strike on each of the four kicks that
-    # build to the impact, and a shot straight up on the impact itself.
+    skylight(m(236))                    # four beats after the tank heavy
+    # Toughs pop in on the kicks and the strikes answer on the snare and the next kick, on the far side
+    # from the Tough just shot. The kick drops out after it: a far pair on the fill's note.
+    c.phrase(m(240), 't-1:bs . t+1:bs s- s+ . s- s+ t+1:bs s- t-1:bs .')
+    c.phrase(m(254), 'nF-1^:stE&nF+1^:stE')
     # The helicopter is the opponent from m(254) to the impact (gunkata/hotel_boss.py). It holds the
     # player's pace outside the left windows through the kata; its gun walks a burst along the glass
     # toward the player over m(264)-m(266), and the pillar that follows is on the left, so the lean is
     # away from the fire. It climbs over the roof during the fill, and the two Toughs of this phrase
     # come down its ropes through a roof light. A second burst while the heavy is finished, then it
-    # peels away and comes back through the glass on the impact.
+    # peels away and comes back through the glass on the impact: a strike on each of the four kicks
+    # that build to it, and a pair on the impact itself.
+    c.phrase(m(256), 'n-1 n-2 n-2^ . n+1 n+2 n+2^ .')
+    c.phrase(m(264), 'n+2^ . |L . . n-1&n+1 . .')
     c.phrase(m(272), 'n+1 n-1 n+2 n-2 . . . .')      # low ceiling here: everyone on the floor
     skylight(m(276), 't-1:drop&t+1:drop')
     c.phrase(m(280), 'cN0 . . . s0 s- s+ s0 n-1&n+1')
 
-    # The service corridors: the breather. The drums are down to single hits and
-    # each one is something close: a guard, a Tough at arm's length, both hands.
+    # The service corridors: the breather. The drums are down to single hits and each one is
+    # somebody close: a Tough at arm's length, a Tough out of a steel door, both hands on the last.
     c.section('Service corridors', m(288))
     # The helicopter has come through the glass on the impact and its crew get out: one under the side
     # hatch as it is flung open, one down off the cabin roof, one round the nose. The recording is silent
@@ -499,7 +510,7 @@ def genesis_chart(duration):
         c.foe(m(beat), col, 0, kind, 'M', seq, dx=x - col * 3, dz=z - (appears * 3 + 12))
         c.wreck.append((appears, x, z))
     # The two Toughs come out of steel doors in the corridor walls as they are flung open.
-    for seconds, token in ((194.18, 's0'), (198.53, -1), (202.38, 's0'), (206.74, 1), (210.59, 's-&s+')):
+    for seconds, token in ((194.18, 'tN0'), (198.53, -1), (202.38, 'tN0'), (206.74, 1), (210.59, 's-&s+')):
         beat = round(c.beat_at(seconds) * 2) / 2
         if isinstance(token, str):
             c.phrase(beat, token)
@@ -509,17 +520,19 @@ def genesis_chart(duration):
     c.duck(m(GENESIS_BLAST))
     c.shield(m(GENESIS_BLAST + 1.5), dx=.5)      # the clap that starts the garage's pattern, a bar early
 
-    # The garage. Claps on every beat: a shot and a strike in turn, then strikes
-    # into a look up and a roll. The glitched kick roll takes two strikes, the
-    # tempo breaks up on a heavy, and both hands meet the gate crash.
+    # The garage: the last brawl. The clap falls every two beats, half a beat late (345.5, 347.5 ...):
+    # a guard on each, hands in turn with a centre guard between. The glitched kick roll takes two
+    # strikes, the tempo breaks up on a heavy, five guards on the stutter, both hands on the gate crash.
     c.section('Garage', m(344))
-    # The clap falls every two beats, half a beat late (345.5, 347.5 ...): a strike on
-    # each clap and a shot on the note before it.
-    for index, token in enumerate(('n-1', 'n+1', 't0', 'n+1^', 'n-1^', 't0', 'n-1', 'n+1')):
-        c.phrase(m(344 + 2 * index), token)
-        c.shield(m(345.5 + 2 * index), dx=-.5 if index % 2 == 0 else .5)
+    c.phrase(m(344), 'n+1')
+    for index, dx in enumerate((-.5, 0, .5, 0, -.5, 0, .5, 0)):
+        c.shield(m(345.5 + 2 * index), dx=dx)
     c.shield(c.beat_at(224.23), dx=-.5)
     c.shield(c.beat_at(224.60), dx=.5)
+    # The loudest bars: a pillar each way on the glitched kicks (each on the half of the lane the last
+    # guard was not, or two seconds after it), the heavy where the tempo breaks, then the stutter.
+    c.phrase(c.beat_at(226.22), '|L')
+    c.phrase(c.beat_at(226.86), '|R')
     c.phrase(c.beat_at(227.255), 'cN0')
     # The stutter's own beats: five of its kicks, the first a second and a half after the heavy.
     for seconds, side in ((228.78, .5), (229.21, -.5), (230.18, .5), (230.58, 0), (231.16, -.5)):
@@ -604,6 +617,9 @@ EMPEROR_DRIFT = (
     (376, -.024), (408, -.030), (424, -.026), (440, -.037), (456, -.042), (488, -.055), (504, -.063),
     (520, -.067), (536, -.074), (552, -.073), (568, -.060), (576, -.044), (584, -.021), (592, -.020),
     (596, 0.0), (600, .025), (608, .040), (616, .050), (620, .075), (624, .085), (632, .100))
+# The drums stop on the final heavy (252.97 s) and the keep's exit beacon lights at 253.09 s; the recording
+# then runs on for seven seconds of tail. The level ends two seconds after the beacon.
+ENDS['emperor'] = 255.1
 
 
 def emperor_chart(duration, modkit=False):
@@ -650,158 +666,179 @@ def emperor_chart(duration, modkit=False):
         c.foe(beat, side, 0, kind, 'M', 'bs', dx=side * .4)
         c.bunkers.append((appears, side, side * 5.3, appears * 3.0 + 12.0))
 
-    def stop(number):
-        """The band stops dead on this bar: a strike on each of its two snare hits, then silence."""
-        c.shield(bar(number) + .5, dx=-.5)
-        c.shield(bar(number) + 2, dx=.5)
+    # Identity: a siege barrage, and the hardest-working level for the body. Gunfire comes in walls (three on
+    # one cue: lines, arcs, a Tough in the centre), rolling walls (three, then two half a beat later) and
+    # volleys (wall, single, wall, single); heavies stand alone with room; Toughs rush in at Near range.
+    # Between the volleys the barrage comes in: shell bars to duck with raised enemies to shoot on the way up
+    # (duck-shots), rampart pillars to lean round with the enemy on the open side (lean-shots). When the
+    # line is charged it is met hand to hand: short syncopated chains of alternating guards on the drums,
+    # each with its own hand pattern, and a guard for each hand where the band stops dead, on the missile,
+    # at the breach and on the boss. Each passage is one of these, or a deliberate pair: shooting with
+    # dodging. The breach and the gallop are the two passages that mix all three.
+    def double(beat):
+        """A guard for each hand at once: nothing to shoot within 0.7 s either side."""
+        c.shield(beat, dx=-.5)
+        c.shield(beat, dx=.5)
 
-    # Bars 1-8. Two knights, a Tough on the crash bar, one guard to learn the strike, three on the fill.
+    def chain(start, steps):
+        """A punch sequence: (beats after `start`, hand) pairs, hand -1, 0, 1 or 2 for both at once."""
+        for at, hand in steps:
+            if hand == 2:
+                double(start + at)
+            else:
+                c.shield(start + at, dx=.5 * hand)
+
+    # Bars 1-8. The first volleys: a knight, a wall, a single, a wall on the kick's return, a far heavy
+    # alone, and an arc on the fill into the verse.
     c.section('Ash field', 0)
-    c.phrase(6, 'n-1 . . . . . t+1 . . . . . . . s0 . . . nF0^')
-    c.phrase(bar(8), 's- s+ s- .')
+    c.phrase(bar(1, 4), 'n0 n-1&t0&n+1 . . . n-2 . . . . . . . n+2 . . .')
+    c.phrase(bar(4), 'n-1&t0&n+1 . . . . . . . cF0^ . . . . . . .')
+    c.phrase(bar(7), 'n-2 . n+2 .')
+    c.phrase(bar(8), 'n-2^&n0^^&n+2^ . . .')
 
-    # Bars 9-16. Verse: enemies on the kick, left and right, the Tough as the answer; a duck on the last.
+    # Bars 9-16. Verse: a left group answered by a right one, a wall, and again; then the first charge
+    # reaches the line, punch sequence one: alternating hands on the kick and snare, a guard for each hand
+    # on the downbeats. The verse closes on a duck.
     c.section('Trench verse', bar(9))
     # The Castle set's bars are stone that stands in the lane from far off, and a bar's beam is at eye
-    # height: nobody on the floor behind it can be seen for the last two and a half seconds. The
-    # knight before each duck in this chart is therefore on a perch, out at column 2 or at Near range.
-    # The verse's first knight steps out of a bunker on the left.
+    # height: nobody on the floor in the middle columns for the three seconds before one. The verse's first
+    # knight steps out of a bunker on the left.
     bunker(bar(9), -1)
-    # Each answer takes a strike on the snare, and the middle two phrases open on a lean into a guard
-    # wide on the open side: dodge and punch in one motion, then the shots step out on that side.
-    run(9, ('. . t+1 s+ n+1 . t-1 .', '|R&s-- . n-1 n-2^ . . t+1 .', '|L&s++ . n+1 n+2^ . s- t-1 .',
-            'n+2 . t-2 . n+1^ . . _'))
+    run(9, ('. . n+1&t+2 . t-2&n-1 . . .', 'n-1&t0&n+1 . . . n-2^ . n+2^ .'))
+    chain(bar(13), ((0, -1), (1, 1), (2, -1), (3, 1), (4, 2), (6, -1), (7, 1), (8, -1), (9, 2)))
+    c.phrase(bar(16, 3), '_')
 
-    # Bars 17-24. Chorus: the riff phrase, answered by a sweep into two strikes and a duck; then both mirrored.
+    # Bars 17-24. Chorus, the barrage: a rolling wall of five (three, then two half a beat later), then the
+    # shells come in: a raised pair, then three ducks with nobody to shoot. Then mirrored, the ducks a beat
+    # apart. A bar's beam
+    # hides the floor of the middle columns for four seconds before it, and the centre Tough stands where it
+    # will be at four, so the first duck waits a little longer than that after the wall.
     c.section('Trench chorus', bar(17))
-    riff = RIFF.replace('n-1 n+1 ', 'n-1 n+2 ')      # column 1 on the second beat would be behind the duck bar's post
-    # Up out of each duck into a strike on the snare, shots out on its side, and two more strikes.
-    answer = '. s+ n+1 n+2^ . s- s+ n+1'
-    run(17, (riff, answer, (riff, 1, True), (answer, 1, True)))
-    stop(25)
+    rolling = ('n-2&n-1&t0 n+1&n+2 ' + '. ' * 8 + 'n-2^&n+2^ ' + '. ' * 5, .5, False)
+    run(17, (rolling, '. . . _ . - . _', (rolling[0], .5, True), '. . . _ - - . .'))
+    double(bar(25) + .5)            # the band stops dead: the first snare hit
 
-    # Bars 26-33. The band comes back on a heavy at arm's length that walked in
-    # during the silence, then strikes into shots; a slalom and demons to close.
+    # Bars 26-32. The band returns on a heavy at arm's length; then the line is charged again: punch
+    # sequence two, alternating hands, wider apart, ending on both. A Near rush of Toughs closing on a Near
+    # wall, a duck and a raised arc on the way up, and a shallow duck into the barrage.
     c.section('Curtain wall', bar(26))
-    # The slalom opens with a pillar on the left, so the two shots before it are both on the right.
-    # A knight at arm's length on the open side of each pillar: the lean brings the gun onto him.
-    run(26, ('cN0 . . . s- . s+ n+1', 'cN0 . . . s+ . n+1 n+2', 'nN+1&|L . nN-1&|R . |L . - .',      # none before the bar: its beam would hide him
-             'b-1 . b+1 . . . . .'))
+    c.phrase(bar(26), 'cN0')
+    chain(bar(27), ((0, -1), (2, 1), (4, -1), (5, 1), (6, -1), (7, 2)))
+    c.phrase(bar(29, 2), 'tN-1:rfs . tN+1:rfs nN-1&tN0&nN+1 . . . - . . n-2^&t0^^&n+2^ . . . -')
 
-    # Bars 34-40. Fists: strikes on the snare, a slalom of guards, triples, then air and one heavy.
-    c.section('Fists', bar(34))
-    # Bar 34 has no snare, so its strikes ride the kick; the snare takes over from bar 35.
-    # Then a slalom of guards five beats apart, which is as soon as a lean may follow a guard on the other
-    # side: its strikes fall on beat 1, 2, 3 and 4 of four bars, kick, snare, kick, snare.
-    c.phrase(bar(34), 's- n-1 s+ n+1 . s- n-1 .')
-    c.phrase(bar(36), '|R&s-- n-1 . . . |L&s++ n+1 . . . |R&s-- n-1 . . . |L&s++')
+    # Bars 33-40. Barrage: the volley, wall, single, wall, single, the second wall raised into an arc;
+    # then mirrored. Then under the shells: round a pillar each way with a raised enemy on the open side,
+    # two ducks, and the Near heavy before the walker.
+    c.section('Barrage', bar(33))
+    run(33, ('n-1&t0&n+1 . n-2 . n+1^&t0^^&n-1^ . n+2 .', 'n-2&n-1&t0 . n+2^ . n+2^&n+1^^&t0^^ . n-2^ .'))
+    c.phrase(bar(38), '|R . . |L n+1^ _ . -')
     c.phrase(bar(40), 'cN0')      # near: at Middle range it would stand behind the walker's first yoke
 
-    # Bars 41-48. The slag walker: its sweeps and kicked plate set the body moves
-    # (fixed below). A guard after each, with the shots stepping out from it.
+    # Bars 41-48. The slag walker: its two sweeps and kicked plate set the body moves (fixed below). Nobody
+    # where a sweep or the plate would hide them: knights on the floor once the first sweep has passed, the
+    # Tough before the plate on the side the lean opens, the set piece's guard behind the plate, raised
+    # knights out of the second sweep, the heavy with seven beats of air.
     c.section('Slag walker', bar(41))
-    # Nobody stands on the floor behind a yoke: the knights before each are up on perches, and the
-    # Tough before the plate is on the side the lean opens.
-    # The heavy closes the section on the downbeat of bar 47 (beat 1 of its phrase, on the kick), where the
-    # built-in charts put one, with seven beats of air after it.
-    c.phrase(bar(41), 'n-1^ n+1^ . . . . s- n-1 n-2 . t-1 . . n-1^ n+1^ . '
-                      'n+1^ . . . . s+ n+1 n+2 c0 . . . . . . .')
+    c.phrase(bar(41), 'n-1^&n+1^ . . . . . . n-1 n-2 . t-1 . . n-1^ . n-2^ '
+                      'n+1^ . . . . . n-1^&n+1&n+2^ . c0 . . . . . . n-2^')
     prop_duck(65.671)
     prop_pillar(68.863, 'R')
     c.shield(c.beat_at(68.863), dx=-.8)       # wide on the open side of the kicked plate: the lean carries the strike
     prop_duck(71.547)
 
-    # Bars 49-56. The winch yard: look up. Far perches, a stair up each side, a far row swept across, and a rest.
+    # Bars 49-56. The winch yard: look up. A far arc and a far Tough, a stair up each side from a pillar (the
+    # Thunderhawk passes in bar 51), two ducks; then under the singer a squeeze each way: three pillars a
+    # beat apart, each further out, so the lean grows.
     c.section('Winch yard', bar(49))
-    # Each stair starts beside a pillar, on its open side: the lean brings the gun onto the first step.
-    run(49, ('nF-2^ . nF+2^ . nF0^^ . s+ .', '|L&n+2 n+2^ n+1^^ . |R&n-2 n-2^ n-1^^ s-', 'nF-2^ nF-1^ . nF+1^ nF+2^^ . - .'))     # the last one clears the bar's beam; none in the centre, behind the pillar to come
-    # Out of the squat: lean into a guard and shoot on that side, both ways, in the two bars that were empty.
-    c.phrase(bar(55), '|R&s-- n-1 . . . |L&s++ n+1 .')
+    run(49, ('nF-2^&nF0^^&nF+2^ . . . tF+1^ . . .', '|L&n+2 n+2^ n+1^^ . |R&n-2 n-2^ n-1^^ .',
+             '. . . . _ . - .',
+             '|L |FL |EL . |R |FR |ER .'))
 
-    # Bars 57-64. The nave, first peak: a knight on every beat, sweeping in to
-    # centre from each side, then the same along the perches.
+    # Bars 57-64. The nave, first peak: the volley returns at full weight, its walls raised into arcs; a
+    # stack out of a shallow duck, a heavy, a wall. Shooting from end to end.
     c.section('Nave sweeps', bar(57))
-    nave = 'n-2 n-1 nN0 s+ n+1 n+2 n+2^ .'      # sweep in to centre, strike, and the shots step out and up on its side
-    run(57, (nave, (nave, 1, True), 'n-2^ n-1^ n-1^^ . |R&s-- n-1 n-2^^ .', 'n+2^ n+1^ n+1^^ . |L&s++ n+1 n+2^^ .'))
-    # Bars 65-70. Cavalry: riders either side, a wall, two strikes into raised shots, and the second stop.
+    run(57, ('n-1&t0&n+1 . n-2 . n-1^&t0^^&n+1^ . n+2 .', 'n-2&n-1&t0 . n+2^ . n+2^&n+1^^&t0^^ . n-2^ .',
+             '. . . - . . n-2^&n-1^^&t0^^ .', 'cN0 . . . . . n-1&t0&n+1 .'))
+
+    # Bars 65-70. Cavalry: riders either side, the pod wall, a wall of Toughs, riders again, a pillar in the
+    # empty bar and the second dead stop.
     c.section('Nave cavalry', bar(65))
     # The wall's two outer knights come out of drop pods that land either side as the riders pass.
-    run(65, ('m- . m+ . n0^ . . .', 's- s+ n+1^ n+2^ . . |L&s++ n+1'))
+    run(65, ('m- . m+ . t0^ . . .', 'n-2&t-1&t+1 . m+:rideBeat . m-:rideBeat . n-1^ .'))
     pod(bar(65, 5), -2)
     pod(bar(65, 5), 2)
-    c.phrase(bar(69), 'm+:rideBeat . m-:rideBeat .')
-    stop(70)
+    c.phrase(bar(69), '|R')          # nothing in the middle or on the right for four seconds before it
+    double(bar(70) + .5)
 
-    # Bars 71-78. The band returns on another heavy. Demons dive down the lane: both
-    # hands, then a lean, a demon, a lean, a demon and a squat.
+    # Bars 71-78. The band returns and the charge reaches the line: punch sequence three, a guard for each hand
+    # on the kick and two alternating on the kick and snare, twice. Then the demons dive: a heavy, and a
+    # squeeze each way (three pillars, each further out) with a demon on the open side, and two Toughs.
     c.section('Demon gallery', bar(71))
-    # The second Tough is on the left, the open side of the pillar that follows.
-    run(71, ('cN0 . b-1 . b+1 . s-&s+ .', 'b0 . t+1 . b0 . t-1 .', '|R b0 |L b0 . . _ .', 's+ s- . . cN0 . . .'))
+    chain(bar(71), ((0, 2), (2, -1), (3, 1), (4, 2), (6, -1), (7, 1)))
+    run(73, ('. . cN0 . |R&b-1 . |FR .', '|ER&b-1 . . . |L&b+1 . |FL .', '|EL&b+1 . . . t-1&t+1 . . .'))
 
-    # Bars 79-86. The charge: riders and demons cross each other; two strikes on
-    # the snare roll that tips the band into half time.
+    # Bars 79-86. The charge: riders and demons with a lean toward each rider, a Near rush, riders and a
+    # wall of Toughs; then a pillar and two ducks as the singer leaves.
     c.section('The charge', bar(79))
-    # A lean toward each rider's side of the lane, the demon on the open side of the pillar still ahead; a strike on each
-    # snare between demons; and round a pillar into a guard, the Tough on its open side.
-    run(79, ('m-:rideBeat&|R . b+1 . m+:rideBeat&|L . b-1 .', 'n-2 n-1 . s- b-1 s+ b+1 .',
-             'm+:rideBeat . m-:rideBeat . t-1 . |R&s-- n-1'))
-    c.phrase(bar(86) + 1, 's- s+')
+    run(79, ('m-:rideBeat&|R . b+1 . m+:rideBeat&|L . b-1 .', 'nN-2:rss nN-1:rss . . nN+2:rss nN+1:rss . .',
+             'm+:rideBeat . m-:rideBeat . n-2&t-1&t+1 . . .', '|R . . . _ . . -'))
 
-    # Bars 87-96. Half time: a Tough on each downbeat and a strike on each snare,
-    # then with a shot off each strike. A heavy, the crusher clamp on the fill,
-    # and strikes on the rest of the fill as you come up.
+    # Bars 87-96. Half time: Toughs march in on the downbeats, round a pillar toward each; a Near rush of
+    # Toughs into a wall; the heavy, the crusher clamp and a raised arc straight out of it, a Tough, and the
+    # Toughs reach the line.
     c.section('Half time', bar(87))
-    run(87, ('t-1 . s- n-1 t+1 . s+ n+1', '|L . s+ n+1 t-1 . . .'))
+    run(87, ('|R t+1:walk . . |L t-1:walk . tN0', '. tN-1 . tN+1 n-1&t0&n+1 . . .'))
     c.phrase(bar(91), 'cN0')      # near: the clamp is already down on its bar twelve metres on
     prop_duck(147.250, posts=False)       # the clamp's own jaws stand where the posts are
-    c.phrase(bar(93) + 1, 's- . s+ s- . n+1^ s+')
-    c.phrase(bar(95), 'c0 . . . n-1&n+1 . . .')
-    # Bars 97-102. A Warhound wades across the road ahead, planting a foot on every
-    # other beat: a strike on each snare as it goes, far perches between, then the riff.
-    c.section('Warhound', bar(97))
-    run(97, ('. . s- . . . s+ .', 'nF-2^ . s- . nF+2^ . s+ .', 'n-1 s- n+1 s+ n-2^ n+2^ . .'))
+    c.phrase(bar(93) + 3, 'n-2^&n0^^&n+2^ . . t-1')
+    # Punch sequence four on the half-time kit as the kick comes back: kick, kick, snare, the kick after the
+    # one, and both hands on the snare.
+    chain(bar(95), ((0, -1), (1, 1), (2, -1), (4.5, 1), (6, 2)))
 
-    # Bars 103-108. The breakdown: something on the one kick of every bar. Then triples on the tom fill.
+    # Bars 97-102. A Warhound wades across the road ahead: far heavies with all the room in the world, one
+    # each side, a duck and a pillar each way under its footfalls, then a wall.
+    c.section('Warhound', bar(97))
+    run(97, ('cF-2^ . . _ |R . |L .', 'cF+2^ . . . |L . |R .', 'n-1&t0&n+1 . n-2^&n+2^ . . . . .'))
+
+    # Bars 103-110. The breakdown: the kick only on the one. Heavies in drop pods and footwork, then
+    # guards on the fill's kick and snare, both hands on its last snare, and a shot on its last kick.
     c.section('Breakdown', bar(103))
-    # Each heavy comes down in a drop pod, in the silence after the bar's one kick.
-    c.phrase(bar(103), '. . . . nF+2^ . |L . . . . . nF-2^ . |R . t-1 . . . t+1')      # footwork on the third beat
+    c.phrase(bar(103), '. . . . nF+2^ . |L . . . |L . nF-2^ . |R . _ . . n-1^ . . . n+1^')      # footwork on the third beat
     pod(bar(103), -1, 'c', dx=-.6)
     pod(bar(105), 1, 'c', dx=.6)
-    # The fill, on the hits the drums play: kick and snare, two snares, then a shot on each of two kicks.
-    for beat, side in ((bar(109), -.5), (bar(109, 2.25), .5), (bar(110), -.5), (bar(110, 1.75), .5)):
-        c.shield(beat, dx=side)
-    c.phrase(bar(110, 3.25), 'n+1 n-1', step=.75)
+    chain(bar(109), ((0, -1), (1.25, 1), (4, 2)))
+    c.phrase(bar(110, 4), 'n-1')
 
-    # Bars 111-118. Half time again, heavier: pairs, stacked shots and riders on the downbeats, a strike on each snare.
+    # Bars 111-118. Half time again, heavier: the bunkers, and the Toughs reach the line again; a raised
+    # arc, then round a pillar each way into a Near Tough on its open side, a duck and a raised arc once its
+    # beam has passed, and a Near heavy.
     c.section('Last stand', bar(111))
-    # The opening pair step out of a bunker on each side.
     bunker(bar(111), -1)
     bunker(bar(111), 1)
-    run(111, ('. . s- . n0^&n0^^ . s+ .', 'tN+1 . s+ . |L . s+ n+2^', 'tN-1 . s- . |R . s- n-2^'))
-    c.phrase(bar(117), 'cN0')
+    # Punch sequence five on the half-time kit, off the beat: the snare, then the kicks that trail it.
+    chain(bar(111), ((2, -1), (3.5, 1), (5.5, -1), (7.5, 2)))
+    c.phrase(bar(113), '. . n-1^&t0^^&n+1^ . . . |R tN-1 . . |L tN+1 . . . _ . . n-2^&t0^^&n+2^ . cN0')
 
-    # Bars 119-126. The drums stop: the breather. A Thunderhawk crosses the left
-    # flank and its ordnance comes down the lane. Four strikes on the snare roll,
-    # and on the downbeat that follows, the biggest hit in the recording, one
-    # figure stands on its hull: your shot brings it down.
+    # Bars 119-126. The drums stop: the breather. A Thunderhawk crosses the left flank and its ordnance
+    # comes down the lane: footwork between the bombs, each bomb on the open side of the pillar after it. Both
+    # hands on the one snare hit that launches the missile.
     c.section('Thunderhawk', bar(119))
-    # No drums: footwork between the bombs, each bomb on the side the last lean opened.
-    c.phrase(bar(120), 'b-1 . . . |L . . . b+1 . . . |R . . . b-1')
-    c.phrase(bar(126), 's-&s+')        # the one snare hit that launches the missile: both hands, then watch it fly
+    c.phrase(bar(120), 'b-1 . |R . b+1 . |L . b-1 . |R . b+1 . |L . . . . . . b-1')
+    c.phrase(bar(126), 's-&s+')
 
-    # Bars 128-132. Through the breach as it comes apart: shots out to a side and a
-    # strike on that side, both ways, then under the lintel.
+    # Bars 128-132. The breach, the first passage that mixes all three: a wall, both hands a bar later,
+    # Near Toughs before the lintel (at Middle they would be behind its posts), under it, both hands beyond.
     c.section('Breach', bar(128))
-    # The last three before the lintel are at Near range: at Middle they would be behind its posts.
-    c.phrase(bar(128), 'n+2 n+1 s+ . n-1 n+1 s- . nN+1 nN-1 tN+1 . . . . . n-1 s- t+1 s+')
+    c.phrase(bar(128), 'n-1&t0&n+1 . . . s-&s+ . . . nN+1:rss&nN-1:rss . tN0:rss . . . . . . s-&s+')
     prop_duck(208.910)
-    # Bars 133-140. Third peak: sweeps in to a Tough from each side, one along the perches, two leans,
-    # riders and a pair of Toughs, sweep to strikes.
+
+    # Bars 133-140. Sanctuary, the third peak and the longest punch sequence (six, thirteen guards): centred guards on the
+    # backbeat, then the syncopated kick, then every beat, ending on both hands. Then the volley once more,
+    # now all Toughs, riders and a heavy alone.
     c.section('Sanctuary', bar(133))
-    # The perch sweep ends up, not in to centre, where the two pillars would hide it; the Toughs are
-    # on perches because the bar's beam would hide them on the floor.
-    c.phrase(bar(133), 'n-1 s- t-1 . n+1 . s+ t+1 n+2^ n+1^ n+1^^ . |L . |R&s-- .')
-    run(137, ('m+:rideBeat . m-:rideBeat . t-1^&t+1^ . - .', 'n-1 s- n-2^ . . s+ s- s+'))
+    chain(bar(133), ((1, 0), (3, 0), (4, -1), (4.75, 1), (5.5, -1), (7, 1), (8, -1), (9, 1), (10, 0), (12, 1),
+                     (13, -1), (14, 2)))
+    c.phrase(bar(137), 't-1&t0&t+1 . n-2 . t+1^&t0^^&t-1^ . n+2 . m+:rideBeat . m-:rideBeat . cN0 . . .')
 
     # Bars 141-149. The gate Warhound is the opponent (its guns have been firing once a bar since bar 139:
     # gunkata/imperium_stage.py). Two knights down the trench while it plants a foot in the lane, a clear
@@ -823,11 +860,14 @@ def emperor_chart(duration, modkit=False):
 
     c.phrase(bar(149), 'n-1^&n0^&n+1^')        # three on the perches as the band winds up
 
-    # Bars 150-158. The gallop: shots out and a strike, each side; the same along
-    # the perches; a roll that ends with both hands; the rig's plate with a guard
-    # behind it, its yoke, and one heavy on the final hit.
+    # Bars 150-158. The gallop, the second passage that mixes all three: four walls a bar apart (line, line,
+    # arc, arc), then punch sequence seven in the gallop's own rhythm (the snare and the kick a dotted
+    # eighth after it), ending on both hands; raised shots on the open side of the keep's plate, the plate
+    # with a guard beside it, the yoke, and one heavy on the final hit.
     c.section('Gallop', bar(150))
-    c.phrase(bar(150), 'n-2 n-1 s- . n+2 n+1 s+ . n-2^ n-1^ s- s+ n+2^ n+1^ s+ s- t0 . s- s+ s- s+ s-&s+')
+    c.phrase(bar(150), 'n-2&n-1&t0 . . . n+2&n+1&t0 . . . n-2^&n-1^^&t0^^ . . . n+2^&n+1^^&t0^^ . . .')
+    chain(bar(154), ((1, -1), (1.75, 1), (3, -1), (3.75, 1), (5, -1), (5.75, 1), (7, 1)))
+    c.phrase(bar(156, 2), 'n+1')
     prop_pillar(249.653, 'L')
     c.shield(c.beat_at(249.653), dx=.8)
     prop_duck(251.668)
@@ -840,9 +880,11 @@ def _emperor(duration, modkit=False):
 
     from .fortress import fortress
     from .imperium_stage import imperium
-    from .siege_choreography import emperor_draft
+    from .siege_choreography import TRACK, emperor_draft
 
-    old = emperor_draft(duration)
+    # The stage is laid out on the whole recording; the level itself ends at ENDS['emperor'], where the
+    # song is cut, so the chart is built on what is left of it.
+    old = emperor_draft(max(duration, TRACK.duration))
     stage = fortress(old, modkit)
     art = dict(stage.art)
     models, static, active, events = imperium(modkit)
@@ -909,6 +951,7 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     if accents:
         text += '\n' + '\n'.join(chart.against(accents))
     text += '\n' + '\n'.join(chart.workout()[0])
+    text += '\n' + '\n'.join(chart.texture(DOWNBEATS[track])[0])
     # Every obstacle stays in the easier charts: each has a shell, a prop or a perch in the shared art.
     charts = {'Hard': chart}
     for name in ('Normal', 'Easy'):

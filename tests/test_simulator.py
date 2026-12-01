@@ -47,6 +47,32 @@ class SimulatorTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.folder.cleanup()
 
+    def test_see_through_materials_are_blended_over_the_frame_and_hide_nothing(self):
+        import json
+        import numpy as np
+        self.assertEqual([preview_scene.see_through(name) for name in (
+            "(DoNotEdit)LiveMat_Glass_LaserWall", "(DoNotEdit)LiveMat_Additive_LaserGlow", "(DoNotEdit)LiveMat_Flat_Red")],
+            ["glass", "additive", None])
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder) / "test.panes"
+            pack.mkdir()
+            (pack / "pack.json").write_text(json.dumps({"prop_materials": [
+                {"kind": "glass", "name": "Pane", "colour": [1.0, 0.0, 0.0], "opacity": 0.5},
+                {"kind": "flat", "name": "Edge", "colour": [0.0, 1.0, 0.0]}]}))
+            found = preview_scene.pack_prop_materials([pack])
+        self.assertEqual(found, {"(DoNotEdit)LiveMat_Glass_Pane": ("glass", (255, 0, 0), 0.5),
+                                 "(DoNotEdit)LiveMat_Flat_Edge": ("flat", (0, 255, 0), 1.0)})
+        frame = np.full((20, 20, 3), 100, dtype=np.uint8)
+        depth = np.zeros((20, 20), dtype=np.float32)
+        depth[:, 10:] = 1.0                                   # the right half is a wall 1 m off, in front of the pane
+        triangle = np.array([[-10.0, -10.0, 2.0], [10.0, -10.0, 2.0], [0.0, 10.0, 2.0]])
+        preview_scene.blend(frame, depth, triangle, 10.0, (255, 0, 0), "glass", .5)
+        self.assertEqual(tuple(frame[10, 5]), (177, 50, 50))  # behind it, mixed half way
+        self.assertEqual(tuple(frame[10, 15]), (100, 100, 100))  # the wall in front of it is untouched
+        self.assertEqual(float(depth[10, 5]), 0.0, "a see-through pane writes no depth")
+        preview_scene.blend(frame, depth, triangle, 10.0, (50, 0, 0), "additive", 1.0)
+        self.assertEqual(tuple(frame[10, 5]), (227, 50, 50))
+
     def test_the_sheet_is_headed_gunkata_simulator_and_the_help_explains_every_printed_figure(self):
         self.assertEqual(preview_scene.HEADER, "Gunkata simulator")
         scene = preview_scene.Scene(self.package, encounters=True)

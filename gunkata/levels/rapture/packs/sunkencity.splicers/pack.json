@@ -1,0 +1,828 @@
+{
+ "format": 1,
+ "id": "sunkencity.splicers",
+ "name": "Splicers",
+ "version": "1.0.0",
+ "author": "Gunkata",
+ "license": "MIT",
+ "description": "The masked citizens of a sunken art-deco city and the machines that guard it: a hunched thug in a rabbit mask and ragged evening wear (one hit), a gunman in a fedora and trench coat with a drum-fed gun (two), a diving-suit guardian with a porthole helmet and a great drill (four), a bird-masked citizen behind a bulkhead hatch, a rider on a security turret on wheels and a flying security bot. They fire orange-gold bolts.",
+ "requires": {
+  "game": "1.6.0.2",
+  "kit": "0.8.0",
+  "features": [
+   "enemy-set/1",
+   "prop-materials/1"
+  ]
+ },
+ "provides": {
+  "enemy_sets": [
+   "Splicers"
+  ],
+  "prop_materials": [
+   "(DoNotEdit)LiveMat_Paint_DecoTeal",
+   "(DoNotEdit)LiveMat_Paint_DecoWood",
+   "(DoNotEdit)LiveMat_Paint_DecoCopper",
+   "(DoNotEdit)LiveMat_Paint_DeepSea",
+   "(DoNotEdit)LiveMat_Flat_NeonTeal",
+   "(DoNotEdit)LiveMat_Flat_NeonPink",
+   "(DoNotEdit)LiveMat_Flat_NeonGreen",
+   "(DoNotEdit)LiveMat_Flat_Amber"
+  ]
+ },
+ "files": {
+  "meshes/splicers_1sh_body.mesh": {
+   "bytes": 72274,
+   "sha256": "49ec45f92482b92506093f4ca2b99e9817dce208391b345829ba6ebf8e4b1ec6"
+  },
+  "meshes/splicers_1sh_gun.mesh": {
+   "bytes": 6192,
+   "sha256": "d240293a18709fc3d0c9407b7f32b36c665d091a593cee3063457950a3d06c35"
+  },
+  "meshes/splicers_2sh_body.mesh": {
+   "bytes": 45980,
+   "sha256": "b22739dd3cbe8490ed77d31b06b8941a05a7f103a88c985cef51b63350140e08"
+  },
+  "meshes/splicers_2sh_gun.mesh": {
+   "bytes": 12480,
+   "sha256": "d5f6eb3d6583090250fb2246ac26107cb7b0c467e8e75146e0663bcc3fea61f3"
+  },
+  "meshes/splicers_4sh_body.mesh": {
+   "bytes": 129388,
+   "sha256": "c3ad95cc598c6baadbf56a857db63b064e5b508285e4bc99897a172bc542ca53"
+  },
+  "meshes/splicers_4sh_gun.mesh": {
+   "bytes": 4752,
+   "sha256": "bf650ec01135fce5cf2690e73043c405093a74aa49ef4f229ab1d90094160c7e"
+  },
+  "meshes/splicers_flash.mesh": {
+   "bytes": 10296,
+   "sha256": "0b9a4f0f442648c9be9d6ed1507a7eb69619929769a640dec4f21597cb9817fd"
+  },
+  "meshes/splicers_flyer_body.mesh": {
+   "bytes": 13908,
+   "sha256": "3dd6b519c99e0f8c8efe97985086cbb0c781023ed682dd68b6a54ca82759c2e6"
+  },
+  "meshes/splicers_mounted_body.mesh": {
+   "bytes": 57122,
+   "sha256": "78572d7f531dbdd16bcc72ec928e728d0036107705ac2b243616b5121938fda7"
+  },
+  "meshes/splicers_mounted_gun.mesh": {
+   "bytes": 6192,
+   "sha256": "d240293a18709fc3d0c9407b7f32b36c665d091a593cee3063457950a3d06c35"
+  },
+  "meshes/splicers_mounted_mount.mesh": {
+   "bytes": 42666,
+   "sha256": "570830bc6dfa414ce88404f609e8799bb16fa33150f5b57483b6b85aa9812c96"
+  },
+  "meshes/splicers_shield_body.mesh": {
+   "bytes": 57068,
+   "sha256": "4e04506896aefc77d612056d0df8b84c943ca8fe9b8d4cbb8f5a251652ac636b"
+  },
+  "meshes/splicers_shield_gun.mesh": {
+   "bytes": 6192,
+   "sha256": "d240293a18709fc3d0c9407b7f32b36c665d091a593cee3063457950a3d06c35"
+  },
+  "meshes/splicers_shield_shield.mesh": {
+   "bytes": 28608,
+   "sha256": "86f1f14bb29c5526f712a2445acfb53c908c7b90be75a5af88609f2442e0f2ae"
+  }
+ },
+ "enemy_sets": [
+  {
+   "name": "Splicers",
+   "based_on": "Robots",
+   "materials": [
+    {
+     "name": "Plum",
+     "kind": "enemy_body",
+     "colour": [
+      0.26,
+      0.08,
+      0.28
+     ],
+     "edge": [
+      0.75,
+      0.55,
+      0.8
+     ]
+    },
+    {
+     "name": "Olive",
+     "kind": "enemy_body",
+     "colour": [
+      0.2,
+      0.24,
+      0.06
+     ]
+    },
+    {
+     "name": "Brass",
+     "kind": "enemy_body",
+     "colour": [
+      0.48,
+      0.22,
+      0.05
+     ]
+    },
+    {
+     "name": "Navy",
+     "kind": "enemy_body",
+     "colour": [
+      0.04,
+      0.08,
+      0.26
+     ],
+     "edge": [
+      0.5,
+      0.6,
+      0.9
+     ]
+    },
+    {
+     "name": "Steel",
+     "kind": "enemy_body",
+     "colour": [
+      0.36,
+      0.4,
+      0.4
+     ]
+    },
+    {
+     "name": "Mask",
+     "kind": "enemy_body",
+     "colour": [
+      0.86,
+      0.84,
+      0.78
+     ],
+     "edge": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "name": "Porthole",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.66,
+      0.16
+     ]
+    },
+    {
+     "name": "Alarm",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.08,
+      0.04
+     ]
+    },
+    {
+     "name": "Ink",
+     "kind": "enemy_glow",
+     "colour": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ],
+   "meshes": {
+    "Splicers_1SH_body": {
+     "file": "meshes/splicers_1sh_body.mesh",
+     "float": "f4",
+     "vertices": 2566,
+     "triangles": 1354,
+     "unity_name": "enm_Splicers_1SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Plum",
+       "triangles": 958
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 24
+      },
+      {
+       "material": "Mask",
+       "triangles": 360
+      },
+      {
+       "material": "Ink",
+       "triangles": 12
+      }
+     ]
+    },
+    "Splicers_1SH_gun": {
+     "file": "meshes/splicers_1sh_gun.mesh",
+     "float": "f4",
+     "vertices": 228,
+     "triangles": 120,
+     "unity_name": "EnemyGun_Splicers_1SH",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 120
+      }
+     ]
+    },
+    "Splicers_2SH_body": {
+     "file": "meshes/splicers_2sh_body.mesh",
+     "float": "f4",
+     "vertices": 1628,
+     "triangles": 880,
+     "unity_name": "enm_Splicers_2SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Olive",
+       "triangles": 820
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 60
+      }
+     ]
+    },
+    "Splicers_2SH_gun": {
+     "file": "meshes/splicers_2sh_gun.mesh",
+     "float": "f4",
+     "vertices": 456,
+     "triangles": 256,
+     "unity_name": "EnemyGun_Splicers_2SH",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 256
+      }
+     ]
+    },
+    "Splicers_4SH_body": {
+     "file": "meshes/splicers_4sh_body.mesh",
+     "float": "f4",
+     "vertices": 4588,
+     "triangles": 2448,
+     "unity_name": "enm_Splicers_4SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftShoulder",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightShoulder",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Brass",
+       "triangles": 2220
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 40
+      },
+      {
+       "material": "Porthole",
+       "triangles": 188
+      }
+     ]
+    },
+    "Splicers_4SH_gun": {
+     "file": "meshes/splicers_4sh_gun.mesh",
+     "float": "f4",
+     "vertices": 174,
+     "triangles": 96,
+     "unity_name": "EnemyGun_Splicers_4SH",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 96
+      }
+     ]
+    },
+    "Splicers_Shield_body": {
+     "file": "meshes/splicers_shield_body.mesh",
+     "float": "f4",
+     "vertices": 2024,
+     "triangles": 1078,
+     "unity_name": "enm_Splicers_Shield_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Navy",
+       "triangles": 814
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 56
+      },
+      {
+       "material": "Mask",
+       "triangles": 208
+      }
+     ]
+    },
+    "Splicers_Shield_gun": {
+     "file": "meshes/splicers_shield_gun.mesh",
+     "float": "f4",
+     "vertices": 228,
+     "triangles": 120,
+     "unity_name": "EnemyGun_Splicers_Shield",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 120
+      }
+     ]
+    },
+    "Splicers_Shield_shield": {
+     "file": "meshes/splicers_shield_shield.mesh",
+     "float": "f4",
+     "vertices": 1052,
+     "triangles": 560,
+     "unity_name": "EnemyShield_Splicers_Shield",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 524
+      },
+      {
+       "material": "role:glow",
+       "triangles": 36
+      }
+     ]
+    },
+    "Splicers_Mounted_body": {
+     "file": "meshes/splicers_mounted_body.mesh",
+     "float": "f4",
+     "vertices": 2030,
+     "triangles": 1062,
+     "unity_name": "enm_Splicers_Mounted_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Plum",
+       "triangles": 874
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 24
+      },
+      {
+       "material": "Mask",
+       "triangles": 164
+      }
+     ]
+    },
+    "Splicers_Mounted_gun": {
+     "file": "meshes/splicers_mounted_gun.mesh",
+     "float": "f4",
+     "vertices": 228,
+     "triangles": 120,
+     "unity_name": "EnemyGun_Splicers_Mounted",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 120
+      }
+     ]
+    },
+    "Splicers_Mounted_mount": {
+     "file": "meshes/splicers_mounted_mount.mesh",
+     "float": "f4",
+     "vertices": 1506,
+     "triangles": 836,
+     "unity_name": "enm_Splicers_Mounted_mount_geo",
+     "bones": [
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Steel",
+       "triangles": 712
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 28
+      },
+      {
+       "material": "Alarm",
+       "triangles": 96
+      }
+     ]
+    },
+    "Splicers_Flyer_body": {
+     "file": "meshes/splicers_flyer_body.mesh",
+     "float": "f4",
+     "vertices": 492,
+     "triangles": 268,
+     "unity_name": "enm_Splicers_Flyer_geo",
+     "bones": [
+      "Head"
+     ],
+     "submeshes": [
+      {
+       "material": "Steel",
+       "triangles": 220
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 36
+      },
+      {
+       "material": "Alarm",
+       "triangles": 12
+      }
+     ]
+    },
+    "Splicers_flash": {
+     "file": "meshes/splicers_flash.mesh",
+     "float": "f4",
+     "vertices": 396,
+     "triangles": 132,
+     "unity_name": "EnemyMuzzleFlashMesh_Splicers",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 132
+      }
+     ]
+    }
+   },
+   "enemies": [
+    {
+     "slot": "Normal",
+     "base": "robot_1sh",
+     "prefab_name": "Enemy_Splicers_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Splicers_1SH",
+     "scale": 0.97,
+     "mesh": "Splicers_1SH_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Splicers_1SH_gun"
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Splicers_Thug_Mask_Detach",
+        "impulse": [
+         0.0,
+         3.4,
+         -1.4
+        ],
+        "spin": 8.0,
+        "variance": 0.5,
+        "mass": 0.8
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Tough",
+     "base": "robot_2sh",
+     "prefab_name": "Enemy_Splicers_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Splicers_2SH",
+     "scale": 1.05,
+     "mesh": "Splicers_2SH_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Splicers_2SH_gun"
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Splicers_Gunman_Hat_Detach",
+        "impulse": [
+         0.0,
+         3.6,
+         -1.2
+        ],
+        "spin": 9.0,
+        "variance": 0.5,
+        "mass": 0.9
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Heavy",
+     "base": "robot_4sh",
+     "prefab_name": "Enemy_Splicers_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Splicers_4SH",
+     "scale": 1.3,
+     "mesh": "Splicers_4SH_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Splicers_4SH_gun"
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Splicers_Guardian_Helmet_Detach",
+        "impulse": [
+         0.0,
+         3.0,
+         -1.0
+        ],
+        "spin": 4.0,
+        "variance": 0.4,
+        "mass": 3.0
+       },
+       {
+        "bone": "RightHand",
+        "name": "Splicers_Guardian_Drill_Detach",
+        "impulse": [
+         2.2,
+         1.6,
+         0.4
+        ],
+        "spin": 5.0,
+        "variance": 0.4,
+        "mass": 2.5
+       }
+      ],
+      "mass_scale": 2.4
+     }
+    },
+    {
+     "slot": "Shield",
+     "base": "robot_shield",
+     "prefab_name": "Enemy_Splicers_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Splicers_Shield",
+     "mesh": "Splicers_Shield_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Splicers_Shield_gun"
+     },
+     "shield": "Splicers_Shield_shield",
+     "static_materials": {
+      "body": "Steel"
+     }
+    },
+    {
+     "slot": "Mounted",
+     "base": "robot_mounted",
+     "prefab_name": "Enemy_Splicers_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Splicers_Mounted",
+     "scale": 1.05,
+     "mesh": "Splicers_Mounted_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Splicers_Mounted_gun"
+     },
+     "mount": "Splicers_Mounted_mount",
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Splicers_Rider_Mask_Detach",
+        "impulse": [
+         0.0,
+         3.2,
+         -1.4
+        ],
+        "spin": 7.0,
+        "variance": 0.5,
+        "mass": 0.8
+       }
+      ]
+     }
+    },
+    {
+     "slot": "FlyingBomb",
+     "base": "flying_skull",
+     "prefab_name": "Enemy_Splicers_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Splicers_Flyer",
+     "mesh": "Splicers_Flyer_body"
+    }
+   ],
+   "shots": {
+    "projectile": {
+     "shape": {
+      "kind": "radial",
+      "scale": 1.3
+     },
+     "mesh_name": "SplicersRound",
+     "prefab_name": "EnemyProjectile_Splicers"
+    },
+    "cheap": {
+     "shape": {
+      "kind": "radial",
+      "scale": 1.3
+     },
+     "mesh_name": "SplicersRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Splicers"
+    },
+    "flash": {
+     "mesh": "Splicers_flash",
+     "material_name": "MuzzleFlash_Splicers",
+     "prefab_name": "EnemyMuzzleFlash_Splicers",
+     "gradient": [
+      [
+       1.0,
+       1.0,
+       0.9
+      ],
+      [
+       1.0,
+       0.7,
+       0.25
+      ],
+      [
+       1.0,
+       0.3,
+       0.02
+      ]
+     ]
+    },
+    "tint": {
+     "material_name": "EnemyBolt_Splicers",
+     "base": [
+      1.0,
+      0.55,
+      0.08
+     ],
+     "tint": [
+      1.0,
+      0.62,
+      0.15
+     ],
+     "frame": [
+      0.9,
+      0.38,
+      0.02
+     ],
+     "fresnel": [
+      1.0,
+      0.85,
+      0.55
+     ],
+     "emission": [
+      1.0,
+      0.5,
+      0.06
+     ]
+    }
+   }
+  }
+ ],
+ "prop_materials": [
+  {
+   "kind": "paint",
+   "name": "DecoTeal",
+   "colour": [
+    0.02,
+    0.24,
+    0.26
+   ]
+  },
+  {
+   "kind": "paint",
+   "name": "DecoWood",
+   "colour": [
+    0.16,
+    0.07,
+    0.03
+   ]
+  },
+  {
+   "kind": "paint",
+   "name": "DecoCopper",
+   "colour": [
+    0.5,
+    0.22,
+    0.08
+   ]
+  },
+  {
+   "kind": "paint",
+   "name": "DeepSea",
+   "colour": [
+    0.01,
+    0.07,
+    0.1
+   ]
+  },
+  {
+   "kind": "flat",
+   "name": "NeonTeal",
+   "colour": [
+    0.15,
+    1.0,
+    0.85
+   ]
+  },
+  {
+   "kind": "flat",
+   "name": "NeonPink",
+   "colour": [
+    1.0,
+    0.18,
+    0.55
+   ]
+  },
+  {
+   "kind": "flat",
+   "name": "NeonGreen",
+   "colour": [
+    0.35,
+    1.0,
+    0.25
+   ]
+  },
+  {
+   "kind": "flat",
+   "name": "Amber",
+   "colour": [
+    1.0,
+    0.62,
+    0.18
+   ]
+  }
+ ]
+}

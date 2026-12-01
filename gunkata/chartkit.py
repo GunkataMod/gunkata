@@ -543,6 +543,47 @@ class Chart:
         lines.append('  balance left/right: ' + ', '.join(shares))
         return lines + flags, flags
 
+    def texture(self, downbeat=0):
+        """How the chart groups its verbs into passages, as report lines, and the lines that flag a mixture.
+
+        Four-bar blocks from the bar line at `downbeat`: the share given to one verb (85% or more of
+        their shots, strikes and dodges) and the share that mix all three (15% or more each). The
+        built-in Hard charts give a median 60% of blocks to one verb and mix all three in 5% at the
+        90th percentile; this project's first nine levels were 0 to 12% and 8 to 41%
+        (docs/patterns.md). A flag does not stop the build.
+        """
+        from collections import Counter
+        acts = [(self.beat_at(h[0]), 'K' if h[1] == 's' else 'S') for h in self.hits]
+        acts += [(self.beat_at(seconds), 'D') for seconds, row in self.rows.items()
+                 if row['obstacles'] or row.get('dynamic')]
+        if not acts:
+            return [], []
+        bars = {}
+        for beat, verb in acts:
+            bars.setdefault(int((beat - downbeat + .01) // 4), Counter())[verb] += 1
+        blocks = []
+        first = min(int((beat - downbeat + .01) // 4) for beat, verb in acts if verb != 'D')     # from the first enemy
+        for start in range(first, max(bars) + 1, 4):
+            c = Counter()
+            for bar in range(start, start + 4):
+                c.update(bars.get(bar, {}))
+            total = sum(c.values())
+            if total >= 3:
+                blocks.append((max(c.values()) / total >= .85, all(c[v] / total >= .15 for v in 'SKD')))
+        if not blocks:
+            return [], []
+        one = 100 * sum(a for a, _ in blocks) / len(blocks)
+        three = 100 * sum(b for _, b in blocks) / len(blocks)
+        lines = [f'  texture: {one:.0f}% of four-bar blocks give one verb (built-in median 60%), {three:.0f}% mix '
+                 f'shooting, striking and dodging (built-in 90th percentile 5%)']
+        flags = []
+        if one < 30:
+            flags.append('  ? few passages of one verb: give each passage a shooting figure, a punch sequence or a '
+                         'dodge sequence (docs/patterns.md, "The method")')
+        if three > 15:
+            flags.append('  ? many four-bar blocks mix all three verbs: keep that for a climax (docs/patterns.md)')
+        return lines + flags, flags
+
     # -- review ------------------------------------------------------------
     def against(self, accents):
         """Compare every strike and shot with what tools/listen.py heard at that moment.

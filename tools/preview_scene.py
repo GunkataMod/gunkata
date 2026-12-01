@@ -253,12 +253,14 @@ class Scene:
         self.enemy_set = self.level.get('enemySet') or 'Normal'
         # A level's own enemies come from asset packs (docs/packs.md): beside a built level in "Name.packs/<id>/",
         # beside a shared one in "packs/<id>/", or named by the caller. They are drawn from the pack's own data.
+        package = Path(package)
+        found = list(packs or [])
+        for folder in (package.with_name(package.stem + '.packs'), package.parent / 'packs'):
+            if folder.is_dir():
+                found += sorted(entry for entry in folder.iterdir() if (entry / 'pack.json').is_file())
+        # The colours of the packs' own prop materials (the see-through ones are drawn blended).
+        self.prop_materials = pack_prop_materials(found)
         if self.enemy_models:
-            package = Path(package)
-            found = list(packs or [])
-            for folder in (package.with_name(package.stem + '.packs'), package.parent / 'packs'):
-                if folder.is_dir():
-                    found += sorted(entry for entry in folder.iterdir() if (entry / 'pack.json').is_file())
             for path in found:
                 try:
                     enemy_kit.register_pack(path)
@@ -523,6 +525,32 @@ class Scene:
         return f'Chart data within ±0.85s: {targets} targets, {obstacles} obstacles'
 
 
+# The see-through prop materials of packs (mod kit 0.10, docs/packs.md): glass is drawn over what is behind it with
+# its opacity, additive adds its colour. Neither hides anything (tools/check_sightlines.py lets the eye through them).
+SEE_THROUGH = {'livemat_glass_': 'glass', 'livemat_additive_': 'additive'}
+
+
+def see_through(material):
+    """'glass', 'additive' or None for a material name."""
+    name = material.casefold()
+    return next((kind for key, kind in SEE_THROUGH.items() if key in name), None)
+
+
+def pack_prop_materials(folders):
+    """{material name: (kind, (r, g, b) 0-255, opacity)} of the prop materials of the packs in `folders` (pack folders)."""
+    found = {}
+    for folder in folders:
+        try:
+            manifest = json.loads((Path(folder) / 'pack.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        for entry in manifest.get('prop_materials', ()):
+            name = f"(DoNotEdit)LiveMat_{str(entry.get('kind', '')).capitalize()}_{entry.get('name', '')}"
+            found[name] = (entry.get('kind'), tuple(int(round(255 * min(1.0, max(0.0, float(c))))) for c in entry.get('colour', (1, 1, 1))),
+                           float(entry.get('opacity', 1.0)))
+    return found
+
+
 # The mod kit's paint materials, at roughly the colours the patched game gives them.
 MODKIT_PAINTS = {'paint_blue': (38, 70, 170), 'paint_red': (160, 30, 28), 'paint_gold': (196, 150, 50),
                  'paint_bone': (214, 200, 164), 'paint_gunmetal': (70, 76, 86), 'paint_black': (24, 24, 28),
@@ -572,6 +600,33 @@ def raster(frame, depth, normals, points, focal, color, normal, kinds=None, kind
     if kinds is not None:
         kinds[y0:y1 + 1, x0:x1 + 1][drawn] = kind
     normals[y0:y1 + 1, x0:x1 + 1][drawn] = normal
+
+
+def blend(frame, depth, points, focal, color, kind, opacity):
+    """A see-through triangle over the frame: 'glass' mixes its colour in by `opacity`, 'additive' adds it. Only where
+    it is nearer than what is drawn; it writes no depth, so it hides nothing."""
+    height, width, _ = frame.shape
+    p = points[:, :2] / points[:, 2:] * (focal, -focal) + (width / 2, height / 2)
+    x0 = max(0, math.floor(np.min(p[:, 0]))); x1 = min(width - 1, math.ceil(np.max(p[:, 0])))
+    y0 = max(0, math.floor(np.min(p[:, 1]))); y1 = min(height - 1, math.ceil(np.max(p[:, 1])))
+    if x0 > x1 or y0 > y1:
+        return
+    p0, p1, p2 = p
+    u = p1 - p0; v = p2 - p0
+    denom = u[0] * v[1] - u[1] * v[0]
+    if abs(denom) < 1e-7:
+        return
+    x = np.arange(x0, x1 + 1)[None, :] + 0.5 - p0[0]
+    y = np.arange(y0, y1 + 1)[:, None] + 0.5 - p0[1]
+    w1 = (x * v[1] - y * v[0]) / denom
+    w2 = (u[0] * y - u[1] * x) / denom
+    w0 = 1 - w1 - w2
+    inv = w0 / points[0, 2] + w1 / points[1, 2] + w2 / points[2, 2]
+    drawn = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6) & (inv > depth[y0:y1 + 1, x0:x1 + 1])
+    under = frame[y0:y1 + 1, x0:x1 + 1][drawn].astype(float)
+    color = np.asarray(color, dtype=float)
+    out = under + color if kind == 'additive' else under * (1 - opacity) + color * opacity
+    frame[y0:y1 + 1, x0:x1 + 1][drawn] = np.clip(out, 0, 255).astype(np.uint8)
 
 
 def hex_rgb(value):
@@ -651,7 +706,8 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
     eye = np.asarray([eye_x + lean, eye_y, speed * at]); palette = scene.color(at)
     focal = width / (2 * math.tan(math.radians(fov / 2)))
     max_relative_x = width / (2 * focal); max_relative_y = height / (2 * focal)
-    hits = []
+    hits, layered = [], []
+    opacity = 1.0
     fog = np.array(hex_rgb(palette['fogColor']))
     if scene.encounters:
         frame[:] = fog * .48
@@ -670,12 +726,18 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
                    (y < -z * max_relative_y).all(1) | (y > z * max_relative_y).all(1))
         material_name = material.casefold()
         model_part = material.startswith('enemy model|')
+        clear = see_through(material)
         kind = 1 if model_part or material == 'target marker' else 2 if label in moving else 0
         if model_part:
             _, colour_name, lit = material.split('|')
             # A body paint as the headset shows it: a tint under the enemy shimmer (enemy_models.shown).
             color = enemy_kit.shown(colour_name, hex_rgb(palette['glowColor']))
             material_name = 'livemat_flat_enemy' if lit == '1' else 'enemy'
+        elif clear:
+            _, color, opacity = getattr(scene, "prop_materials", {}).get(
+                material, (clear, (255, 30, 20), .5))
+        elif material in getattr(scene, 'prop_materials', {}):                  # a pack's own paint or flat colour
+            color = scene.prop_materials[material][1]
         elif 'glow' in material_name:
             color = hex_rgb(palette['glowColor'])
         elif material_name.endswith('livemat_pedestriansalt'):
@@ -716,7 +778,7 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
                         centre = triangle.mean(axis=0)
                         rim = (1 - abs(float(normal @ centre)) / max(1e-9, float(np.linalg.norm(centre)))) ** 2
                         base = np.asarray(color) + rim * .6 * np.asarray(enemy_kit.edge_light(colour_name, color))
-                    if 'glow' in material_name or 'livemat_flat_' in material_name:
+                    if 'glow' in material_name or 'livemat_flat_' in material_name or clear:
                         shade = 1
                     elif model_part:
                         shade = enemy_kit.body_shade(.5 + .5 * normal[1] - .22 * normal[0])     # nearly flat: a silhouette
@@ -724,9 +786,16 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
                         shade = .72 + .40 * normal[1] - .18 * normal[0]
                     haze *= .8 if 'glow' in material_name or model_part and shade == 1 else 1   # lights carry a little further
                 face_color = np.clip(np.asarray(base) * shade * (1 - haze) + fog * .48 * haze, 0, 255)
+                if clear == 'additive':
+                    face_color = np.clip(np.asarray(base, dtype=float), 0, 255)     # the game's additive shader has no fog variant
             for inside in clip_triangle(triangle, 0.12):
                 for drawn in (clip_far(inside, far) if far else (inside,)):
-                    raster(frame, depth, normals, drawn, focal, face_color, normal, kinds, kind)
+                    if clear:                                       # drawn after everything solid, far to near
+                        layered.append((float(drawn[:, 2].mean()), drawn, face_color, clear, opacity))
+                    else:
+                        raster(frame, depth, normals, drawn, focal, face_color, normal, kinds, kind)
+    for _, drawn, face_color, clear, opacity in sorted(layered, key=lambda item: -item[0]):
+        blend(frame, depth, drawn, focal, face_color, clear, opacity)
     covered = int(np.count_nonzero(depth))
     close = int(np.count_nonzero(depth > 1 / 2.2))          # depth holds 1 / distance
     # Geometry-only overlay. Darken a pixel where the depth or surface normal jumps.

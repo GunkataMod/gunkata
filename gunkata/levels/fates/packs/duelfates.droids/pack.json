@@ -1,0 +1,795 @@
+{
+ "format": 1,
+ "id": "duelfates.droids",
+ "name": "Droids",
+ "version": "1.2.0",
+ "author": "Gunkata",
+ "license": "MIT",
+ "description": "A droid army told apart by outline: a rod-thin sand battle droid with a snouted head (one hit), a dark blue barrel-chested super droid with club forearms (two), a copper three-legged destroyer with twin arm cannons (four), the destroyer behind a blue bubble shield, a small black probe with a red eye, and a battle droid on a one-seat flying platform. They fire red bolts.",
+ "requires": {
+  "game": "1.6.0.2",
+  "kit": "0.10.0",
+  "features": [
+   "enemy-set/1",
+   "prop-materials/1",
+   "prop-materials/2"
+  ]
+ },
+ "provides": {
+  "enemy_sets": [
+   "Droids"
+  ],
+  "prop_materials": [
+   "(DoNotEdit)LiveMat_Flat_LaserVeil",
+   "(DoNotEdit)LiveMat_Flat_LaserHeart",
+   "(DoNotEdit)LiveMat_Glass_LaserWall",
+   "(DoNotEdit)LiveMat_Additive_LaserGlow"
+  ]
+ },
+ "files": {
+  "meshes/droids_1sh_body.mesh": {
+   "bytes": 38848,
+   "sha256": "9b042cb4f2215a46c0358792b22754b4dbe6fd54c105bd959008926a57058f34"
+  },
+  "meshes/droids_1sh_gun.mesh": {
+   "bytes": 3576,
+   "sha256": "dc5154b4bd62ddec27caf02070cd42267d32f18964b1ac41c7d4d4f6d0843bcd"
+  },
+  "meshes/droids_2sh_body.mesh": {
+   "bytes": 38642,
+   "sha256": "a4bd16a25dd3fc86de03c83c37b5a8c43d0160dc5156fa38ce2785b62cbfac66"
+  },
+  "meshes/droids_2sh_gun.mesh": {
+   "bytes": 4584,
+   "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
+  },
+  "meshes/droids_4sh_body.mesh": {
+   "bytes": 65402,
+   "sha256": "2d4e12458eaa281a6c21c7609c809fd2bac7e8ec5a601c5e13e6170076976704"
+  },
+  "meshes/droids_4sh_gun.mesh": {
+   "bytes": 4584,
+   "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
+  },
+  "meshes/droids_flash.mesh": {
+   "bytes": 8424,
+   "sha256": "26da6f155d3a4c5e0e05dc24c11f9a95a900be7290608c9788ba864e85e6c3af"
+  },
+  "meshes/droids_flyer_body.mesh": {
+   "bytes": 8984,
+   "sha256": "fb05507c220cbd032e9c211543746bcf5009fcc82d8a815ccac0e1d39cb13bf8"
+  },
+  "meshes/droids_mounted_body.mesh": {
+   "bytes": 38848,
+   "sha256": "9b042cb4f2215a46c0358792b22754b4dbe6fd54c105bd959008926a57058f34"
+  },
+  "meshes/droids_mounted_gun.mesh": {
+   "bytes": 3576,
+   "sha256": "dc5154b4bd62ddec27caf02070cd42267d32f18964b1ac41c7d4d4f6d0843bcd"
+  },
+  "meshes/droids_mounted_mount.mesh": {
+   "bytes": 15128,
+   "sha256": "ce7321b3919ba922a71e27aeea789b8c6dbbf28936c8a9de0404fb74b8027f7a"
+  },
+  "meshes/droids_shield_body.mesh": {
+   "bytes": 55720,
+   "sha256": "3db51614b86ae16ce50d0a690dd70abcc000dac8084072bed94303a6951fc9c9"
+  },
+  "meshes/droids_shield_gun.mesh": {
+   "bytes": 4584,
+   "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
+  },
+  "meshes/droids_shield_shield.mesh": {
+   "bytes": 62088,
+   "sha256": "61beed1605415ec48fd45a65ed8b6cd02d44c4f97c80b74d50777586ded9d6f1"
+  }
+ },
+ "enemy_sets": [
+  {
+   "name": "Droids",
+   "based_on": "Robots",
+   "materials": [
+    {
+     "name": "Sand",
+     "kind": "enemy_body",
+     "colour": [
+      0.72,
+      0.56,
+      0.26
+     ]
+    },
+    {
+     "name": "Navy",
+     "kind": "enemy_body",
+     "colour": [
+      0.05,
+      0.09,
+      0.36
+     ],
+     "edge": [
+      0.45,
+      0.55,
+      0.8
+     ]
+    },
+    {
+     "name": "Copper",
+     "kind": "enemy_body",
+     "colour": [
+      0.52,
+      0.14,
+      0.03
+     ]
+    },
+    {
+     "name": "Black",
+     "kind": "enemy_body",
+     "colour": [
+      0.04,
+      0.04,
+      0.05
+     ],
+     "edge": [
+      0.5,
+      0.5,
+      0.55
+     ]
+    },
+    {
+     "name": "Rust",
+     "kind": "enemy_body",
+     "colour": [
+      0.3,
+      0.07,
+      0.04
+     ]
+    },
+    {
+     "name": "EyeRed",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.1,
+      0.05
+     ]
+    },
+    {
+     "name": "Bubble",
+     "kind": "enemy_glow",
+     "colour": [
+      0.2,
+      0.45,
+      1.0
+     ]
+    }
+   ],
+   "meshes": {
+    "Droids_1SH_body": {
+     "file": "meshes/droids_1sh_body.mesh",
+     "float": "f4",
+     "vertices": 1384,
+     "triangles": 708,
+     "unity_name": "enm_Droids_1SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine1",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Sand",
+       "triangles": 656
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 52
+      }
+     ]
+    },
+    "Droids_1SH_gun": {
+     "file": "meshes/droids_1sh_gun.mesh",
+     "float": "f4",
+     "vertices": 132,
+     "triangles": 68,
+     "unity_name": "EnemyGun_Droids_1SH",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 68
+      }
+     ]
+    },
+    "Droids_2SH_body": {
+     "file": "meshes/droids_2sh_body.mesh",
+     "float": "f4",
+     "vertices": 1370,
+     "triangles": 732,
+     "unity_name": "enm_Droids_2SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Navy",
+       "triangles": 696
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 36
+      }
+     ]
+    },
+    "Droids_2SH_gun": {
+     "file": "meshes/droids_2sh_gun.mesh",
+     "float": "f4",
+     "vertices": 168,
+     "triangles": 92,
+     "unity_name": "EnemyGun_Droids_2SH",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 92
+      }
+     ]
+    },
+    "Droids_4SH_body": {
+     "file": "meshes/droids_4sh_body.mesh",
+     "float": "f4",
+     "vertices": 2330,
+     "triangles": 1192,
+     "unity_name": "enm_Droids_4SH_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Copper",
+       "triangles": 1084
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 108
+      }
+     ]
+    },
+    "Droids_4SH_gun": {
+     "file": "meshes/droids_4sh_gun.mesh",
+     "float": "f4",
+     "vertices": 168,
+     "triangles": 92,
+     "unity_name": "EnemyGun_Droids_4SH",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 92
+      }
+     ]
+    },
+    "Droids_Shield_body": {
+     "file": "meshes/droids_shield_body.mesh",
+     "float": "f4",
+     "vertices": 1984,
+     "triangles": 1020,
+     "unity_name": "enm_Droids_Shield_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Copper",
+       "triangles": 996
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 24
+      }
+     ]
+    },
+    "Droids_Shield_gun": {
+     "file": "meshes/droids_shield_gun.mesh",
+     "float": "f4",
+     "vertices": 168,
+     "triangles": 92,
+     "unity_name": "EnemyGun_Droids_Shield",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 92
+      }
+     ]
+    },
+    "Droids_Shield_shield": {
+     "file": "meshes/droids_shield_shield.mesh",
+     "float": "f4",
+     "vertices": 2316,
+     "triangles": 1084,
+     "unity_name": "EnemyShield_Droids_Shield",
+     "submeshes": [
+      {
+       "material": "role:body",
+       "triangles": 252
+      },
+      {
+       "material": "role:glow",
+       "triangles": 832
+      }
+     ]
+    },
+    "Droids_Flyer_body": {
+     "file": "meshes/droids_flyer_body.mesh",
+     "float": "f4",
+     "vertices": 320,
+     "triangles": 164,
+     "unity_name": "enm_Droids_Flyer_geo",
+     "bones": [
+      "Head"
+     ],
+     "submeshes": [
+      {
+       "material": "Black",
+       "triangles": 136
+      },
+      {
+       "material": "EyeRed",
+       "triangles": 28
+      }
+     ]
+    },
+    "Droids_Mounted_body": {
+     "file": "meshes/droids_mounted_body.mesh",
+     "float": "f4",
+     "vertices": 1384,
+     "triangles": 708,
+     "unity_name": "enm_Droids_Mounted_geo",
+     "bones": [
+      "Head",
+      "Hips",
+      "LeftArm",
+      "LeftFoot",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftLeg",
+      "LeftUpLeg",
+      "RightArm",
+      "RightFoot",
+      "RightForeArm",
+      "RightHand",
+      "RightLeg",
+      "RightUpLeg",
+      "Spine",
+      "Spine1",
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Sand",
+       "triangles": 656
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 52
+      }
+     ]
+    },
+    "Droids_Mounted_gun": {
+     "file": "meshes/droids_mounted_gun.mesh",
+     "float": "f4",
+     "vertices": 132,
+     "triangles": 68,
+     "unity_name": "EnemyGun_Droids_Mounted",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 68
+      }
+     ]
+    },
+    "Droids_Mounted_mount": {
+     "file": "meshes/droids_mounted_mount.mesh",
+     "float": "f4",
+     "vertices": 536,
+     "triangles": 288,
+     "unity_name": "enm_Droids_Mounted_mount_geo",
+     "bones": [
+      "Spine2"
+     ],
+     "submeshes": [
+      {
+       "material": "Rust",
+       "triangles": 200
+      },
+      {
+       "material": "stock:glow",
+       "triangles": 88
+      }
+     ]
+    },
+    "Droids_flash": {
+     "file": "meshes/droids_flash.mesh",
+     "float": "f4",
+     "vertices": 324,
+     "triangles": 108,
+     "unity_name": "EnemyMuzzleFlashMesh_Droids",
+     "submeshes": [
+      {
+       "material": "stock:keep",
+       "triangles": 108
+      }
+     ]
+    }
+   },
+   "enemies": [
+    {
+     "slot": "Normal",
+     "base": "robot_1sh",
+     "prefab_name": "Enemy_Droids_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Droids_1SH",
+     "mesh": "Droids_1SH_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Droids_1SH_gun"
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Droids_B1_Head_Detach",
+        "impulse": [
+         0.4,
+         3.4,
+         -1.6
+        ],
+        "spin": 9.0,
+        "variance": 0.5,
+        "mass": 0.6
+       },
+       {
+        "bone": "Spine1",
+        "name": "Droids_B1_Pack_Detach",
+        "impulse": [
+         -0.6,
+         2.6,
+         -2.4
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 1.0
+       },
+       {
+        "bone": "RightForeArm",
+        "name": "Droids_B1_Arm_Detach",
+        "impulse": [
+         2.0,
+         2.0,
+         -0.6
+        ],
+        "spin": 8.0,
+        "variance": 0.5,
+        "mass": 0.5
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Tough",
+     "base": "robot_2sh",
+     "prefab_name": "Enemy_Droids_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Droids_2SH",
+     "scale": 1.1,
+     "mesh": "Droids_2SH_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Droids_2SH_gun"
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "LeftForeArm",
+        "name": "Droids_B2_ArmL_Detach",
+        "impulse": [
+         -2.4,
+         2.4,
+         -0.8
+        ],
+        "spin": 7.0,
+        "variance": 0.5,
+        "mass": 1.2
+       },
+       {
+        "bone": "RightForeArm",
+        "name": "Droids_B2_ArmR_Detach",
+        "impulse": [
+         2.4,
+         2.4,
+         -0.8
+        ],
+        "spin": 7.0,
+        "variance": 0.5,
+        "mass": 1.2
+       },
+       {
+        "bone": "Head",
+        "name": "Droids_B2_Head_Detach",
+        "impulse": [
+         0.0,
+         3.2,
+         -1.2
+        ],
+        "spin": 6.0,
+        "variance": 0.5,
+        "mass": 0.8
+       }
+      ]
+     }
+    },
+    {
+     "slot": "Heavy",
+     "base": "robot_4sh",
+     "prefab_name": "Enemy_Droids_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Droids_4SH",
+     "scale": 1.1,
+     "mesh": "Droids_4SH_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Droids_4SH_gun"
+     },
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Droids_Destroyer_Head_Detach",
+        "impulse": [
+         0.0,
+         3.0,
+         1.4
+        ],
+        "spin": 8.0,
+        "variance": 0.5,
+        "mass": 0.9
+       },
+       {
+        "bone": "LeftForeArm",
+        "name": "Droids_Destroyer_GunL_Detach",
+        "impulse": [
+         -2.4,
+         2.0,
+         0.4
+        ],
+        "spin": 7.0,
+        "variance": 0.5,
+        "mass": 1.0
+       },
+       {
+        "bone": "RightForeArm",
+        "name": "Droids_Destroyer_GunR_Detach",
+        "impulse": [
+         2.4,
+         2.0,
+         0.4
+        ],
+        "spin": 7.0,
+        "variance": 0.5,
+        "mass": 1.0
+       }
+      ],
+      "mass_scale": 1.6
+     }
+    },
+    {
+     "slot": "Shield",
+     "base": "robot_shield",
+     "prefab_name": "Enemy_Droids_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Droids_Shield",
+     "scale": 1.05,
+     "mesh": "Droids_Shield_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Droids_Shield_gun"
+     },
+     "shield": "Droids_Shield_shield",
+     "static_materials": {
+      "body": "Copper",
+      "shield_glow": "Bubble"
+     }
+    },
+    {
+     "slot": "FlyingBomb",
+     "base": "flying_skull",
+     "prefab_name": "Enemy_Droids_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Droids_Flyer",
+     "mesh": "Droids_Flyer_body"
+    },
+    {
+     "slot": "Mounted",
+     "base": "robot_mounted",
+     "prefab_name": "Enemy_Droids_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Droids_Mounted",
+     "mesh": "Droids_Mounted_body",
+     "gun": {
+      "mode": "swap",
+      "mesh": "Droids_Mounted_gun"
+     },
+     "mount": "Droids_Mounted_mount",
+     "death": {
+      "detach": [
+       {
+        "bone": "Head",
+        "name": "Droids_Bike_Head_Detach",
+        "impulse": [
+         0.0,
+         3.4,
+         -1.2
+        ],
+        "spin": 8.0,
+        "variance": 0.5,
+        "mass": 0.6
+       }
+      ]
+     }
+    }
+   ],
+   "shots": {
+    "projectile": {
+     "shape": {
+      "kind": "radial",
+      "scale": 1.6
+     },
+     "mesh_name": "DroidsRound",
+     "prefab_name": "EnemyProjectile_Droids"
+    },
+    "cheap": {
+     "shape": {
+      "kind": "radial",
+      "scale": 1.6
+     },
+     "mesh_name": "DroidsRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Droids"
+    },
+    "flash": {
+     "mesh": "Droids_flash",
+     "material_name": "MuzzleFlash_Droids",
+     "prefab_name": "EnemyMuzzleFlash_Droids",
+     "gradient": [
+      [
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       0.55,
+       0.3
+      ],
+      [
+       1.0,
+       0.06,
+       0.02
+      ]
+     ]
+    },
+    "tint": {
+     "material_name": "EnemyBolt_Droids",
+     "base": [
+      1.0,
+      0.12,
+      0.06
+     ],
+     "tint": [
+      1.0,
+      0.18,
+      0.1
+     ],
+     "frame": [
+      0.8,
+      0.04,
+      0.02
+     ],
+     "fresnel": [
+      1.0,
+      0.6,
+      0.5
+     ],
+     "emission": [
+      1.0,
+      0.15,
+      0.08
+     ]
+    }
+   }
+  }
+ ],
+ "prop_materials": [
+  {
+   "kind": "flat",
+   "name": "LaserVeil",
+   "colour": [
+    0.46,
+    0.02,
+    0.03
+   ]
+  },
+  {
+   "kind": "flat",
+   "name": "LaserHeart",
+   "colour": [
+    0.66,
+    0.04,
+    0.04
+   ]
+  },
+  {
+   "kind": "glass",
+   "name": "LaserWall",
+   "colour": [
+    1.0,
+    0.1,
+    0.05
+   ],
+   "opacity": 0.5
+  },
+  {
+   "kind": "additive",
+   "name": "LaserGlow",
+   "colour": [
+    0.7,
+    0.05,
+    0.02
+   ]
+  }
+ ]
+}

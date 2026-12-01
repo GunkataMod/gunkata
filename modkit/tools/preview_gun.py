@@ -30,8 +30,14 @@ sys.path.insert(0, KIT)
 
 BODY, MAG, LUMEN, STOCK = (104, 110, 124), (78, 84, 98), (110, 245, 235), (150, 150, 158)
 # How a gun's two colour zones are drawn: (frame zone, magazine, pattern zone). The Magnum is drawn as it is meant
-# to be worn, a dark frame tint under a light steel base tint; the game shows the player's gun skin instead.
-LOOKS = {'magnum': ((52, 56, 66), (42, 45, 54), (188, 194, 206))}
+# to be worn, a dark frame tint under a light steel base tint; the Blaster as gunmetal with a wooden grip, the Flintlock
+# as steel and walnut, the Revolver as blued steel with dark grips. The game
+# shows the player's gun skin instead.
+SWORD_LOOK = {'body': (196, 200, 210), 'lumen': (34, 34, 38), 'core': (225, 243, 255), 'glow': (70, 150, 255), 'button': (225, 30, 25)}
+LOOKS = {'magnum': ((52, 56, 66), (42, 45, 54), (188, 194, 206)),
+         'blaster': ((96, 99, 108), (112, 115, 124), (74, 46, 30)),     # the Blaster: gunmetal, a lighter cell floor, dark walnut grip
+         'flintlock': ((112, 115, 124), (196, 156, 66), (96, 58, 32)),  # the Flintlock: bright steel (and brass), the ramrod, walnut
+         'revolver': ((70, 74, 84), (196, 156, 66), (60, 36, 24))}      # the Revolver: blued steel, brass cartridges, dark grips
 GRIP = np.array([0.0, -0.021, -0.059])
 STOCK_MUZZLE = np.array([0.0, 0.052, 0.106])
 AMMO = np.array([0.0, 0.040, -0.100])
@@ -42,7 +48,9 @@ def read_gun(path, look=None):
     import pw_meshpatch as pm
     P, N, UV, I, G = pm.read_obj(path, flip=False)
     body, mag, lumen = look or (BODY, MAG, LUMEN)
-    col = {'magazine': mag, 'lumen': lumen}
+    col = {'magazine': mag, 'rounds': mag, 'lumen': lumen}      # 'rounds': a revolver's cartridges (their own bone)
+    if set(G) <= set(SWORD_LOOK) and 'core' in G:          # a sword-based gun: its own materials' colours (fixed in the game)
+        col = dict(SWORD_LOOK); body = col['body']
     return P[I], [col.get(G[i[0]], body) for i in I]
 
 
@@ -99,8 +107,9 @@ def main():
     for g in guns:
         tris, cols = read_gun(os.path.join(KIT, g['obj']), LOOKS.get(g['name'].lower())); P = tris.reshape(-1, 3); lo, hi = P.min(0), P.max(0)
         muzzle = np.array(g['muzzle']) if g.get('muzzle') else STOCK_MUZZLE
-        centre = (lo + hi) / 2; span = float((hi - lo).max()) * 1.18; name = g['name'].lower()
-        marks = [(GRIP, (70, 255, 90), 'hand'), (muzzle, (255, 70, 70), 'muzzle')]
+        centre = (lo + hi) / 2; span = float((hi - lo).max()) * 1.18; name = g['name'].lower().replace(' ', '_')
+        sword = G.base_of(g) == 'sword'      # in the stock sword's mesh space: no muzzle, its own hand, not on the pistol sheet
+        marks = [] if sword else [(GRIP, (70, 255, 90), 'hand'), (muzzle, (255, 70, 70), 'muzzle')]
         view(tris, cols, (-1, 0, 0), s, span, centre, marks=marks).save(os.path.join(a.out, name + '_case.png'))
         sheet = Image.new('RGB', (2 * s, s), M.BG)
         sheet.paste(view(tris, cols, (0.16, -0.30, 1.0), s, span, centre), (0, 0))        # the player's eye
@@ -108,12 +117,18 @@ def main():
         sheet.save(os.path.join(a.out, name + '_in_hand.png'))
         view(tris, cols, (0, -1, 0), s, span, centre, up=(0, 0, 1)).save(os.path.join(a.out, name + '_top.png'))
         silhouette(tris, s, span, centre).save(os.path.join(a.out, name + '_silhouette.png'))
+        if sword:
+            print('%s: %d triangles, y %.4f..%.4f (length %.3f m), in the stock sword\'s mesh space (blade along +y); not on compare.png'
+                  % (g['name'], len(tris), lo[1], hi[1], hi[1] - lo[1]))
+            continue
         drawn.append((g['name'], tris, cols, muzzle))
         print('%s: %d triangles, x %.4f..%.4f  y %.4f..%.4f  z %.4f..%.4f (length %.3f m), muzzle point z %.4f%s'
               % (g['name'], len(tris), lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], hi[2] - lo[2], muzzle[2],
                  '' if g.get('muzzle') else ' (the stock pistol\'s: not moved)'))
     if a.game:
         st = stock_pistol(a.game); drawn.insert(0, ('stock pistol (silhouette)', st, [STOCK] * len(st), STOCK_MUZZLE))
+    if not drawn:
+        print('wrote', a.out); return
     # one scale and one frame for all, so sizes and the hand / muzzle alignment compare directly
     allp = np.concatenate([t.reshape(-1, 3) for _, t, _, _ in drawn]); lo, hi = allp.min(0), allp.max(0)
     centre = (lo + hi) / 2; span = float((hi - lo).max()) * 1.15; w = max(360, s * 2 // 3)

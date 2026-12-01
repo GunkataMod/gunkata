@@ -21,6 +21,9 @@ ACCEPTABLE (needs --lean; 0.4 is what this project uses)
   behind the pillar the player is leaning to pass
                  all four upright rays are stopped by a pillar, but at that moment the
                  simulator's player is already leaning away from it and that lean shows the enemy.
+SEE-THROUGH
+  a pack's glass and additive materials (docs/packs.md) do not stop a ray: an enemy behind a pane of
+  them counts as seen. tools/check_world.py still counts them as cover over an obstacle.
 RUN-IN (look at each one)
   a runner starts where scenery hides it from the upright eyes (inside a building beside a
   narrow street, say), so it seems to appear on arrival. A default runner spawns five metres
@@ -41,10 +44,10 @@ from pathlib import Path
 import numpy as np
 
 if __package__:
-    from .preview_scene import Scene, transformed
+    from .preview_scene import Scene, see_through, transformed
     from .target_pose import BAND_DEPTH, STEP_X, STEP_Y, WORLD_SPEED, pose, sequence_moves, target_position, values
 else:
-    from preview_scene import Scene, transformed
+    from preview_scene import Scene, see_through, transformed
     from target_pose import BAND_DEPTH, STEP_X, STEP_Y, WORLD_SPEED, pose, sequence_moves, target_position, values
 SLICE = 16
 IPD = .064
@@ -124,7 +127,8 @@ class GeometryIndex:
         for name, center, transform, node, scripts, windows in scene.placements:
             if scripts:
                 continue
-            geometry = [faces for faces, _ in transformed(node, transform, {}) if faces.size]
+            # A see-through material (a pack's glass or additive light) hides nothing: the eye passes through it.
+            geometry = [faces for faces, material in transformed(node, transform, {}) if faces.size and not see_through(material)]
             if geometry:
                 self.store(MeshBatch.from_faces(name, np.concatenate(geometry)), center[2], windows)
         # A scene with no shells shows the game's own pillars and bars (Castle stone, say). They
@@ -144,8 +148,8 @@ class GeometryIndex:
     @lru_cache(maxsize=32)
     def moving(self, at, reference_z):
         grouped = defaultdict(list)
-        for faces, _, name in self.animated_scene.geometry(at, reference_z):
-            if faces.size:
+        for faces, material, name in self.animated_scene.geometry(at, reference_z):
+            if faces.size and not see_through(material):
                 grouped[name].append(faces)
         return tuple(MeshBatch.from_faces(name, np.concatenate(faces))
                      for name, faces in grouped.items())

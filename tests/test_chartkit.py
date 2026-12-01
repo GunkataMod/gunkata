@@ -87,7 +87,10 @@ class SceneTests(unittest.TestCase):
                 raised = sum(int(t["placement"].split(",")[1]) > 0 for t in targets)
                 strikes = sum(t["enemyType"] == "Shield" for t in targets)
                 self.assertGreater(raised, len(targets) * .08)
-                self.assertGreater(strikes, len(targets) * .12)
+                # Each level's own strike share, from its identity (docs/patterns.md, "Identity"), not one
+                # house rule for all: the Basilica meets each charge hand to hand in punch sequences.
+                least = {"emperor": .15}.get(track, .12)
+                self.assertGreater(strikes, len(targets) * least)
                 self.assertGreaterEqual(sum(len(row["targets"]) >= 3 for row in draft["beat_data"]), 1)
                 perch_count = sum(member["name"].startswith(("Perch", "Span")) for group in stage.art["staticCullingRanges"]
                                   for member in group["members"])

@@ -353,7 +353,7 @@ class PinnedModels(unittest.TestCase):
             self.assertEqual((status, result['ok']), (0, True), result)
             self.assertEqual(result['output_sha256'], cli.known_builds()['reference_builds']['default'])
             self.assertEqual(cli.sha256_file(out), result['output_sha256'])
-            self.assertEqual((result['options'], result['gun_layout'], result['names']['guns']), ({'gun_entry': False, 'gun_case': True}, 'gun-case', ['Boltgun', 'Magnum']))
+            self.assertEqual((result['options'], result['gun_layout'], result['names']['guns']), ({'gun_entry': False, 'gun_case': True}, 'gun-case', ['Boltgun', 'Magnum', 'Blaster', 'Laser Sword', 'Flintlock', 'Revolver']))
             self.assertEqual([(pack['id'], pack['sha256']) for pack in result['packs']],
                              [(entry['id'], entry['sha256']) for entry in cli.known_builds()['builtin_packs']])
             self.assertEqual(result['features'][-2:], ['enemySet:Marines', 'enemySet:Programs'])
@@ -387,6 +387,36 @@ class PinnedModels(unittest.TestCase):
             self.assertTrue(any('equal an independent rebuild' in line for line in progress))
             self.assertTrue(any('519 pack example.sentinels' in line for line in progress), 'every added object is accounted to its pack')
 
+
+    def test_see_through_prop_materials_build_and_verify(self):
+        """A pack of two see-through prop materials only: clones of stock sharedassets1 materials, checked field by field."""
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if not os.path.isfile(original):
+            self.skipTest('set GUNKATA_ORIGINAL_OBB to the original game file to build')
+        try:
+            import numpy, UnityPy  # noqa: F401
+            PK = cli.load_pack_reader()
+        except ImportError:
+            self.skipTest('building needs numpy and UnityPy (modkit/requirements.txt)')
+        manifest = {'format': 1, 'id': 'test.panes', 'name': 'Panes', 'version': '1.0.0', 'author': 'Someone', 'license': 'CC0-1.0',
+                    'requires': {'game': '1.6.0.2', 'kit': '0.10.0', 'features': ['prop-materials/2']},
+                    'provides': {'prop_materials': ['(DoNotEdit)LiveMat_Additive_Beam', '(DoNotEdit)LiveMat_Glass_Pane']},
+                    'files': None,
+                    'prop_materials': [{'kind': 'glass', 'name': 'Pane', 'colour': [1.0, 0.1, 0.05], 'opacity': 0.4},
+                                       {'kind': 'additive', 'name': 'Beam', 'colour': [0.9, 0.05, 0.02]}]}
+        with tempfile.TemporaryDirectory(dir=os.environ.get('GUNKATA_BUILD_SCRATCH') or None) as scratch:
+            pack = os.path.join(scratch, 'panes')
+            PK.write_pack(pack, manifest, {})
+            out, work = os.path.join(scratch, 'out', 'game.obb'), os.path.join(scratch, 'work')
+            status, _, result = run('build', original, out, '--work', work, '--packs', pack)
+            self.assertEqual((status, result['ok']), (0, True), result)
+            status, progress, result = run('verify', original, out, '--work', work, '--packs', pack)
+            self.assertEqual((status, result['ok'], result['verified']), (0, True, True), result)
+            lines = [line for line in progress if 'see-through material' in line]
+            self.assertEqual(len(lines), 2, lines)
+            self.assertIn('OvershieldGunDisplay clone, shader sharedassets1.assets#923, queue 3003', lines[0])
+            self.assertIn('WFX_M_StretchPalet clone, shader sharedassets1.assets#925, queue 3004', lines[1])
+            self.assertTrue(any('4 pack test.panes' in line for line in progress), 'two RefMat/LiveMat pairs, accounted to the pack')
 
 if __name__ == '__main__':
     unittest.main()

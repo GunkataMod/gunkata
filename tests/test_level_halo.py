@@ -227,11 +227,18 @@ class HaloLevelTests(unittest.TestCase):
             bar = self.bar_of(hit[0] + 1e-3)
             self.assertFalse(bar <= 20 or 101 <= bar <= 108, f'{hit[0]:.2f}s')
 
-    def test_each_drop_lands_on_a_guard_for_each_hand(self):
-        for name in ('break', 'drop', 'hit', 'last'):
-            at = self.t(self.bars[name])
+    def test_the_hit_and_the_last_kick_land_on_a_guard_for_each_hand_and_the_drops_on_shooting(self):
+        # Both hands on the walker's hit (115) and on the song's last kick (164). The three drops (37, 69, 133) land on
+        # the level's own figures instead: an arc of far perches, a staircase, a Near pair under the walker's hull.
+        for bar in (self.bars['hit'], self.bars['end'] - 1):
+            at = self.t(bar)
             guards = [hit for hit in self.chart.hits if hit[1] == 's' and abs(hit[0] - at) < .02]
-            self.assertEqual(len(guards), 2, name)
+            self.assertEqual(len(guards), 2, bar)
+        for name in ('break', 'drop', 'last'):
+            at = self.t(self.bars[name])
+            first = [hit for hit in self.chart.hits if abs(hit[0] - at) < .02]
+            self.assertTrue(first, name)                                          # a cue on the downbeat
+            self.assertTrue(all(hit[1] != 's' for hit in first), name)            # and it is shot, not struck
 
     def test_opposite_leans_are_never_closer_than_the_built_in_charts_allow(self):
         leans = []
@@ -249,16 +256,56 @@ class HaloLevelTests(unittest.TestCase):
         self.assertLess(moments[0], 6.0)
         self.assertLess(max(b - a for a, b in zip(moments, moments[1:])), 6.0)
 
-    def test_it_works_the_body_at_least_as_hard_as_the_hotel(self):
-        # Hotel After Hours, the favourite on the body: 21.4 strikes a minute over the song, 1.5 squats, 5.9 leans.
+    def test_it_is_high_and_far_and_punches_only_in_its_blocks(self):
+        # The identity (docs/patterns.md, "Choosing an identity"): a marksman's level, shooting up and out at pads and
+        # far perches in long passages, with strikes rationed to a few punch sequences, each a run on the drums.
         minutes = FULL / 60
-        strikes = sum(hit[1] == 's' for hit in self.chart.hits)
-        self.assertGreaterEqual(strikes / minutes, 21.4)
-        run, longest = 0, 0
-        for hit in sorted(self.chart.hits):
-            run = run + 1 if hit[1] == 's' else 0
-            longest = max(longest, run)
-        self.assertLessEqual(longest, 4)                          # a run of strikes is four at most (two of them a pair)
+        from gunkata.levels.halo_chart import STRIKE_BARS
+        strikes = sorted(hit[0] for hit in self.chart.hits if hit[1] == 's')
+        self.assertTrue(11.0 <= len(strikes) / minutes <= 15.0, len(strikes) / minutes)
+        for at in strikes:
+            self.assertIn(self.bar_of(at + 1e-3), STRIKE_BARS, f'{at:.2f}s')
+        # Runs: guards two beats or less apart. Most strikes are in runs of four or more, none longer than ten.
+        beat = 60.0 / 174
+        runs, run = [], [strikes[0]]
+        for a, b in zip(strikes, strikes[1:]):
+            if b - a <= 2 * beat + .01:
+                run.append(b)
+            else:
+                runs.append(run)
+                run = [b]
+        runs.append(run)
+        self.assertGreaterEqual(sum(len(r) for r in runs if len(r) >= 4) / len(strikes), .7)
+        self.assertLessEqual(max(len(r) for r in runs), 10)
+        # High and far: Far is a fifth of the enemies or near it, and half of them stand up on pads.
+        targets = [target for row in self.chart.rows.values() for target in row['targets']
+                   if target['enemyType'] not in ('Shield', 'FlyingBomb', 'Mounted Enemy')]
+        far = sum(target['distance'] == 'Far' for target in targets) / len(targets)
+        raised = sum(int(target['placement'].split(',')[1]) > 0 for target in targets) / len(targets)
+        self.assertGreaterEqual(far, .15)
+        self.assertGreaterEqual(raised, .40)
+        # Fast, not a speed level: never a stream (three shot cues in a row each half a beat or less apart).
+        shots = sorted({round(hit[0], 3) for hit in self.chart.hits if hit[1] not in 'smb'})
+        for a, b, c in zip(shots, shots[1:], shots[2:]):
+            self.assertFalse(b - a <= beat / 2 + .01 and c - b <= beat / 2 + .01, f'{a:.2f}s')
+        # The body works harder than the chart this one replaced (53 leans and 16 squats, 17.4 a minute together): the
+        # strikes it gave up came back as runs of their own, and its dodge passages fill the bars that were empty.
+        leans = squats = 0
+        for row in self.chart.rows.values():
+            kinds = [o['type'] for o in row['obstacles']] + [o['type'] for o in row.get('dynamic', ())]
+            leans += 'Sidestep' in kinds
+            squats += any(kind.startswith('Limbo') for kind in kinds)
+        self.assertGreaterEqual((leans + squats) / minutes, 23.0)
+        self.assertGreaterEqual(squats / minutes, 4.0)
+
+    def test_each_passage_is_given_one_verb(self):
+        # docs/patterns.md: most four-bar blocks are one verb; all three mixed only at the two climaxes (77-80, 149-152).
+        import re
+        lines, flags = self.chart.texture()
+        one, three = (float(v) for v in re.findall(r'(\d+)% ', lines[0])[:2])
+        self.assertEqual(flags, [])
+        self.assertGreaterEqual(one, 55)
+        self.assertLessEqual(three, 10)
 
     def test_the_song_ends_on_a_heavy_and_then_a_guard_for_each_hand_on_the_last_kick(self):
         hits = sorted(self.chart.hits)

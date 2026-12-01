@@ -95,7 +95,7 @@ pub fn folder_builds(platform: &str) -> Vec<serde_json::Value> {
 }
 
 /// Where the kit's guns are, said after Gunkata is set up (kit 0.9.0 and later).
-pub const GUN_CASE_TIP: &str = "Open the gun case, pistols, last page, to pick the Boltgun or the Magnum.";
+pub const GUN_CASE_TIP: &str = "Open the gun case to pick the Boltgun, the Magnum, the Blaster, the Flintlock or the Revolver (pistols, last pages) or the Laser Sword (melee weapons, last page).";
 /// What the 0.9.0 update means, under its one line.
 pub const UPDATE_DETAIL: &str = "Your game has an older Gunkata build. In this one the default pistol is the game's own again, and the Boltgun and the Magnum are new guns at the end of the pistols in the gun case, each with its own sound. Patch once more to get them. Your levels are not affected.";
 

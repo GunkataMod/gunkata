@@ -67,6 +67,19 @@ PAINT_COLOURS = [('Blue', (0.07, 0.16, 0.62)), ('Red', (0.50, 0.03, 0.03)), ('Go
                  ('Bone', (0.85, 0.80, 0.66)), ('Gunmetal', (0.26, 0.28, 0.31)), ('Black', (0.03, 0.03, 0.035)),
                  ('Green', (0.06, 0.26, 0.10)), ('White', (0.95, 0.95, 0.95))]
 PAINT_EDGE_MIX = 0.35             # _EdgeLightHue and _LineColor = paint mixed this far towards white
+# see-through prop materials, only from packs (kinds 'glass' and 'additive', feature prop-materials/2). Quest only: the
+# Steam description does not list their sources, so a pack that asks for one is refused there.
+#   Glass    clone of OvershieldGunDisplay (sharedassets1): shader Unlit/TransparentColor, one pass, no LightMode tag
+#            (URP draws it as SRPDefaultUnlit), Blend SrcAlpha OneMinusSrcAlpha, ZWrite On, ZTest LEqual, Cull Back;
+#            vertex inputs position and uv0 only; colour = _MainTex (null here: the default white) x _Color; variants
+#            for FOG_EXP, which the gameplay scene's fog mode (level1 RenderSettings: Exponential) selects.
+#   Additive clone of WFX_M_StretchPalet (sharedassets1): shader WFX/Additive Alpha8, Blend One One, ZWrite Off,
+#            Cull Off (both faces); vertex inputs position, COLOR and uv0; its first subshader has no fog variants.
+# The sources (ids, names, sizes) are the build description's layouts.see_through_materials; only Quest has it.
+TRANSLUCENT = {'Glass': dict(queue=3003, colour='_Color'), 'Additive': dict(queue=3004, colour='_TintColor')}
+# _TintColor of the additive clone = this x the pack's colour (alpha 1): the stock WFX shader returns 2 x vertex colour
+# x _TintColor x texture alpha, so the pack's colour is then about the light added. Inferred, not read from the program.
+ADDITIVE_TINT = 0.5
 N_NEW_MATERIAL_OBJECTS = 2 * (len(FLAT_COLOURS) + len(PAINT_COLOURS))
 
 # ---- Wwise bank
@@ -448,6 +461,91 @@ def add_paint_materials(bf, colours=None, have='kit'):
     sam.set_raw_data(bytes(b))
     for n, a, c in added: print('material %-34s ref pathID %d, live pathID %d in %s' % (n, a, c, SA1))
     return added
+
+
+def translucent_sources(build=None):
+    """{kind: description entry} of the stock sources of the see-through kinds, or {} where the build description has
+    none (Quest 1.6.0.2 has them; Steam does not: not confirmed in a Steam copy)."""
+    found = ((build or P).doc.get('layouts') or {}).get('see_through_materials') or {}
+    return {kind: found[kind] for kind in TRANSLUCENT if kind in found}
+
+
+def translucent_supported(build=None):
+    return set(translucent_sources(build)) == set(TRANSLUCENT)
+
+
+def translucent_colours(kind, rgb, opacity):
+    """the colour written into a see-through clone: (property name, rgba)"""
+    if kind == 'Glass':
+        return TRANSLUCENT[kind]['colour'], (rgb[0], rgb[1], rgb[2], opacity)
+    return TRANSLUCENT[kind]['colour'], tuple(c * ADDITIVE_TINT for c in rgb) + (1.0,)
+
+
+def add_translucent_materials(bf, kind, entries):
+    """see-through prop materials of packs: kind 'Glass' or 'Additive', entries = [(name, rgb, opacity or None)].
+    Each is a RefMat/LiveMat pair, two clones of one stock material of sharedassets1 (TRANSLUCENT) with its texture
+    removed (the shader's default, white, is sampled whatever UVs a mesh has: level props have none), its colour fixed,
+    a fixed render queue, and an entry appended to SceneAppearanceManager.materials with no animated properties, as
+    the Flat and Paint clones are, so the palette never writes it."""
+    if not translucent_supported():
+        raise SystemExit('The build %s has no see-through prop materials (kinds "glass" and "additive"): their stock '
+                         'sources are described for Quest 1.6.0.2 only. Leave out the pack that asks for one.' % P.id)
+    spec, src = TRANSLUCENT[kind], translucent_sources()[kind]
+    sa1, lv1 = bf.files[SA1], bf.files[LV1]
+    sam = lv1.objects[SCENE_APPEARANCE]; raw = raw_of(sam)
+    live, end = parse_live_materials(raw)
+    assert len(live) >= 36 + N_NEW_MATERIAL_OBJECTS // 2 and len(raw) - end == 132, (len(live), len(raw) - end)
+    sa1_in_lv1 = file_id(lv1, SA1)
+    so = sa1.objects[src['material']]; d0 = so.read_typetree()
+    assert so.type.name == 'Material' and so.byte_size == src['material_size'] and d0['m_Name'] == src['material_name'], \
+        ('the %s source is not the described material' % kind, d0.get('m_Name'))
+    assert write_tree(so, d0) == raw_of(so), 'Material typetree round trip is not byte exact'
+    sh = d0['m_Shader']; assert sh == {'m_FileID': 0, 'm_PathID': src['shader']}, 'unexpected shader'
+    shader = sa1.objects[src['shader']]
+    assert shader.type.name == 'Shader' and shader.read_typetree()['m_ParsedForm']['m_Name'] == src['shader_name'], 'unexpected shader'
+    assert [k for k, _ in d0['m_SavedProperties']['m_TexEnvs']] == ['_MainTex'], 'unexpected textures'
+    next_id = max(sa1.objects) + 1; added = []; entries_raw = b''
+    for cname, rgb, opacity in entries:
+        pair = []
+        for mname in ('RefMat_%s_%s' % (kind, cname), '(DoNotEdit)LiveMat_%s_%s' % (kind, cname)):
+            d = so.read_typetree()
+            d['m_Name'] = mname
+            d['m_CustomRenderQueue'] = spec['queue']
+            for k, v in d['m_SavedProperties']['m_TexEnvs']:
+                v['m_Texture'] = {'m_FileID': 0, 'm_PathID': 0}
+            key, rgba = translucent_colours(kind, rgb, opacity)
+            cols = d['m_SavedProperties']['m_Colors']; hit = 0
+            for i, (k, v) in enumerate(cols):
+                if k == key:
+                    cols[i] = (k, dict(zip('rgba', (float(x) for x in rgba)))); hit += 1
+            assert hit == 1, 'expected %s on the %s source material' % (key, kind)
+            add_object(sa1, so, write_tree(so, d), next_id); pair.append(next_id); next_id += 1
+        entries_raw += struct.pack('<iqiqI', sa1_in_lv1, pair[0], sa1_in_lv1, pair[1], 0)   # no animated properties
+        added.append(('(DoNotEdit)LiveMat_%s_%s' % (kind, cname), pair[0], pair[1]))
+    b = bytearray(raw); b[end:end] = entries_raw
+    struct.pack_into('<I', b, LIVEMAT_ARRAY_AT, len(live) + len(added))
+    sam.set_raw_data(bytes(b))
+    for n, a, c in added: print('material %-34s ref pathID %d, live pathID %d in %s' % (n, a, c, SA1))
+    return added
+
+
+def verify_translucent(f, pid, kind, cname, rgb, opacity, ref):
+    """a see-through clone in the reloaded sharedassets1 `f` against its stock source (from the original file):
+    equal field for field apart from the name, the render queue, the texture (none) and the one colour."""
+    spec = TRANSLUCENT[kind]
+    d = f.objects[pid].read_typetree(); s0 = ref
+    assert d['m_Name'] in ('RefMat_%s_%s' % (kind, cname), '(DoNotEdit)LiveMat_%s_%s' % (kind, cname)), d['m_Name']
+    assert d['m_Shader'] == {'m_FileID': 0, 'm_PathID': translucent_sources()[kind]['shader']} == s0['m_Shader']
+    assert d['m_CustomRenderQueue'] == spec['queue']
+    assert all(d[k] == s0[k] for k in ('m_ValidKeywords', 'm_InvalidKeywords', 'm_LightmapFlags', 'm_EnableInstancingVariants',
+                                       'stringTagMap', 'disabledShaderPasses'))
+    assert [(k, v['m_Texture']) for k, v in d['m_SavedProperties']['m_TexEnvs']] == [('_MainTex', {'m_FileID': 0, 'm_PathID': 0})]
+    assert d['m_SavedProperties']['m_Floats'] == s0['m_SavedProperties']['m_Floats']
+    key, rgba = translucent_colours(kind, rgb, opacity)
+    got, want = dict(d['m_SavedProperties']['m_Colors']), dict(s0['m_SavedProperties']['m_Colors'])
+    assert set(got) == set(want) and all(got[k] == want[k] for k in got if k != key)
+    assert all(abs(got[key][c] - x) < 1e-6 for c, x in zip('rgba', rgba)), (got[key], rgba)
+    return d['m_Name']
 
 
 # ------------------------------------------------------------------ Wwise bank: bolter shot for pistol set SFX_01
@@ -1150,7 +1248,7 @@ def cmd_verify(a):
     # --- materials
     lv = B.files[LV1]; live, end = parse_live_materials(lv.objects[SCENE_APPEARANCE].get_raw_data())
     olive, _ = parse_live_materials(A.files[LV1].objects[SCENE_APPEARANCE].get_raw_data())
-    kit_mats = 36 + len(FLAT_COLOURS) + len(PAINT_COLOURS); pack_mats = [x for p in PX.PK.apply_order(packs) for k in ('Flat', 'Paint') for x in p.prop_materials if x['kind'] == k]
+    kit_mats = 36 + len(FLAT_COLOURS) + len(PAINT_COLOURS); pack_mats = [x for p in PX.PK.apply_order(packs) for k in PX.PK.PROP_KIND_ORDER for x in p.prop_materials if x['kind'] == k]
     assert live[:36] == olive and len(live) == kit_mats + len(pack_mats)
     sid = file_id(lv, SA1); names = []; mat_ids = {p for (_, mp), (_, lp), _ in live[36:kit_mats] for p in (mp, lp)}
     assert len(mat_ids) == N_NEW_MATERIAL_OBJECTS and all(f.objects[p].type.name == 'Material' for p in mat_ids)
@@ -1189,6 +1287,15 @@ def cmd_verify(a):
     assert names[nf:kit_mats] == ['(DoNotEdit)LiveMat_Paint_' + c for c, _ in PAINT_COLOURS] and len(set(names[36:])) == len(names[36:])
     assert names[kit_mats:] == [x['material'] for x in pack_mats] and all(props == [] and mf == lf == sid and {mp, lp} <= new_ids for (mf, mp), (lf, lp), props in live[kit_mats:])
     if pack_mats: print('  prop materials of packs: %s' % names[kit_mats:])
+    for ((mf, mp), (lf, lp), props), x in zip(live[kit_mats:], pack_mats):
+        if x['kind'] not in TRANSLUCENT:
+            continue
+        src = A.files[SA1].objects[translucent_sources()[x['kind']]['material']].read_typetree()
+        got = [verify_translucent(f, pid, x['kind'], x['name'], x['colour'], x.get('opacity'), src) for pid in (mp, lp)]
+        assert got == ['RefMat_%s_%s' % (x['kind'], x['name']), x['material']], got
+        print('  see-through material "%s" live pathID %d ref pathID %d: %s, shader %s#%d, queue %d, no texture, %s %s'
+              % (x['material'], lp, mp, src['m_Name'] + ' clone', SA1, translucent_sources()[x['kind']]['shader'],
+                 TRANSLUCENT[x['kind']]['queue'], *translucent_colours(x['kind'], x['colour'], x.get('opacity'))))
     assert not set(names[36:]) & set(names[:36])
     print('LiveMaterial list: %d entries, stock 36 unchanged and in place' % len(live))
     # --- an independent rebuild: original -> the kit's steps -> packs (-> gun entry) in memory must equal the file on

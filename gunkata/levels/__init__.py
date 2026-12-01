@@ -86,7 +86,7 @@ def _problem(level, module):
         return f'the version {level.version!r} must be three numbers, like 1.0.0.'
     if isinstance(level.packs, str) or not all(isinstance(ref, str) and ref for ref in level.packs):
         return 'LEVEL.packs must be a tuple of pack ids or pack folders, like (\'KEY/packs/yourname.pack\',).'
-    from_checks = ('depth', 'rides', 'detached', 'menu', 'ending')
+    from_checks = ('depth', 'rides', 'detached', 'menu', 'ending', 'cover', 'bare', 'late', 'oversize')
     for item in level.checks_allow:
         if (not isinstance(item, tuple) or len(item) != 3 or item[0] not in from_checks
                 or not all(isinstance(part, str) and part.strip() for part in item)):

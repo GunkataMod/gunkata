@@ -1,4 +1,5 @@
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
+import re
 import unittest
 
 from gunkata.export import _receiver_counts
@@ -82,31 +83,69 @@ class ArrivalTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
-    def test_the_chart_keeps_the_body_moving_between_set_pieces(self):
-        chart = emperor_chart(DURATION)
-        moves = sorted(t for t, row in chart.rows.items() if row["obstacles"] or row.get("dynamic"))
-        strikes = sorted(h[0] for h in chart.hits if h[1] == "s")
-        shots = sorted(h[0] for h in chart.hits if h[1] != "s")
-        self.assertGreaterEqual(len(moves) * 60 / DURATION, 9)           # a lean or a squat every six or seven seconds
-        self.assertGreaterEqual(len(strikes) * 60 / DURATION, 21)
-        # From the verse to the Thunderhawk the longest spell without a body move is the Warhound's crossing,
-        # which is strikes on its footfalls and is left clear to watch; then the Thunderhawk's break-up.
-        inside = [t for t in moves if 12 < t < 200]
+    """The Basilica's identity: a siege barrage, and the level that works the body hardest.
+
+    Gunfire in walls and volleys, squats and leans under the shells between them, and the charges met
+    hand to hand in punch sequences, not a strike handed to a shot in every bar.
+    """
+
+    def setUp(self):
+        self.chart = emperor_chart(DURATION)
+        self.moves = sorted(t for t, row in self.chart.rows.items() if row["obstacles"] or row.get("dynamic"))
+        self.strikes = sorted(h[0] for h in self.chart.hits if h[1] == "s")
+
+    def test_the_body_works_under_fire(self):
+        chart, minutes = self.chart, DURATION / 60
+        ducks = [t for t in self.moves if any(o["type"] != "Sidestep" for o in
+                                               (*chart.rows[t]["obstacles"], *chart.rows[t].get("dynamic", ())))]
+        self.assertGreaterEqual(len(ducks) / minutes, 5.5)                  # twice the squats it had
+        self.assertGreaterEqual(len(self.moves) / minutes, 14)              # squats and leans together
+        self.assertGreaterEqual(len(self.strikes) / minutes, 16)
+        self.assertGreaterEqual(len(chart.hits) / minutes, 65)
+        # From the verse to the Thunderhawk the longest spell without a body move is short.
+        inside = [t for t in self.moves if 12 < t < 200]
         gaps = sorted(b - a for a, b in zip(inside, inside[1:]))
         self.assertLess(gaps[-1], 19)
         self.assertLess(gaps[-2], 14)
-        # Strikes are spread, not stacked: no more than five moments of striking with no shot or dodge between,
-        # and no more than eight shots in a row with neither.
-        events = sorted({(round(t, 2), "strike") for t in strikes} | {(round(t, 2), "shot") for t in shots}
-                        | {(round(t, 2), "move") for t in moves})
-        longest = {"strike": 0, "shot": 0, "move": 0}
-        run, last = 0, None
+
+    def test_strikes_come_in_punch_sequences(self):
+        # A strike moment within two beats of the next belongs to its run. Most strikes are in runs of four or
+        # more; every strike alone is a guard for each hand (the stops, the missile, the breach, the boss) or
+        # one of the two set-piece guards beside a plate (the walker's, the keep's).
+        moments = sorted({round(t, 3) for t in self.strikes})
+        runs, current = [], [moments[0]]
+        for t in moments[1:]:
+            if t - current[-1] <= 2 * self.chart.unit + .01:
+                current.append(t)
+            else:
+                runs.append(current)
+                current = [t]
+        runs.append(current)
+        long = sum(sum(abs(s - m) < 1e-3 for s in self.strikes for m in run) for run in runs if len(run) >= 4)
+        self.assertGreaterEqual(long / len(self.strikes), .65)
+        self.assertGreaterEqual(sum(len(run) >= 4 for run in runs), 5)
+        plates = [round(t, 1) for t in (68.863, 249.653)]
+        for run in runs:
+            if len(run) == 1:
+                both = sum(abs(s - run[0]) < 1e-3 for s in self.strikes) == 2
+                self.assertTrue(both or round(run[0], 1) in plates, run[0])
+
+    def test_passages_are_given_to_one_verb_or_a_pair(self):
+        lines, flags = self.chart.texture(0)
+        self.assertEqual(flags, [])
+        one, three = (float(v) for v in re.findall(r"(\d+)% ", lines[0])[:2])
+        self.assertGreaterEqual(one, 40)
+        self.assertLessEqual(three, 5)
+        # Volleys: a run of a dozen shots or more with neither a strike nor a dodge between.
+        events = sorted({(round(h[0], 2), "strike" if h[1] == "s" else "shot") for h in self.chart.hits}
+                        | {(round(t, 2), "move") for t in self.moves})
+        longest, run, last = 0, 0, None
         for _, kind in events:
             run = run + 1 if kind == last else 1
             last = kind
-            longest[kind] = max(longest[kind], run)
-        self.assertLessEqual(longest["strike"], 5)
-        self.assertLessEqual(longest["shot"], 8)
+            if kind == "shot":
+                longest = max(longest, run)
+        self.assertGreaterEqual(longest, 12)
 
 
 class BossTests(unittest.TestCase):

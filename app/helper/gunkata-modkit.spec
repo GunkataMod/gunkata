@@ -41,11 +41,22 @@ analysis = Analysis(
            # refused with `missing_builtin_packs`.
            (os.path.join(MODKIT, 'packs'), 'packs'),
            # pw_meshpatch.py is loaded from its path, and the kit looks for it and every gun's OBJ (pw_gun.GUNS: the
-           # Boltgun, the Magnum) beside its modules. A gun added to the list adds its OBJ here.
-           (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'), (os.path.join(KIT, 'magnum.obj'), '.'),
+           # Boltgun, the Magnum, the Blaster, the Laser Sword, the Flintlock, the Revolver) beside its modules. A gun added to the list adds its OBJ here.
+           (os.path.join(KIT, 'pw_meshpatch.py'), '.'), (os.path.join(KIT, 'boltgun.obj'), '.'), (os.path.join(KIT, 'magnum.obj'), '.'), (os.path.join(KIT, 'blaster.obj'), '.'), (os.path.join(KIT, 'lasersword.obj'), '.'),
            (os.path.join(KIT, 'boltgun_mk2.obj'), '.'),
+           (os.path.join(KIT, 'flintlock.obj'), '.'), (os.path.join(KIT, 'revolver.obj'), '.'),
            # The guns' recorded sounds (gun_sounds.SOUND_FILES: CC0 recordings), read beside the modules too.
            (os.path.join(KIT, 'magnum_shot_cc0.wav'), '.'), (os.path.join(KIT, 'magnum_reload_cc0.wav'), '.'), (os.path.join(KIT, 'boltgun_reload_cc0.wav'), '.'),
+           (os.path.join(KIT, 'flintlock_shot_pan_cc0.wav'), '.'),
+           (os.path.join(KIT, 'flintlock_shot_flash_cc0.wav'), '.'),
+           (os.path.join(KIT, 'flintlock_shot_musket_cc0.wav'), '.'),
+           (os.path.join(KIT, 'flintlock_reload_ratchet_cc0.wav'), '.'),
+           (os.path.join(KIT, 'flintlock_reload_halfcock_cc0.wav'), '.'),
+           (os.path.join(KIT, 'revolver_shot_service_cc0.wav'), '.'),
+           (os.path.join(KIT, 'revolver_shot_blackpowder_cc0.wav'), '.'),
+           (os.path.join(KIT, 'revolver_shot_range_cc0.wav'), '.'),
+           (os.path.join(KIT, 'revolver_reload_break_cc0.wav'), '.'),
+           (os.path.join(KIT, 'revolver_reload_clicks_cc0.wav'), '.'),
            # The "sequences" command loads the level package's sequence reader from its path.
            (os.path.join(ROOT, 'gunkata', 'sequences.py'), '.')]
           + collect_data_files('UnityPy') + collect_data_files('archspec'),

@@ -68,7 +68,26 @@ N_STOCK_DEFAULT_SOUNDS = 30          # GunParameters.defaultGunSounds in the ori
 #                        'pistol' = the default pistol's sprite; None = no sprite (as 45 of the 61 stock guns)
 #   sound                state: the PlayerWeaponSoundSet state the gun defaults to; state_id: its Wwise id;
 #                        root: the node id the pistol switch gives that state's branch (the branch does not exist in
-#                        the stock bank: the kit creates it); synth: which synthesiser fills its 16 samples
+#                        the stock bank: the kit creates it); synth: which synthesiser fills its 16 samples.
+#                        reuse=True instead: the gun defaults to a stock state as it is (no bank change at all)
+#   base                 the stock gun it is cloned from: 'pistol' (the default: "Glock 22", GunType Pistol) or
+#                        'sword' (the stock "dragon sword", GunType Brawler: melee only, no shots, no ammunition). A
+#                        sword-based gun's OBJ is in the stock sword's mesh space (blade along +Y) and its groups go
+#                        to submeshes (SWORD_SUBMESHES) with the materials of SWORD_MATERIALS
+#   deflect_at           (sword) where on the blade, along +Y of the mesh, the clone's DeflectPivot goes: the point the
+#                        game's deflector (the Deflector modifier) is centred on
+#   deflection_active    (sword) set Gun.deflectionActive on the clone: whether the game honours it without the
+#                        modifier is for a headset to show (it is 0 on every stock gun)
+#   action               (pistol) moving parts of the gun's own, each an OBJ group on a bone the kit adds to the mesh
+#                        (bones 4, 5, ...) and to both prefabs, moved by the game's own stock pistol scripts on each
+#                        shot (ACTIONS below): role 'hammer' = the stock hammer script (GunBehavior_SingleActionHammer,
+#                        what turns the hammer of the Bronco 1911 and 14 other stock guns), which the gun's slide script
+#                        is pointed at; role 'secondary' = a stock secondary animation (GunBehavior_SecondaryAnimation,
+#                        what turns the Valiant m1868's cylinder), added to the slide script's list. pivot: the part's
+#                        pivot in mesh space; axis / rest / target: its turn in degrees, rest and target as the stock
+#                        scripts' restRotation and targetRotation (the model itself is at 0). shells=False: the slide
+#                        throws no casing (the slide's shell particle system cleared, as on the stock Valiant m1868).
+#                        parent='magazine': the part's bone hangs under the magazine bone (it drops out on a reload)
 GUNS = [
     dict(slot=0, key='gun_boltgun', name='Boltgun', title='Boltgun', obj='boltgun_mk2.obj', mesh='Boltgun_geo',
          player='Player Gun (Boltgun)', display='Display Boltgun (Inert)', muzzle=None, icon='render',
@@ -78,6 +97,35 @@ GUNS = [
          player='Player Gun (Magnum)', display='Display Magnum (Inert)', muzzle=(0.0, 0.052, 0.112), icon='render',
          sound=dict(state='SFX_08', state_id=2872857541, root=401190565, synth='magnum',
                     own={'reload': {'synth': 'magnum reload'}})),
+    dict(slot=2, key='gun_blaster', name='Blaster', title='Blaster', obj='blaster.obj', mesh='Blaster_geo',
+         player='Player Gun (Blaster)', display='Display Blaster (Inert)', muzzle=(0.0, 0.052, 0.173), icon='render',
+         sound=dict(state='SFX_09', state_id=2872857540, root=558452882, synth='blaster',
+                    own={'reload': {'synth': 'blaster reload'}})),
+    dict(slot=3, key='gun_lasersword', name='Laser Sword', title='Laser Sword', obj='lasersword.obj', mesh='LaserSword_geo',
+         player='Player Gun (Laser Sword)', display='Display Laser Sword (Inert)', muzzle=None, icon=None, base='sword',
+         deflect_at=0.595, deflection_active=True,
+         sound=dict(state='SFX_15', state_id=2856079967, reuse=True)),   # the stock sword's own sound set (swing, hit, swap)
+    # the first guns whose shot root is the kit's own id (SHOT_ROOT_BASE + slot): the switch reserved only three
+    dict(slot=4, key='gun_flintlock', name='Flintlock', title='Flintlock', obj='flintlock.obj', mesh='Flintlock_geo',
+         player='Player Gun (Flintlock)', display='Display Flintlock (Inert)', muzzle=(0.0, 0.052, 0.2899), icon='render',
+         sound=dict(state='SFX_10', state_id=2856079962, synth='flintlock',
+                    own={'reload': {'synth': 'flintlock reload'}}),
+         # the cock falls onto the pan and the frizzen is thrown open (rest, as every stock hammer's rest is the hammer
+         # down); full cock and the frizzen closed is the other end (flintlock_export.py: COCK_*, FRIZZEN_*)
+         action=dict(shells=False, parts=[
+             dict(group='hammer', bone='gunkata_cock', role='hammer', pivot=(0.0, 0.0555, 0.02264), axis='x', rest=28.0, target=0.0),
+             dict(group='frizzen', bone='gunkata_frizzen', role='secondary', pivot=(0.0, 0.0505, 0.08064), axis='x', rest=60.0, target=0.0)])),
+    dict(slot=5, key='gun_revolver', name='Revolver', title='Revolver', obj='revolver.obj', mesh='Revolver_geo',
+         player='Player Gun (Revolver)', display='Display Revolver (Inert)', muzzle=(0.0, 0.052, 0.1916), icon='render',
+         sound=dict(state='SFX_11', state_id=2856079963, synth='revolver',
+                    own={'reload': {'synth': 'revolver reload'}}),
+         # the hammer down (rest) and at full cock; the cylinder a sixth of a turn on (revolver_export.py: HAMMER_*, CYL_*)
+         action=dict(shells=False, parts=[
+             dict(group='hammer', bone='gunkata_hammer', role='hammer', pivot=(0.0, 0.03338, -0.02821), axis='x', rest=0.0, target=-42.0),
+             dict(group='cylinder', bone='gunkata_cylinder', role='secondary', pivot=(0.0, 0.0388, 0.02423), axis='z', rest=0.0, target=-60.0),
+             # the six rounds turn with the cylinder and, hung under the magazine bone, drop out on a reload
+             dict(group='rounds', bone='gunkata_rounds', role='secondary', pivot=(0.0, 0.0388, 0.02423), axis='z', rest=0.0, target=-60.0,
+                  parent='magazine')])),
 ]
 assert [g['slot'] for g in GUNS] == list(range(len(GUNS))) and len({g['key'] for g in GUNS}) == len(GUNS)
 MUZZLE_NODES = ('BulletSpawn', 'TrueMuzzle')     # the two children of the player prefab's Pivot that mark the barrel end
@@ -99,9 +147,226 @@ def guns_for(gun_entry=False, gun_case=False):
 # gives exactly this, so a coincidental bit pattern cannot be rewritten unnoticed.
 PLAYER_REFS = {P.obj(r['object']): list(r['pptr_offsets']) for r in P.layout('gun_player_refs')}
 
+# ------------------------------------------------------------------ the stock guns a kit gun is cloned from
+# 'pistol': the default pistol (above). 'sword': the stock Brawler "dragon sword" (the build description's
+# layouts.gun_bases.sword has its ids and the evidence). Its mesh has no bones and three submeshes, and a MeshFilter
+# and a SkinnedMeshRenderer use it in each prefab. A sword-based gun's OBJ groups go to four submeshes: the gun skin's
+# GunMat (as the stock sword's), and three materials of the gun's own, made in its id block from stock templates:
+# fixed-colour copies of the levels' unlit Glow material (RefMat_Glow: what the kit's Flat materials are made from)
+# and of the see-through "OvershieldGunDisplay" (Unlit/TransparentColor). Unregistered, so no level palette moves them.
+SWORD = P.layout('gun_bases')['sword']
+SWORD_SUBMESHES = {'body': 0, 'lumen': 0, 'core': 1, 'glow': 2, 'button': 3}
+SWORD_MATERIALS = [('Gunkata_LaserSword_Core', 'glow', (0.80, 0.93, 1.00, 1.00)),       # submesh 1: blade core, lit dots
+                   ('Gunkata_LaserSword_Sleeve', 'glass', (0.20, 0.52, 1.00, 0.55)),    # submesh 2: the see-through sleeve
+                   ('Gunkata_LaserSword_Button', 'glow', (1.00, 0.10, 0.06, 1.00))]     # submesh 3: the red button
+
+
+def base_of(gun):
+    return gun.get('base', 'pistol')
+
+
+def sound_set_guns(guns):
+    """the guns that bring a sound set of their own into the bank (a gun with sound reuse=True plays a stock one)."""
+    return [g for g in guns if not g['sound'].get('reuse')]
+
+
+def source(gun):
+    """the stock gun a kit gun is cloned from: its entry, prefabs, renderers, mesh, pins and what else the step edits."""
+    if base_of(gun) == 'pistol':
+        return dict(base='pistol', unlock=SRC_UNLOCK, key='gun_glock22', gun_type=0, player=SRC_PLAYER_GO, display=SRC_DISPLAY_GO,
+                    player_smr=SRC_PLAYER_SMR, display_smr=SRC_DISPLAY_SMR, n_player=N_PLAYER, n_display=N_DISPLAY,
+                    mesh=SRC_MESH, refs=PLAYER_REFS, filters=(), visible=1)
+    assert base_of(gun) == 'sword', gun['base']
+    w = SWORD
+    return dict(base='sword', unlock=w['unlock'], key=w['key'], gun_type=w['gun_type'], player=w['player_prefab'], display=w['display_prefab'],
+                player_smr=w['player_renderer'], display_smr=w['display_renderer'], n_player=w['player_objects'],
+                n_display=w['display_objects'], mesh=w['mesh'], refs={r['path_id']: list(r['pptr_offsets']) for r in w['player_refs']},
+                filters=(w['player_mesh_filter'], w['display_mesh_filter']), visible=1)
+
+
+def _rotate(q, v):
+    """vector v rotated by the unit quaternion q = {x, y, z, w} (Unity's Transform.m_LocalRotation)."""
+    import numpy as np
+    u = np.array([q['x'], q['y'], q['z']], 'f8'); v = np.array(v, 'f8')
+    t = 2 * np.cross(u, v); return v + q['w'] * t + np.cross(u, t)
+
+
+def deflect_local(f, gun):
+    """-> the clone's DeflectPivot position: the point deflect_at along the blade (mesh +Y), through the mesh node's
+    transform, in the space of its parent (Spin Pivot), which is the DeflectPivot's parent too."""
+    node = f.objects[SWORD['player_mesh_node']].read_typetree(); piv = f.objects[SWORD['deflect_pivot']].read_typetree()
+    assert node['m_Father'] == piv['m_Father'] and all(abs(node['m_LocalScale'][c] - 1) < 1e-6 for c in 'xyz')
+    p = _rotate(node['m_LocalRotation'], (0.0, gun['deflect_at'], 0.0)) + [node['m_LocalPosition'][c] for c in 'xyz']
+    return {c: float(p[i]) for i, c in enumerate('xyz')}
+
+
+def display_scale(f, mesh, gun):
+    """-> the clone's display mesh node scale: the stock sword's, times the stock mesh's length over the gun's, so the
+    case shows the gun as long as it shows the stock sword."""
+    pm = meshpatch(); node = f.objects[SWORD['display_mesh_node']].read_typetree()
+    a = pm.decode(f.objects[SWORD['mesh']].read_typetree())['pos'].astype('f8'); b = pm.decode(mesh)['pos'].astype('f8')
+    k = (a[:, 1].max() - a[:, 1].min()) / (b[:, 1].max() - b[:, 1].min())
+    return {c: float(node['m_LocalScale'][c] * k) for c in 'xyz'}
+
+
+def sword_materials(bf):
+    """-> [(template Material object, typetree)] of SWORD_MATERIALS, in order. Glow ones copy RefMat_Glow from
+    resources.assets (its references re-pointed for sharedassets1, as K.add_flat_materials does), glass ones the
+    see-through "OvershieldGunDisplay" of sharedassets1; only the name and the colour change."""
+    sa1, res = bf.files[SA1], bf.files[K.RES]; sa1_ext, res_ext = K.ext_names(sa1), K.ext_names(res); out = []
+    for name, kind, rgba in SWORD_MATERIALS:
+        if kind == 'glow':
+            src = res.objects[K.REF_GLOW]; d = copy.deepcopy(src.read_typetree()); keys = ('_Color', '_BaseColor')
+
+            def fix(pp):
+                if pp['m_PathID'] == 0: return
+                assert pp['m_FileID'] != 0, 'Glow material references an object inside resources.assets'
+                pp['m_FileID'] = sa1_ext.index(res_ext[pp['m_FileID'] - 1]) + 1
+            K.walk_pptrs(d, fix)
+        else:
+            assert kind == 'glass'
+            src = sa1.objects[SWORD['glass_material']]; d = copy.deepcopy(src.read_typetree()); keys = ('_Color',)
+            assert d['m_Name'] == 'OvershieldGunDisplay'
+        assert src.type.name == 'Material' and K.write_tree(src, src.read_typetree()) == K.raw_of(src), 'Material typetree round trip'
+        d['m_Name'] = name; cols = d['m_SavedProperties']['m_Colors']; hit = 0
+        for i, (k, v) in enumerate(cols):
+            if k in keys: cols[i] = (k, dict(zip('rgba', rgba))); hit += 1
+        assert hit == len(keys), (name, hit)
+        out.append((src, d))
+    return out
+
+
+def material_like(bf):
+    """the Material object of sharedassets1 whose type entry the new materials are written with."""
+    return bf.files[SA1].objects[SWORD['glass_material']]
+
 
 def meshpatch():
     return K.import_meshpatch(os.path.join(HOME, 'pw_meshpatch.py'))
+
+
+# ------------------------------------------------------------------ moving parts (GUNS 'action')
+# The stock pistols move their parts with four scripts, all data on the prefab (the build description's
+# layouts.gun_actions has the ids and the evidence): GunBehavior_SemiautoSlide on the slide (the default pistol's slide
+# bone: back 43 mm on a shot and forward again), which also holds a GunBehavior_SingleActionHammer (offset 80) and a
+# list of GunBehavior_SecondaryAnimation (offset 124); 15 stock guns have such a hammer (the 1911: restRotation the
+# hammer down as modelled, targetRotation 66 degrees back), the stock Valiant m1868 turns its cylinder 60 degrees with
+# a secondary animation of its slide. The default pistol's slide holds neither. A kit gun with an `action` gets, for
+# each part, a bone (a GameObject and a Transform under the bones' parent, in both prefabs, the mesh a bind pose more),
+# and in the player prefab the part's script, copied from the stock template and pointed at that bone; its slide script
+# points at them. Only scripts and fields the stock guns already use, with values of the same kind.
+ACTIONS = P.layout('gun_actions')
+SLIDE_SCRIPT = P.obj('gun.player_script.19')          # the default pistol's GunBehavior_SemiautoSlide (on glock_slide)
+SLIDE_SHELLS_AT, SLIDE_HAMMER_AT, SLIDE_LIST_AT = 56, 80, 124      # shellParticleSystem, singleActionHammer, secondaryAnimations
+FIRST_ACTION_BONE = 4                                 # the default pistol's mesh has bones 0..3
+
+
+def action_parts(gun):
+    return list((gun.get('action') or {}).get('parts', ()))
+
+
+def bone_map(gun):
+    """the OBJ group -> bone map of a gun: the default pistol's, and its own parts on the bones the kit adds."""
+    return BONE_MAP + ''.join(',%s=%d' % (part['group'], FIRST_ACTION_BONE + i) for i, part in enumerate(action_parts(gun)))
+
+
+def quat(axis, deg):
+    """{x, y, z, w} of a turn of `deg` degrees about the local axis 'x', 'y' or 'z' (Unity's Quaternion.AngleAxis)."""
+    import math
+    h = math.radians(deg) / 2; q = {c: 0.0 for c in 'xyz'}; q[axis] = math.sin(h); q['w'] = math.cos(h)
+    return q
+
+
+def _qbytes(q): return struct.pack('<4f', q['x'], q['y'], q['z'], q['w'])
+def _vbytes(v): return struct.pack('<3f', *v)
+
+
+def extend_bones(tree, gun):
+    """add a gun's own part bones to a copy of the default pistol's mesh (before its OBJ goes in): a bind pose each (the
+    bone unrotated and unscaled at the part's pivot, in mesh space, which is the space of the bones' parent), its name
+    hash (CRC-32 of the bone's name, as the stock hashes are), and a bounds entry (fix_bounds fills it)."""
+    import zlib
+    assert len(tree['m_BindPose']) == FIRST_ACTION_BONE == len(tree['m_BoneNameHashes']) == len(tree['m_BonesAABB'])
+    for part in action_parts(gun):
+        m = {'e%d%d' % (r, c): float(r == c) for r in range(4) for c in range(4)}
+        for r, v in enumerate(part['pivot']): m['e%d3' % r] = -float(v)
+        tree['m_BindPose'].append(m); tree['m_BoneNameHashes'].append(zlib.crc32(part['bone'].encode()))
+        tree['m_BonesAABB'].append(copy.deepcopy(tree['m_BonesAABB'][0]))
+    return tree
+
+
+def _remapped_tree(f, pid, idmap):
+    d = copy.deepcopy(f.objects[pid].read_typetree())
+
+    def fix(pp):
+        if pp['m_FileID'] == 0 and pp['m_PathID'] in idmap: pp['m_PathID'] = idmap[pp['m_PathID']]
+    K.walk_pptrs(d, fix); return d
+
+
+def action_plan(f, gun, src_smr, idmap, first_id, player):
+    """the objects a gun's parts add to one cloned prefab, and the edits of its clone.
+    f: the file holding the SOURCE prefab (the default pistol's, unchanged); idmap: source pathID -> clone pathID;
+    first_id: the first new pathID. -> (new, tree_edits, edits): new = [(pathID, template object, bytes)] in pathID
+    order (per part: GameObject, Transform and, in the player prefab, the script); tree_edits = {SOURCE pathID:
+    function(typetree dict)} for the clone of the bones' parent (its children) and of the SkinnedMeshRenderer (its
+    bones), applied while cloning; edits = {CLONE pathID: function(bytes) -> bytes}: the slide script (player prefab)."""
+    parts = action_parts(gun)
+    if not parts: return [], {}, {}
+    smr = f.objects[src_smr].read_typetree(); bones = [b['m_PathID'] for b in smr['m_Bones']]
+    assert len(bones) == FIRST_ACTION_BONE and all(b in idmap for b in bones)
+    body_tf = bones[2]; body = f.objects[body_tf].read_typetree(); parent = body['m_Father']['m_PathID']; body_go = body['m_GameObject']['m_PathID']
+    assert all(f.objects[b].read_typetree()['m_Father']['m_PathID'] == parent for b in bones)
+    assert len(f.objects[body_go].read_typetree()['m_Component']) == 1, 'the body bone carries more than its Transform'
+    mag_tf = bones[0]; mag = f.objects[mag_tf].read_typetree(); ms = mag['m_LocalScale']['x']
+    assert mag['m_Father']['m_PathID'] == parent and abs(mag['m_LocalRotation']['w']) > 1 - 1e-6 and all(abs(mag['m_LocalScale'][c] - ms) < 1e-6 for c in 'xyz')
+    new, tfs, hammer, secondary = [], [], None, []; nid = first_id; kids = {}
+    for part in parts:
+        under = mag_tf if part.get('parent') == 'magazine' else parent
+        assert part.get('parent') in (None, 'magazine'), part.get('parent')
+        if under == parent: local, scale = tuple(part['pivot']), 1.0
+        else:                      # under the magazine bone (unrotated, scaled ms): the same place and size in mesh space
+            local, scale = tuple((v - mag['m_LocalPosition'][c]) / ms for v, c in zip(part['pivot'], 'xyz')), 1.0 / ms
+        go_id, tf_id = nid, nid + 1; mb_id = nid + 2 if player else None; nid += 3 if player else 2
+        g = _remapped_tree(f, body_go, idmap); g['m_Name'] = part['bone']
+        g['m_Component'] = [{'component': {'m_FileID': 0, 'm_PathID': tf_id}}] + ([{'component': {'m_FileID': 0, 'm_PathID': mb_id}}] if player else [])
+        t = _remapped_tree(f, body_tf, idmap)
+        t.update(m_GameObject={'m_FileID': 0, 'm_PathID': go_id}, m_Father={'m_FileID': 0, 'm_PathID': idmap[under]}, m_Children=[],
+                 m_LocalPosition={c: float(v) for c, v in zip('xyz', local)}, m_LocalRotation=quat(part['axis'], part['rest']),
+                 m_LocalScale={'x': scale, 'y': scale, 'z': scale})
+        new += [(go_id, f.objects[body_go], K.write_tree(f.objects[body_go], g)), (tf_id, f.objects[body_tf], K.write_tree(f.objects[body_tf], t))]
+        tfs.append(tf_id); kids.setdefault(under, []).append(tf_id)
+        if player:
+            rest, target = _qbytes(quat(part['axis'], part['rest'])), _qbytes(quat(part['axis'], part['target']))
+            if part['role'] == 'hammer':
+                assert hammer is None, 'one hammer a gun'
+                tmpl = f.objects[ACTIONS['hammer_script']]; b = bytearray(K.raw_of(tmpl)); assert len(b) == ACTIONS['hammer_script_size']
+                b[0:12] = struct.pack('<iq', 0, go_id); b[32:44] = struct.pack('<iq', 0, tf_id); b[44:60] = rest; b[60:76] = target
+                b[76:84] = struct.pack('<fI', 0.0, 0); hammer = mb_id
+            else:
+                assert part['role'] == 'secondary', part['role']
+                tmpl = f.objects[ACTIONS['secondary_script']]; b = bytearray(K.raw_of(tmpl)); assert len(b) == ACTIONS['secondary_script_size']
+                b[0:12] = struct.pack('<iq', 0, go_id); b[32:44] = struct.pack('<iq', 0, tf_id)
+                b[44:56] = _vbytes(local); b[56:72] = rest; b[72:84] = _vbytes(local); b[84:100] = target      # local: its parent's space
+                secondary.append(mb_id)
+            new.append((mb_id, tmpl, bytes(b)))
+    tree_edits, edits = {}, {}
+
+    def children(d, add):
+        d['m_Children'] = d['m_Children'] + [{'m_FileID': 0, 'm_PathID': x} for x in add]
+
+    def smr_bones(d):
+        d['m_Bones'] = d['m_Bones'] + [{'m_FileID': 0, 'm_PathID': x} for x in tfs]
+    for under, add in kids.items(): tree_edits[under] = lambda d, add=add: children(d, add)
+    tree_edits[src_smr] = smr_bones
+    if player:
+        def slide(raw):
+            b = bytearray(raw); assert len(b) == 128 and U('<iq', b, SLIDE_HAMMER_AT) == (0, 0) and U('<I', b, SLIDE_LIST_AT)[0] == 0, 'slide script layout'
+            if hammer: b[SLIDE_HAMMER_AT:SLIDE_HAMMER_AT + 12] = struct.pack('<iq', 0, hammer)
+            if not gun['action'].get('shells', True): b[SLIDE_SHELLS_AT:SLIDE_SHELLS_AT + 12] = struct.pack('<iq', 0, 0)
+            struct.pack_into('<I', b, SLIDE_LIST_AT, len(secondary))
+            return bytes(b) + b''.join(struct.pack('<iq', 0, m) for m in secondary)
+        assert SLIDE_SCRIPT in idmap; edits[idmap[SLIDE_SCRIPT]] = slide
+    return new, tree_edits, edits
 
 
 # ------------------------------------------------------------------ hand-parsed gun objects (no type trees)
@@ -233,20 +498,53 @@ class _Bundle:
         self.files = {SA1: type('F', (), {'objects': {SRC_MESH: proxy}, 'externals': []})()}
 
 
-def boltgun_mesh(f, obj, name=None):
+def boltgun_mesh(f, obj, name=None, gun=None):
     """-> typetree dict of a gun's Mesh from its OBJ: exactly what K.apply_boltgun writes into 742 for boltgun.obj,
-    but returned, not saved. `name` is the mesh's own name (default: the first gun's)."""
-    pm = meshpatch(); proxy = _Proxy(copy.deepcopy(f.objects[SRC_MESH].read_typetree()))
+    but returned, not saved. `name` is the mesh's own name (default: the first gun's). A gun with moving parts
+    (`action`) gets their bones first (extend_bones) and its groups go to them (bone_map)."""
+    pm = meshpatch(); proxy = _Proxy(extend_bones(copy.deepcopy(f.objects[SRC_MESH].read_typetree()), gun or {}))
     keep = pm.load, pm.save
     pm.load = lambda p: (None, _Bundle(proxy)); pm.save = lambda b, out: None
     try:
         pm.cmd_replace(argparse.Namespace(bundle=None, pid=SRC_MESH, file=SA1, obj=obj, out=None, bone=0,
-                                          bone_map=BONE_MAP, no_flip=True, uv_default='0,1'))
+                                          bone_map=bone_map(gun or {}), no_flip=True, uv_default='0,1'))
     finally:
         pm.load, pm.save = keep
-    d = proxy.saved; assert d is not None and len(d['m_BindPose']) == 4
+    d = proxy.saved; assert d is not None and len(d['m_BindPose']) == FIRST_ACTION_BONE + len(action_parts(gun or {}))
     d['m_Name'] = name or GUNS[0]['mesh']
     return d
+
+
+def sword_mesh(f, obj, name):
+    """-> typetree dict of a sword-based gun's Mesh: a copy of the stock sword's mesh (no bones, its channel layout)
+    holding the OBJ, its groups in the submeshes of SWORD_SUBMESHES (vertices and triangles ordered by submesh, so each
+    is one contiguous range), bounds as pw_meshpatch.fix_bounds computes them."""
+    import numpy as np
+    pm = meshpatch(); d = copy.deepcopy(f.objects[SWORD['mesh']].read_typetree())
+    assert len(d['m_BindPose']) == 0 and len(d['m_SubMeshes']) == 3 and d['m_IndexFormat'] == 0
+    assert set(pm.decode(d)) == {'pos', 'normal', 'tangent', 'uv0', 'idx'}, 'the stock sword mesh has other channels'
+    P, N, UV, I, G = pm.read_obj(obj, flip=False)
+    UV = np.where(np.isnan(UV), np.array([0.0, 1.0]), UV)
+    sv = np.array([SWORD_SUBMESHES[g] for g in G]); ts = sv[I[:, 0]]; assert (sv[I] == ts[:, None]).all()
+    order = np.argsort(sv, kind='stable'); where = np.empty_like(order); where[order] = np.arange(len(order))
+    P, N, UV, I = P[order], N[order], UV[order], where[I]
+    tri = np.argsort(ts, kind='stable'); I, ts = I[tri], ts[tri]
+    assert len(P) < 65536
+    arrs = dict(pos=P.astype('f4'), normal=N.astype('f4'), tangent=pm.tangents(P, N, UV, I).astype('f4'), uv0=UV)
+    idx = I.reshape(-1).astype('<u2'); pm.encode(d, arrs); d['m_IndexBuffer'] = idx.tobytes()
+    Q = arrs['pos'].astype('f8'); tmpl = d['m_SubMeshes'][0]; subs = []
+    for k in range(1 + max(SWORD_SUBMESHES.values())):
+        t = np.nonzero(ts == k)[0]; assert len(t) and t[-1] - t[0] + 1 == len(t), ('submesh', k)
+        first, n = int(t[0]) * 3, len(t) * 3; used = idx[first:first + n].astype(int)
+        subs.append(dict(copy.deepcopy(tmpl), firstByte=2 * first, indexCount=n, topology=0, baseVertex=0,
+                         firstVertex=int(used.min()), vertexCount=int(used.max() - used.min() + 1), localAABB=pm.aabb(Q[used])))
+    d['m_SubMeshes'] = subs; d['m_LocalAABB'] = pm.aabb(Q); d['m_Name'] = name
+    return d
+
+
+def gun_mesh(f, obj, gun):
+    """the Mesh of any gun of the list, by its base."""
+    return sword_mesh(f, obj, gun['mesh']) if base_of(gun) == 'sword' else boltgun_mesh(f, obj, gun['mesh'], gun)
 
 
 def gun_obj(gun, obj=None):
@@ -407,11 +705,11 @@ def add_gun_entry(bf, obj=None, sound_state=None, gun=None, sound=None):
     """append one gun of GUNS (default: the first, the Boltgun) to the gun case. obj = its OBJ (default: beside
     this file). sound: True = it defaults to its own sound state (gun['sound']['state']), False = it stays on the
     game's default set (SFX_01). `sound_state` is the older way to say the same for the first gun: a state name or
-    None."""
+    None. A gun is cloned from its base (source()): the default pistol, or the stock sword."""
     gun = gun or GUNS[0]
     if sound is None: sound = bool(sound_state)
     assert sound_state in (None, gun['sound']['state']), sound_state
-    pm = meshpatch(); f = bf.files[SA1]; obj = gun_obj(gun, obj)
+    pm = meshpatch(); f = bf.files[SA1]; obj = gun_obj(gun, obj); sw = source(gun); sword = sw['base'] == 'sword'
     dbs = parse_settings(K.raw_of(f.objects[GUN_SETTINGS])); assert dbs[-1] == GUN_DB and len(dbs) == 13, dbs
     keys = {}
     for db in dbs:
@@ -419,51 +717,93 @@ def add_gun_entry(bf, obj=None, sound_state=None, gun=None, sound=None):
             keys[parse_unlock(K.raw_of(f.objects[pid]))['key']] = pid
     assert gun['key'] not in keys, 'gun entry already present (input is not an original OBB?)'
     assert [k for k in keys if k in [g['key'] for g in GUNS]] == [g['key'] for g in GUNS[:gun['slot']] if g['key'] in keys], 'kit guns out of order'
-    src = parse_unlock(K.raw_of(f.objects[SRC_UNLOCK]))
-    assert build_unlock(src) == K.raw_of(f.objects[SRC_UNLOCK]), 'GunSkinUnlockData rebuild is not byte exact'
-    assert (src['key'], src['unlockable'], src['visible'], src['gun_type']) == ('gun_glock22', 0, 1, 0)
-    assert src['prefab'] == (0, SRC_PLAYER_GO) and src['locked'] == src['unlocked'] == (0, SRC_DISPLAY_GO)
-    mesh = boltgun_mesh(f, obj, gun['mesh']); like = f.objects[SRC_MESH]
+    src = parse_unlock(K.raw_of(f.objects[sw['unlock']]))
+    assert build_unlock(src) == K.raw_of(f.objects[sw['unlock']]), 'GunSkinUnlockData rebuild is not byte exact'
+    assert (src['key'], src['unlockable'], src['visible'], src['gun_type']) == (sw['key'], 0, 1, sw['gun_type'])
+    assert src['prefab'] == (0, sw['player']) and src['locked'] == src['unlocked'] == (0, sw['display'])
+    mesh = gun_mesh(f, obj, gun); like = f.objects[sw['mesh']]
     assert K.write_tree(like, like.read_typetree()) == K.raw_of(like), 'Mesh typetree round trip is not byte exact'
-    muzzle_ids, offset = muzzle_plan(f, SRC_PLAYER_GO) if gun['muzzle'] else ({}, None)
+    muzzle_ids, offset = muzzle_plan(f, sw['player']) if gun['muzzle'] else ({}, None)
     next_id = max(f.objects) + 1; first = next_id
     mesh_id = next_id; next_id += 1
     K.add_object(f, like, K.write_tree(like, mesh), mesh_id)
-    roots = {}
-    for root, smr_id, name, count, pinned, moved in ((SRC_DISPLAY_GO, SRC_DISPLAY_SMR, gun['display'], N_DISPLAY, {}, {}),
-                                                     (SRC_PLAYER_GO, SRC_PLAYER_SMR, gun['player'], N_PLAYER, PLAYER_REFS, muzzle_ids)):
+    mats = []
+    if sword:                                     # the gun's own materials, right after its mesh
+        gun_script = K.raw_of(f.objects[SWORD['gun_script']]); at = SWORD['gun_deflection_active_at']
+        assert gun_script[at:at + 4] == b'\0\0\0\0' and U('<iq', gun_script, SWORD['gun_preset_target_at']) == (0, SWORD['deflect_pivot']), \
+            'Gun.deflectionActive / presetDeflectorTrackingTarget are not where the description says'
+        for src_mat, d in sword_materials(bf):
+            K.add_object(f, material_like(bf), K.write_tree(src_mat, d), next_id); mats.append(next_id); next_id += 1
+        pivot_at, scale = deflect_local(f, gun), display_scale(f, mesh, gun)
+    roots = {}; script_ids = {}
+    for root, smr_id, name, count, pinned, moved in ((sw['display'], sw['display_smr'], gun['display'], sw['n_display'], {}, {}),
+                                                     (sw['player'], sw['player_smr'], gun['player'], sw['n_player'], sw['refs'], muzzle_ids)):
         hit = set()
 
         def edit(old, tn, d, root=root, smr_id=smr_id, name=name, hit=hit, moved=moved):
             if old == root: d['m_Name'] = name; hit.add('name')
             if tn == 'SkinnedMeshRenderer':
-                assert old == smr_id and d['m_Mesh'] == {'m_FileID': 0, 'm_PathID': SRC_MESH} and len(d['m_Bones']) == 4
-                d['m_Mesh']['m_PathID'] = mesh_id; d['m_AABB'] = smr_aabb(pm, mesh, d); hit.add('smr')
+                assert old == smr_id and d['m_Mesh'] == {'m_FileID': 0, 'm_PathID': sw['mesh']} and len(d['m_Bones']) == (0 if sword else 4)
+                d['m_Mesh']['m_PathID'] = mesh_id; hit.add('smr')
+                if sword:
+                    assert len(d['m_Materials']) == 3
+                    d['m_AABB'] = pm.aabb(pm.decode(mesh)['pos'].astype('f8'))
+                    d['m_Materials'] = d['m_Materials'][:1] + [{'m_FileID': 0, 'm_PathID': m} for m in mats]
+                else:
+                    d['m_AABB'] = smr_aabb(pm, mesh, d)
+            if tn == 'MeshFilter' and old in sw['filters']:
+                assert d['m_Mesh'] == {'m_FileID': 0, 'm_PathID': sw['mesh']}; d['m_Mesh']['m_PathID'] = mesh_id; hit.add('filter')
             if old in moved:
                 assert tn == 'Transform'; d['m_LocalPosition'] = muzzle_local(gun, offset); hit.add(moved[old])
-        idmap, nxt = clone_tree(f, root, next_id, pinned, edit)
-        assert hit == {'name', 'smr'} | set(moved.values()) and nxt - next_id == count, (name, hit, nxt - next_id)
-        roots[root] = idmap[root]; next_id = nxt
-    new = dict(src, name=gun['name'], key=gun['key'], title=gun['title'], prefab=(0, roots[SRC_PLAYER_GO]),
-               locked=(0, roots[SRC_DISPLAY_GO]), unlocked=(0, roots[SRC_DISPLAY_GO]))
+            if sword and old == SWORD['deflect_pivot']:
+                d['m_LocalPosition'] = dict(pivot_at); hit.add('deflect pivot')
+            if sword and old == SWORD['display_mesh_node']:
+                d['m_LocalScale'] = dict(scale); hit.add('display scale')
+        pre = {old: next_id + i for i, old in enumerate(collect(f, root))}          # the ids clone_tree gives
+        added, tree_edits, edits = action_plan(f, gun, smr_id, pre, next_id + len(pre), root == sw['player'])   # moving parts, after the clone
+
+        def edit2(old, tn, d, edit=edit, tree_edits=tree_edits):
+            edit(old, tn, d)
+            if old in tree_edits: tree_edits[old](d)
+        idmap, nxt = clone_tree(f, root, next_id, pinned, edit2)
+        assert idmap == pre
+        want = {'name', 'smr'} | set(moved.values()) | ({'filter', 'deflect pivot' if root == sw['player'] else 'display scale'} if sword else set())
+        assert hit == want and nxt - next_id == count, (name, hit, nxt - next_id)
+        for pid, like_o, data in added: K.add_object(f, like_o, data, pid)
+        for pid, fn in edits.items(): o = f.objects[pid]; o.data = fn(K.raw_of(o))
+        if added: assert [a[0] for a in added] == list(range(nxt, nxt + len(added)))
+        roots[root] = idmap[root]; script_ids.update(idmap); next_id = nxt + len(added)
+    if sword and gun.get('deflection_active'):     # Gun.deflectionActive on the clone only
+        o = f.objects[script_ids[SWORD['gun_script']]]; b = bytearray(K.raw_of(o)); b[SWORD['gun_deflection_active_at']] = 1; o.data = bytes(b)
+    new = dict(src, name=gun['name'], key=gun['key'], title=gun['title'], prefab=(0, roots[sw['player']]),
+               locked=(0, roots[sw['display']]), unlocked=(0, roots[sw['display']]))
     if gun['icon'] is None: new['sprite'] = (0, 0)
     elif gun['icon'] == 'render': new['sprite'] = (0, add_icon(f, gun, obj, next_id)); next_id += 2
-    else: assert gun['icon'] == 'pistol'
+    else: assert gun['icon'] == 'pistol' and not sword
     unlock_id = next_id; next_id += 1
-    K.add_object(f, f.objects[SRC_UNLOCK], build_unlock(new), unlock_id)
+    K.add_object(f, f.objects[sw['unlock']], build_unlock(new), unlock_id)
     db = f.objects[GUN_DB]; db.set_raw_data(grow_gun_db(K.raw_of(db), unlock_id, gun['key']))
     state_id = None
     if sound:
         state_id = state_ref(f, gun['sound']['state']); gp = f.objects[GUN_PARAMS]
         gp.set_raw_data(grow_default_sounds(K.raw_of(gp), unlock_id, state_id))
     f.mark_changed()
-    print('gun entry "%s" (key %s): mesh %d "%s" %d verts, display prefab %d, player prefab %d, GunSkinUnlockData %d, '
+    print('gun entry "%s" (key %s, from the stock %s): mesh %d "%s" %d verts, display prefab %d, player prefab %d, GunSkinUnlockData %d, '
           '%d new objects (pathID %d..%d) in %s; appended to database %d%s'
-          % (gun['name'], gun['key'], mesh_id, gun['mesh'], mesh['m_VertexData']['m_VertexCount'], roots[SRC_DISPLAY_GO],
-             roots[SRC_PLAYER_GO], unlock_id, next_id - first, first, next_id - 1, SA1, GUN_DB,
+          % (gun['name'], gun['key'], sw['base'], mesh_id, gun['mesh'], mesh['m_VertexData']['m_VertexCount'], roots[sw['display']],
+             roots[sw['player']], unlock_id, next_id - first, first, next_id - 1, SA1, GUN_DB,
              '; default sound %s (state reference %d)' % (gun['sound']['state'], state_id) if sound else '; default sound left on SFX_01'))
+    for part in action_parts(gun):
+        print('  moving part "%s" (group %s) on bone %s at %s: %s, %+.1f -> %+.1f degrees about %s'
+              % (part['bone'], part['group'], part['bone'], part['pivot'], 'the stock hammer script' if part['role'] == 'hammer' else 'a stock secondary animation',
+                 part['rest'], part['target'], part['axis']))
+    if action_parts(gun) and not gun['action'].get('shells', True): print('  the slide throws no casing (shell particle system cleared)')
     if gun['muzzle']: print('  muzzle points %s moved to %s of the mesh (Pivot space %s)' % (', '.join(MUZZLE_NODES), gun['muzzle'], tuple(round(v, 4) for v in muzzle_local(gun, offset).values())))
-    return dict(mesh=mesh_id, unlock=unlock_id, player=roots[SRC_PLAYER_GO], display=roots[SRC_DISPLAY_GO])
+    if sword:
+        print('  materials %s (%s); DeflectPivot at %s (blade y %.3f); Gun.deflectionActive %d; case display scale %.4f'
+              % (', '.join(map(str, mats)), ', '.join(m[0] for m in SWORD_MATERIALS), tuple(round(v, 4) for v in pivot_at.values()),
+                 gun['deflect_at'], 1 if gun.get('deflection_active') else 0, scale['x']))
+    return dict(mesh=mesh_id, unlock=unlock_id, player=roots[sw['player']], display=roots[sw['display']], materials=mats)
 
 
 # ------------------------------------------------------------------ verify (shared with pw_modkit.py verify)
@@ -503,6 +843,8 @@ def verify_gun_entry(A, B, new_ids, obj=None):
         for _, pid in parse_gun_db(raw(f, db))['unlock']: keys.append(parse_unlock(raw(f, pid))['key'])
     assert len(keys) == len(set(keys)) and keys[-k:] == [g['key'] for g in guns] and keys[0] == 'gun_glock22', 'duplicate or misplaced key'
     assert raw(oa, SRC_UNLOCK) == raw(f, SRC_UNLOCK) and raw(oa, SRC_MESH) == raw(f, SRC_MESH), 'the stock pistol was changed'
+    if any(base_of(g) == 'sword' for g in guns):
+        assert all(raw(oa, x) == raw(f, x) for x in (SWORD['unlock'], SWORD['mesh'], SWORD['gun_script'], SWORD['glass_material'])), 'the stock sword was changed'
     print('gun case: database %d "%s" has %d guns, the last %d are the kit\'s (%s); %d keys in %d databases, all unique'
           % (GUN_DB, nd['name'], len(nd['guns']), k, ', '.join(g['name'] for g in guns), len(keys), 13))
     mine = set(); changed = {(SA1, GUN_DB)}
@@ -525,14 +867,17 @@ def verify_gun_entry(A, B, new_ids, obj=None):
 
 
 def _verify_one_gun(A, B, new_ids, gun, unlock_id, obj, pm):
-    """one gun's GunSkinUnlockData, its two cloned prefabs and its mesh. -> the pathIDs that are this gun's."""
+    """one gun's GunSkinUnlockData, its two cloned prefabs, its mesh (and, sword-based, its materials). -> the pathIDs
+    that are this gun's."""
     oa, f = A.files[SA1], B.files[SA1]; raw = lambda ff, pid: ff.objects[pid].get_raw_data()
-    u = parse_unlock(raw(f, unlock_id)); s = parse_unlock(raw(oa, SRC_UNLOCK))
+    sw = source(gun); sword = sw['base'] == 'sword'
+    u = parse_unlock(raw(f, unlock_id)); s = parse_unlock(raw(oa, sw['unlock']))
     exp = dict(s, name=gun['name'], key=gun['key'], title=gun['title'], prefab=u['prefab'], locked=u['locked'], unlocked=u['unlocked'])
     if gun['icon'] is None: exp['sprite'] = (0, 0)
     elif gun['icon'] == 'render': exp['sprite'] = u['sprite']
     assert build_unlock(exp) == raw(f, unlock_id) and u['locked'] == u['unlocked'] and u['unlockable'] == 0 and u['visible'] == 1
     assert u['cheevo'] == (0, 0), 'the entry must not be tied to an achievement'
+    assert u['gun_type'] == sw['gun_type'] == s['gun_type']
     assert f.objects[u['skin'][1]].get_raw_data() == oa.objects[s['skin'][1]].get_raw_data()
     mine = {unlock_id}; mesh_ids = set()
     if gun['icon'] == 'render':                              # its own texture and sprite, right before the unlock data
@@ -550,20 +895,57 @@ def _verify_one_gun(A, B, new_ids, gun, unlock_id, obj, pm):
         icon = 'no icon' if gun['icon'] is None else 'the default pistol\'s icon'
     print('  %s: GunSkinUnlockData %d, key %s, title "%s", type %d, not unlockable, visible, %s'
           % (gun['name'], unlock_id, u['key'], u['title'], u['gun_type'], icon))
-    muzzle_src, offset = muzzle_plan(oa, SRC_PLAYER_GO)
-    for root, src_root, name, count, pinned, moved in ((u['unlocked'][1], SRC_DISPLAY_GO, gun['display'], N_DISPLAY, {}, {}),
-                                                       (u['prefab'][1], SRC_PLAYER_GO, gun['player'], N_PLAYER, PLAYER_REFS, muzzle_src if gun['muzzle'] else {})):
-        ids = collect(f, root); oids = collect(oa, src_root); inside = set(ids); oset = set(oids); back = dict(zip(ids, oids))
-        assert len(ids) == len(oids) == count and inside <= new_ids and not inside & mine; mine |= inside
-        assert f.objects[root].read_typetree()['m_Name'] == name; nref = 0; kinds = {}; nmoved = []
+    mats = []
+    if sword:                                                # its materials: fresh copies of the templates, in its block
+        want_mats = sword_materials(A)
+        mats = list(range(unlock_id - 1 - (0 if gun['icon'] is None else 2) - sw['n_player'] - sw['n_display'] - len(want_mats) + 1,
+                          unlock_id - (0 if gun['icon'] is None else 2) - sw['n_player'] - sw['n_display']))
+        assert len(mats) == len(want_mats) and set(mats) <= new_ids
+        for m, (src_mat, d) in zip(mats, want_mats):
+            assert f.objects[m].type.name == 'Material' and raw(f, m) == K.write_tree(src_mat, d), ('material differs from a fresh copy', m)
+        mine |= set(mats)
+        pivot_at = deflect_local(oa, gun)
+        print('  materials %s: %s' % (', '.join(map(str, mats)), ', '.join('%s (%s %s)' % (n, k, c) for n, k, c in SWORD_MATERIALS)))
+    muzzle_src, offset = muzzle_plan(oa, sw['player']) if gun['muzzle'] else ({}, None)
+    gun_flag = 0
+    n_parts = len(action_parts(gun))
+    for root, src_root, name, count, pinned, moved, src_smr in ((u['unlocked'][1], sw['display'], gun['display'], sw['n_display'], {}, {}, sw['display_smr']),
+                                                                (u['prefab'][1], sw['player'], gun['player'], sw['n_player'], sw['refs'], muzzle_src, sw['player_smr'])):
+        every = collect(f, root); oids = collect(oa, src_root)
+        ids = [i for i in every if root <= i < root + count]; extra = sorted(set(every) - set(ids))
+        inside = set(every); oset = set(oids); back = dict(zip(ids, oids))
+        assert len(ids) == len(oids) == count and ids == [root + k for k in range(count)] and inside <= new_ids and not inside & mine; mine |= inside
+        # the gun's moving parts: exactly the objects a fresh plan makes, right after the clone, and the clone's edits
+        idmap = {o: i for i, o in zip(ids, oids)}
+        plan, _, edits = action_plan(oa, gun, src_smr, idmap, root + count, src_root == sw['player'])
+        assert extra == [a[0] for a in plan] == list(range(root + count, root + count + len(plan))), ('moving parts', name, extra)
+        for pid, like_o, data in plan:
+            assert raw(f, pid) == data and f.objects[pid].type.name == like_o.type.name, ('moving part object', pid)
+        if plan: mine |= {a[0] for a in plan}
+        expect_edit = {}                                # the slide script; the bones' parent and the renderer are checked below
+        for pid, fn in edits.items():
+            b = bytearray(raw(oa, back[pid]))
+            for p_ in scan_refs(bytes(b), idmap): struct.pack_into('<q', b, p_ + 4, idmap[U('<q', b, p_ + 4)[0]])
+            expect_edit[pid] = fn(bytes(b))
+        part_kids = {}                                  # clone Transform -> the part bones hung under it
+        for pid, like_o, data in plan:
+            if f.objects[pid].type.name == 'Transform':
+                part_kids.setdefault(f.objects[pid].read_typetree()['m_Father']['m_PathID'], []).append(pid)
+        nparts_said = []
+        assert f.objects[root].read_typetree()['m_Name'] == name; nref = 0; kinds = {}; nmoved = []; said = []
         for i in ids:
             o = f.objects[i]; tn = o.type.name; so = oa.objects[back[i]]; assert so.type.name == tn and o.type_id == so.type_id
             kinds[tn] = kinds.get(tn, 0) + 1
-            if tn == 'MonoBehaviour':
+            if tn == 'MonoBehaviour' and i in expect_edit:
+                assert o.get_raw_data() == expect_edit[i], 'slide script differs from the stock one pointed at the moving parts'
+                nparts_said.append('slide script points at them'); nref += len(pinned.get(back[i], []))
+            elif tn == 'MonoBehaviour':
                 r, sr = o.get_raw_data(), so.get_raw_data(); ref = bytearray(sr)
-                for p in pinned[back[i]]:
+                for p in pinned.get(back[i], []):
                     pid = U('<q', r, p + 4)[0]; assert pid in inside and back[pid] == U('<q', sr, p + 4)[0]
                     struct.pack_into('<q', ref, p + 4, pid); nref += 1
+                if sword and back[i] == SWORD['gun_script'] and gun.get('deflection_active'):
+                    at = SWORD['gun_deflection_active_at']; assert sr[at] == 0 and r[at] == 1; ref[at] = 1; gun_flag = 1
                 assert bytes(ref) == r, 'script differs from its source outside the remapped references'
                 assert not scan_refs(r, oset), 'clone script points at the source prefab'
                 assert K.mb_head(r)[0] == (0, [g for g in ids if f.objects[g].type.name == 'GameObject' and
@@ -576,7 +958,7 @@ def _verify_one_gun(A, B, new_ids, gun, unlock_id, obj, pm):
                     if pp['m_PathID'] == 0: return
                     if pp['m_FileID'] == 0:
                         assert pp['m_PathID'] in f.objects and pp['m_PathID'] not in oset, 'dangling PPtr / points at the source prefab'
-                        assert pp['m_PathID'] in inside or pp['m_PathID'] not in new_ids or f.objects[pp['m_PathID']].type.name == 'Mesh'
+                        assert pp['m_PathID'] in inside or pp['m_PathID'] not in new_ids or f.objects[pp['m_PathID']].type.name in ('Mesh', 'Material')
                     else:
                         ext = B.files.get(K.ext_names(f)[pp['m_FileID'] - 1])      # None: a file outside this bundle
                         assert ext is None or pp['m_PathID'] in ext.objects, 'dangling external PPtr'
@@ -591,30 +973,65 @@ def _verify_one_gun(A, B, new_ids, gun, unlock_id, obj, pm):
                     assert d['m_GameObject']['m_PathID'] in inside
                 if tn in ('Transform', 'RectTransform'):
                     assert all(c['m_PathID'] in inside for c in d['m_Children']) and (d['m_Father']['m_PathID'] in inside or i == ids[1])
-                    sd = so.read_typetree(); want = dict(sd['m_LocalPosition'])
+                    want_kids = [idmap.get(c['m_PathID']) for c in so.read_typetree()['m_Children']]
+                    want_kids += part_kids.get(i, [])
+                    assert [c['m_PathID'] for c in d['m_Children']] == want_kids, ('Transform children', i)
+                    sd = so.read_typetree(); want = dict(sd['m_LocalPosition']); wscale = sd['m_LocalScale']
                     if back[i] in moved: want = muzzle_local(gun, offset); nmoved.append(moved[back[i]])
+                    if sword and back[i] == SWORD['deflect_pivot']: want = pivot_at; said.append('DeflectPivot at %s' % (tuple(round(v, 4) for v in want.values()),))
+                    if sword and back[i] == SWORD['display_mesh_node']:
+                        wscale = display_scale(oa, f.objects[min(mats) - 1].read_typetree(), gun)
+                        assert all(abs(d['m_LocalScale'][c] - wscale[c]) < 1e-6 for c in 'xyz'), ('display scale', i)
+                        said.append('mesh node scaled to %.4f' % wscale['x']); wscale = d['m_LocalScale']
                     assert all(abs(d['m_LocalPosition'][c] - want[c]) < 1e-6 for c in 'xyz'), ('Transform position', i)
-                    assert d['m_LocalRotation'] == sd['m_LocalRotation'] and d['m_LocalScale'] == sd['m_LocalScale'], ('Transform', i)
+                    assert d['m_LocalRotation'] == sd['m_LocalRotation'] and d['m_LocalScale'] == wscale, ('Transform', i)
+                if tn == 'MeshFilter':
+                    sd = so.read_typetree()
+                    if sd['m_Mesh'] == {'m_FileID': 0, 'm_PathID': sw['mesh']}:
+                        assert sword and back[i] in sw['filters']; mesh_ids.add(d['m_Mesh']['m_PathID'])
+                    else:
+                        assert d['m_Mesh'] == sd['m_Mesh']
                 if tn == 'SkinnedMeshRenderer':
                     sd = so.read_typetree(); mesh_ids.add(d['m_Mesh']['m_PathID'])
-                    assert sd['m_Mesh']['m_PathID'] == SRC_MESH and d['m_Materials'] == sd['m_Materials']
-                    assert [back[b['m_PathID']] for b in d['m_Bones']] == [b['m_PathID'] for b in sd['m_Bones']]
+                    assert sd['m_Mesh']['m_PathID'] == sw['mesh']
+                    part_tfs = [a[0] for a in plan if f.objects[a[0]].type.name == 'Transform']
+                    assert [back.get(b['m_PathID']) for b in d['m_Bones']] == [b['m_PathID'] for b in sd['m_Bones']] + [None] * len(part_tfs)
+                    assert [b['m_PathID'] for b in d['m_Bones'][len(sd['m_Bones']):]] == part_tfs, 'the moving parts are the bones after the stock four'
                     md = f.objects[d['m_Mesh']['m_PathID']].read_typetree()
-                    want = smr_aabb(pm, md, d)
+                    if sword:
+                        assert d['m_Materials'] == sd['m_Materials'][:1] + [{'m_FileID': 0, 'm_PathID': m} for m in mats], 'materials'
+                        want = pm.aabb(pm.decode(md)['pos'].astype('f8'))
+                    else:
+                        assert d['m_Materials'] == sd['m_Materials']; want = smr_aabb(pm, md, d)
                     assert all(abs(d['m_AABB'][k][c] - want[k][c]) < 1e-6 for k in ('m_Center', 'm_Extent') for c in 'xyz'), 'SMR bounds'
                     for k in sd:
-                        if k not in ('m_Mesh', 'm_AABB', 'm_Bones', 'm_RootBone', 'm_GameObject'): assert d[k] == sd[k], k
+                        if k not in ('m_Mesh', 'm_AABB', 'm_Bones', 'm_RootBone', 'm_GameObject', 'm_Materials'): assert d[k] == sd[k], k
         assert sorted(nmoved) == sorted(moved.values()), ('muzzle points', nmoved)
-        print('  %-26s %3d objects (%d script), %d references resolve inside the clone, to the new mesh or to stock objects%s'
+        if sword: assert len(said) == 1, said
+        if plan:
+            assert len(nparts_said) == (1 if src_root == sw['player'] else 0)
+            said.append('%d moving part%s (%s) on bones of their own%s' % (n_parts, 's' if n_parts > 1 else '', ', '.join(p_['bone'] for p_ in action_parts(gun)),
+                                                                      ', each with its stock script, the slide script pointing at them' if nparts_said else ''))
+        print('  %-26s %3d objects (%d script), %d references resolve inside the clone, to the new mesh or to stock objects%s%s'
               % (name, len(ids), kinds.get('MonoBehaviour', 0), nref,
-                 '; %s at the gun\'s muzzle %s' % (' and '.join(sorted(nmoved)), gun['muzzle']) if nmoved else ''))
+                 '; %s at the gun\'s muzzle %s' % (' and '.join(sorted(nmoved)), gun['muzzle']) if nmoved else '', ''.join('; ' + x for x in said)))
+    assert gun_flag == (1 if sword and gun.get('deflection_active') else 0)
+    if sword: print('  Gun.deflectionActive %d on the clone (0 on the stock sword)' % gun_flag)
     assert len(mesh_ids) == 1; mesh_id = mesh_ids.pop(); assert mesh_id in new_ids and mesh_id not in mine; mine.add(mesh_id)
-    md = f.objects[mesh_id].read_typetree(); m = pm.decode(md); om = oa.objects[SRC_MESH].read_typetree()
-    assert K.write_tree(f.objects[mesh_id], boltgun_mesh(oa, obj, gun['mesh'])) == raw(f, mesh_id), 'gun mesh differs from a fresh conversion of its OBJ'
-    assert md['m_BindPose'] == om['m_BindPose'] and md['m_VertexData']['m_Channels'] == om['m_VertexData']['m_Channels']
-    assert m['idx'].max() < len(m['pos']) and m['bi'].max() < 4 and md['m_Name'] == gun['mesh']
-    print('  mesh %d "%s": %d vertices, %d triangles, 4 bind poses as stock mesh %d (which is byte-identical to the original)'
-          % (mesh_id, gun['mesh'], len(m['pos']), len(m['idx']) // 3, SRC_MESH))
+    md = f.objects[mesh_id].read_typetree(); m = pm.decode(md); om = oa.objects[sw['mesh']].read_typetree()
+    assert K.write_tree(f.objects[mesh_id], gun_mesh(oa, obj, gun)) == raw(f, mesh_id), 'gun mesh differs from a fresh conversion of its OBJ'
+    assert md['m_BindPose'][:len(om['m_BindPose'])] == om['m_BindPose'] and md['m_VertexData']['m_Channels'] == om['m_VertexData']['m_Channels']
+    assert len(md['m_BindPose']) == len(om['m_BindPose']) + n_parts
+    assert m['idx'].max() < len(m['pos']) and md['m_Name'] == gun['mesh']
+    if sword:
+        assert len(md['m_SubMeshes']) == 1 + max(SWORD_SUBMESHES.values()) and mesh_id == min(mats) - 1
+        print('  mesh %d "%s": %d vertices, %d triangles in %d submeshes, no bones, as stock mesh %d (which is byte-identical to the original)'
+              % (mesh_id, gun['mesh'], len(m['pos']), len(m['idx']) // 3, len(md['m_SubMeshes']), sw['mesh']))
+    else:
+        assert m['bi'].max() < 4 + n_parts
+        print('  mesh %d "%s": %d vertices, %d triangles, 4 bind poses as stock mesh %d (which is byte-identical to the original)%s'
+              % (mesh_id, gun['mesh'], len(m['pos']), len(m['idx']) // 3, sw['mesh'],
+                 ' and %d more for its moving parts' % n_parts if n_parts else ''))
     return mine
 
 
@@ -658,6 +1075,22 @@ SLOTS = {'shot': dict(switch=K.PISTOL_SWITCH, root=K.SFX01_ROOT, layers=K.BOLTER
                         root=P.wwise('reload_root'), layers=[(layer, list(ids)) for layer, ids in P.wwise('reload_layers')])}
 SLOT_ORDER = ('shot', 'reload')
 SLOT_STRIDE, GUN_STRIDE = 4096, 64                 # ids of a slot after the shot: base + 4096 * its place + 64 * gun slot + n
+# The shot switch's per-child parameter list reserved three node ids and no more (469617510, 401190565, 558452882:
+# the Boltgun's, the Magnum's and the Blaster's roots). A later gun's shot root is an id of the kit's own, after the
+# slots' ranges: SHOT_ROOT_BASE + its slot, and the switch gains a parameter entry for it like SFX_01's node's (as an
+# own reload's root does). Its state's entry in the switch is empty in the stock bank (SFX_08 .. SFX_24 are).
+SHOT_ROOT_BASE = NEW_NODE_BASE + SLOT_STRIDE * len(SLOT_ORDER)
+# PlayerWeaponSoundSet states a kit pistol may default to: the shot switch and the five other pistol switches name
+# SFX_01 .. SFX_24, but the game's data has a WwiseStateReference (what GunParameters.defaultGunSounds points at) for
+# SFX_01 .. SFX_15 only. SFX_01 .. SFX_06 are the stock pistols' sounds and SFX_15 the stock sword's (the Laser Sword
+# plays it), so a kit pistol takes one of SFX_07 .. SFX_14: the default sounds of eight stock MELEE weapons, which
+# never reach a pistol switch. That is eight kit pistols with sounds of their own.
+PISTOL_STATES = tuple('SFX_%02d' % i for i in range(7, 15))
+
+
+def shot_root(gun):
+    """the node id of a gun's shot branch: the id the switch reserves for it (gun['sound']['root']), or the kit's own."""
+    return gun['sound'].get('root') or SHOT_ROOT_BASE + gun['slot']
 
 
 def node_base(gun, slot='shot'):
@@ -678,7 +1111,7 @@ def own_slots(gun):
     (optional: node_base(gun, slot) when not given)}})."""
     snd = gun['sound']; own = snd.get('own') or {}
     assert set(own) <= set(SLOT_ORDER[1:]), ('a gun may bring its own media for %s' % ', '.join(SLOT_ORDER), sorted(own))
-    out = [('shot', snd['root'], snd['synth'])]
+    out = [('shot', shot_root(gun), snd['synth'])]
     for slot in SLOT_ORDER[1:]:
         if slot in own: out.append((slot, own[slot].get('root') or node_base(gun, slot), own[slot]['synth']))
     return out
@@ -699,7 +1132,13 @@ SYNTHS = {'bolter': (K.synth_bolter, K.BOLTER_DUR, K.BOLTER_PEAK),
           'boltgun': (S.synth_boltgun, S.BOLTER_DUR, S.BOLTER_PEAK),
           'magnum': (S.synth_magnum, S.MAGNUM_DUR, None),
           'boltgun reload': (S.synth_boltgun_reload, None, None),
-          'magnum reload': (S.synth_magnum_reload, None, None)}
+          'magnum reload': (S.synth_magnum_reload, None, None),
+          'blaster': (S.synth_blaster, S.BLASTER_DUR, None),
+          'blaster reload': (S.synth_blaster_reload, None, None),
+          'flintlock': (S.synth_flintlock, S.RECORDED_DUR, None),
+          'flintlock reload': (S.synth_flintlock_reload, None, None),
+          'revolver': (S.synth_revolver, S.RECORDED_DUR, None),
+          'revolver reload': (S.synth_revolver_reload, None, None)}
 
 
 def gun_media(bank, gun, slot='shot'):
@@ -874,13 +1313,16 @@ def _plan(bank, bk, guns, cls):
         return plan[sid]
     for gun in guns:
         state = gun['sound']['state_id']; mine = own_slots(gun)
+        assert gun['sound']['state'] in PISTOL_STATES and state == fnv1(gun['sound']['state']), \
+            ('a kit pistol defaults to one of %s' % ', '.join(PISTOL_STATES), gun['name'], gun['sound']['state'])
         for slot, root, _ in mine:
             spec = SLOTS[slot]; s = sw(spec['switch']); st = s['states']; parts = s['parts']
             assert state in st and st[K.SFX01_STATE] == [spec['root']] and spec['root'] in parts['kids'], (gun['name'], slot)
             assert root not in parts['kids'] and K.bnk_node(bk, root) is None, (gun['name'], slot, root)
-            if slot == 'shot':                  # the shot's root is an id the switch reserves (its state may name it already)
-                assert st[state] in ([root], []) and root in parts['params'], (gun['name'], root)
-            elif root not in parts['params']:   # any other: a parameter entry like SFX_01's node's
+            if slot == 'shot' and root in parts['params']:     # an id the switch reserves (its state may name it already)
+                assert st[state] in ([root], []), (gun['name'], root)
+            else:                               # the kit's own id: a parameter entry like SFX_01's node's
+                assert root not in parts['params'] and (slot != 'shot' or st[state] == []), (gun['name'], slot, root, st[state])
                 s['add_params'].append((root, spec['root']))
             st[state] = [root]; s['add_kids'].append(root)
             branches.append((gun, slot, root, _branch(bank, bk, spec['root'])[0]))
@@ -905,6 +1347,7 @@ def add_pistol_sound_sets(bank, guns):
     SFX_01 plays there. SFX_01..SFX_06 stay stock."""
     import hashlib
     assert hashlib.sha256(bank).hexdigest() == K.BANK_SHA256, 'Global.bnk is not the original of this build'
+    guns = sound_set_guns(guns)
     assert guns and [g['slot'] for g in guns] == sorted({g['slot'] for g in guns})
     bk = K.bnk_parse(bank); c = bk['c']; b = bank
     cls = sound_set_switches(b, bk); plan, branches = _plan(b, bk, guns, cls)
@@ -913,9 +1356,9 @@ def add_pistol_sound_sets(bank, guns):
     after = {}; all_media = []; n_items = 0
     for gun, slot, root, sub in branches:
         spec = SLOTS[slot]; media = gun_media(bank, gun, slot)
-        if slot == 'shot':
-            assert len(sub) == N_BRANCH
-            assert hirc0.count(struct.pack('<I', root)) == 1 + len(dict(plan[spec['switch']]['parts']['states'])[gun['sound']['state_id']]), \
+        if slot == 'shot':                     # a reserved root is named by its parameter entry (and maybe its state), no more
+            parts = plan[spec['switch']]['parts']; assert len(sub) == N_BRANCH
+            assert hirc0.count(struct.pack('<I', root)) == (root in parts['params']) + len(dict(parts['states'])[gun['sound']['state_id']]), \
                 'node %d is referenced from somewhere unexpected' % root
         else:
             assert hirc0.find(struct.pack('<I', root)) < 0 and len(sub) < GUN_STRIDE, 'node %d is referenced from somewhere' % root
@@ -995,6 +1438,7 @@ def verify_pistol_sound_sets(old, new, guns):
       * each own branch equals the SFX_01 branch it copies up to its ids, and its Sounds play that gun's PCM media."""
     import hashlib, numpy as np
     assert hashlib.sha256(old).hexdigest() == K.BANK_SHA256
+    guns = sound_set_guns(guns)
     A, B = K.bnk_parse(old), K.bnk_parse(new); ca, cb = A['c'], B['c']
     seg = lambda x, cc, t: x[cc[t][0]:cc[t][0] + cc[t][1]]
     cls = sound_set_switches(old, A); plan, branches = _plan(old, A, guns, cls)

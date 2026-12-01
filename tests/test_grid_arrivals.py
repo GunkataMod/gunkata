@@ -172,6 +172,37 @@ class GridArrivals(unittest.TestCase):
             if any(first - 1 < at < until for at in floor_wide):
                 self.assertGreaterEqual(abs(lane), 6.9)        # a metre outside whoever stands in column 2
 
+    def test_the_chart_is_a_duel_of_one_verb_passages(self):
+        """The level's identity (docs/patterns.md): a shooting level, its punches in three blocks that grow."""
+        c = self.chart
+        hits = [(round(c.beat_at(h[0]), 2), h) for h in c.hits]
+        guards = [(beat, h[2]) for beat, h in hits if h[1] == "s"]
+        # Four guards for each hand in turn on the kick, eight centred (backbeat, then every beat), the carrier's six.
+        self.assertEqual([b for b, _ in guards], [102, 104, 106, 107.5, 139, 141, 143, 145, 146, 147, 148, 149,
+                                                  184, 184, 192, 195, 206, 206])
+        self.assertEqual([x > 0 for b, x in guards if b < 110], [False, True, False, True])
+        self.assertTrue(all(x == 0 for b, x in guards if 138 < b < 150))
+        # No shot inside a punch block, and a beat and a half of air after each.
+        for first, last in ((102, 107.5), (139, 149)):
+            self.assertFalse([b for b, h in hits if h[1] != "s" and first - 1 < b < last + 2])
+        # From the drop to the break the dodges are few and placed: footwork while the kick is out, an outer
+        # pillar before each backbeat guard (clear of the centred guards' path), and the ducks under the ships.
+        rows = [r for r in c.beat_data() if r["obstacles"] or r["dynamicObstacles"]]
+        dodges = sorted({round(c.beat_at(float(r["time"])), 2) for r in rows})
+        self.assertEqual([b for b in dodges if 66 <= b <= 160], [100, 101, 116, 124, 138, 140, 142, 144])
+        self.assertEqual({o["placement"] for r in rows if 138 <= c.beat_at(float(r["time"])) <= 145
+                          for o in r["obstacles"]}, {"EvenMoreLeft", "EvenMoreRight"})
+        # The speed: streams of four shots half a beat apart, and a near rush of Toughs from alternate sides.
+        shots = sorted({b for b, h in hits if h[1] != "s"})
+        streams = [b for b in shots if all(b + .5 * i in shots for i in range(4))]
+        self.assertEqual(streams, [82, 90, 152, 156])
+        rush = [(b, h[2]) for b, h in hits if h[1] == "t" and 128 <= b <= 131]
+        self.assertEqual([x for _, x in rush], [1, -1, 1, -1])
+        # The body works at least as hard as before the rechart: 28 leans and squats a minute between them.
+        minutes = c.duration / 60 if hasattr(c, "duration") else DURATION / 60
+        moves = sum(len(r["obstacles"]) + len(r["dynamicObstacles"]) for r in c.beat_data())
+        self.assertGreaterEqual(moves / minutes, 28)
+
     def test_guards_are_untouched(self):
         pulls = {float(t["enemyOffset"].split(",")[2]) for row in self.chart.beat_data() for t in row["targets"]
                  if t["enemyType"] == "Shield"}

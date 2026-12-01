@@ -55,10 +55,11 @@ echo "gunkata-modkit: packs ok"
 "$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"default": "quest-1.6.0.2"' || { echo "gunkata-modkit does not carry the build descriptions (kit/platforms)" >&2; exit 1; }
 "$HERE/dist/gunkata-modkit/gunkata-modkit" platforms | grep -q '"id": "steam-windows-1.6.0.3", "status": "supported"' || { echo "gunkata-modkit does not carry the Steam description as supported" >&2; exit 1; }
 # Every gun of the kit's list (pw_gun.GUNS) is built from its OBJ, which travels as data beside the kit's modules.
-for obj in boltgun.obj magnum.obj boltgun_mk2.obj magnum_shot_cc0.wav magnum_reload_cc0.wav boltgun_reload_cc0.wav; do
+for obj in boltgun.obj magnum.obj boltgun_mk2.obj blaster.obj lasersword.obj flintlock.obj revolver.obj magnum_shot_cc0.wav magnum_reload_cc0.wav boltgun_reload_cc0.wav \
+           flintlock_shot_pan_cc0.wav flintlock_shot_flash_cc0.wav flintlock_shot_musket_cc0.wav flintlock_reload_ratchet_cc0.wav flintlock_reload_halfcock_cc0.wav revolver_shot_service_cc0.wav revolver_shot_blackpowder_cc0.wav revolver_shot_range_cc0.wav revolver_reload_break_cc0.wav revolver_reload_clicks_cc0.wav; do
   [ -f "$HERE/dist/gunkata-modkit/_internal/$obj" ] || { echo "gunkata-modkit is missing $obj" >&2; exit 1; }
 done
-"$HERE/dist/gunkata-modkit/gunkata-modkit" guns | grep -q '"default": \["Boltgun", "Magnum"\]' || { echo "gunkata-modkit cannot list its guns" >&2; exit 1; }
+"$HERE/dist/gunkata-modkit/gunkata-modkit" guns | grep -q '"default": \["Boltgun", "Magnum", "Blaster", "Laser Sword", "Flintlock", "Revolver"\]' || { echo "gunkata-modkit cannot list its guns" >&2; exit 1; }
 echo "gunkata-modkit: guns and build descriptions ok"
 "$HERE/dist/gunkata-modkit/gunkata-share" validate --help > /dev/null && echo "gunkata-share: ok"
 # The share helper draws preview frames with files it loads from their paths; a missing one only shows when a level is packed.

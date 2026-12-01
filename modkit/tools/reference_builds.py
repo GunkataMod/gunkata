@@ -102,13 +102,15 @@ def main():
             print('steam %-49s %s -> %s' % (rel.rsplit('/', 1)[-1], (old[0]['files'].get(rel, '?') if old else '?')[:12], digest[:12]), flush=True)
         shutil.rmtree(out_dir, ignore_errors=True)
     if not a.write: return
+    names = [gun['name'] for gun in cli.load_kit().import_gun().GUNS]
+    gun_names = ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else names[0]
     ref['by_packs'].update(results)
     if default_key in results and results[default_key] != ref['default']:
         ref['default'] = results[default_key]
         if not any(entry['sha256'] == ref['default'] for entry in known['files']):
             known['files'].append({'sha256': ref['default'], 'kind': 'patched', 'game_version': cli.GAME_VERSION,
-                                   'label': 'Gunkata %s: complete enemy sets and effects, the stock pistol, and the Boltgun and Magnum '
-                                            'in the gun case (desktop-verified, not played)' % cli.KIT_VERSION,
+                                   'label': 'Gunkata %s: complete enemy sets and effects, the stock pistol, and the %s '
+                                            'in the gun case (desktop-verified, not played)' % (cli.KIT_VERSION, gun_names),
                                    'kit_version': cli.KIT_VERSION, 'gun_layout': 'gun-case', 'packs': default_key.split(), 'status': 'desktop-verified',
                                    'features': list(known['kit_features'])})
     if steam_files and not any(b['platform'] == STEAM and b['files'] == steam_files for b in known['folder_builds']):

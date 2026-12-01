@@ -40,8 +40,9 @@ without game data names its sequences; whoever installs it puts the definitions 
 The reading is done by ``gunkata/sequences.py``, the same code ``setup`` runs.
 
 The guns (kit 0.9.0 and later): the default pistol stays the game's own, mesh and sound, and every gun of the kit's
-list (``guns`` prints it: the Boltgun, then the Magnum) is added to the gun case after the last stock pistol, each with
-its own sound and its own icon. ``--legacy-pistol-swap`` builds what kits before 0.9.0 built by default instead (the
+list (``guns`` prints it: the Boltgun, the Magnum, the Blaster, the Laser Sword, the Flintlock and the Revolver) is added to
+the gun case: the five pistols after the last stock pistol, each with its own sound and its own icon, and the Laser Sword (a melee-only Brawler,
+cloned from the stock sword, playing its sounds) after the last stock melee weapon. ``--legacy-pistol-swap`` builds what kits before 0.9.0 built by default instead (the
 boltgun mesh and the bolter shot on the default pistol), byte for byte: the builds players installed before 0.9.0 are
 reproducible with it and ``status`` names them as older Gunkata builds (``older: true``). ``--gun-case`` and
 ``--gun-entry`` are still accepted and mean the default.
@@ -75,7 +76,7 @@ import sys
 
 FORMAT = 1
 TOOL = 'gunkata-modkit'
-KIT_VERSION = '0.9.1'
+KIT_VERSION = '0.10.0'
 GAME_VERSION = '1.6.0.2'
 NEEDED_BYTES = 4 << 30           # the patched file (1.6 GB) and two unpacked copies of the game data
 
@@ -88,7 +89,10 @@ KIT = RESOURCES if FROZEN else os.path.join(HERE, 'kit')
 # Source files whose contents decide the bytes of a build. The models come from kit/pinned_models/, the kit's
 # frozen copy of gunkata/imperium.py and gunkata/modelkit.py (see kit/pinned_models/__init__.py).
 KIT_SOURCES = ('pw_modkit.py', 'pw_marine.py', 'pw_models.py', 'pw_fx.py', 'pw_gun.py', 'pw_meshpatch.py', 'boltgun.obj', 'magnum.obj',
-               'boltgun_mk2.obj', 'gun_sounds.py', 'magnum_shot_cc0.wav', 'magnum_reload_cc0.wav', 'boltgun_reload_cc0.wav',
+               'boltgun_mk2.obj', 'blaster.obj', 'lasersword.obj', 'gun_sounds.py', 'magnum_shot_cc0.wav', 'magnum_reload_cc0.wav', 'boltgun_reload_cc0.wav',
+               'flintlock.obj', 'revolver.obj', 'flintlock_shot_pan_cc0.wav', 'flintlock_shot_flash_cc0.wav', 'flintlock_shot_musket_cc0.wav',
+               'flintlock_reload_ratchet_cc0.wav', 'flintlock_reload_halfcock_cc0.wav', 'revolver_shot_service_cc0.wav',
+               'revolver_shot_blackpowder_cc0.wav', 'revolver_shot_range_cc0.wav', 'revolver_reload_break_cc0.wav', 'revolver_reload_clicks_cc0.wav',
                'packs.py', 'pack_bases.py', 'pw_packs.py', 'pw_menus.py',
                # the description of the one supported build (object ids, offsets, hashes) and the code that reads it
                'platforms/__init__.py', 'platforms/quest_1_6_0_2.py', 'platforms/steam_windows_1_6_0_3.py', 'platforms/loose.py')
@@ -320,9 +324,12 @@ def describe_build(kit, options, packs=()):
         if any(group['shots'] or any(enemy['death'] for enemy in group['enemies']) for group in pack.sets):
             extras.append(f'themed projectiles, muzzle flashes and deaths for the enemy sets of {pack.id}')
     if options.get('gun_case'):
-        names['guns'] = [gun['name'] for gun in kit.import_gun().GUNS]
-        extras.append('gun case: ' + ' and '.join(names['guns']) + ' after the last stock pistol, each with its own sound and icon; '
-                      'the default pistol is stock')
+        guns = kit.import_gun().GUNS; names['guns'] = [gun['name'] for gun in guns]
+        pistols = [gun['name'] for gun in guns if gun.get('base', 'pistol') == 'pistol']
+        melee = [gun['name'] for gun in guns if gun.get('base', 'pistol') == 'sword']
+        extras.append('gun case: ' + ' and '.join(pistols) + ' after the last stock pistol, each with its own sound and icon'
+                      + ('; ' + ' and '.join(melee) + ' after the last stock melee weapon (melee only, the stock sword\'s sounds)' if melee else '')
+                      + '; the default pistol is stock')
     elif options.get('gun_entry'):
         names['guns'] = ['Boltgun']
         extras.append('Boltgun as its own gun-case entry with its own sound; the default pistol is unchanged')
@@ -906,7 +913,8 @@ def cmd_guns(args):
     kit = load_kit()
     guns = kit.import_gun().GUNS
     return {'guns': [{'name': gun['name'], 'key': gun['key'], 'title': gun['title'], 'mesh': gun['obj'], 'muzzle': gun['muzzle'],
-                      'icon': gun['icon'], 'sound_state': gun['sound']['state'], 'sound': gun['sound']['synth']} for gun in guns],
+                      'icon': gun['icon'], 'base': gun.get('base', 'pistol'), 'sound_state': gun['sound']['state'],
+                      'sound': gun['sound'].get('synth', 'stock')} for gun in guns],
             'builds': {'default': [gun['name'] for gun in guns], '--legacy-pistol-swap': []},
             'gun_layout': CURRENT_GUN_LAYOUT,
             'note': 'The default build leaves the default pistol stock and adds these guns to the end of the pistols in the gun '

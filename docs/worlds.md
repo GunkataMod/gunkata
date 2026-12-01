@@ -83,7 +83,31 @@ The game shows `cover.png` from the ZIP: a 180 × 320 RGB PNG.
 - **No file needed for the first build.** When `gunkata/covers/KEY.png` does not exist, the build makes a default cover: the title under the Gunkata mark (`branding/logo/mark.svg`), in the main, fog and glow colours of the level's first phase. The build report says so on a line starting `cover:`. Without Pillow or without the branding file it falls back to the plain poster `_cover()` in `gunkata/export.py`.
 - **From a frame of the level:** `python3 tools/make_cover.py KEY --frame "local-scenes/Name.zip" --time 54` renders the built level at that second with the desktop simulator, crops an upright 9:16 window from the 16:9 frame and writes `gunkata/covers/KEY.png`. `--pan 0..1` slides the window across the frame (0.5 is the centre), `--markers` keeps the red obstacle boxes and amber enemy figures, `-o FILE` writes elsewhere, `--overwrite` replaces a file. The next build uses the file.
 - **The default cover as a file:** `python3 tools/make_cover.py KEY`.
-- The frame is the simulator's picture, not the game's. The repository does not say how the three example covers were made.
+- The frame is the simulator's picture, not the game's.
+- **A poster in the game's house style** (how every level here now has its cover): `python3 tools/make_poster.py KEY`, below.
+
+#### Posters
+
+The game's own level posters share one house style, and a level's cover should look as if it belongs in that list. In our words:
+
+- **The picture fills the top two thirds**, full bleed, no frame or margin. One hero shape (a figure, a vehicle, a creature, one iconic object) on a strong vertical or a hard diagonal, drawn as a flat dark silhouette with at most a lit rim; behind it two or three receding planes of scenery, each one flat tone, lighter into the haze.
+- **Two or three colours over one strong gradient**, plus black, a different colour key for every level (take it from the level's lighting family). Halftone dots in the gradient and the shadows, bloom on the lights, sparks or dust, then grain, light print wear and a soft vignette.
+- **The lower third is lettering.** The artist in small spaced capitals; the title huge, 70 to 95 % of the width, in one or two lines, in lettering chosen for the song (chrome, engraved metal, heavy outlined capitals, neon script, tall condensed capitals, glitched type), never a plain text face, set large enough to read at list size.
+- **Tiny credits at the foot**: condensed tall capitals in a muted tint ("Gunkata presents a custom level for Pistol Whip", the song, the places of the level, "No music included") with the Gunkata mark. No logos of the game's studio, any label, or anyone else.
+
+```sh
+python3 tools/make_poster.py KEY                         # the master: local-scenes/posters/KEY.png (1152 x 2048)
+python3 tools/make_poster.py KEY --cover                 # and gunkata/covers/KEY.png (180 x 320), as make_cover.py --image does
+python3 tools/make_poster.py KEY --check                 # how far a fresh render is from the installed cover; writes nothing
+python3 tools/make_poster.py KEY --hero gunkata.levels.KEY:hero_builder --layer gunkata.levels.KEY:tower@-12,0,40,30,1.5 \
+    --enemies --lettering neon --title "Song - World" --artist "Artist"
+```
+
+- **A level with a recipe** (`gunkata/poster/recipes/KEY.py`, a function `poster(ctx)`) is drawn by it: the nine levels here each have one, composed by hand from their own models, and each rebuilds its installed cover exactly on a machine with the same fonts. Three of them (`derezzed`, `genesis`, `emperor`) take some props, posed, from the built level: give `--scene "local-scenes/Name.zip"` (or have it at its usual name); without it those props are left out with a note.
+- **Any other level gets the generic poster** (`gunkata/poster/generic.py`): `--hero MODULE:FUNC` (a function returning a modelkit `Node`, modelled facing +z) near the camera, `--layer MODULE:FUNC[@x,y,z,yaw,scale]` shapes in the haze behind it, `--enemies` the level's own pack tiers in a rank, all over a gradient from the first act of its `FAMILY` and its accent; title and artist from its `LEVEL`. `--lettering` is one of `chrome` (default), `metal`, `outline`, `neon`, `tall`, `glitch`. For a cover the level is proud of, copy a recipe and compose it: pick the one set piece the level is remembered by as the hero.
+- **Fonts** are found on the computer at run time (folders in `GUNKATA_FONTS`, then the usual system and user font folders); none is in the repository. The recipes name free fonts under the SIL Open Font Licence (Bebas Neue, Barlow Condensed, Bowlby One SC, Orbitron, Xolonium, Cinzel, Playfair Display, Abril Fatface, Dancing Script, Source Code Pro, Noto Sans JP; `rapture` uses Futura from macOS, else Jost). A missing face is replaced by the next in its list, or by Pillow's own, and the tool says which: the poster then differs from the installed cover.
+- The game shows the whole cover in its list at about 90 × 160; the desktop app shows its centre square. Keep the hero and the title readable at that size, and look at the master yourself before sending it to the person: like every look, the poster is theirs to approve.
+- It is a desk render of our own models. Never trace, copy or sample the game's poster art.
 
 ### Stage
 
@@ -240,6 +264,16 @@ A stock game does not have the `PAINT_*` and `FLAT_*` materials. Choose material
 
 A glow beam is opaque: do not lay one across the lane or between the eye and an enemy ([charting.md](charting.md#things-that-cost-a-playtest-to-learn)).
 
+### See-through materials
+
+A level's own pack can add two see-through materials (mod kit 0.10.0, Quest only): `glass`, a tinted sheet of a fixed opacity, and `additive`, light added to whatever is behind it. A model names them `(DoNotEdit)LiveMat_Glass_<name>` and `(DoNotEdit)LiveMat_Additive_<name>`; the pack declares them with `pack.prop_material('glass', name, colour, opacity=.5)` or `pack.prop_material('additive', name, colour)` ([packs.md, "See-through"](packs.md#see-through-glass-and-additive-kit-0100-quest-only)).
+
+- **Use them for whatever the player should see through**: an energy wall or a laser fence, a window or a tank, a hologram, a shield bubble, a beam of light. A glow or paint surface is opaque and hides what is behind it.
+- **A wall should be a surface, not a lattice.** A wall drawn as a grid of thin glowing beams read as "lines" to the player, not as a wall. Make it a pane of `glass` with a bright edge.
+- `glass` is drawn from the front only: give a pane thickness (a thin box) so it shows from both sides. `additive` does not fade into the fog, so keep it near.
+- The desktop tools let the eye through them (`tools/check_sightlines.py`) and draw them blended (`tools/preview_scene.py`); `tools/check_world.py` counts them as cover over an obstacle.
+- Built and verified at the desk; **not yet seen in a headset**. Ask the player how they looked (CLAUDE.md, step 8).
+
 ## Models with modelkit
 
 A model is a tree of `Node`s. Each node has a local transform, one `Shape` per material, child nodes and tweens. Triangles are flat-shaded and face outward.
@@ -363,7 +397,7 @@ def gate(signal='DemoGateDrops'):
 
 The game's enemies die only to the player's shots. A set piece that kills a crowd (a vehicle's gunner mowing down a mass of invaders) is therefore all scenery. Worked example: `gunkata/levels/halo_crowd.py`, staged by `car_pass` in `gunkata/levels/halo_stage.py`.
 
-- **The figures are props, not enemies.** Build them from the level's own enemy-pack builders with less detail (`_Low` draws every tube with three sides, every lathe with four, every dome with five), posed, and painted in scenery paints. Call the builders with a stand-in that only collects shapes; the pack itself is not touched. One figure is about 500 triangles at that detail (470 for the small kind, 800 for the large), so a crowd of sixteen is about 8 300: count it against everything else in view.
+- **The figures are props, not enemies.** Build them from the level's own enemy-pack builders with less detail (`_Low` draws every tube with three sides, every lathe with four, every dome with five), posed, and painted in scenery paints. Call the builders with a stand-in that only collects shapes; the pack itself is not touched. One figure is about 500 triangles at that detail (470 for the small kind, 800 for the large), so a crowd of sixteen is about 8 300: count it against everything else in view. A crowd that reuses an enemy builder inherits that builder's triangle count: when the enemies are remodelled with more detail, the crowd grows with them, so count it again.
 - **Show the cause.** A tracer from the muzzle to each figure in turn, a flickering muzzle flash, one round at a time. Each figure is knocked down, or thrown up and apart, as its burst reaches it, then scaled to nothing within half a second. Stagger the deaths so the line of them travels away with the fire (`schedule`), on the drums (`drum_hits`).
 - **Keep them out of the fight.** Stand them off the lane (`LANE` 6.6 m to `OUTER` 9.6 m from the middle) and clear of every spot a charted enemy stands on or runs in from (`crowd_spots` keeps 1.15 m from each through the world's `free`), so nobody takes them for targets. Then run `tools/check_sightlines.py`: no figure may stand between the eye and a real enemy.
 
@@ -552,6 +586,15 @@ The first section's four colours are also written as the level's menu colours (`
 
 **The sky cannot be judged at the desk.** With `--encounters` the simulator fills the background with the fog colour × 0.48 and fades distant surfaces toward the same value (`render` in `tools/preview_scene.py`). That is a drawing choice. A dusk or dawn sky needs a headset run: ask the player what colour the sky was.
 
+### Colours that read in the headset
+
+**Pale colours read as white.** A desert written as main `E0C49A`, fog `F6E8D2`, glow `FFF6DC` (bleached sand under a pale hot sky) looked like snow in the headset, the same as the level's ice. The looks that read as their own colour in the headset (the warm ones of the Ring Assault, pirate and lava levels) all had a value (HSV brightness) of about 0.8 or less and a saturation of about 0.4 or more on main and fog.
+
+- **Fog matters most.** Everything past about 15 m fades to the fog colour, so most of the picture is fog: a pale fog makes a white world whatever main is.
+- **Keep main and fog at value 0.8 or less and saturation 0.4 or more** for any place that should read as a colour. A pale look is right only for what should read as white: ice, snow, an overcast, a flash.
+- **Worked example** (`FAMILY` in `gunkata/levels/saga.py`): the desert became main `B4823E`, fog `D49A5E`, glow `FFC060` (ochre land, an orange-tan haze, gold light), and its sand, plaster and sky became paints of the level's own pack (`DesertSand` is `(.80, .55, .26)`, linear), which the lighting does not reach. That recolour has been built and rendered at the desk but **not yet seen in a headset**.
+- The thresholds are read from a handful of looks that did and did not work, not measured. Check a new palette's numbers before the first headset run, and ask the player what colour each place looked (CLAUDE.md, step 8).
+
 **Night and dusk palettes.** Enemies are black by default, and a dark scene hides them.
 
 - `lighting.check` refuses a cue whose enemy colour is within 0.13 (RGB distance, 0 to 1.73) of its main or its fog colour, and `accent_cues` swaps in black or white where the family's own enemy colour fails. So a palette that is too dark still builds, with enemies that flip to white in some cues. Read the cue list (`python3 -m gunkata.lighting` prints it when baking) or the frames.
@@ -625,7 +668,7 @@ python3 -m gunkata pack build KEY --preview local-scenes/KEY-enemies.png        
 
 Then `modkit_enemy_set='SetName', packs=('KEY/packs/yourname.packname',)` in the `Level`. The build checks the pack with the kit's own reader and stops when it is missing or invalid; it records the pack in the ZIP (`gunkata.pw_meta`) and copies its files beside the ZIP (`Name.packs/<id>/`). The simulator draws the pack's enemies with `--enemy-models`. [packs.md, "Making your own enemies"](packs.md#making-your-own-enemies) is the whole workflow: the bases and their bones, the proportions, and the rules that keep enemies readable (one-hit, two-hit and four-hit enemies differ first in size and silhouette, each has one dominant body colour, and every enemy keeps a glow element). `gunkata/levels/sentinels_test_enemies.py` is the worked example.
 
-**What the headset shows.** A headset run of the test level (Sentinels) showed enemies as tinted silhouettes: the game's enemy shimmer covers the model and a body paint comes through as a tint (blue armour read as blue-purple). So make the tiers differ first by size and silhouette, give each tier one dominant colour over its whole body rather than many small colour blocks, add a glow element that contrasts with it, and do not rely on colour alone. The pack preview and the simulator's `--enemy-models` draw enemy bodies flattened and tinted to approximate this; they are desk renders. Scenery paints are not affected and show as real colour.
+**What the headset shows.** A headset run of the test level (Sentinels) showed enemies as tinted silhouettes: the game's enemy shimmer covers the model and a body paint comes through as a tint (blue armour read as blue-purple). So make the tiers differ first by size and silhouette, give each tier one dominant colour over its whole body rather than many small colour blocks, add a glow element that contrasts with it, and do not rely on colour alone. A face painted on in coloured patches does not exist in the game: features are sculpted, and eyes are glow ([packs.md, "Rules that keep enemies readable"](packs.md#rules-that-keep-enemies-readable)). The pack preview and the simulator's `--enemy-models` draw enemy bodies flattened and tinted to approximate this, and the preview's headset view (`--headset`) draws them dim with only the glow bright, near and at fighting distance; they are desk renders. Scenery paints are not affected and show as real colour.
 
 A level with its own set plays only on a game file that contains its pack. The desktop app adds it when it sends the level; [modkit/README.md](../modkit/README.md) has the command for doing it by hand.
 
@@ -645,7 +688,7 @@ Desktop checks prove a scene is well formed. Only a headset run shows whether it
 
 ### Checking the world
 
-`python3 tools/check_world.py SCENE.zip` turns faults that cost a headset run into lines that name the object, the time and the number. It reads only the ZIP (about 30 s for Ring Assault); `--only depth rides ending` runs part of it, `--json` prints the findings.
+`python3 tools/check_world.py SCENE.zip` turns faults that cost a headset run into lines that name the object, the time and the number. It reads only the ZIP (about 30 s for Ring Assault, of which the `cover` check takes about 3 s); `--only depth rides ending` or `--only cover` runs part of it, `--json` prints the findings.
 
 | Line | Means | Do |
 | --- | --- | --- |
@@ -653,10 +696,14 @@ Desktop checks prove a scene is well formed. Only a headset run shows whether it
 | `note depth` … moves … never nearer than N m / stands … never nearer | A moving part is never inside the draw depth while its tween runs, or a still prop never while it exists: it is never drawn | Move it nearer or take it out. Still scenery far ahead is not flagged: it is drawn as the player nears it |
 | `WARN rides` … and X passes through it at x, y | A part that keeps pace with the player (a `T` step of 2 s or more within 0.5 m/s of the player's 3 m/s, found from the tween data) is crossed by still scenery as the player passes it | Raise or move the rider, or the scenery. If it is meant, allow it (below) |
 | `WARN ending` | More than 3 s from the last chart row, event, tween step or colour change to the end of the level (a long ride in the sky does not count) | Set `ends` on the `Level` about 2 s after it ([Ending the level](#ending-the-level)) |
+| `MUST FIX bare` … N% of its near face below 2.2 m has scenery over it at contact | Mod-kit builds only (obstacle set `Hidden`): the game's obstacle is invisible and the scenery over it is all the player sees. Rays straight down the lane at a grid on the collider's near faces (a pillar, a bar's beam and its posts), below 2.2 m, with the scene posed for the obstacle's cue; under 85% of them meet scenery within 15 cm in front of the face or inside the collider. The line names the parts over it | Put the prop over the collider at its cue ([Building a prop round an obstacle](#building-a-prop-round-an-obstacle)): a set piece that has not arrived, or stands beside the collider, leaves it bare |
+| `WARN late` … covered N% at contact but M% 1 s before | The same rays, with the scene posed 1.0 s and 0.5 s before the cue: covered at contact, not two beats before | Bring the prop in earlier: the player has to read the obstacle before reaching it |
+| `note oversize` … stands up to N cm outside the collider | Below 1.8 m, from 0.45 m in front of the collider to its back, scenery more than 12 cm outside it on the side the player passes (beside a pillar, within 0.6 m; under a bar, in the opening). Another obstacle's own prop does not count | Trim the prop to the collider. Round limbs that circumscribe a square collider stay within 12 cm |
+| `note cover` | How many obstacles were looked at, and how many were covered, late and bare. A `--stock` build is not looked at: the game draws its own obstacles there | |
 | `note detached` … touches nothing else of it: N m | A part of a model that no tween moves stands N m off the rest of its rigid body (parts at ground level are left out). `FLOATING` at 0.1 m or more | Look at it in `tools/model_view.py`. Root it, or allow it if it floats on purpose (a capstone) or another model holds it |
 | `note menu` | When the player dies against each obstacle (eye at its near face), how much of a 2 m × 1.2 m panel 3 m ahead at eye height scenery hides, and how much besides the obstacle's own shell. The panel's place and size are estimates (`MENU_*` in the tool) | A report until it is known whether the game draws its menu over scenery |
 
-**Allowing a finding on purpose.** In the level's `Level`, `checks_allow=(('rides', 'RingEvac/RingEvacFly', 'the player is inside it, in the dark'),)`: the check, a pattern matched against the line's subject (or a ride's scenery), and a reason someone else can check. The line is then printed as `allowed` with the reason and does not count. The example levels use `WORLD_ALLOW` in `gunkata/scenes.py`.
+**Allowing a finding on purpose.** In the level's `Level`, `checks_allow=(('rides', 'RingEvac/RingEvacFly', 'the player is inside it, in the dark'),)`: the check, a pattern matched against the line's subject (or a ride's scenery, or the part over an obstacle), and a reason someone else can check. An obstacle's subject is its kind, place and cue (`Sidestep Right at 93.40s`); `cover` allows all three of its lines. The line is then printed as `allowed` with the reason and does not count. The example levels use `WORLD_ALLOW` in `gunkata/scenes.py`.
 
 The simulator (`tools/preview_scene.py`) cuts its frames at the same draw depth; `--no-draw-depth` draws everything.
 

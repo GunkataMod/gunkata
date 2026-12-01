@@ -611,10 +611,19 @@ class EnemyPack:
         self.sets.append(EnemySet(self, name, based_on))
         return self.sets[-1]
 
-    def prop_material(self, kind, name, colour):
-        """A fixed-colour material for scenery: kind 'paint' (shaded) or 'flat' (unlit). A level names it
-        `(DoNotEdit)LiveMat_Paint_<name>` or `(DoNotEdit)LiveMat_Flat_<name>`."""
-        self.props.append({'kind': kind, 'name': name, 'colour': [float(channel) for channel in colour]})
+    def prop_material(self, kind, name, colour, opacity=None):
+        """A fixed-colour material for scenery, which a level names `(DoNotEdit)LiveMat_<Kind>_<name>`:
+        'paint' (shaded), 'flat' (unlit), and two see-through kinds (mod kit 0.10, Quest only; docs/packs.md):
+        'glass', a tinted sheet that `opacity` (0.05 to 0.95) of its colour covers what is behind with, and
+        'additive', light added to what is behind (`colour` is about the light added; black adds nothing)."""
+        if kind not in ('paint', 'flat', 'glass', 'additive'):
+            raise PackKitError(f'{name}: a prop material is paint, flat, glass or additive, not {kind!r}.')
+        if (kind == 'glass') != (opacity is not None):
+            raise PackKitError(f'{name}: a glass material takes an opacity, and only a glass material does.')
+        entry = {'kind': kind, 'name': name, 'colour': [float(channel) for channel in colour]}
+        if opacity is not None:
+            entry['opacity'] = float(opacity)
+        self.props.append(entry)
         return f'(DoNotEdit)LiveMat_{kind.capitalize()}_{name}'
 
     def manifest(self):
@@ -622,7 +631,9 @@ class EnemyPack:
         packs, _ = reader()
         files = {}
         sets = [group._build(files, packs) for group in self.sets]
-        features = (['enemy-set/1'] if sets else []) + (['prop-materials/1'] if self.props else [])
+        see_through = any(prop['kind'] in ('glass', 'additive') for prop in self.props)
+        features = ((['enemy-set/1'] if sets else []) + (['prop-materials/1'] if self.props else [])
+                    + (['prop-materials/2'] if see_through else []))
         provides = {}
         if sets:
             provides['enemy_sets'] = [group['name'] for group in sets]
@@ -632,7 +643,7 @@ class EnemyPack:
                     'license': self.license}
         if self.description:
             manifest['description'] = self.description
-        manifest.update(requires={'game': '1.6.0.2', 'kit': '0.8.0', 'features': features}, provides=provides, files=None)
+        manifest.update(requires={'game': '1.6.0.2', 'kit': '0.10.0' if see_through else '0.8.0', 'features': features}, provides=provides, files=None)
         if sets:
             manifest['enemy_sets'] = sets
         if self.props:
@@ -685,11 +696,21 @@ def _enemy_models():
     return module
 
 
-def preview(path, output, size=360):
-    """Draw every enemy of a pack (front, three-quarter, back) with the simulator's own model code. -> the notes"""
+def preview(path, output, size=360, *, headset=False, glow=None, background=None):
+    """Draw every enemy of a pack (front, three-quarter, back) with the simulator's own model code. -> the notes
+
+    `headset=True` draws the headset-style review sheet instead: dim tinted silhouettes with only the glow parts
+    bright, near and at fighting distance (about 40 px tall). `glow` is the level's glow colour (RGB 0-255) for
+    `GLOW` parts; `background` the headset sheet's backdrop."""
     load_pack(path)
     Path(output).parent.mkdir(parents=True, exist_ok=True)
-    return _enemy_models().pack_sheet(path, output, size)[1]
+    models = _enemy_models()
+    options = {} if glow is None else {'glow': tuple(glow)}
+    if headset:
+        if background is not None:
+            options['background'] = tuple(background)
+        return models.headset_sheet(path, output, size, **options)[1]
+    return models.pack_sheet(path, output, size, **options)[1]
 
 
 def readability(path):
