@@ -24,7 +24,7 @@ import pack_bases as B
 
 FORMAT = 1
 FEATURES = ('enemy-set/1', 'prop-materials/1', 'prop-materials/2')     # what this kit can apply
-SEE_THROUGH_FEATURE = 'prop-materials/2'               # the see-through kinds, glass and additive (Quest only)
+SEE_THROUGH_FEATURE = 'prop-materials/2'               # the see-through kinds, glass and additive (opaque stand-ins on Steam)
 RESERVED_CONTENT = ('player_guns', 'sounds')            # specified in docs/packs.md, not applied by this kit
 
 # ---- limits (docs/packs.md, "Limits"). The loader refuses anything beyond them.

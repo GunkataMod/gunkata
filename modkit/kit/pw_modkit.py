@@ -67,15 +67,18 @@ PAINT_COLOURS = [('Blue', (0.07, 0.16, 0.62)), ('Red', (0.50, 0.03, 0.03)), ('Go
                  ('Bone', (0.85, 0.80, 0.66)), ('Gunmetal', (0.26, 0.28, 0.31)), ('Black', (0.03, 0.03, 0.035)),
                  ('Green', (0.06, 0.26, 0.10)), ('White', (0.95, 0.95, 0.95))]
 PAINT_EDGE_MIX = 0.35             # _EdgeLightHue and _LineColor = paint mixed this far towards white
-# see-through prop materials, only from packs (kinds 'glass' and 'additive', feature prop-materials/2). Quest only: the
-# Steam description does not list their sources, so a pack that asks for one is refused there.
+# see-through prop materials, only from packs (kinds 'glass' and 'additive', feature prop-materials/2). Real clones on
+# every build whose description lists their sources (Quest 1.6.0.2 and, since 2026-12-02, Steam 1.6.0.3: the same two
+# materials byte for byte, their shaders compiled for Direct3D 11). A description without them, or a build with the
+# option opaque_see_through (--opaque-see-through), makes each an OPAQUE stand-in of the same name
+# (add_standin_materials: a Flat clone, unlit, in the material's colour) and the level still loads.
 #   Glass    clone of OvershieldGunDisplay (sharedassets1): shader Unlit/TransparentColor, one pass, no LightMode tag
 #            (URP draws it as SRPDefaultUnlit), Blend SrcAlpha OneMinusSrcAlpha, ZWrite On, ZTest LEqual, Cull Back;
 #            vertex inputs position and uv0 only; colour = _MainTex (null here: the default white) x _Color; variants
 #            for FOG_EXP, which the gameplay scene's fog mode (level1 RenderSettings: Exponential) selects.
 #   Additive clone of WFX_M_StretchPalet (sharedassets1): shader WFX/Additive Alpha8, Blend One One, ZWrite Off,
 #            Cull Off (both faces); vertex inputs position, COLOR and uv0; its first subshader has no fog variants.
-# The sources (ids, names, sizes) are the build description's layouts.see_through_materials; only Quest has it.
+# The sources (ids, names, sizes) are the build description's layouts.see_through_materials.
 TRANSLUCENT = {'Glass': dict(queue=3003, colour='_Color'), 'Additive': dict(queue=3004, colour='_TintColor')}
 # _TintColor of the additive clone = this x the pack's colour (alpha 1): the stock WFX shader returns 2 x vertex colour
 # x _TintColor x texture alpha, so the pack's colour is then about the light added. Inferred, not read from the program.
@@ -379,9 +382,10 @@ def parse_live_materials(raw, p=LIVEMAT_ARRAY_AT):
     return out, p
 
 
-def add_flat_materials(bf, colours=None, have=36):
+def add_flat_materials(bf, colours=None, have=36, kind='Flat'):
     """colours = [(name, rgb)] (the kit's own four by default); have = the LiveMaterial count expected before, None
-    when a pack adds more after the kit's own."""
+    when a pack adds more after the kit's own. kind = the middle word of the names: 'Flat', or 'Glass' / 'Additive'
+    for the opaque stand-ins of see-through materials (add_standin_materials)."""
     colours = FLAT_COLOURS if colours is None else colours
     sa1, res, lv1 = bf.files[SA1], bf.files[RES], bf.files[LV1]
     sam = lv1.objects[SCENE_APPEARANCE]; raw = raw_of(sam)
@@ -393,7 +397,7 @@ def add_flat_materials(bf, colours=None, have=36):
     next_id = max(sa1.objects) + 1; added = []; entries = b''
     for cname, rgb in colours:
         pair = []
-        for src_id, mname in ((REF_GLOW, 'RefMat_Flat_' + cname), (LIVE_GLOW, '(DoNotEdit)LiveMat_Flat_' + cname)):
+        for src_id, mname in ((REF_GLOW, 'RefMat_%s_%s' % (kind, cname)), (LIVE_GLOW, '(DoNotEdit)LiveMat_%s_%s' % (kind, cname))):
             src = res.objects[src_id]; d = src.read_typetree()
             assert write_tree(src, d) == raw_of(src), 'Material typetree round trip is not byte exact'
 
@@ -410,7 +414,7 @@ def add_flat_materials(bf, colours=None, have=36):
             assert hit == 2, 'expected _Color and _BaseColor on the Glow material'
             add_object(sa1, src, write_tree(src, d), next_id); pair.append(next_id); next_id += 1
         entries += struct.pack('<iqiqI', sa1_in_lv1, pair[0], sa1_in_lv1, pair[1], 0)   # no animated properties
-        added.append(('(DoNotEdit)LiveMat_Flat_' + cname, pair[0], pair[1]))
+        added.append(('(DoNotEdit)LiveMat_%s_%s' % (kind, cname), pair[0], pair[1]))
     b = bytearray(raw); b[end:end] = entries
     struct.pack_into('<I', b, LIVEMAT_ARRAY_AT, len(live) + len(added))
     sam.set_raw_data(bytes(b))
@@ -465,12 +469,35 @@ def add_paint_materials(bf, colours=None, have='kit'):
 
 def translucent_sources(build=None):
     """{kind: description entry} of the stock sources of the see-through kinds, or {} where the build description has
-    none (Quest 1.6.0.2 has them; Steam does not: not confirmed in a Steam copy)."""
+    none (Quest 1.6.0.2 and Steam 1.6.0.3 both have them)."""
     found = ((build or P).doc.get('layouts') or {}).get('see_through_materials') or {}
     return {kind: found[kind] for kind in TRANSLUCENT if kind in found}
 
 
-def translucent_supported(build=None):
+# the option opaque_see_through (--opaque-see-through, default off): stand-ins even where the description has the
+# sources, so a build can go back to them without a code change if the see-through look is wrong in a headset. Set for
+# the length of one cmd_build or cmd_verify from its argument (see_through_option), and False otherwise.
+OPAQUE_SEE_THROUGH = False
+
+
+class see_through_option:
+    """with see_through_option(a): OPAQUE_SEE_THROUGH = a.opaque_see_through for the block, then False again."""
+    def __init__(self, a): self.on = bool(getattr(a, 'opaque_see_through', False))
+
+    def __enter__(self):
+        global OPAQUE_SEE_THROUGH
+        OPAQUE_SEE_THROUGH = self.on
+
+    def __exit__(self, *exc):
+        global OPAQUE_SEE_THROUGH
+        OPAQUE_SEE_THROUGH = False
+
+
+def translucent_supported(build=None, opaque=None):
+    """True when this build makes the see-through kinds as real clones: its description has their sources and the
+    option opaque_see_through is off (`opaque`; None = the option of the run in progress)."""
+    if OPAQUE_SEE_THROUGH if opaque is None else opaque:
+        return False
     return set(translucent_sources(build)) == set(TRANSLUCENT)
 
 
@@ -481,15 +508,43 @@ def translucent_colours(kind, rgb, opacity):
     return TRANSLUCENT[kind]['colour'], tuple(c * ADDITIVE_TINT for c in rgb) + (1.0,)
 
 
+# ---- opaque stand-ins: on a build whose description has no see-through sources, or with --opaque-see-through
+def standin_colour(rgb):
+    """the colour of the opaque stand-in of a see-through material: its own colour, as a Flat material (unlit) draws
+    it. Glass: its tint at full opacity. Additive: the light it adds (_TintColor x 2 of the clone is the pack's colour).
+    A colour brighter than 1 in a channel is scaled down as a whole, never clipped per channel, so a bright glow keeps
+    its hue and does not turn white. A pack's colours are 0..1 (packs.colour), so today this is the colour itself."""
+    peak = max(float(c) for c in rgb)
+    return tuple(float(c) / peak for c in rgb) if peak > 1.0 else tuple(float(c) for c in rgb)
+
+
+def standins(packs, build=None, opaque=None):
+    """the see-through prop materials of `packs` that this build makes as opaque stand-ins (their level names, in the
+    order they are written); [] where the build description has the see-through sources and the option
+    opaque_see_through is off (`opaque`, as translucent_supported)."""
+    if translucent_supported(build, opaque): return []
+    import packs as PK                                        # same folder; numpy and the standard library only
+    return [x['material'] for p in PK.apply_order(packs) for k in PK.PROP_KIND_ORDER if k in TRANSLUCENT
+            for x in p.prop_materials if x['kind'] == k]
+
+
+def add_standin_materials(bf, kind, entries):
+    """opaque stand-ins of see-through materials: entries = [(name, rgb, opacity or None)] of one kind. Each is a
+    RefMat/LiveMat pair of Flat clones (RefMat_Glow / LiveMat_Glow, unlit, add_flat_materials) under the see-through
+    material's own names, RefMat_<Kind>_<name> and (DoNotEdit)LiveMat_<Kind>_<name>, in standin_colour, so every
+    reference a level makes to it resolves. Nothing is see-through: a pane is a solid sheet of its colour."""
+    return add_flat_materials(bf, [(name, standin_colour(rgb)) for name, rgb, _ in entries], None, kind=kind)
+
+
 def add_translucent_materials(bf, kind, entries):
     """see-through prop materials of packs: kind 'Glass' or 'Additive', entries = [(name, rgb, opacity or None)].
     Each is a RefMat/LiveMat pair, two clones of one stock material of sharedassets1 (TRANSLUCENT) with its texture
     removed (the shader's default, white, is sampled whatever UVs a mesh has: level props have none), its colour fixed,
     a fixed render queue, and an entry appended to SceneAppearanceManager.materials with no animated properties, as
-    the Flat and Paint clones are, so the palette never writes it."""
+    the Flat and Paint clones are, so the palette never writes it. On a build whose description has no see-through
+    sources, or with the option opaque_see_through, each is an opaque stand-in instead (add_standin_materials)."""
     if not translucent_supported():
-        raise SystemExit('The build %s has no see-through prop materials (kinds "glass" and "additive"): their stock '
-                         'sources are described for Quest 1.6.0.2 only. Leave out the pack that asks for one.' % P.id)
+        return add_standin_materials(bf, kind, entries)
     spec, src = TRANSLUCENT[kind], translucent_sources()[kind]
     sa1, lv1 = bf.files[SA1], bf.files[LV1]
     sam = lv1.objects[SCENE_APPEARANCE]; raw = raw_of(sam)
@@ -545,6 +600,24 @@ def verify_translucent(f, pid, kind, cname, rgb, opacity, ref):
     got, want = dict(d['m_SavedProperties']['m_Colors']), dict(s0['m_SavedProperties']['m_Colors'])
     assert set(got) == set(want) and all(got[k] == want[k] for k in got if k != key)
     assert all(abs(got[key][c] - x) < 1e-6 for c, x in zip('rgba', rgba)), (got[key], rgba)
+    return d['m_Name']
+
+
+def verify_standin(f, pid, kind, cname, rgb, ref):
+    """an opaque stand-in in the reloaded sharedassets1 `f` against the kit's own Flat clone of the same source
+    (`ref`, the typetree of RefMat_Flat_Red or LiveMat_Flat_Red): equal field for field apart from the name and the
+    two colours, which are standin_colour(rgb) at full alpha."""
+    d = f.objects[pid].read_typetree()
+    assert d['m_Name'] in ('RefMat_%s_%s' % (kind, cname), '(DoNotEdit)LiveMat_%s_%s' % (kind, cname)), d['m_Name']
+    sh = d['m_Shader']; assert (ext_names(f)[sh['m_FileID'] - 1], sh['m_PathID']) == GLOW_SHADER and sh == ref['m_Shader']
+    rest = lambda t: {k: v for k, v in t.items() if k not in ('m_Name', 'm_SavedProperties')}
+    assert rest(d) == rest(ref), 'stand-in differs from the Flat clone beyond its name and colour'
+    sp, sr = d['m_SavedProperties'], ref['m_SavedProperties']
+    assert all(sp[k] == sr[k] for k in sr if k != 'm_Colors') and set(sp) == set(sr)
+    got, want = dict(sp['m_Colors']), dict(sr['m_Colors'])
+    assert set(got) == set(want) and all(got[k] == want[k] for k in got if k not in ('_Color', '_BaseColor'))
+    rgba = standin_colour(rgb) + (1.0,)
+    assert all(abs(got[k][c] - x) < 1e-6 for k in ('_Color', '_BaseColor') for c, x in zip('rgba', rgba)), (got['_Color'], rgba)
     return d['m_Name']
 
 
@@ -1040,8 +1113,13 @@ def apply_steps(pm, bf, data, a, packs):
 
 
 def cmd_build(a):
-    """a.packs = the asset packs to apply (packs.Pack objects, already read and checked)."""
-    if CONTAINER == 'loose-files': return cmd_build_loose(a)
+    """a.packs = the asset packs to apply (packs.Pack objects, already read and checked); a.opaque_see_through: the
+    see-through prop materials as opaque stand-ins (default off)."""
+    with see_through_option(a):
+        return cmd_build_loose(a) if CONTAINER == 'loose-files' else _cmd_build_obb(a)
+
+
+def _cmd_build_obb(a):
     for p in (a.obb, a.out):
         ap = os.path.realpath(p)
         assert a.out != a.obb
@@ -1131,6 +1209,12 @@ def verify_bank(old, new):
 
 # ------------------------------------------------------------------ verify (fresh reload of the produced OBB)
 def cmd_verify(a):
+    """a.opaque_see_through: the build was made with that option (the record beside it says so)."""
+    with see_through_option(a):
+        return _cmd_verify(a)
+
+
+def _cmd_verify(a):
     import UnityPy
     t = time.time()
     if CONTAINER == 'loose-files':
@@ -1292,8 +1376,17 @@ def cmd_verify(a):
     assert names[nf:kit_mats] == ['(DoNotEdit)LiveMat_Paint_' + c for c, _ in PAINT_COLOURS] and len(set(names[36:])) == len(names[36:])
     assert names[kit_mats:] == [x['material'] for x in pack_mats] and all(props == [] and mf == lf == sid and {mp, lp} <= new_ids for (mf, mp), (lf, lp), props in live[kit_mats:])
     if pack_mats: print('  prop materials of packs: %s' % names[kit_mats:])
+    flat_ref = [f.objects[p].read_typetree() for p in (live[36][0][1], live[36][1][1])]    # RefMat_Flat_Red, LiveMat_Flat_Red
     for ((mf, mp), (lf, lp), props), x in zip(live[kit_mats:], pack_mats):
         if x['kind'] not in TRANSLUCENT:
+            continue
+        if not translucent_supported():                      # an opaque stand-in (add_standin_materials)
+            got = [verify_standin(f, pid, x['kind'], x['name'], x['colour'], ref) for pid, ref in zip((mp, lp), flat_ref)]
+            assert got == ['RefMat_%s_%s' % (x['kind'], x['name']), x['material']], got
+            print('  see-through material "%s" live pathID %d ref pathID %d: OPAQUE stand-in (%s), a Flat clone, shader %s#%d '
+                  '(HighEnd/Glow), _Color %s' % (x['material'], lp, mp, 'built with --opaque-see-through' if OPAQUE_SEE_THROUGH else
+                                                 'this build has no see-through materials', GLOW_SHADER[0], GLOW_SHADER[1],
+                                                 tuple(round(c, 6) for c in standin_colour(x['colour']))))
             continue
         src = A.files[SA1].objects[translucent_sources()[x['kind']]['material']].read_typetree()
         got = [verify_translucent(f, pid, x['kind'], x['name'], x['colour'], x.get('opacity'), src) for pid in (mp, lp)]

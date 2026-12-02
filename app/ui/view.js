@@ -291,7 +291,35 @@
     no_network: { retry: true },
     fetch_failed: { retry: true, update: true },
     no_helper: {},
+    region_blocked: {},
   };
+
+  // The lines of a text box, trimmed, without the empty ones: the Submit page's backup links.
+  function splitLines(text) {
+    return String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  }
+
+  // The recording a level needs, in words: "Artist - Title, 4:45 long (Album version)" (install.rs, recording_line).
+  function recordingLine(level) {
+    const name = songLine(level) || 'the song';
+    const seconds = Number(level && level.duration_seconds) || 0;
+    const whole = Math.round(Math.max(seconds, 0));
+    let line = seconds > 0 ? name + ', ' + Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0') + ' long' : name;
+    if (level && typeof level.release === 'string' && level.release.trim()) line += ' (' + level.release.trim() + ')';
+    return line;
+  }
+
+  // Every link to a level's recording, in the order the app tries them: the level's own, then its backups.
+  function sourceLinks(level) {
+    const links = [];
+    const add = (source) => {
+      const url = source && source.kind === 'link' && typeof source.url === 'string' ? source.url : '';
+      if (url.startsWith('https://') && !links.includes(url)) links.push(url);
+    };
+    add(level && level.source);
+    for (const backup of ((level && level.backup_sources) || []).slice(0, 5)) add(backup);
+    return links;
+  }
 
   // A failed send that the song caused: what the dialog's "get it yourself" half says at its top and which
   // extra buttons it offers. Null for any other failure.
@@ -696,7 +724,7 @@
 
   const api = { chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, HARD_LEVELS, INTENSITIES, INTENSITY_RULE, MOVES_SPLIT, enemiesPerMinute, movesPerMinute, intensity,
-    intensityName, intensityReason, workoutCard, workoutFacts, windowRows, posterGrid, ratingText, fileSize, songDecision, songFailure, sendProgress,
+    intensityName, intensityReason, workoutCard, workoutFacts, windowRows, posterGrid, ratingText, fileSize, songDecision, songFailure, sendProgress, splitLines, recordingLine, sourceLinks,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs,
     REVIEW_GROUPS, reviewGroups, filedText, reviewKind, reviewFacts, reviewSha, reviewTested, acceptBlocked, reviewPoster };

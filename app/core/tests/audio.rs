@@ -229,11 +229,11 @@ fn other_recordings_are_refused_with_the_reason() {
     let wrong = bench.check(&bench.wav("wrong.wav", &song(12, 20))).unwrap_err();
     assert_eq!(wrong.code, "different_recording");
     assert!(wrong.message.starts_with("This does not sound like the recording the level was charted to (Nobody - Test Song, 0:20.0). Rhythm match 0."), "{}", wrong.message);
-    assert!(wrong.message.contains("(needs 0.35), tone match ") && wrong.message.ends_with("(needs 0.6). Use the same release of the song: live versions, rearranged remasters, radio edits and sped-up copies will not line up. Nothing was written."), "{}", wrong.message);
+    assert!(wrong.message.contains("(needs 0.35), tone match ") && wrong.message.ends_with("(needs 0.6). Yours is 0:20, the level needs 0:20. Use the same release of the song: live versions, rearranged remasters, radio edits and sped-up copies will not line up. Nothing was written."), "{}", wrong.message);
 
     let long = bench.check(&bench.wav("long.wav", &song(11, 70))).unwrap_err();
     assert_eq!(long.code, "different_recording");
-    assert_eq!(long.message, "This file runs 1:10.0; the level was charted to a recording of Nobody - Test Song that runs 0:20.0. It is a different recording or edit. Nothing was written.");
+    assert_eq!(long.message, "Yours is 1:10, the level needs 0:20 (Nobody - Test Song): this looks like a different version of the song. Nothing was written.");
 
     let far = bench.check(&bench.wav("far.wav", &shifted(&bench.charted, 7.0))).unwrap_err();
     assert_eq!(far.code, "offset_too_large");

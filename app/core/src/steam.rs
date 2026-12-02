@@ -351,6 +351,9 @@ pub struct Build {
     pub build_key: String,
     /// "gun-case" from kit 0.9.0; "pistol-swap" before. "" when not said.
     pub gun_layout: String,
+    /// Built with `--opaque-see-through` (Settings, "Draw see-through materials solid"). Not written when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub opaque_see_through: bool,
 }
 
 impl Build {
@@ -505,6 +508,10 @@ impl Kit for HelperKit<'_> {
     fn patch(&self, game_dir: &Path, work: &Path, extra: &Extra, job: &Job) -> Result<serde_json::Value> {
         let mut rest: Vec<std::ffi::OsString> = vec!["--work".into(), work.as_os_str().to_owned()];
         rest.extend(pack_args(extra));
+        // Settings, "Draw see-through materials solid". Off: the arguments are exactly what they always were.
+        if self.env.settings.opaque_see_through {
+            rest.push("--opaque-see-through".into());
+        }
         let refs: Vec<&std::ffi::OsStr> = rest.iter().map(|arg| arg.as_os_str()).collect();
         self.run(&kit_args("patch", game_dir, &refs), Some(job), Duration::from_secs(2 * 3600))
     }
@@ -623,7 +630,7 @@ fn bundled_builds() -> Vec<Build> {
         let packs = modkit::builtin_packs().into_iter().filter(|pack| ids.contains(&pack.id))
             .map(|pack| PackRef { builtin: true, id: pack.id, version: pack.version, sha256: pack.sha256, ..Default::default() }).collect();
         Build { files: replaced(&entry["files"]), kit_version: entry["kit_version"].as_str().unwrap_or("").to_string(), features: modkit::kit_features(), packs, build_key: String::new(),
-                gun_layout: entry["gun_layout"].as_str().unwrap_or("").to_string() }
+                gun_layout: entry["gun_layout"].as_str().unwrap_or("").to_string(), opaque_see_through: false }
     }).collect()
 }
 
@@ -648,7 +655,7 @@ fn known_build(env: &Env, kit: &dyn Kit, game_dir: &Path, files: &BTreeMap<Strin
     let build = Build { files: files.clone(), kit_version: answer["kit_version"].as_str().or_else(|| answer["kit"].as_str()).unwrap_or("").to_string(),
                         features: serde_json::from_value(answer["features"].clone()).unwrap_or_default(),
                         packs: packs_of(&answer["packs"]), build_key: answer["build_key"].as_str().unwrap_or("").to_string(),
-                        gun_layout: answer["gun_layout"].as_str().unwrap_or("").to_string() };
+                        gun_layout: answer["gun_layout"].as_str().unwrap_or("").to_string(), opaque_see_through: modkit::opaque_in(&answer) };
     record.builds.push(build.clone());
     let _ = save_record(&env.data, record);
     Some(build)
@@ -737,23 +744,28 @@ pub fn status(env: &Env, system: &dyn System, kit: &dyn Kit) -> Result<Status> {
         }
         let lacking = modkit::kit_features().iter().any(|feature| !build.features.contains(feature));
         let other_layout = !build.gun_layout.is_empty() && build.gun_layout != "gun-case";
+        // Set up with the other choice of "Draw see-through materials solid": it needs setting up again.
+        let solid = modkit::solid_choice_changed(build.opaque_see_through, &env.settings);
         if !backup_dir(&install.game_dir).is_dir() {
             // Known Gunkata files, but not put there by the kit: no saved originals to build from or to restore.
             status.can_setup = false;
             status.can_restore = false;
             status.needs_steam_verify = true;
-            let older_build = older(&build.kit_version, &status.app_kit_version) || lacking || other_layout;
-            status.update_note = if older_build { modkit::update_note_for(&build.kit_version, &status.app_kit_version, &build.gun_layout) } else { String::new() };
+            let newer_kit = older(&build.kit_version, &status.app_kit_version) || lacking || other_layout;
+            let older_build = newer_kit || solid;
+            status.update_note = if newer_kit { modkit::update_note_for(&build.kit_version, &status.app_kit_version, &build.gun_layout) }
+                                 else if solid { modkit::SOLID_NOTE.into() } else { String::new() };
             status.set(if older_build { "update_available" } else { "set_up" }, if older_build { "Update available" } else { "Set up (copied in by hand)" },
                        if older_build { format!("Update available: {} Your game has Gunkata {} copied in by hand, without the backup of your original files that this app makes.", status.update_note, build.kit_version) }
                        else { format!("Your game has Gunkata {} copied in by hand, without the backup of your original files that this app makes. Levels can be installed.", build.kit_version) },
                        "To update or undo it, Steam first puts the original files back: press \"Let Steam verify the game files\" (or in Steam: right-click Pistol Whip, Properties, Installed Files, \"Verify integrity of game files\"). Then press \"Set up Gunkata\".");
             return Ok(status);
         }
-        if status.patcher_found && (older(&build.kit_version, &status.app_kit_version) || lacking || other_layout) {
-            status.update_note = modkit::update_note_for(&build.kit_version, &status.app_kit_version, &build.gun_layout);
+        let newer_kit = older(&build.kit_version, &status.app_kit_version) || lacking || other_layout;
+        if status.patcher_found && (newer_kit || solid) {
+            status.update_note = if newer_kit { modkit::update_note_for(&build.kit_version, &status.app_kit_version, &build.gun_layout) } else { modkit::SOLID_NOTE.into() };
             status.set("update_available", "Update available", format!("Update available: {}", status.update_note),
-                       format!("{} Press \"Update Gunkata\": it takes a minute or two.", modkit::UPDATE_DETAIL));
+                       format!("{} Press \"Update Gunkata\": it takes a minute or two.", if newer_kit { modkit::UPDATE_DETAIL } else { modkit::SOLID_DETAIL }));
         } else {
             status.set("set_up", "Set up", "Gunkata is set up on your game.", "Install levels from the Library.");
         }
@@ -842,7 +854,9 @@ pub fn apply(env: &Env, kit: &dyn Kit, install: &Install, job: &Job, extra: &Ext
     let answer = if result["installed"].is_object() { &result["installed"] } else { &result["files"] };
     let build = Build { files: replaced(answer), kit_version: result["kit_version"].as_str().unwrap_or("").to_string(),
                         features: serde_json::from_value(result["features"].clone()).unwrap_or_default(), packs: packs_of(&result["packs"]),
-                        build_key: result["build_key"].as_str().unwrap_or("").to_string(), gun_layout: result["gun_layout"].as_str().unwrap_or("").to_string() };
+                        build_key: result["build_key"].as_str().unwrap_or("").to_string(), gun_layout: result["gun_layout"].as_str().unwrap_or("").to_string(),
+                        // What was asked for; the kit's own record says so too when it reports its options.
+                        opaque_see_through: env.settings.opaque_see_through || modkit::opaque_in(&result) };
     if let Some(missing) = extra.refs.iter().find(|pack| !build.packs.iter().any(|have| have.sha256 == pack.sha256)) {
         return Err(err("patcher_failed", format!("The patcher did not put the enemy pack \"{}\" into your game.", missing.label()),
                        "Your game's files were checked by the patcher. Update the app and try again."));

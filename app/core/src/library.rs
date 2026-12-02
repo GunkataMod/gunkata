@@ -114,6 +114,14 @@ pub struct LevelEntry {
     pub poster: Option<String>,
     pub previews: Vec<String>,
     pub source: Option<SourceLink>,
+    /// Other uploads of the same recording, tried in order when `source` cannot be fetched or gives another
+    /// recording (blocked in a country, taken down). Optional: absent in levels packed before 0.4.1, and then
+    /// not written back, so an index this app writes reads in older apps byte for byte as before.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub backup_sources: Vec<SourceLink>,
+    /// Which release of the song the level was charted to, in the submitter's words (an album, a year). Optional.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
     pub tags: Vec<String>,
     /// The date the level entered the library, YYYY-MM-DD.
     pub added: Option<String>,
@@ -130,11 +138,44 @@ pub struct LevelEntry {
     pub packs: Vec<PackRef>,
 }
 
+/// The most backup links a level carries (tools/share_level.py, MAX_BACKUP_SOURCES).
+pub const MAX_BACKUP_SOURCES: usize = 5;
+
 impl LevelEntry {
     /// The link to the charted recording, when the level has a usable one.
     pub fn source_url(&self) -> Option<&str> {
         self.source.as_ref().map(|source| source.url.as_str()).filter(|url| source_kind_ok(self) && link_problem(url).is_none())
     }
+
+    /// Every usable link to the charted recording, in the order to try them: the primary, then the backups.
+    /// Unusable and repeated links are left out.
+    pub fn source_links(&self) -> Vec<SourceLink> {
+        let mut links: Vec<SourceLink> = Vec::new();
+        let primary = self.source.iter().filter(|_| self.source_url().is_some());
+        for link in primary.chain(self.backup_sources.iter().take(MAX_BACKUP_SOURCES)) {
+            if link.kind == "link" && link_problem(&link.url).is_none() && !links.iter().any(|known| known.url == link.url) {
+                links.push(link.clone());
+            }
+        }
+        links
+    }
+
+    /// The recording the level needs, in words: "Artist - Title, 4:45 long (Album version)".
+    pub fn recording_line(&self) -> String {
+        let parts: Vec<&str> = [self.song.artist.trim(), self.song.title.trim()].into_iter().filter(|part| !part.is_empty()).collect();
+        let name = if parts.is_empty() { "the song".to_string() } else { parts.join(" - ") };
+        let mut line = if self.duration_seconds > 0.0 { format!("{name}, {} long", minutes(self.duration_seconds)) } else { name };
+        if let Some(release) = self.release.as_deref().map(str::trim).filter(|release| !release.is_empty()) {
+            line.push_str(&format!(" ({release})"));
+        }
+        line
+    }
+}
+
+/// Minutes and whole seconds, as `4:45`.
+pub fn minutes(seconds: f64) -> String {
+    let whole = seconds.max(0.0).round() as u64;
+    format!("{}:{:02}", whole / 60, whole % 60)
 }
 
 fn source_kind_ok(entry: &LevelEntry) -> bool {
@@ -314,6 +355,8 @@ pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> O
         poster: files["poster"].as_str().filter(|name| !name.is_empty()).map(inside),
         previews: files["previews"].as_array().map(|names| names.iter().filter_map(|name| name.as_str()).map(inside).collect()).unwrap_or_default(),
         source: serde_json::from_value(manifest["source"].clone()).ok().flatten(),
+        backup_sources: serde_json::from_value(manifest["backup_sources"].clone()).unwrap_or_default(),
+        release: manifest["release"].as_str().filter(|release| !release.trim().is_empty()).map(String::from),
         tags: serde_json::from_value(manifest["tags"].clone()).unwrap_or_default(),
         added: manifest["added"].as_str().map(String::from),
         workout: serde_json::from_value(manifest["workout"].clone()).ok().flatten(),

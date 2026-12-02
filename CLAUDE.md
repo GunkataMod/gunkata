@@ -75,8 +75,9 @@ When you cannot ask, or the person does not know, use these defaults and say in 
 Every shared level names its source: an https link to the exact recording it was charted to. The desktop app shows that link to other players and, when they have installed the song helper, fetches the song from it; a level without it cannot enter the public index.
 
 - **Ask for it when the level is made**, in the same breath as the audio file: "Where can this exact recording be found online? A YouTube link is the usual answer." The same release matters: a live version, a remaster with a different arrangement or a radio edit will not line up with the chart. If the linked video has an intro before the music that the audio file does not have, ask roughly how many seconds.
-- **Write it down where the level lives**: as a comment at the top of `gunkata/levels/KEY.py` (`# Source recording: https://…`), and repeat it in the hand-off. It is an address, not audio, so it may be committed.
-- **Use it when the level is packed**: `--source-url "https://…"` (and `--start-offset-hint SECONDS` for an intro). See "Sharing a finished level".
+- **Ask for a backup link too**: "Is the same recording uploaded anywhere else? A second link helps players in countries where the first video is blocked." A video can be blocked in one country and play in another; up to five backup links are tried in order when the first does not give the song, and a copy is used only when it matches the level's fingerprint. A backup is optional and must be the same recording, not another version. Do not search for one yourself.
+- **Write it down where the level lives**: as a comment at the top of `gunkata/levels/KEY.py` (`# Source recording: https://…`, and a `# Backup link: https://…` line for each backup), and repeat it in the hand-off. It is an address, not audio, so it may be committed.
+- **Use it when the level is packed**: `--source-url "https://…"` (and `--start-offset-hint SECONDS` for an intro), and `--backup-url "https://…"` once per backup (`"https://… SECONDS"` when that upload has its own intro). See "Sharing a finished level".
 - You still do not download the song. The person supplies the audio file; the link only says where that recording is.
 
 ### 1. Set up (once per computer)
@@ -285,7 +286,7 @@ Turn each answer into a change in the chart or the world, rebuild under the next
 A built ZIP contains the song and the game's enemy sequence definitions (copied from `local-data/`), so it is never shared as it is.
 
 ```sh
-python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --index --level-version 1.0.0 --source-url "https://…" --song-title "Song" --artist "Artist" --tag neon --tag chase
+python3 tools/share_level.py pack "local-scenes/Name.zip" out/ --index --level-version 1.0.0 --source-url "https://…" --backup-url "https://…" --song-title "Song" --artist "Artist" --tag neon --tag chase
 python3 tools/share_level.py validate --strict out/<slug>
 ```
 
@@ -293,6 +294,7 @@ python3 tools/share_level.py validate --strict out/<slug>
 - **A level's own enemy packs go with it.** `pack` finds them beside the ZIP (`Name.packs/`), checks each with the mod kit's reader and copies it to `packs/<id>/` in the folder, with a preview sheet of its enemies. It refuses a missing, changed or invalid pack. `validate --strict --index /path/to/gunkata-levels/levels` also refuses a pack id or enemy-set name that another pack in the library already holds (`pack_collision`): choose another name.
 - **The public index takes Gunkata (mod-kit) levels only.** `--index` makes `pack` refuse a stock-game level, and `validate --strict` rejects one (`stock_level`): pack the default build, not the `--stock` one. Without `--index`, a stock-game level still packs for passing around by hand. The folder's name (the slug) comes from the title and carries no version; `--level-version` records the level's version in the manifest.
 - **`pack` refuses to run without `--source-url`.** If the person has not given the link, ask for it. `--no-source` is only for a pack that stays on this computer; `python3 tools/share_level.py set-source out/<slug> --source-url "https://…"` adds the link later without rebuilding anything.
+- **Backup links are optional** (`--backup-url`, repeatable, up to five): other uploads of the same recording, for players the first link does not play for (a video blocked in their country). Ask for one when the level is made (step 0a). `set-source out/<slug> --backup-url "https://…"` adds one later, `--remove-backup-url URL` or `--clear-backups` takes them out, and `validate --strict` checks them like the primary. `--release-note "Album version"` says which release the level was charted to.
 - **Do not include the audio** unless the person tells you it is theirs to share (their own work, written permission, or a Creative Commons licence) and gives you a sentence saying so. Then: `--include-audio --licence "own work" --licence-note "…"`. A commercial release is never included.
 - `validate --strict` must pass before the folder goes anywhere. It rejects audio that is not declared, any sequence definition, a missing or malformed link, and a stock-game level.
 - `install` (and the desktop app) put the definitions back from the installing player's own game, so `install` needs step 1's `setup` on that computer.

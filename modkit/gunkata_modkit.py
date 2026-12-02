@@ -4,8 +4,8 @@
     gunkata_modkit.py version
     gunkata_modkit.py status  GAME.obb
     gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...] [--legacy-pistol-swap] [--menus-on-top]
-                              [--saber-test-variants] [--forgiving-deflector]
-    gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...]
+                              [--saber-test-variants] [--forgiving-deflector] [--opaque-see-through]
+    gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...] [--opaque-see-through]
     gunkata_modkit.py packs validate PACK ...
     gunkata_modkit.py packs list OUT.obb | OUT.obb.json [--sha256 HASH]
     gunkata_modkit.py packs key [--packs PACK ...] [--legacy-pistol-swap] [--menus-on-top]
@@ -16,6 +16,7 @@
     gunkata_modkit.py --platform steam-windows-1.6.0.3 build|verify GAME_FOLDER OUT_FOLDER --work DIR
     gunkata_modkit.py --platform steam-windows-1.6.0.3 status  GAME_FOLDER
     gunkata_modkit.py --platform steam-windows-1.6.0.3 patch   GAME_FOLDER --work DIR [--packs PACK ...] [--legacy-pistol-swap]
+                                                               [--opaque-see-through]
     gunkata_modkit.py --platform steam-windows-1.6.0.3 restore GAME_FOLDER
 
 Everything it prints on stdout is one JSON object per line:
@@ -52,6 +53,12 @@ reproducible with it and ``status`` names them as older Gunkata builds (``older:
 catch sphere, one size for every weapon (``GameplayDatabase``), grows from 0.20 / 0.23 m to 0.32 / 0.36 m and a deflect
 takes a slower swing (0.9 instead of 1.25), for every weapon while the modifier is on (``kit/pw_gun.py``). Quest 1.6.0.2
 only; Steam refuses it, and so does ``--legacy-pistol-swap``.
+
+``--opaque-see-through`` (opt-in, default off; ``build``, ``verify``, ``patch`` and ``packs key``): the see-through
+prop materials of packs (kinds ``glass`` and ``additive``) are built as opaque stand-ins of the same names (flat unlit
+clones in their colour) instead of see-through clones, on any build of the game. A fallback, so that a build can go
+back to stand-ins without a code change if the see-through look turns out wrong in a headset. It is recorded in the
+JSON beside the build (``options.opaque_see_through``) and in the build key; ``verify`` takes it from that record.
 
 ``--menus-on-top`` (EXPERIMENTAL, opt-in, not played in a headset; never part of a default build): the game's death
 and pause menus are drawn by the camera rig's own overlay camera after the world, so a level's scenery cannot hide
@@ -315,6 +322,8 @@ def build_key(input_digest, options, packs):
         lines.append('saber_test_variants=1')
     if options.get('forgiving_deflector'):
         lines.append('forgiving_deflector=1')
+    if options.get('opaque_see_through'):
+        lines.append('opaque_see_through=1')
     lines += ['%s %s %s' % (pack['id'], pack['version'], pack['sha256']) for pack in sorted(packs, key=lambda p: p['id'])]
     return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
 
@@ -359,6 +368,9 @@ def describe_build(kit, options, packs=()):
     if options.get('forgiving_deflector'):
         extras.append('forgiving_deflector: the Deflector modifier catches shots in a larger sphere and deflects them on a slower swing, '
                       'for every weapon (not played in a headset)')
+    if options.get('opaque_see_through'):
+        extras.append('opaque_see_through: the see-through prop materials of the packs (glass, additive) built as opaque '
+                      'stand-ins of the same names, flat unlit in their colour')
     if options.get('menus_on_top'):
         extras.append('menus_on_top: the death and pause menus drawn by the camera rig\'s overlay camera after the world, '
                       'so level scenery cannot hide them')
@@ -527,6 +539,9 @@ def _options(args):
         options['saber_test_variants'] = True
     if deflector:
         options['forgiving_deflector'] = True
+    # opaque_see_through: opt-in fallback, any build of the game: see-through prop materials as opaque stand-ins
+    if getattr(args, 'opaque_see_through', False):
+        options['opaque_see_through'] = True
     return options
 
 
@@ -544,7 +559,17 @@ def _recorded_options(options):
         record['saber_test_variants'] = True
     if options.get('forgiving_deflector'):
         record['forgiving_deflector'] = True
+    if options.get('opaque_see_through'):
+        record['opaque_see_through'] = True
     return record
+
+
+def _standins(kit, packs, options=None):
+    """{'see_through_opaque': N} when this build makes N see-through prop materials of the packs as opaque stand-ins
+    (a build description without see-through sources, or the option opaque_see_through), else {}. Informational: the
+    level's names all resolve either way, so a caller may ignore it."""
+    opaque = kit.standins(packs, opaque=bool((options or {}).get('opaque_see_through')))
+    return {'see_through_opaque': len(opaque)} if opaque else {}
 
 
 def _folder_digest(build):
@@ -577,7 +602,8 @@ def build_folder(args, build, originals=None):
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
         no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'],
         gun_case=options['gun_case'], saber_test_variants=bool(options.get('saber_test_variants')),
-        forgiving_deflector=bool(options.get('forgiving_deflector')), menus_on_top=options['menus_on_top'], packs=packs))
+        forgiving_deflector=bool(options.get('forgiving_deflector')), menus_on_top=options['menus_on_top'], packs=packs,
+        opaque_see_through=bool(options.get('opaque_see_through'))))
     with open(os.path.join(output, kit.MANIFEST_NAME), encoding='utf-8') as file:
         manifest = json.load(file)
     features, names, extras = describe_build(kit, options, packs)
@@ -593,6 +619,7 @@ def build_folder(args, build, originals=None):
         'build_key': build_key(input_digest, options, applied),
         'features': features, 'names': names, 'also': extras, 'gun_layout': gun_layout(_recorded_options(options)),
     }
+    record.update(_standins(kit, packs, options))
     write_atomic(sidecar_path(output), json.dumps(record, indent=1) + '\n')
     return dict(record, output=output, sidecar=sidecar_path(output))
 
@@ -618,10 +645,23 @@ def verify_folder(args, build, originals=None):
     with open(os.path.join(output, kit.MANIFEST_NAME), encoding='utf-8') as file:
         if json.load(file)['files'] != record.get('files'):
             raise Refusal('hash_mismatch', 'The manifest in the folder is not the one recorded when it was built. Build it again.')
+    options = _verify_options(args, record)
     kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None, packs=packs, originals=originals,
-                                      deep=own <= set(have), menus_on_top=bool((record.get('options') or {}).get('menus_on_top'))))
+                                      deep=own <= set(have), menus_on_top=bool(options.get('menus_on_top')),
+                                      opaque_see_through=bool(options.get('opaque_see_through'))))
     return {'verified': True, 'platform': build.id, 'platform_status': build.doc.get('status'), 'files': record['files'],
-            'kit_version': record.get('kit_version'), 'features': record.get('features', []), 'packs': pack_records(packs)}
+            'kit_version': record.get('kit_version'), 'features': record.get('features', []), 'packs': pack_records(packs),
+            **_standins(kit, packs, options)}
+
+
+def _verify_options(args, record):
+    """The options a build was made with, from the JSON beside it. --opaque-see-through given to verify must agree
+    with that record: a build made without it is refused rather than checked against the wrong expectation."""
+    options = record.get('options') or {}
+    if getattr(args, 'opaque_see_through', False) and not options.get('opaque_see_through'):
+        raise Refusal('options_mismatch', 'This build was made without --opaque-see-through (its see-through materials are '
+                      'see-through, as the JSON beside it records). Verify it without the option.')
+    return options
 
 
 # ---------------------------------------------------------------- a game folder patched in place (PC builds)
@@ -781,6 +821,7 @@ def cmd_patch(args):
     progress('Building the patched files')
     built = build_folder(argparse.Namespace(original=game_dir, out=staged, work=os.path.join(work, 'build'), packs=args.packs,
                                             legacy_pistol_swap=args.legacy_pistol_swap,
+                                            opaque_see_through=bool(getattr(args, 'opaque_see_through', False)),
                                             gun_entry=False, gun_case=False), build, originals)
     progress('Verifying the patched files')
     verify_folder(argparse.Namespace(original=game_dir, out=staged, work=os.path.join(work, 'build'), packs=args.packs), build, originals)
@@ -793,6 +834,7 @@ def cmd_patch(args):
     progress('Saving the originals beside the game folder and replacing the files')
     record = {key: built[key] for key in ('kit_version', 'kit_source_sha256', 'platform', 'game_version', 'input_sha256', 'options',
                                           'packs', 'build_key', 'features', 'names', 'gun_layout')}
+    record.update({key: built[key] for key in ('see_through_opaque',) if key in built})
     try:
         installed = loose.install(build, game_dir, replacements, record=record, known_patched=_known_patched(build))
     except loose.LooseError as error:
@@ -801,7 +843,7 @@ def cmd_patch(args):
     if after['state'] != 'patched' or after.get('build_key') != built['build_key']:
         raise Refusal('hash_mismatch', 'The game folder does not hold the build that was installed. Restore the originals.', status=after)
     shutil.rmtree(staged, ignore_errors=True)
-    return dict(after, installed=installed['files'], previous=now['state'])
+    return dict(after, installed=installed['files'], previous=now['state'], **{key: built[key] for key in ('see_through_opaque',) if key in built})
 
 
 def cmd_restore(args):
@@ -864,7 +906,8 @@ def cmd_build(args):
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
         no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'],
         gun_case=options['gun_case'], saber_test_variants=bool(options.get('saber_test_variants')),
-        forgiving_deflector=bool(options.get('forgiving_deflector')), menus_on_top=options['menus_on_top'], packs=packs))
+        forgiving_deflector=bool(options.get('forgiving_deflector')), menus_on_top=options['menus_on_top'], packs=packs,
+        opaque_see_through=bool(options.get('opaque_see_through'))))
     progress('Hashing the patched file')
     output_digest = sha256_file(partial)
     features, names, extras = describe_build(kit, options, packs)
@@ -880,6 +923,7 @@ def cmd_build(args):
         'build_key': build_key(input_digest, options, applied),
         'features': features, 'names': names, 'also': extras, 'gun_layout': gun_layout(_recorded_options(options)),
     }
+    record.update(_standins(kit, packs, options))
     os.replace(partial, output)
     write_atomic(sidecar_path(output), json.dumps(record, indent=1) + '\n')
     return dict(record, output=output, sidecar=sidecar_path(output))
@@ -913,11 +957,13 @@ def cmd_verify(args):
     own = {(entry['id'], entry['version'], entry['sha256']) for entry in builtin_packs()}
     kit = load_kit()
     os.makedirs(work, exist_ok=True)
+    options = _verify_options(args, record)
     kit.cmd_verify(argparse.Namespace(obb=original, out=output, work=work, compare_mesh=None, packs=packs,
-                                      deep=own <= set(have), menus_on_top=bool((record.get('options') or {}).get('menus_on_top'))))
+                                      deep=own <= set(have), menus_on_top=bool(options.get('menus_on_top')),
+                                      opaque_see_through=bool(options.get('opaque_see_through'))))
     return {'verified': True, 'input_sha256': input_digest, 'output_sha256': output_digest,
             'kit_version': record.get('kit_version'), 'features': record.get('features', []),
-            'packs': pack_records(packs)}
+            'packs': pack_records(packs), **_standins(kit, packs, options)}
 
 
 def cmd_packs(args):
@@ -1126,6 +1172,10 @@ def main(argv=None):
     deflector_help = ('Opt-in, global: a larger catch sphere for the Deflector modifier and a slower swing to deflect, for every '
                       'weapon while the modifier is on (Quest 1.6.0.2 only). Not played in a headset.')
     p.add_argument('--forgiving-deflector', action='store_true', help=deflector_help)
+    opaque_help = ('Fallback, off by default: build the see-through prop materials of packs (glass, additive) as opaque '
+                   'stand-ins of the same names (flat, unlit, in their colour) instead of see-through clones. Recorded in the '
+                   'JSON beside the build; verify takes it from there.')
+    p.add_argument('--opaque-see-through', action='store_true', help=opaque_help)
     p.add_argument('--gun-entry', action='store_true', help='Accepted for 0.8 callers: the default (the gun case).')
     p.add_argument('--gun-case', action='store_true', help='Accepted for 0.8 callers: the default (the gun case).')
     packs_help = ('Asset packs to apply: folders, zips, "builtin" or "builtin:NAME". Default: every built-in pack. '
@@ -1136,6 +1186,8 @@ def main(argv=None):
     p.add_argument('out')
     p.add_argument('--work', required=True)
     p.add_argument('--packs', nargs='*', default=None, metavar='PACK', help='The packs the file was built with. ' + packs_help)
+    p.add_argument('--opaque-see-through', action='store_true', help='The build was made with --opaque-see-through. Optional: '
+                   'verify reads it from the JSON beside the build, and refuses it when that JSON says otherwise.')
     p = commands.add_parser('packs', help='Check asset packs, or say which ones a build holds.')
     actions = p.add_subparsers(dest='action', required=True)
     q = actions.add_parser('validate', help='Read and check packs. Needs no game file.')
@@ -1149,6 +1201,7 @@ def main(argv=None):
     q.add_argument('--menus-on-top', action='store_true', help=menus_help)
     q.add_argument('--saber-test-variants', action='store_true', help=saber_help)
     q.add_argument('--forgiving-deflector', action='store_true', help=deflector_help)
+    q.add_argument('--opaque-see-through', action='store_true', help=opaque_help)
     q.add_argument('--gun-entry', action='store_true')
     q.add_argument('--gun-case', action='store_true')
     actions.add_parser('bases', help='The allow-list a pack chooses from: slots, bases, bones, options.')
@@ -1158,6 +1211,7 @@ def main(argv=None):
     p.add_argument('--work', required=True, help='Folder for the build (about 1 GB while it runs); not inside the game folder.')
     p.add_argument('--packs', nargs='*', default=None, metavar='PACK', help=packs_help)
     p.add_argument('--legacy-pistol-swap', action='store_true', help=legacy_help)
+    p.add_argument('--opaque-see-through', action='store_true', help=opaque_help)
     p = commands.add_parser('restore', help='PC builds (--platform): put the saved originals back into the game folder.')
     p.add_argument('game_dir')
     commands.add_parser('guns', help="The kit's gun list: what --gun-case adds to the gun case.")

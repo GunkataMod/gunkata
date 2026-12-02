@@ -14,6 +14,7 @@ use crate::packs;
 use crate::sequences;
 use crate::Env;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -204,14 +205,21 @@ pub struct SongPlan {
     /// The link to the charted recording, when the level has one.
     pub source_url: String,
     pub start_offset_hint: Option<f64>,
+    /// Other uploads of the same recording, tried in order after `source_url`.
+    pub backup_urls: Vec<String>,
+    /// The recording the level needs, in words: "Artist - Title, 4:45 long (release)".
+    pub recording: String,
     pub helper_found: bool,
     /// The file, for "remembered" and "cache".
     pub file: String,
 }
 
 pub fn song_plan(env: &Env, entry: &LevelEntry) -> SongPlan {
+    let links = entry.source_links();
     let mut plan = SongPlan { source_url: entry.source_url().unwrap_or("").to_string(),
-                              start_offset_hint: entry.source.as_ref().and_then(|source| source.start_offset_hint), ..Default::default() };
+                              start_offset_hint: entry.source.as_ref().and_then(|source| source.start_offset_hint),
+                              backup_urls: links.iter().map(|link| link.url.clone()).filter(|url| entry.source_url() != Some(url.as_str())).collect(),
+                              recording: entry.recording_line(), ..Default::default() };
     if entry.audio_included && entry.audio.is_some() {
         plan.mode = "included".into();
         return plan;
@@ -221,8 +229,8 @@ pub fn song_plan(env: &Env, entry: &LevelEntry) -> SongPlan {
         plan.file = file.clone();
         return plan;
     }
-    if !plan.source_url.is_empty() {
-        if let Some(file) = fetcher::cached(&env.data, &plan.source_url) {
+    if !links.is_empty() {
+        if let Some(file) = links.iter().find_map(|link| fetcher::cached(&env.data, &link.url)) {
             plan.mode = "cache".into();
             plan.file = file.to_string_lossy().to_string();
             return plan;
@@ -239,13 +247,135 @@ pub fn song_plan(env: &Env, entry: &LevelEntry) -> SongPlan {
     plan
 }
 
-/// The song for a level: (file, where it came from). Fetching, when it comes to that, happens here.
-fn get_song(env: &Env, entry: &LevelEntry, folder: &Path, request: &Request, job: &Job) -> Result<(PathBuf, &'static str)> {
+/// A song had from one of the level's links and already found to be the charted recording.
+pub struct Found {
+    matched: share::Matched,
+    /// The start-offset hint of the link it came from.
+    hint: Option<f64>,
+    /// Said to the player when it was not the first link that gave it; else empty.
+    note: String,
+}
+
+/// Which of the level's links a song came from, for the person: "the level's link" or "backup link 2 (https://…)".
+fn link_name(index: usize, url: &str) -> String {
+    if index == 0 { "the level's link".to_string() } else { format!("backup link {index} ({url})") }
+}
+
+/// The song from the level's links: each in order (kept from an earlier fetch, or fetched now), and the first whose
+/// audio is the charted recording by its fingerprint. A link that cannot be fetched, or gives another recording, is
+/// passed over; when none gives it, the error names every link and what went wrong with each.
+fn song_from_links(env: &Env, entry: &LevelEntry, folder: &Path, request: &Request, job: &Job, helper: bool) -> Result<(PathBuf, &'static str, Found)> {
+    let links = entry.source_links();
+    let primary = entry.source_url().is_some();
+    let mut failures: Vec<(usize, String, AppError)> = Vec::new();
+    let prefix = if request.review.is_some() { REVIEW_PREFIX } else { "" };
+    // A link already fetched (and kept because it matched) is tried first: nothing is fetched again.
+    let (mut order, rest): (Vec<usize>, Vec<usize>) = (0..links.len()).partition(|&at| fetcher::cached(&env.data, &links[at].url).is_some());
+    order.extend(rest);
+    for position in order {
+        let link = &links[position];
+        let index = if primary { position } else { position + 1 };
+        let name = link_name(index, &link.url);
+        let (file, origin) = match fetcher::cached(&env.data, &link.url) {
+            Some(file) => (file, "cache"),
+            None if !helper => {
+                failures.push((index, link.url.clone(), err("no_helper", "Not fetched: the song helper is not installed.", "")));
+                continue;
+            }
+            None => {
+                job.note(&if index == 0 { "Fetching the song from the level's link".to_string() } else { format!("Fetching the song from {name}") });
+                match fetcher::fetch(env, &link.url, Some(job.cancel_flag()), &|text| job.note(text)) {
+                    Ok(file) => (file, "fetched"),
+                    Err(error) if error.code == "cancelled" || error.code == "helper_elevated" => return Err(error),
+                    Err(error) => {
+                        let offline = error.code == "no_network";
+                        failures.push((index, link.url.clone(), error));
+                        if offline {
+                            break;    // the other links are no nearer
+                        }
+                        continue;
+                    }
+                }
+            }
+        };
+        let max_offset = env.settings.max_offset_seconds + link.start_offset_hint.unwrap_or(0.0).abs();
+        let options = share::Options { max_offset, cancel: Some(job.cancel_flag()), on_progress: &|text| job.note(text), sequences: None, title_prefix: prefix };
+        match share::compare(folder, &file, &options) {
+            Ok(matched) => {
+                let note = if index == 0 { String::new() } else if failures.is_empty() {
+                    format!("The song came from {name}. It is the same recording; the app checked it by its sound.")
+                } else {
+                    let tried = failures.iter().map(|(_, url, _)| url.as_str()).collect::<Vec<_>>().join(", ");
+                    format!("The song came from {name}: {tried} did not give it here. It is the same recording; the app checked it by its sound.")
+                };
+                return Ok((file, origin, Found { matched, hint: link.start_offset_hint, note }));
+            }
+            Err(error) if error.code == "cancelled" => return Err(error),
+            Err(error) => {
+                // Not the charted recording, or not audio: never kept, never used.
+                fetcher::forget(&env.data, &link.url);
+                let (code, message) = if error.code == "unreadable_audio" {
+                    ("no_audio_format", "It gave a file that is not audio this app can read.")
+                } else if error.code == "offset_too_large" {
+                    ("fetched_different_recording", "It gave the recording, but with the music starting further in than this app lines up.")
+                } else {
+                    ("fetched_different_recording", "It gave a different recording from the one this level was charted to.")
+                };
+                failures.push((index, link.url.clone(), err(code, message, error.message)));
+            }
+        }
+    }
+    Err(links_failed(entry, failures))
+}
+
+/// The refusal when no link gave the song: every link with what went wrong, that a video can be blocked in one
+/// country and play in another, and that the player can get the recording anywhere and choose their own file.
+fn links_failed(entry: &LevelEntry, failures: Vec<(usize, String, AppError)>) -> AppError {
+    let codes: Vec<&str> = failures.iter().map(|(_, _, error)| error.code.as_str()).collect();
+    let code = match codes.as_slice() {
+        [] => "need_song",
+        [first, rest @ ..] if rest.iter().all(|code| code == first) => first,
+        _ if codes.iter().all(|code| *code == "no_helper") => "no_helper",
+        _ => "fetch_failed",
+    };
+    let message = match failures.as_slice() {
+        [(_, _, only)] if code != "fetched_different_recording" && code != "no_audio_format" => only.message.clone(),
+        [_] if code == "no_audio_format" => "The song was fetched, but it is not audio this app can read.".to_string(),
+        [_] => "The song was fetched, but it is a different recording from the one this level was charted to.".to_string(),
+        _ => format!("The song could not be had from any of this level's {} links.", failures.len()),
+    };
+    let mut lines: Vec<String> = Vec::new();
+    for (index, url, error) in &failures {
+        let which = if *index == 0 { "The level's link".to_string() } else { format!("Backup link {index}") };
+        let why = if error.hint.is_empty() || !matches!(error.code.as_str(), "fetched_different_recording" | "no_audio_format") {
+            error.message.clone()
+        } else {
+            format!("{} {}", error.message, error.hint)
+        };
+        lines.push(format!("{which}, {url}: {why}"));
+    }
+    if codes.iter().any(|code| !matches!(*code, "no_network" | "no_helper" | "fetched_different_recording")) {
+        lines.push("The video may not be available in your country: a link that works in one country can be blocked in another.".into());
+    }
+    if codes.contains(&"helper_outdated") {
+        lines.push("Updating the helper may also help.".into());
+    }
+    if codes.iter().any(|code| matches!(*code, "link_dead" | "fetched_different_recording" | "no_audio_format")) {
+        lines.push("Report the link so it can be fixed.".into());
+    }
+    lines.push(format!("You can get the song yourself, anywhere you like, and choose the file: this level needs {}. Gunkata recognises the right recording by its sound and lines it up.",
+                       entry.recording_line()));
+    err(code, message, lines.join(" "))
+}
+
+/// The song for a level: (file, where it came from, and when it came from a link, that it was already found to be
+/// the charted recording). Fetching, when it comes to that, happens here.
+fn get_song(env: &Env, entry: &LevelEntry, folder: &Path, request: &Request, job: &Job) -> Result<(PathBuf, &'static str, Option<Found>)> {
     if !request.audio.as_os_str().is_empty() {
         if !request.audio.is_file() {
             return Err(err("no_audio_file", format!("{} is not there any more.", request.audio.display()), "Choose the song file again."));
         }
-        return Ok((request.audio.clone(), "file"));
+        return Ok((request.audio.clone(), "file", None));
     }
     let plan = song_plan(env, entry);
     match plan.mode.as_str() {
@@ -255,17 +385,16 @@ fn get_song(env: &Env, entry: &LevelEntry, folder: &Path, request: &Request, job
             if !file.is_file() || Some(crate::hashing::sha256_file(&file)?.as_str()) != entry.audio_sha256.as_deref() {
                 return Err(err("damaged_level", "The audio that comes with this level is missing or damaged.", "Reload the library and try again."));
             }
-            Ok((file, "included"))
+            Ok((file, "included", None))
         }
-        "remembered" => Ok((PathBuf::from(plan.file), "remembered")),
-        "cache" => Ok((PathBuf::from(plan.file), "cache")),
-        "fetch" => {
-            job.note("Fetching the song from the level's link");
-            let file = fetcher::fetch(env, &plan.source_url, Some(job.cancel_flag()), &|text| job.note(text))?;
-            Ok((file, "fetched"))
+        "remembered" => Ok((PathBuf::from(plan.file), "remembered", None)),
+        "cache" | "fetch" => {
+            let helper = plan.mode == "fetch" || (env.settings.song_choice != "manual" && fetcher::status(env).found);
+            let (file, origin, found) = song_from_links(env, entry, folder, request, job, helper)?;
+            Ok((file, origin, Some(found)))
         }
-        _ => Err(err("need_song", "This level needs its song.",
-                     if plan.source_url.is_empty() { "Add your own file of the song." } else { "Install the song helper, or add the file yourself." })),
+        _ => Err(err("need_song", format!("This level needs its song: {}.", entry.recording_line()),
+                     if plan.source_url.is_empty() && plan.backup_urls.is_empty() { "Add your own file of the song." } else { "Install the song helper, or add the file yourself." })),
     }
 }
 
@@ -320,7 +449,15 @@ pub fn install_to(env: &Env, dest: Dest, request: &Request, job: &mut Job) -> Re
     let local_slug = format!("{}{}", if prefix.is_empty() { "" } else { "review-" }, device::safe_name(&entry.slug)?);
     let built = builds.join(format!("{local_slug}.zip"));
     let played = !matches!(dest, Dest::Save);
-    let result = run(env, dest, request, job, &entry, &folder, &built, &local_slug);
+    let song_note = RefCell::new(String::new());
+    let result = run(env, dest, request, job, &entry, &folder, &built, &local_slug, &song_note).map(|mut installed| {
+        // Which link gave the song, when it was not the first: said once, before anything else the send has to say.
+        let note = song_note.into_inner();
+        if !note.is_empty() {
+            installed.note = if installed.note.is_empty() { note } else { format!("{note} {}", installed.note) };
+        }
+        installed
+    });
     // A submission installed on a headset or game counts as played in this session: its exact file may be accepted.
     if let (Ok(_), true, Some(review)) = (&result, played, &request.review) {
         crate::intake::remember_tested(&env.data, review);
@@ -333,7 +470,8 @@ pub fn install_to(env: &Env, dest: Dest, request: &Request, job: &mut Job) -> Re
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run(env: &Env, dest: Dest, request: &Request, job: &mut Job, entry: &LevelEntry, folder: &Path, built: &Path, local_slug: &str) -> Result<Installed> {
+fn run(env: &Env, dest: Dest, request: &Request, job: &mut Job, entry: &LevelEntry, folder: &Path, built: &Path, local_slug: &str,
+       song_note: &RefCell<String>) -> Result<Installed> {
     let prefix = if request.review.is_some() { REVIEW_PREFIX } else { "" };
     let (_, level_zip) = share::load_manifest(folder)?;
     let names = sequences::needed(&level_zip)?;
@@ -341,21 +479,37 @@ fn run(env: &Env, dest: Dest, request: &Request, job: &mut Job, entry: &LevelEnt
         let (cache, detail, already) = sequences::ensure(env, adb, &names, job)?;
         if already { skipped(cache, detail) } else { done(cache, detail) }
     };
+    // A song had from a link was already found to be the charted recording while it was being had (so that another
+    // link could be tried when it was not); the check step then reports that finding instead of making it again.
+    let found: RefCell<Option<share::Matched>> = RefCell::new(None);
+    let link_hint: std::cell::Cell<Option<f64>> = std::cell::Cell::new(None);
     let song = |job: &Job| {
-        let (file, origin) = get_song(env, entry, folder, request, job)?;
-        let detail = match origin {
+        let (file, origin, from_link) = get_song(env, entry, folder, request, job)?;
+        let mut detail = match origin {
             "file" => "Your file.",
             "included" => "It comes with the level.",
             "remembered" => "The file you chose for this level before.",
             "cache" => "Fetched before; kept on this computer.",
             _ => "Fetched from the level's link.",
-        };
+        }.to_string();
+        if let Some(from_link) = from_link {
+            if !from_link.note.is_empty() {
+                detail = from_link.note.clone();
+                *song_note.borrow_mut() = from_link.note;
+            }
+            link_hint.set(from_link.hint);
+            *found.borrow_mut() = Some(from_link.matched);
+        }
         if origin == "cache" || origin == "remembered" || origin == "included" { skipped((file, origin), detail) } else { done((file, origin), detail) }
     };
-    // A song fetched from the link may start later than the charted audio by what the submitter said.
+    // A song fetched from a link may start later than the charted audio by what the submitter said of that link.
     let max_offset = |origin: &str| env.settings.max_offset_seconds
-        + entry.source.as_ref().and_then(|source| source.start_offset_hint).filter(|_| origin == "fetched" || origin == "cache").unwrap_or(0.0).abs();
+        + link_hint.get().filter(|_| origin == "fetched" || origin == "cache").unwrap_or(0.0).abs();
     let compare = |cache: &sequences::Cache, audio: &Path, origin: &str, job: &Job| {
+        if let Some(matched) = found.borrow_mut().take() {
+            let detail = describe(&report(matched.report.clone()));
+            return done(matched, detail);
+        }
         let options = share::Options { max_offset: max_offset(origin), cancel: Some(job.cancel_flag()),
                                        on_progress: &|text| job.note(text), sequences: Some(cache), title_prefix: prefix };
         let matched = share::compare(folder, audio, &options).map_err(|error| found_song_error(env, entry, origin, error))?;
@@ -624,7 +778,8 @@ pub fn describe(report: &AudioReport) -> String {
         "pad_start" => format!("your file started {:.0} ms early, so that much silence was added", -report.offset_seconds * 1000.0),
         _ => "it already lines up with the chart".to_string(),
     };
-    let mut text = format!("It is the charted recording (rhythm match {:.2}, tone match {:.2}); {shift}.", report.onset_score, report.band_score);
+    let mut text = format!("It is the right recording: it sounds like the one the level was charted to (rhythm match {:.2}, tone match {:.2}); {shift}.",
+                           report.onset_score, report.band_score);
     for warning in &report.warnings {
         text.push(' ');
         text.push_str(warning);

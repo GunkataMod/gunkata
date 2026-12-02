@@ -43,6 +43,11 @@ pub struct Draft {
     pub level_zip: PathBuf,
     pub source_url: String,
     pub start_offset_hint: Option<f64>,
+    /// Other uploads of the same recording, tried in order when `source_url` does not give it (blocked in a
+    /// country, taken down). Each "URL" or "URL SECONDS" (that upload's start-offset hint). At most five.
+    pub backup_urls: Vec<String>,
+    /// Which release of the song the level was charted to, in a few words (an album, a year). Optional.
+    pub release_note: String,
     pub song_title: String,
     pub artist: String,
     pub mapper: String,
@@ -237,6 +242,10 @@ fn check_draft(draft: &Draft) -> Result<()> {
         return Err(err("bad_source", format!("The link to the recording is not usable: {problem}."),
                        "Paste the https address where the exact recording you charted to can be found. Normally that is its YouTube page."));
     }
+    backup_problem(draft)?;
+    if draft.release_note.trim().chars().count() > 200 || draft.release_note.chars().any(char::is_control) {
+        return Err(err("bad_release", "The release note is too long or holds a line break.", "Say in a few words which release you charted to (an album, a year, \"radio edit\"), or leave it empty."));
+    }
     if let Some(problem) = kit_pull_request_problem(draft.kit_pull_request.trim()) {
         return Err(err("bad_kit_pull_request", format!("The kit pull request link is not usable: {problem}."),
                        "Paste the address of the pull request, like https://github.com/GunkataMod/gunkata/pull/12, or leave the field empty."));
@@ -249,6 +258,33 @@ fn check_draft(draft: &Draft) -> Result<()> {
             return Err(err("bad_audio_licence", "Say in a sentence why you may share this recording.",
                            "For example: \"I wrote and recorded this piece myself.\" Or leave the audio out."));
         }
+    }
+    Ok(())
+}
+
+/// The backup links, each checked like the primary: https, a proper host, no repeats, at most five. A number after
+/// a space is that upload's start-offset hint.
+fn backup_problem(draft: &Draft) -> Result<()> {
+    let links: Vec<&str> = draft.backup_urls.iter().map(|line| line.trim()).filter(|line| !line.is_empty()).collect();
+    let hint = "One link per line: another upload of the exact recording you charted to, for players the first link does not play for. A number after a space says where the music starts in it.";
+    if links.len() > crate::library::MAX_BACKUP_SOURCES {
+        return Err(err("bad_source", format!("There are {} backup links; at most {} are kept.", links.len(), crate::library::MAX_BACKUP_SOURCES), hint));
+    }
+    let mut seen = vec![draft.source_url.trim().to_string()];
+    for (number, line) in links.iter().enumerate() {
+        let mut parts = line.split_whitespace();
+        let url = parts.next().unwrap_or("");
+        let offset = parts.next();
+        if parts.next().is_some() || offset.is_some_and(|text| !text.parse::<f64>().is_ok_and(|value| value.is_finite() && value.abs() <= 600.0)) {
+            return Err(err("bad_source", format!("Backup link {} is not a link, or a link and a number of seconds.", number + 1), hint));
+        }
+        if let Some(problem) = link_problem(url) {
+            return Err(err("bad_source", format!("Backup link {} is not usable: {problem}.", number + 1), hint));
+        }
+        if seen.iter().any(|known| known == url) {
+            return Err(err("bad_source", format!("Backup link {} repeats a link already given.", number + 1), hint));
+        }
+        seen.push(url.to_string());
     }
     Ok(())
 }
@@ -299,7 +335,8 @@ pub fn issue_url(repository: &str, title: &str, draft: &Draft) -> String {
 }
 
 fn issue_url_with(repository: &str, title: &str, draft: &Draft, description: usize) -> String {
-    let fields: [(&str, String); 11] = [
+    let backups: Vec<&str> = draft.backup_urls.iter().map(|line| line.trim()).filter(|line| !line.is_empty()).collect();
+    let fields: [(&str, String); 12] = [
         ("template", ISSUE_TEMPLATE.to_string()),
         ("title", format!("Submission: {}", clip(title, 120))),
         ("level_title", clip(title, 120)),
@@ -307,6 +344,7 @@ fn issue_url_with(repository: &str, title: &str, draft: &Draft, description: usi
         ("artist", clip(&draft.artist, 120)),
         ("mapper", clip(&draft.mapper, 120)),
         ("source_url", draft.source_url.trim().to_string()),
+        ("backup_urls", clip(&backups.join("\n"), 2000)),
         ("description", clip(&draft.description, description)),
         ("tags", clip(&draft.tags.join(", "), 200)),
         ("audio_declaration", if draft.include_audio { AUDIO_INCLUDED } else { AUDIO_NOT_INCLUDED }.to_string()),
@@ -421,6 +459,10 @@ pub fn prepare(env: &Env, draft: &Draft, cancel: Option<&AtomicBool>, on_progres
         option("--mapper", &draft.mapper);
         option("--description", &draft.description);
         option("--level-version", &draft.level_version);
+        option("--release-note", &draft.release_note);
+        for backup in draft.backup_urls.iter().filter(|line| !line.trim().is_empty()) {
+            option("--backup-url", backup);
+        }
         for tag in &draft.tags {
             option("--tag", tag);
         }

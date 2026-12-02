@@ -100,7 +100,8 @@ async function boot(options) {
     song_plan: async (args) => {
       if (world.hold) await world.hold;
       const entry = world.levels.concat(world.reviews.map((item) => item.level), Object.values(world.fetched).map((item) => item.level), world.queue.filter((item) => item.fetched).map((item) => item.fetched.level)).find((item) => item.slug === args.slug);
-      const plan = { source_url: (entry.source && entry.source.url) || '', helper_found: false, file: '' };
+      const plan = { source_url: (entry.source && entry.source.url) || '', helper_found: false, file: '',
+        backup_urls: (entry.backup_sources || []).map((backup) => backup.url), recording: View.recordingLine(entry) };
       if (entry.audio_included) return Object.assign(plan, { mode: 'included' });
       if (world.remembered[args.slug]) return Object.assign(plan, { mode: 'remembered', file: world.remembered[args.slug] });
       if (plan.source_url && world.settings.song_choice !== 'manual' && world.helper.found) return Object.assign(plan, { mode: 'fetch', helper_found: true });
@@ -366,6 +367,36 @@ test('when the fetch fails, the dialog comes back as its file half with the reas
   await app.press('Choose file…', manual);
   assert.equal(app.commands('start_job')[1].request.audio, '/music/one.mp3');
   assert.ok(!overlay.classList.contains('open'));
+});
+
+test('backup links: the level page lists them, the song dialog names the recording and every link, and a blocked link says so', async () => {
+  const backups = [{ kind: 'link', url: 'https://example.org/mirror' }, { kind: 'link', url: 'https://example.net/other', start_offset_hint: 2 }];
+  const app = await boot({ levels: [level('one', { backup_sources: backups, release: 'Album version', duration_seconds: 285 }), level('two')],
+    helper: { found: true, path: '/usr/local/bin/yt-dlp', version: '2026.11.01', managed: false, installable: true } });
+  await app.openLevel('one');
+  const page = app.page('library');
+  assert.match(page.querySelector('#level-recording').textContent, /The recording: Artist – Song one, 4:45 long \(Album version\)\./);
+  assert.match(page.querySelector('#backup-links').textContent, /tried in order when the link above does not play where you are/);
+  assert.deepEqual(Array.from(page.querySelectorAll('.backup-link')).map((row) => row.querySelector('.mono').textContent), ['https://example.org/mirror', 'https://example.net/other']);
+  assert.match(page.textContent, /from the backup links in order/);
+  // A failed fetch: the reason, every link, and that any copy of the recording will do.
+  await app.press('Send to headset');
+  await app.fail({ code: 'region_blocked', message: 'The video is not available in your country.',
+    hint: 'The level\'s link, ' + LINK + ': The video is not available in your country. The video may not be available in your country: a link that works in one country can be blocked in another. You can get the song yourself, anywhere you like, and choose the file.' });
+  const overlay = app.overlay();
+  assert.ok(overlay.classList.contains('open'));
+  assert.match(overlay.querySelector('#song-reason').textContent, /not available in your country/);
+  const manual = overlay.querySelector('#song-manual-half');
+  assert.match(manual.querySelector('#song-recording').textContent, /It needs this recording: Artist – Song one, 4:45 long \(Album version\)\./);
+  assert.match(manual.textContent, /It can be found at these links:/);
+  assert.deepEqual(Array.from(manual.querySelectorAll('.song-link')).map((row) => row.querySelector('.mono').textContent), [LINK, 'https://example.org/mirror', 'https://example.net/other']);
+  assert.match(manual.textContent, /You can get the song anywhere: Gunkata recognises the right recording by its sound/);
+  await app.press('Close', overlay);
+  // A level without backups shows none.
+  await app.press('← All levels');
+  await app.openLevel('two');
+  assert.equal(app.page('library').querySelector('#backup-links'), null);
+  assert.equal(app.page('library').querySelectorAll('.backup-link').length, 0);
 });
 
 test('each kind of fetch failure offers what helps', async () => {
@@ -667,6 +698,26 @@ test('the builder\'s own name is not offered as the mapper, and a submission nee
   assert.equal(app.jobs('submit')[1].draft.kit_pull_request, 'https://github.com/mikecerisano/gunkata/pull/12');
 });
 
+test('the submit page takes backup links, one per line, and which release the level was charted to', async () => {
+  const app = await boot({ picked: '/levels/mine.zip', submission: { ok: true, slug: 'mine-stage', title: 'Mine - Stage', file: '/home/Downloads/mine-stage.gunkata-submission.zip', problems: [], issue_url: 'https://github.com/o/r/issues/new' } });
+  await app.document.getElementById('tab-submit').click();
+  await flush();
+  const root = app.page('submit');
+  await app.press('Choose the built level', root);
+  const type = async (id, value) => { const node = root.querySelector('#submit-' + id); node.value = value; await node.dispatch('input'); };
+  await type('source_url', LINK);
+  await type('mapper', 'Me');
+  assert.equal(root.querySelector('#submit-backup_urls').tagName.toLowerCase(), 'textarea');
+  assert.match(root.textContent, /Backup links \(optional\)/);
+  assert.match(root.textContent, /A video can be blocked in some countries/);
+  await type('backup_urls', ' https://example.org/mirror \n\nhttps://example.net/other 2.5\n');
+  await type('release_note', 'Album version');
+  await app.press('Check the level and make the submission file', root);
+  const draft = app.jobs('submit')[0].draft;
+  assert.deepEqual(draft.backup_urls, ['https://example.org/mirror', 'https://example.net/other 2.5']);
+  assert.equal(draft.release_note, 'Album version');
+});
+
 test('the submit page says what is wrong in plain words, or hands over the file and the filled-in form', async () => {
   const app = await boot({ picked: '/levels/mine.zip', submission: { ok: false, slug: 'mine-stage', title: 'Mine - Stage', file: '', issue_url: '',
     problems: [{ code: 'no_preview', message: 'The level has no preview image (files.previews is empty).' }, { code: 'audio_bitrate', message: 'audio.ogg: The audio averages 205 kbit/s; the limit is 192.' }] } });
@@ -685,6 +736,8 @@ test('the submit page says what is wrong in plain words, or hands over the file 
   const draft = app.jobs('submit')[0].draft;
   assert.equal(draft.source_url, LINK);
   assert.deepEqual(draft.tags, ['neon', 'city']);
+  assert.deepEqual(draft.backup_urls, [], 'no backup links: an empty list');
+  assert.equal(draft.release_note, '');
   assert.equal(draft.include_audio, false);
   const problems = root.querySelector('#submit-problems').textContent;
   assert.match(problems, /did not pass 2 checks/);
@@ -2140,4 +2193,28 @@ test('Gunkata copied in by hand (no backup): nothing offers to patch; Steam is a
   await flush();
   assert.ok(app.button('Restore original game', app.page('settings')).disabled);
   assert.ok(app.button('Let Steam verify the game files', app.page('settings')));
+});
+
+test('Settings: "Draw see-through materials solid" is off, says what it is for, and a saved change reads the game again', async () => {
+  const app = await boot();
+  await app.document.getElementById('tab-settings').click();
+  await flush();
+  let root = app.page('settings');
+  const solid = root.querySelector('#setting-opaque-see-through');
+  assert.equal(solid.checked, false, 'off unless chosen');
+  assert.match(root.textContent, /Draw see-through materials solid/);
+  assert.equal(root.querySelector('#setting-opaque-see-through-help').textContent,
+    'Turn this on if glass or glows in a level look wrong or invisible in your game. Gunkata then sets your game up again.');
+  // Saving without changing it reads nothing again.
+  await app.press('Save', root);
+  const before = app.commands('modkit_status').length;
+  assert.doesNotMatch(root.textContent, /for the change to see-through materials/);
+  root.querySelector('#setting-opaque-see-through').checked = true;
+  await root.querySelector('#setting-opaque-see-through').dispatch('change');
+  await app.press('Save', root);
+  await flush();
+  assert.equal(app.world.settings.opaque_see_through, true);
+  assert.ok(app.commands('modkit_status').length > before, 'the game is read again: its status now asks for setup');
+  root = app.page('settings');
+  assert.match(root.textContent, /Set Gunkata up on your game again for the change to see-through materials to take effect/);
 });

@@ -331,6 +331,76 @@ def source_problem(source):
     return None
 
 
+MAX_BACKUP_SOURCES = 5
+MAX_RELEASE_CHARS = 200
+
+
+def release_problem(release):
+    """Why the optional ``release`` note (which release of the song: an album, a year) is not usable, or None."""
+    if not isinstance(release, str) or not release.strip() or len(release) > MAX_RELEASE_CHARS:
+        return f'release must be text of 1 to {MAX_RELEASE_CHARS} characters'
+    if any(ord(character) < 32 or ord(character) == 127 for character in release):
+        return 'release contains a control character'
+    return None
+
+
+def backup_sources_problem(backups, source=None):
+    """Why the optional ``backup_sources`` list is not usable, or None.
+
+    Each entry is a link record exactly like ``source`` (the primary). They are other uploads of the same
+    recording, for players the primary is blocked for. The fingerprint, not the link, decides that a fetched
+    file is the right recording.
+    """
+    if not isinstance(backups, list):
+        return 'backup_sources must be a list of links'
+    if not backups:
+        return 'backup_sources is empty: leave it out instead'
+    if len(backups) > MAX_BACKUP_SOURCES:
+        return f'backup_sources holds {len(backups)} links; at most {MAX_BACKUP_SOURCES}'
+    if source is None:
+        return 'backup_sources needs a primary source link'
+    seen = {source.get('url')} if isinstance(source, dict) else set()
+    for number, backup in enumerate(backups, 1):
+        problem = source_problem(backup)
+        if problem:
+            return f'backup link {number}: ' + problem.replace('source.', '').replace('source ', 'it ')
+        if backup['url'] in seen:
+            return f'backup link {number} repeats a link already given ({backup["url"]})'
+        seen.add(backup['url'])
+    return None
+
+
+def parse_backup_url(text):
+    """``"URL"`` or ``"URL SECONDS"`` (the start-offset hint for that upload) as (url, hint or None)."""
+    parts = (text or '').split()
+    if len(parts) == 2:
+        try:
+            return parts[0], float(parts[1])
+        except ValueError:
+            pass
+    if len(parts) != 1:
+        raise ShareError('bad_source', f'{text!r}: give a backup link as "https://..." or "https://... SECONDS".')
+    return parts[0], None
+
+
+def make_backup_sources(entries, source):
+    """The manifest's ``backup_sources`` from (url, hint) pairs or "URL [SECONDS]" text, checked; None when empty."""
+    backups = []
+    for entry in entries or ():
+        url, hint = parse_backup_url(entry) if isinstance(entry, str) else entry
+        backup = {'kind': 'link', 'url': (url or '').strip()}
+        if hint is not None:
+            backup['start_offset_hint'] = float(hint)
+        backups.append(backup)
+    if not backups:
+        return None
+    problem = backup_sources_problem(backups, source)
+    if problem:
+        raise ShareError('bad_source', f'{problem}. A backup link is another upload of the exact recording the '
+                         'level was charted to.')
+    return backups
+
+
 def make_source(url, start_offset_hint=None):
     """The manifest's ``source`` for a link, checked. Raises ShareError('bad_source')."""
     source = {'kind': 'link', 'url': (url or '').strip()}
@@ -1220,7 +1290,7 @@ def make_poster(path):
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
          preview_times=None, preview_models=True,
          ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
-         description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
+         backup_urls=(), release_note=None, description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
          licence_note=None, fingerprint_data=None, level_version=None, for_index=False, packs_dir=None,
          poster=None, no_poster=False):
     """Write OUTDIR/<slug>/ for one level. Returns the folder.
@@ -1247,6 +1317,10 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         raise ShareError('no_source', 'Give the link where the recording this level was charted to can be found: '
                          '--source-url https://... (a level cannot enter the public index without it). '
                          'For a pack that stays on this computer, pass --no-source.')
+    backups = make_backup_sources(backup_urls, source)
+    release_note = release_note.strip() if release_note else None
+    if release_note and release_problem(release_note):
+        raise ShareError('bad_release', release_problem(release_note) + '.')
     tags = clean_tags(tags)
     level_version = DEFAULT_LEVEL_VERSION if level_version is None else str(level_version).strip()
     if not LEVEL_VERSION.fullmatch(level_version):
@@ -1370,9 +1444,11 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         'version': level_version,
         'description': description if description is not None else level.get('description', ''),
         'song': {'title': song_title or guessed_song, 'artist': artist or level.get('songArtist', '')},
+        **({'release': release_note} if release_note else {}),
         'mapper': mapper or level.get('mapper', ''),
         'tool': {'name': TOOL, 'version': TOOL_VERSION},
         'source': source,
+        **({'backup_sources': backups} if backups else {}),
         'tags': tags,
         'added': added,
         'duration_seconds': round(seconds, 4),
@@ -1438,10 +1514,33 @@ def read_manifest(folder):
     return manifest
 
 
-def set_source(folder, url, start_offset_hint=None):
-    """Record the link to the charted recording in a folder that is already packed. Nothing else changes."""
+def set_source(folder, url=None, start_offset_hint=None, *, add_backups=(), remove_backups=(), clear_backups=False):
+    """Record the link to the charted recording, and its backup links, in a folder that is already packed.
+
+    ``url`` replaces the primary link (None keeps it). ``add_backups`` are "URL [SECONDS]" texts or (url, hint)
+    pairs appended to the backups; ``remove_backups`` are URLs taken out; ``clear_backups`` drops them all
+    first. Nothing else changes.
+    """
     manifest = read_manifest(folder)
-    manifest['source'] = make_source(url, start_offset_hint)
+    if url is not None:
+        manifest['source'] = make_source(url, start_offset_hint)
+    elif start_offset_hint is not None:
+        raise ShareError('bad_source', 'A start-offset hint for the primary link needs --source-url with it.')
+    backups = [] if clear_backups else list(manifest.get('backup_sources') or [])
+    gone = {text.strip() for text in remove_backups}
+    missing = gone - {backup.get('url') for backup in backups}
+    if missing and not clear_backups:
+        raise ShareError('bad_source', f'{sorted(missing)[0]} is not one of this level\'s backup links.')
+    backups = [(backup['url'], backup.get('start_offset_hint')) for backup in backups if backup.get('url') not in gone]
+    backups += [parse_backup_url(entry) if isinstance(entry, str) else entry for entry in add_backups]
+    if backups and manifest.get('source') is None:
+        raise ShareError('bad_source', 'Backup links need a primary link first: --source-url https://...')
+    made = make_backup_sources(backups, manifest.get('source'))
+    manifest.pop('backup_sources', None)
+    if made:
+        # Beside source, where a person reading the manifest looks for it.
+        manifest = {key: value for pair in manifest.items()
+                    for key, value in ([pair, ('backup_sources', made)] if pair[0] == 'source' else [pair])}
     write_manifest(folder, manifest)
     return manifest
 
@@ -1486,6 +1585,12 @@ def clock(seconds):
     return f'{int(seconds // 60)}:{seconds % 60:04.1f}'
 
 
+def minutes(seconds):
+    """Minutes and whole seconds, as ``4:45`` (the app's ``library::minutes``)."""
+    whole = int(max(seconds, 0) + 0.5)
+    return f'{whole // 60}:{whole % 60:02d}'
+
+
 def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None, overwrite=False,
             check_only=False, say=lambda text: None, sequences=None):
     """Match the player's audio to the level and write a playable ZIP. Returns a report dict."""
@@ -1512,6 +1617,8 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     wanted = float(manifest['duration_seconds'])
     song = manifest['song']
     name = ' - '.join(part for part in (song.get('artist'), song.get('title')) if part) or manifest['title']
+    if isinstance(manifest.get('release'), str) and manifest['release'].strip():
+        name = f"{name} ({manifest['release'].strip()})"
     # The sequence definitions come from the player's own cache. Found out first: it is the cheapest refusal.
     embedded, sequence_problem = {}, None
     with zipfile.ZipFile(level_zip) as archive:
@@ -1532,8 +1639,8 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     report = {'ok': False, 'title': manifest['title'], 'expected_seconds': wanted, 'audio_seconds': round(have, 3)}
     if abs(have - wanted) > GROSS_LENGTH_SECONDS:
         raise ShareError('different_recording',
-                         f'This file runs {clock(have)}; the level was charted to a recording of {name} that '
-                         f'runs {clock(wanted)}. It is a different recording or edit. Nothing was written.',
+                         f'Yours is {minutes(have)}, the level needs {minutes(wanted)} ({name}): this looks like a '
+                         'different version of the song. Nothing was written.',
                          **report)
     say('Comparing it with the charted recording')
     result = compare(manifest['audio']['fingerprint'], mono)
@@ -1541,7 +1648,8 @@ def install(folder, audio, output, *, max_offset=DEFAULT_MAX_OFFSET, ffmpeg=None
     report.update(result)
     if not result['match']:
         scores = (f"Rhythm match {result['onset_score']:.2f} (needs {MIN_ONSET_SCORE}), "
-                  f"tone match {result['band_score']:.2f} (needs {MIN_BAND_SCORE}).")
+                  f"tone match {result['band_score']:.2f} (needs {MIN_BAND_SCORE}). "
+                  f"Yours is {minutes(have)}, the level needs {minutes(wanted)}.")
         if result['band_score'] >= MIN_BAND_SCORE:
             raise ShareError('different_recording',
                              f'This sounds like {name}, but its timing drifts away from the charted recording: '
@@ -1916,7 +2024,10 @@ def build_index(directory, title='Gunkata levels'):
             'title': manifest['title'], 'version': manifest.get('version'),
             'description': manifest.get('description', ''),
             'song': manifest['song'], 'mapper': manifest.get('mapper', ''),
-            'source': manifest.get('source'), 'tags': manifest.get('tags', []), 'added': manifest.get('added'),
+            'source': manifest.get('source'),
+            **({'backup_sources': manifest['backup_sources']} if manifest.get('backup_sources') else {}),
+            **({'release': manifest['release']} if manifest.get('release') else {}),
+            'tags': manifest.get('tags', []), 'added': manifest.get('added'),
             'workout': manifest.get('workout'), 'page': f'index.html#{path.name}',
             'audio_included': bool(manifest['audio'].get('included')),
             'audio_licence': manifest['audio'].get('licence') if manifest['audio'].get('included') else None,
@@ -1967,11 +2078,18 @@ def build_index(directory, title='Gunkata levels'):
                      + f'<span>{e(entry["title"])}</span></a>')
         frames = ''.join(f'<img src="{e(name)}" alt="" loading="lazy">' for name in entry['previews'])
         song = ' - '.join(part for part in (entry['song'].get('artist'), entry['song'].get('title')) if part)
+        if isinstance(entry.get('release'), str) and not release_problem(entry['release']):
+            song += f" ({entry['release']})"
         if entry['audio_included']:
             where = f'<p>Audio included ({e(entry["audio_licence"] or "")}).</p>'
         elif entry['source'] and source_problem(entry['source']) is None:
             where = (f'<p>Charted to this recording: <a rel="noopener nofollow" href="{e(entry["source"]["url"])}">'
                      f'{e(entry["source"]["url"])}</a></p>')
+            backups = [backup for backup in entry.get('backup_sources') or [] if source_problem(backup) is None]
+            if backups:
+                where += ('<p>The same recording elsewhere, if that link does not play where you are: '
+                          + ', '.join(f'<a rel="noopener nofollow" href="{e(backup["url"])}">{e(backup["url"])}</a>'
+                                      for backup in backups) + '</p>')
         else:
             where = '<p>No link to the charted recording yet.</p>'
         tags += ''.join(f'<span class="tag">{e(tag)}</span>' for tag in entry['tags'])
@@ -2101,6 +2219,12 @@ def _check_manifest(manifest, folder_name, bad, strict=False, skip=None):
         problem = source_problem(source)
         if problem:
             bad('bad_source', f'{problem}.')
+    if 'backup_sources' in manifest:
+        problem = backup_sources_problem(manifest['backup_sources'], source)
+        if problem:
+            bad('bad_source', f'{problem}.')
+    if 'release' in manifest and release_problem(manifest['release']):
+        bad('manifest_value', release_problem(manifest['release']) + '.')
     tags = manifest['tags']
     if len(tags) > MAX_TAGS or len(set(tags)) != len(tags) \
             or not all(TAG.fullmatch(tag) and len(tag) <= 24 for tag in tags):
@@ -2940,6 +3064,12 @@ def main(argv=None):
                                         'the public index.')
     p.add_argument('--start-offset-hint', type=float,
                    help='Seconds into the linked recording at which the charted audio starts, when it is not 0.')
+    p.add_argument('--backup-url', action='append', default=[], metavar='"URL [SECONDS]"',
+                   help=f'Another upload of the same recording, tried when the first link fails (blocked in a '
+                        f'country, taken down). Repeat for up to {MAX_BACKUP_SOURCES}; a number after a space is '
+                        'that upload\'s start-offset hint.')
+    p.add_argument('--release-note', help='Which release of the song the level was charted to, in a few words '
+                                          '(an album, a year, "radio edit"). Shown to players looking for it.')
     p.add_argument('--no-source', action='store_true', help='Pack without a link, for local use only.')
     p.add_argument('--description', help='Replaces the description in level.pw.')
     p.add_argument('--tag', action='append', default=[], help='A world or theme tag; repeat for several.')
@@ -2970,8 +3100,12 @@ def main(argv=None):
         p.add_argument(*names, **options)
     p = commands.add_parser('set-source', help='Record the link to the charted recording in a packed folder.')
     p.add_argument('folder', type=Path)
-    p.add_argument('--source-url', required=True)
+    p.add_argument('--source-url', help='Replace the primary link.')
     p.add_argument('--start-offset-hint', type=float)
+    p.add_argument('--backup-url', action='append', default=[], metavar='"URL [SECONDS]"',
+                   help='Add a backup link (another upload of the same recording); repeat for several.')
+    p.add_argument('--remove-backup-url', action='append', default=[], metavar='URL', help='Take a backup link out.')
+    p.add_argument('--clear-backups', action='store_true', help='Take every backup link out.')
     for name, text in (('install', 'Add your own audio to a shared level.'),
                        ('check', 'Only compare your audio with a shared level; write nothing.')):
         p = commands.add_parser(name, help=text)
@@ -3008,8 +3142,13 @@ def main(argv=None):
             print(json.dumps(report) if as_json else '\n'.join(describe_validation(report)))
             return 0 if report['ok'] else 1
         if args.command == 'set-source':
-            manifest = set_source(args.folder, args.source_url, args.start_offset_hint)
-            print(f"{args.folder}: source is now {manifest['source']['url']}")
+            if not (args.source_url or args.backup_url or args.remove_backup_url or args.clear_backups):
+                raise ShareError('bad_source', 'Give --source-url, --backup-url, --remove-backup-url or --clear-backups.')
+            manifest = set_source(args.folder, args.source_url, args.start_offset_hint, add_backups=args.backup_url,
+                                  remove_backups=args.remove_backup_url, clear_backups=args.clear_backups)
+            print(f"{args.folder}: source is now {manifest['source']['url'] if manifest['source'] else 'none'}")
+            for backup in manifest.get('backup_sources') or []:
+                print(f"  backup: {backup['url']}")
             return 0
         precomputed = getattr(args, 'fingerprint', None)
         if args.command != 'index' and not precomputed:
@@ -3023,7 +3162,7 @@ def main(argv=None):
                           preview_times=args.preview_times, preview_models=not args.stand_ins,
                           ffmpeg=args.ffmpeg, overwrite=args.overwrite, sequences=args.sequences,
                           source_url=args.source_url, start_offset_hint=args.start_offset_hint,
-                          no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
+                          backup_urls=args.backup_url, release_note=args.release_note, no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
                           include_audio=args.include_audio, audio_file=args.audio_file, licence=args.licence,
                           licence_note=args.licence_note, level_version=args.level_version, for_index=args.index,
                           packs_dir=args.packs_dir, poster=args.poster, no_poster=args.no_poster,
@@ -3033,12 +3172,15 @@ def main(argv=None):
                 print(json.dumps({'ok': True, 'folder': str(folder), 'slug': manifest['slug'],
                                   'title': manifest['title'], 'version': manifest['version'],
                                   'requires': manifest['requires'], 'previews': len(manifest['files']['previews']),
-                                  'source': manifest['source'], 'audio_included': manifest['audio']['included'],
+                                  'source': manifest['source'], 'backup_sources': manifest.get('backup_sources', []),
+                                  'audio_included': manifest['audio']['included'],
                                   'format': manifest['format'], 'packs': manifest.get('packs', []),
                                   'poster': manifest['files'].get('poster')}))
                 return 0
             print(f'Packed {folder}')
             print(f"  source: {manifest['source']['url'] if manifest['source'] else 'none (TODO: set-source before it is published)'}")
+            for backup in manifest.get('backup_sources') or []:
+                print(f"  backup: {backup['url']}")
             if manifest['audio']['included']:
                 print(f"  audio: included as {manifest['files']['audio']} ({manifest['audio']['licence']})")
             print(f"  version: {manifest['version']}")

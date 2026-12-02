@@ -4,8 +4,10 @@ The reader (kit/packs.py) must accept a well-formed pack and refuse everything e
 that says where. These tests make one small good pack and then break it in every way the format forbids. They
 need numpy and no game file. Applying a pack to the game is covered by test_cli.py when GUNKATA_ORIGINAL_OBB is set.
 """
+import contextlib
 import copy
 import hashlib
+import io
 import json
 import os
 import re
@@ -627,18 +629,20 @@ class BuiltIn(unittest.TestCase):
         self.assertEqual([p.id for p in PK.check_together([pack] + cli.load_packs(None))], ['gunkata.marines', 'gunkata.programs', 'example.sentinels'],
                          "the kit's own packs are applied first, then the others by id")
 
-    def test_see_through_sources_are_described_for_quest_only(self):
+    def test_see_through_sources_are_described_for_quest_and_steam(self):
+        """Steam 1.6.0.3 has the two source materials byte for byte as Quest (read from the Steam files, 2026-12-02):
+        its description names the same ids, names, sizes and shaders, so see-through materials are real there too."""
         import platforms
-        quest, steam = platforms.load('quest-1.6.0.2'), platforms.load('steam-windows-1.6.0.3')
-        found = quest.layout('see_through_materials')
-        self.assertEqual({kind: (found[kind]['material'], found[kind]['material_name'], found[kind]['shader'], found[kind]['shader_name'])
-                          for kind in ('Glass', 'Additive')},
-                         {'Glass': (89, 'OvershieldGunDisplay', 923, 'Unlit/TransparentColor'),
-                          'Additive': (6, 'WFX_M_StretchPalet', 925, 'WFX/Additive Alpha8')})
-        self.assertNotIn('see_through_materials', steam.doc['layouts'],
-                         'not confirmed from a Steam copy: a pack that asks for a see-through material is refused there')
+        for build_id in ('quest-1.6.0.2', 'steam-windows-1.6.0.3'):
+            found = platforms.load(build_id).layout('see_through_materials')
+            self.assertEqual({kind: (found[kind]['material'], found[kind]['material_name'], found[kind]['material_size'],
+                                     found[kind]['shader'], found[kind]['shader_name']) for kind in ('Glass', 'Additive')},
+                             {'Glass': (89, 'OvershieldGunDisplay', 1280, 923, 'Unlit/TransparentColor'),
+                              'Additive': (6, 'WFX_M_StretchPalet', 200, 925, 'WFX/Additive Alpha8')}, build_id)
         with open(os.path.join(HERE, 'kit', 'pw_packs.py'), encoding='utf-8') as file:
-            self.assertIn('translucent_supported()', file.read(), 'apply() refuses see-through kinds where they are not described')
+            text = file.read()
+        self.assertIn('K.standins(packs)', text, 'apply() says which see-through materials it builds opaque')
+        self.assertNotIn("PackError('unsupported'", text, 'apply() no longer refuses see-through kinds where they are not described')
 
     def test_the_reader_runs_no_code_and_needs_no_game_library(self):
         with open(os.path.join(HERE, 'kit', 'packs.py'), encoding='utf-8') as file:
@@ -743,6 +747,179 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(result['bases']['henchman_1sh']['slot'], 'Normal')
         self.assertIn('Head', result['bases']['henchman_1sh']['bones'])
         self.assertNotIn('live', json.dumps(result))
+
+
+LEVEL_PACKS = [os.path.join(os.path.dirname(HERE), 'gunkata', 'levels', *rel.split('/')) for rel in
+               ('saga/packs/maintheme.legion', 'fates/packs/duelfates.automatons')]
+STEAM = 'steam-windows-1.6.0.3'
+
+
+def without_see_through(K):
+    """The kit's build description with its see-through sources taken out (as Steam's was before 2026-12-02): a
+    context manager."""
+    doc = K.P.doc
+
+    class Swap:
+        def __enter__(self):
+            K.P.doc = dict(doc, layouts={k: v for k, v in doc['layouts'].items() if k != 'see_through_materials'})
+
+        def __exit__(self, *exc):
+            K.P.doc = doc
+    return Swap()
+
+
+def bare_description(build):
+    """`build` (a platforms.Build) with its see-through sources taken out: a description such as Steam's was before
+    2026-12-02, for the stand-in path that stays as the fallback."""
+    import platforms
+    return platforms.Build(dict(build.doc, layouts={k: v for k, v in build.doc['layouts'].items() if k != 'see_through_materials'}))
+
+
+@unittest.skipIf(PK is None, 'the pack reader needs numpy (modkit/requirements.txt)')
+class SeeThroughWithoutSources(unittest.TestCase):
+    """Reported from Steam (app 0.4.0, kit 0.10.0): "The patcher refused: PackError: the build steam-windows-1.6.0.3 has
+    no see-through prop materials ...; the packs maintheme.legion ask for them". A build description without
+    layouts.see_through_materials (Steam's then) makes each glass and additive material an opaque stand-in of the same
+    name, a Flat clone in the material's colour, so the level's names resolve and the level installs. Since 2026-12-02
+    Steam's description has the sources and the stand-ins are the fallback: for a description without them (here a
+    synthetic one, `bare`) and for the option opaque_see_through (--opaque-see-through) on any build.
+    The full build of both level packs on real game data is in test_cli.py (Quest data with the sources taken out,
+    and a Steam folder when GUNKATA_STEAM_FOLDER names one)."""
+
+    def setUp(self):
+        self.K = cli.load_kit()
+        import platforms
+        self.steam, self.quest = platforms.load(STEAM), platforms.load('quest-1.6.0.2')
+        self.bare = bare_description(self.steam)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def level_packs(self):
+        return cli.load_packs(LEVEL_PACKS)
+
+    def test_both_level_packs_are_valid_on_every_platform(self):
+        self.addCleanup(setattr, cli, 'PLATFORM', None)        # run() with --platform leaves it set in this process
+        for path in LEVEL_PACKS:
+            for platform in ((), ('--platform', STEAM)):
+                with self.subTest(pack=os.path.basename(path), platform=platform):
+                    status, _, result = run(*platform, 'packs', 'validate', path)
+                    self.assertEqual((status, result['ok']), (0, True), result)
+        self.assertIn('prop-materials/2', PK.FEATURES)
+
+    STANDINS = ['(DoNotEdit)LiveMat_Glass_LaserWall', '(DoNotEdit)LiveMat_Additive_LaserGlow', '(DoNotEdit)LiveMat_Additive_BlastGlow',
+                '(DoNotEdit)LiveMat_Additive_RingFire', '(DoNotEdit)LiveMat_Additive_CoreWhite']
+
+    def test_both_real_descriptions_have_the_sources_and_a_bare_one_has_none(self):
+        self.assertTrue(self.K.translucent_supported(self.steam))
+        self.assertTrue(self.K.translucent_supported(self.quest))
+        self.assertFalse(self.K.translucent_supported(self.bare))
+
+    def test_the_two_level_packs_get_five_stand_ins_only_without_sources_or_with_the_option(self):
+        packs = self.level_packs()
+        self.assertEqual(self.K.standins(packs, self.bare), self.STANDINS)
+        self.assertEqual(self.K.standins(packs, self.quest), [])
+        self.assertEqual(self.K.standins(packs, self.steam), [], 'real see-through clones on Steam since 2026-12-02')
+        for build in (self.quest, self.steam):
+            self.assertEqual(self.K.standins(packs, build, opaque=True), self.STANDINS, '--opaque-see-through on %s' % build.id)
+            self.assertEqual(self.K.standins(packs, build, opaque=False), [])
+        names = [name for pack in packs for name in pack.provides['prop_materials']]
+        self.assertTrue(set(self.STANDINS) <= set(names), 'a stand-in has the name the level uses')
+
+    def test_the_option_holds_for_one_build_or_verify_only(self):
+        import argparse
+        K = self.K
+        self.assertFalse(K.OPAQUE_SEE_THROUGH)
+        with K.see_through_option(argparse.Namespace(opaque_see_through=True)):
+            self.assertTrue(K.OPAQUE_SEE_THROUGH)
+            self.assertFalse(K.translucent_supported())
+            self.assertEqual(K.standins(self.level_packs()), self.STANDINS)
+        self.assertFalse(K.OPAQUE_SEE_THROUGH, 'switched off again after the block')
+        self.assertTrue(K.translucent_supported())
+        with K.see_through_option(argparse.Namespace()):              # a caller that does not know the option: off
+            self.assertTrue(K.translucent_supported())
+
+    def test_the_option_is_recorded_and_changes_the_build_key(self):
+        import argparse
+        plain = cli._options(argparse.Namespace())
+        opaque = cli._options(argparse.Namespace(opaque_see_through=True))
+        self.assertNotIn('opaque_see_through', cli._recorded_options(plain), 'absent from the record of a default build')
+        self.assertEqual(cli._recorded_options(opaque)['opaque_see_through'], True)
+        self.assertNotEqual(cli.build_key('0' * 64, plain, []), cli.build_key('0' * 64, opaque, []))
+        status, _, result = run('packs', 'key', '--opaque-see-through')
+        self.assertEqual((status, result['options'].get('opaque_see_through')), (0, True), result)
+        self.assertNotIn('opaque_see_through', run('packs', 'key')[2]['options'])
+        K = self.K
+        self.assertEqual(cli._standins(K, self.level_packs(), opaque), {'see_through_opaque': 5})
+        self.assertEqual(cli._standins(K, self.level_packs(), plain), {})
+        self.assertTrue(any('opaque_see_through' in line for line in cli.describe_build(K, opaque, [])[2]))
+
+    def test_verify_takes_the_option_from_the_record_and_refuses_a_contradiction(self):
+        import argparse
+        self.assertEqual(cli._verify_options(argparse.Namespace(), {'options': {'opaque_see_through': True}}), {'opaque_see_through': True})
+        self.assertEqual(cli._verify_options(argparse.Namespace(opaque_see_through=True), {'options': {'opaque_see_through': True}}),
+                         {'opaque_see_through': True})
+        self.assertEqual(cli._verify_options(argparse.Namespace(), {'options': {'gun_case': True}}), {'gun_case': True})
+        with self.assertRaises(cli.Refusal) as caught:
+            cli._verify_options(argparse.Namespace(opaque_see_through=True), {'options': {'gun_case': True}})
+        self.assertEqual(caught.exception.code, 'options_mismatch')
+
+    def test_the_stand_in_colour_is_the_material_colour_with_its_hue_kept(self):
+        self.assertEqual(self.K.standin_colour((1.0, 0.1, 0.05)), (1.0, 0.1, 0.05))      # glass: the tint at full opacity
+        self.assertEqual(self.K.standin_colour((0.7, 0.05, 0.02)), (0.7, 0.05, 0.02))    # additive: the light it adds
+        self.assertEqual(self.K.standin_colour((2.0, 1.0, 0.5)), (1.0, 0.5, 0.25), 'scaled as a whole, never clipped towards white')
+
+    def test_apply_makes_flat_clones_under_the_see_through_names_instead_of_refusing(self):
+        manifest = {'format': 1, 'id': 'test.panes', 'name': 'Panes', 'version': '1.0.0', 'author': 'Someone', 'license': 'CC0-1.0',
+                    'requires': {'game': '1.6.0.2', 'kit': '0.10.0', 'features': ['prop-materials/1', 'prop-materials/2']},
+                    'provides': {'prop_materials': ['(DoNotEdit)LiveMat_Additive_Glow', '(DoNotEdit)LiveMat_Flat_Veil', '(DoNotEdit)LiveMat_Glass_Wall']},
+                    'files': None,
+                    'prop_materials': [{'kind': 'flat', 'name': 'Veil', 'colour': [0.46, 0.02, 0.03]},
+                                       {'kind': 'glass', 'name': 'Wall', 'colour': [1.0, 0.1, 0.05], 'opacity': 0.5},
+                                       {'kind': 'additive', 'name': 'Glow', 'colour': [0.7, 0.05, 0.02]}]}
+        path = os.path.join(self.dir.name, 'panes')
+        PK.write_pack(path, manifest, {})
+        pack = PK.load(path, kit_version=cli.KIT_VERSION, game_version=cli.GAME_VERSION)
+        import pw_packs
+        K = self.K
+        calls = []
+
+        class File:
+            objects = {1: None}
+
+        bf = type('Bundle', (), {'files': {K.SA1: File(), K.RES: File()}})()
+
+        def add_flat(bf_, colours=None, have=36, kind='Flat'):
+            for name, rgb in colours:
+                calls.append((kind, name, tuple(rgb), have))
+                top = max(bf_.files[K.SA1].objects); bf_.files[K.SA1].objects.update({top + 1: None, top + 2: None})
+        saved = K.add_flat_materials, K.add_paint_materials
+        K.add_flat_materials = add_flat
+        K.add_paint_materials = lambda *a, **k: self.fail('no paint in this pack')
+        out = io.StringIO()
+        try:
+            with without_see_through(K), contextlib.redirect_stdout(out):
+                self.assertFalse(K.translucent_supported())
+                ledger = pw_packs.apply(bf, [pack])
+        finally:
+            K.add_flat_materials, K.add_paint_materials = saved
+        self.assertEqual(calls, [('Flat', 'Veil', (0.46, 0.02, 0.03), None), ('Glass', 'Wall', (1.0, 0.1, 0.05), None),
+                                 ('Additive', 'Glow', (0.7, 0.05, 0.02), None)])
+        self.assertEqual([what for _, what, _, _ in ledger], ['prop materials Flat', 'prop materials Glass', 'prop materials Additive'])
+        self.assertIn('2 see-through prop materials built OPAQUE on quest-1.6.0.2, which has no see-through materials', out.getvalue())
+        self.assertTrue(K.translucent_supported(), 'the description is put back')
+        # the same with the sources described and --opaque-see-through
+        import argparse
+        calls.clear(); out = io.StringIO()
+        K.add_flat_materials = add_flat
+        K.add_paint_materials = lambda *a, **k: self.fail('no paint in this pack')
+        try:
+            with K.see_through_option(argparse.Namespace(opaque_see_through=True)), contextlib.redirect_stdout(out):
+                pw_packs.apply(bf, [pack])
+        finally:
+            K.add_flat_materials, K.add_paint_materials = saved
+        self.assertEqual([c[:2] for c in calls], [('Flat', 'Veil'), ('Glass', 'Wall'), ('Additive', 'Glow')])
+        self.assertIn('2 see-through prop materials built OPAQUE on quest-1.6.0.2, as --opaque-see-through asks', out.getvalue())
+        self.assertTrue(K.translucent_supported())
 
 
 if __name__ == '__main__':

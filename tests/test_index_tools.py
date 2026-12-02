@@ -221,6 +221,24 @@ class SubmissionFileTests(unittest.TestCase):
             review.read_submission(submission_zip(entries))
         return str(caught.exception)
 
+    def test_fetch_lists_the_links_and_the_backup_links(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            pack = Path(scratch)
+            (pack / 'manifest.json').write_text(json.dumps({
+                'source': {'kind': 'link', 'url': 'https://example.org/a'}, 'release': 'Album version',
+                'backup_sources': [{'kind': 'link', 'url': 'https://example.org/b'}, {'kind': 'link', 'url': 'https://example.net/c'}]}))
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                review.say_links(pack)
+            self.assertEqual(said.getvalue().splitlines(), [
+                'Link to the recording: https://example.org/a', '  backup link 1: https://example.org/b',
+                '  backup link 2: https://example.net/c', '  release: Album version'])
+            (pack / 'manifest.json').write_text(json.dumps({'source': None}))
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                review.say_links(pack)
+            self.assertEqual(said.getvalue(), 'Link to the recording: none\n')
+
     def test_a_plain_pack_is_read(self):
         slug, files = review.read_submission(submission_zip(self.GOOD))
         self.assertEqual(slug, 'a-level')
@@ -670,14 +688,14 @@ class SampleFilesTests(unittest.TestCase):
     def test_the_issue_form_has_the_fields_the_app_fills(self):
         text = (ROOT / 'docs' / 'index-repo' / '.github' / 'ISSUE_TEMPLATE' / 'level-submission.yml').read_text()
         for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
-                      'audio_declaration', 'licence', 'kit_pull_request', 'submission_file', 'checks'):
+                      'audio_declaration', 'licence', 'kit_pull_request', 'submission_file', 'checks', 'backup_urls'):
             self.assertIn(f'    id: {field}\n', text)
         self.assertIn('labels: ["submission"]', text)
         # GitHub fills text fields from the address the app opens, and nothing else: a dropdown stays empty
         # and loses its default. So every field the app fills is an input or a textarea.
         fields = {name: kind for kind, name in re.findall(r'  - type: (\w+)\n    id: (\w+)\n', text)}
         for field in ('level_title', 'song_title', 'artist', 'mapper', 'source_url', 'description', 'tags',
-                      'audio_declaration', 'licence', 'kit_pull_request'):
+                      'audio_declaration', 'licence', 'kit_pull_request', 'backup_urls'):
             # the audio question is a two-option choice the submitter may click; GitHub does not fill it from the
             # address, and the automatic check reads the answer from the file
             self.assertIn(fields[field], ('dropdown',) if field == 'audio_declaration' else ('input', 'textarea'), field)

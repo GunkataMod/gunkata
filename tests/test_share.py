@@ -312,7 +312,9 @@ class ShareTests(unittest.TestCase):
         with self.assertRaises(share.ShareError) as caught:
             share.install(self.shared, self.wav('long.wav', song(1, SECONDS + 60)), self.scratch / 'long.zip')
         self.assertEqual(caught.exception.code, 'different_recording')
-        self.assertIn('runs', str(caught.exception))
+        self.assertIn('Yours is 1:', str(caught.exception))
+        self.assertIn(', the level needs 0:', str(caught.exception))
+        self.assertIn('this looks like a different version', str(caught.exception))
 
     def test_a_large_offset_needs_permission(self):
         source = self.wav('far.wav', shifted(self.samples, 8.0))
@@ -992,6 +994,72 @@ class ValidateTests(unittest.TestCase):
         folder = self.copy()
         self.edit(folder, lambda manifest: manifest.pop('source'))
         self.assertEqual(self.codes(folder), ['manifest_missing_key'])
+
+    def test_backup_links_are_optional_checked_and_carried_to_the_index(self):
+        # Without them the manifest has no backup_sources key at all: older readers see what they always saw.
+        folder = self.copy()
+        self.assertNotIn('backup_sources', json.loads((folder / 'manifest.json').read_text()))
+        self.assertNotIn('release', json.loads((folder / 'manifest.json').read_text()))
+        before = (folder / 'level.gunkata.zip').read_bytes()
+        self.assertEqual(share.main(['set-source', str(folder), '--backup-url', 'https://example.org/b1',
+                                     '--backup-url', 'https://example.net/b2 2.5']), 0)
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        self.assertEqual(manifest['backup_sources'], [{'kind': 'link', 'url': 'https://example.org/b1'},
+                                                      {'kind': 'link', 'url': 'https://example.net/b2', 'start_offset_hint': 2.5}])
+        self.assertEqual(list(manifest).index('backup_sources'), list(manifest).index('source') + 1)
+        self.assertEqual(manifest['source']['url'], SOURCE)
+        self.assertEqual((folder / 'level.gunkata.zip').read_bytes(), before)
+        self.assertEqual(self.codes(folder), [])
+        self.assertNotIn('bad_source', [p['code'] for p in share.validate_folder(folder, strict=True)['problems']])
+        # Removed one at a time, or all at once; the key goes when the list is empty.
+        self.assertEqual(share.main(['set-source', str(folder), '--remove-backup-url', 'https://example.org/b1']), 0)
+        self.assertEqual([b['url'] for b in json.loads((folder / 'manifest.json').read_text())['backup_sources']],
+                         ['https://example.net/b2'])
+        with self.assertRaises(share.ShareError):
+            share.set_source(folder, remove_backups=['https://example.org/never'])
+        self.assertEqual(share.main(['set-source', str(folder), '--clear-backups']), 0)
+        self.assertNotIn('backup_sources', json.loads((folder / 'manifest.json').read_text()))
+        # The same rules as the primary link, no repeats, at most five.
+        for backups in (['http://example.org/a'], [SOURCE], ['https://example.org/a', 'https://example.org/a'],
+                        [f'https://example.org/{n}' for n in range(6)], ['https://example.org/a 999'],
+                        ['https://example.org/a b c']):
+            with self.assertRaises(share.ShareError, msg=backups) as caught:
+                share.make_backup_sources(backups, share.make_source(SOURCE))
+            self.assertEqual(caught.exception.code, 'bad_source')
+        for bad in ([], 'https://example.org/a', [{'kind': 'link', 'url': 'https://example.org/a', 'extra': 1}],
+                    [{'kind': 'link', 'url': SOURCE}]):
+            folder = self.copy()
+            self.edit(folder, lambda manifest: manifest.update(backup_sources=bad))
+            self.assertEqual(self.codes(folder), ['bad_source'], bad)
+        folder = self.copy()
+        self.edit(folder, lambda manifest: manifest.update(release='x' * 300))
+        self.assertEqual(self.codes(folder), ['manifest_value'])
+
+    def test_pack_takes_backup_links_and_a_release_note_and_the_page_lists_them(self):
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        level = kit_level_zip(self.scratch / 'backed.zip', self.audio, title='Backed - Stage')
+        share.pack(level, root, previews=False, source_url=SOURCE, start_offset_hint=1.0,
+                   backup_urls=['https://example.org/mirror', 'https://example.net/other 3'],
+                   release_note='Album version, 2003')
+        manifest = json.loads((root / 'backed-stage' / 'manifest.json').read_text())
+        self.assertEqual(manifest['backup_sources'][1], {'kind': 'link', 'url': 'https://example.net/other', 'start_offset_hint': 3.0})
+        self.assertEqual(manifest['release'], 'Album version, 2003')
+        entry = share.build_index(root)['levels'][0]
+        self.assertEqual(entry['backup_sources'], manifest['backup_sources'])
+        self.assertEqual(entry['release'], 'Album version, 2003')
+        page = (root / 'index.html').read_text()
+        self.assertIn('href="https://example.org/mirror"', page)
+        self.assertIn('href="https://example.net/other"', page)
+        self.assertIn('Album version, 2003', page)
+        with self.assertRaises(share.ShareError):
+            share.pack(level, Path(tempfile.mkdtemp(dir=self.scratch)), previews=False, no_source=True,
+                       backup_urls=['https://example.org/mirror'])
+        # A level without them has no such keys in its index entry either.
+        plain = Path(tempfile.mkdtemp(dir=self.scratch))
+        share.pack(level, plain, previews=False, source_url=SOURCE)
+        entry = share.build_index(plain)['levels'][0]
+        self.assertNotIn('backup_sources', entry)
+        self.assertNotIn('release', entry)
 
     def test_tags_and_the_workout_are_checked(self):
         folder = self.copy()

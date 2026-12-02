@@ -418,5 +418,131 @@ class PinnedModels(unittest.TestCase):
             self.assertIn('WFX_M_StretchPalet clone, shader sharedassets1.assets#925, queue 3004', lines[1])
             self.assertTrue(any('4 pack test.panes' in line for line in progress), 'two RefMat/LiveMat pairs, accounted to the pack')
 
+    LEVEL_PACKS = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(cli.__file__))), 'gunkata', 'levels', *rel.split('/'))
+                   for rel in ('saga/packs/maintheme.legion', 'fates/packs/duelfates.automatons')]
+    STANDINS = ['(DoNotEdit)LiveMat_Glass_LaserWall', '(DoNotEdit)LiveMat_Additive_LaserGlow', '(DoNotEdit)LiveMat_Additive_BlastGlow',
+                '(DoNotEdit)LiveMat_Additive_RingFire', '(DoNotEdit)LiveMat_Additive_CoreWhite']
+
+    def test_see_through_materials_without_their_sources_are_opaque_stand_ins_that_verify(self):
+        """The Steam report, on Quest data: the two level packs with see-through materials, built from a description
+        without layouts.see_through_materials (as Steam's was before 2026-12-02), give five Flat clones under the see-through names; verify
+        accepts them. Before kit 0.10.0's fix the build stopped with PackError "... has no see-through prop materials"."""
+        original = os.environ.get('GUNKATA_ORIGINAL_OBB', '')
+        if not os.path.isfile(original):
+            self.skipTest('set GUNKATA_ORIGINAL_OBB to the original game file to build')
+        try:
+            import numpy, UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('building needs numpy and UnityPy (modkit/requirements.txt)')
+        K = cli.load_kit(); doc = K.P.doc
+        K.P.doc = dict(doc, layouts={k: v for k, v in doc['layouts'].items() if k != 'see_through_materials'})
+        try:
+            with tempfile.TemporaryDirectory(dir=os.environ.get('GUNKATA_BUILD_SCRATCH') or None) as scratch:
+                out, work = os.path.join(scratch, 'out', 'game.obb'), os.path.join(scratch, 'work')
+                status, progress, result = run('build', original, out, '--work', work, '--packs', *self.LEVEL_PACKS)
+                self.assertEqual((status, result['ok'], result['see_through_opaque']), (0, True, 5), result)
+                self.assertTrue(set(self.STANDINS) <= set(result['names']['materials']))
+                self.assertTrue(any('5 see-through prop materials built OPAQUE' in line for line in progress))
+                with open(out + '.json', encoding='utf-8') as file:
+                    self.assertEqual(json.load(file)['see_through_opaque'], 5, 'the record beside the build says so too')
+                status, progress, result = run('verify', original, out, '--work', work, '--packs', *self.LEVEL_PACKS)
+                self.assertEqual((status, result['ok'], result['verified'], result['see_through_opaque']), (0, True, True, 5), result)
+                lines = [line for line in progress if 'OPAQUE stand-in' in line]
+                self.assertEqual([line.split('"')[1] for line in lines], self.STANDINS)
+                self.assertTrue(all('HighEnd/Glow' in line for line in lines))
+        finally:
+            K.P.doc = doc
+
+    def test_the_level_packs_build_and_verify_on_a_steam_folder(self):
+        """The command the Steam player's app ran, on a real Steam 1.6.0.3 game folder (only read; the build goes to a
+        folder outside it): every built-in pack and both level packs. Since 2026-12-02 the Steam description has the
+        see-through sources, so the five see-through materials are real clones there, checked field by field against
+        the Steam files by verify, with the deep check; --opaque-see-through gives the five stand-ins again, recorded
+        in the JSON beside the build, and verify reads it from there. GUNKATA_STEAM_FOLDER names the folder."""
+        folder = os.environ.get('GUNKATA_STEAM_FOLDER', '')
+        if not os.path.isdir(folder):
+            self.skipTest('set GUNKATA_STEAM_FOLDER to a Steam 1.6.0.3 game folder to build')
+        try:
+            import numpy, UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('building needs numpy and UnityPy (modkit/requirements.txt)')
+        packs = ('--packs', 'builtin', *self.LEVEL_PACKS)
+        with tempfile.TemporaryDirectory(dir=os.environ.get('GUNKATA_BUILD_SCRATCH') or None) as scratch:
+            out, work = os.path.join(scratch, 'out'), os.path.join(scratch, 'work')
+            status, progress, result = steam('build', folder, out, '--work', work, *packs)
+            self.assertEqual((status, result['ok'], 'see_through_opaque' in result), (0, True, False), result)
+            self.assertNotIn('opaque_see_through', result['options'])
+            self.assertTrue(set(self.STANDINS) <= set(result['names']['materials']))
+            status, progress, result = steam('verify', folder, out, '--work', work, *packs)
+            self.assertEqual((status, result['ok'], result['verified'], 'see_through_opaque' in result), (0, True, True, False), result)
+            lines = [line for line in progress if 'see-through material' in line]
+            self.assertEqual([line.split('"')[1] for line in lines], self.STANDINS)
+            self.assertEqual([line.split(': ')[1].split(',')[0] for line in lines],
+                             ['OvershieldGunDisplay clone'] + ['WFX_M_StretchPalet clone'] * 4)
+            self.assertTrue(all('OPAQUE' not in line for line in progress))
+            self.assertTrue(any(line.startswith('deep check: ') for line in progress), 'the deep check ran')
+            self.assertTrue(any(line.startswith('VERIFY OK') for line in progress))
+            # the fallback: --opaque-see-through
+            out2 = os.path.join(scratch, 'out-opaque')
+            status, progress, result = steam('build', folder, out2, '--work', work, '--opaque-see-through', *packs)
+            self.assertEqual((status, result['ok'], result['see_through_opaque'], result['options'].get('opaque_see_through')),
+                             (0, True, 5, True), result)
+            self.assertTrue(any('5 see-through prop materials built OPAQUE on steam-windows-1.6.0.3, as --opaque-see-through asks' in line
+                                for line in progress))
+            with open(out2 + '.json', encoding='utf-8') as file:
+                self.assertEqual(json.load(file)['options']['opaque_see_through'], True, 'recorded beside the build')
+            status, progress, result = steam('verify', folder, out2, '--work', work, *packs)
+            self.assertEqual((status, result['ok'], result['verified'], result['see_through_opaque']), (0, True, True, 5), result)
+            lines = [line for line in progress if 'OPAQUE stand-in' in line]
+            self.assertEqual([line.split('"')[1] for line in lines], self.STANDINS)
+            self.assertTrue(all('built with --opaque-see-through' in line for line in lines))
+            self.assertEqual(steam('verify', folder, out, '--work', work, '--opaque-see-through', *packs)[2]['code'], 'options_mismatch',
+                             'a see-through build is not verified as an opaque one')
+
+    def test_patch_puts_the_level_packs_into_a_copy_of_a_steam_folder(self):
+        """patch, on a copy of the real Steam folder (an APFS clone on a Mac: no space used), with every built-in pack and
+        both level packs: built, verified, the originals saved and the files replaced; see-through materials real. Then
+        --opaque-see-through over it (from the saved originals), then restore."""
+        folder = os.environ.get('GUNKATA_STEAM_FOLDER', '')
+        if not os.path.isdir(folder):
+            self.skipTest('set GUNKATA_STEAM_FOLDER to a Steam 1.6.0.3 game folder to patch a copy of it')
+        try:
+            import numpy, UnityPy  # noqa: F401
+        except ImportError:
+            self.skipTest('building needs numpy and UnityPy (modkit/requirements.txt)')
+        packs = ('--packs', 'builtin', *self.LEVEL_PACKS)
+        with tempfile.TemporaryDirectory(dir=os.environ.get('GUNKATA_BUILD_SCRATCH') or None) as scratch:
+            game = os.path.join(scratch, 'steamapps', 'common', 'Pistol Whip')
+            copy_tree(folder, game)
+            work = os.path.join(scratch, 'work')
+            self.assertEqual(steam('status', game)[2]['state'], 'original')
+            status, progress, result = steam('patch', game, '--work', work, *packs)
+            self.assertEqual((status, result['ok'], result['state'], 'see_through_opaque' in result), (0, True, 'patched', False), result)
+            self.assertTrue(any('VERIFY OK' in line for line in progress))
+            status, progress, result = steam('patch', game, '--work', work, '--opaque-see-through', *packs)
+            self.assertEqual((status, result['ok'], result['state'], result['see_through_opaque'], result['options'].get('opaque_see_through')),
+                             (0, True, 'patched', 5, True), result)
+            status, _, result = steam('restore', game)
+            self.assertEqual((status, result['ok'], result['state']), (0, True, 'original'), result)
+
+
+def steam(*args):
+    """(exit status, progress messages, result) of one command of the kit's command line for Steam 1.6.0.3, in its own
+    process (the kit binds a build of the game when it is imported)."""
+    import subprocess
+    done = subprocess.run([sys.executable, cli.__file__, '--platform', 'steam-windows-1.6.0.3', *args], capture_output=True, text=True)
+    lines = [json.loads(line) for line in done.stdout.splitlines() if line.startswith('{')]
+    return done.returncode, [line['message'] for line in lines[:-1]], lines[-1]
+
+
+def copy_tree(source, target):
+    """A copy of a game folder. On a Mac a copy-on-write clone (cp -c), which takes no space; elsewhere a plain copy."""
+    import shutil, subprocess
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if sys.platform == 'darwin' and subprocess.run(['cp', '-cR', source, target], capture_output=True).returncode == 0:
+        return
+    shutil.copytree(source, target)
+
+
 if __name__ == '__main__':
     unittest.main()

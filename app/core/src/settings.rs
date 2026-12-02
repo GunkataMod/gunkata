@@ -46,6 +46,10 @@ pub struct Settings {
     pub target: String,
     /// The Pistol Whip folder the person chose ("Choose folder…"). Empty: the app finds it through Steam.
     pub steam_game_dir: String,
+    /// "Draw see-through materials solid": Gunkata is set up with the kit's `--opaque-see-through`, which builds the
+    /// see-through materials of enemy packs (glass, glows) as solid stand-ins. Off by default. Changing it makes the
+    /// app treat the game as needing to be set up again (modkit::status, steam::status).
+    pub opaque_see_through: bool,
 }
 
 /// The GitHub repository of the public level index: submissions are opened there as issues, by the user, in the browser.
@@ -62,7 +66,7 @@ impl Default for Settings {
         Settings { adb_path: String::new(), index_source: String::new(), modkit_helper: String::new(), modkit_gun_entry: false, setup_done: false,
                    max_offset_seconds: 5.0, serial: String::new(), ytdlp_path: String::new(), song_choice: String::new(), maintainer: false,
                    review_dir: String::new(), gh_path: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true,
-                   target: String::new(), steam_game_dir: String::new() }
+                   target: String::new(), steam_game_dir: String::new(), opaque_see_through: false }
     }
 }
 

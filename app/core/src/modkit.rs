@@ -39,6 +39,10 @@ pub struct KnownFile {
     /// "gun-case" (the default from kit 0.9.0), "pistol-swap" (every kit before) or "gun-entry"; "" when not recorded.
     #[serde(default)]
     pub gun_layout: String,
+    /// Built with `--opaque-see-through` (Settings, "Draw see-through materials solid"). Not written when off, so
+    /// records made before the setting existed read as built with it off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opaque_see_through: bool,
 }
 
 /// A list of packs as records, or as ids (known_builds.json names the packs of its reference builds by id). An id of
@@ -229,7 +233,25 @@ pub struct State {
     pub built_packs: Vec<PackRef>,
     pub build_key: String,
     pub gun_layout: String,
+    /// The build was made with `--opaque-see-through`.
+    pub built_opaque_see_through: bool,
 }
+
+/// Whether a helper's description of a build says it was made with `--opaque-see-through` (the kit records it
+/// among the build's options).
+pub(crate) fn opaque_in(answer: &serde_json::Value) -> bool {
+    [&answer["options"], &answer["base"]["options"], answer].iter().any(|value| value["opaque_see_through"] == true)
+}
+
+/// The build on the game was made with the other choice of Settings' "Draw see-through materials solid" than the
+/// one now chosen: the game needs setting up again for the choice to take effect.
+pub fn solid_choice_changed(built_opaque: bool, settings: &crate::settings::Settings) -> bool {
+    built_opaque != settings.opaque_see_through
+}
+
+/// "Update available: …" when only that choice changed.
+pub const SOLID_NOTE: &str = "You changed \u{201c}Draw see-through materials solid\u{201d} in Settings.";
+pub const SOLID_DETAIL: &str = "Gunkata sets your game up again so that the see-through materials of levels (glass, glows) are drawn the way you chose. Your levels are not affected.";
 
 fn load_state(data: &Path) -> State {
     std::fs::read_to_string(paths(data).state).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
@@ -287,7 +309,8 @@ pub fn game_file_hinted(env: &Env, adb: &Adb) -> Result<GameFile> {
         Ok(Some(KnownFile { sha256: file.sha256.clone(), kind: "patched".into(), game_version: supported_version(), kit_version: kit.clone(), gun_layout: answer["gun_layout"].as_str().unwrap_or("").to_string(),
                             label: format!("Mod kit {kit} built on another computer").replace("  ", " "),
                             features: serde_json::from_value(answer["features"].clone()).unwrap_or_default(),
-                            packs: packs_of(&answer["packs"]), build_key: answer["build_key"].as_str().unwrap_or("").to_string() }))
+                            packs: packs_of(&answer["packs"]), build_key: answer["build_key"].as_str().unwrap_or("").to_string(),
+                            opaque_see_through: opaque_in(&answer) }))
     })();
     let _ = std::fs::remove_file(&scratch);
     match learnt {
@@ -415,13 +438,16 @@ pub fn status(env: &Env, adb: &Adb) -> Result<Status> {
     let file = game_file_hinted(env, adb)?;
     let app_kit = kit.as_ref().map(|kit| kit.kit_version.clone()).unwrap_or_default();
     let lacking = file.kind == "patched" && bundled().kit_features.iter().any(|feature| !file.features.contains(feature));
-    let update_available = kit.is_ok() && (lacking || build_is_older(&file, &known_files(&env.data), &app_kit));
+    let older = kit.is_ok() && (lacking || build_is_older(&file, &known_files(&env.data), &app_kit));
     let entry = known_files(&env.data).into_iter().rev().find(|entry| entry.sha256 == file.sha256);
+    // The build was made with the other choice of "Draw see-through materials solid": it is set up again like an update.
+    let solid = kit.is_ok() && file.kind == "patched" && entry.as_ref().is_some_and(|entry| solid_choice_changed(entry.opaque_see_through, &env.settings));
+    let update_available = older || solid;
     let made_by = entry.as_ref().map(KnownFile::kit).unwrap_or_default();
     let layout = entry.map(|entry| entry.gun_layout).unwrap_or_default();
     Ok(Status {
-        update_note: if update_available { update_note_for(&made_by, &app_kit, &layout) } else { String::new() }, update_available,
-        update_detail: if update_available { UPDATE_DETAIL.into() } else { String::new() },
+        update_note: if older { update_note_for(&made_by, &app_kit, &layout) } else if solid { SOLID_NOTE.into() } else { String::new() }, update_available,
+        update_detail: if older { UPDATE_DETAIL.into() } else if solid { SOLID_DETAIL.into() } else { String::new() },
         version_supported: game.version == supported, supported_version: supported, game,
         original_elsewhere: file.kind == "patched" && !paths.backup.is_file(),
         file, backup_present: paths.backup.is_file(),
@@ -642,7 +668,7 @@ fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra
     let gun_entry = false;
     // A build kept from an older version of the app is not reused: "Update Gunkata on your game" builds again.
     if !state.built_sha256.is_empty() && state.built_from_sha256 == original && state.built_gun_entry == gun_entry && state.built_extra == extra.hashes()
-        && state.kit_version == kit.kit_version && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
+        && state.built_opaque_see_through == env.settings.opaque_see_through && state.kit_version == kit.kit_version && paths.built.is_file() && sha256_file(&paths.built)? == state.built_sha256 {
         return Ok((state.built_sha256.clone(), true));
     }
     for stale in [paths.building.clone(), sidecar(&paths.building)] {
@@ -657,6 +683,10 @@ fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra
         for folder in &extra.folders {
             args.push(folder.as_os_str());
         }
+    }
+    // Settings, "Draw see-through materials solid". Off: the arguments are exactly what they always were.
+    if env.settings.opaque_see_through {
+        args.push("--opaque-see-through".as_ref());
     }
     let result = job_helper(env, job, &args)?;
     // The helper describes what it built (the same JSON it wrote beside the file); the app checks the hash itself.
@@ -678,7 +708,8 @@ fn build_file(env: &Env, job: &Job, kit: &KitInfo, original: &str, extra: &Extra
     std::fs::rename(&paths.building, &paths.built).map_err(|error| io("Could not store the patched file", error))?;
     *state = State { built_sha256: hash.clone(), built_from_sha256: original.to_string(), built_features: features, built_gun_entry: gun_entry,
                      kit_version: result["kit_version"].as_str().unwrap_or("").to_string(), verified: false, built_extra: extra.hashes(),
-                     built_packs, build_key: result["build_key"].as_str().unwrap_or("").to_string(), gun_layout: result["gun_layout"].as_str().unwrap_or("").to_string() };
+                     built_packs, build_key: result["build_key"].as_str().unwrap_or("").to_string(), gun_layout: result["gun_layout"].as_str().unwrap_or("").to_string(),
+                     built_opaque_see_through: env.settings.opaque_see_through };
     save_state(data, state)?;
     Ok((hash, false))
 }
@@ -715,7 +746,8 @@ fn verify_file(env: &Env, job: &Job, built: &str, extra: &Extra, state: &mut Sta
     save_state(data, state)?;
     remember_build(data, KnownFile { sha256: built.to_string(), kind: "patched".into(), game_version: supported_version(), kit_version: state.kit_version.clone(), gun_layout: state.gun_layout.clone(),
                                      label: format!("Mod kit {} built on this computer", state.kit_version).replace("  ", " "),
-                                     features: state.built_features.clone(), packs: state.built_packs.clone(), build_key: state.build_key.clone() })?;
+                                     features: state.built_features.clone(), packs: state.built_packs.clone(), build_key: state.build_key.clone(),
+                                     opaque_see_through: state.built_opaque_see_through })?;
     // The intermediate files (about 1 GB) are only needed while building and checking.
     let _ = std::fs::remove_dir_all(&paths.work);
     Ok(false)
@@ -894,7 +926,7 @@ mod tests {
         assert!(!build_is_older(&current, &known, app_kit));
         // A build made here records its kit version.
         let mine = vec![KnownFile { sha256: "ab".into(), kind: "patched".into(), game_version: supported_version(), label: "Mod kit 0.8.0 built on this computer".into(),
-                                    features: vec![], packs: vec![], build_key: String::new(), kit_version: String::new(), gun_layout: String::new() }];
+                                    features: vec![], packs: vec![], build_key: String::new(), kit_version: String::new(), gun_layout: String::new(), opaque_see_through: false }];
         assert!(build_is_older(&classify("ab", &mine), &mine, app_kit), "the version is read from the label of an older record");
         assert!(!build_is_older(&classify("ab", &mine), &mine, "0.8.0"));
         assert!(!build_is_older(&classify("cd", &mine), &mine, app_kit), "an unknown file is not an update case");

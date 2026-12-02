@@ -613,7 +613,7 @@ class EnemyPack:
 
     def prop_material(self, kind, name, colour, opacity=None):
         """A fixed-colour material for scenery, which a level names `(DoNotEdit)LiveMat_<Kind>_<name>`:
-        'paint' (shaded), 'flat' (unlit), and two see-through kinds (mod kit 0.10, Quest only; docs/packs.md):
+        'paint' (shaded), 'flat' (unlit), and two see-through kinds (mod kit 0.10; opaque stand-ins on Steam; docs/packs.md):
         'glass', a tinted sheet that `opacity` (0.05 to 0.95) of its colour covers what is behind with, and
         'additive', light added to what is behind (`colour` is about the light added; black adds nothing)."""
         if kind not in ('paint', 'flat', 'glass', 'additive'):

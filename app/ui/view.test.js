@@ -248,3 +248,15 @@ test('the wall of posters: as many columns as fit, cards 9:16 with their lines, 
   assert.equal(View.posterGrid(100, 168, 16, 114).columns, 1, 'one column, however narrow');
   assert.ok(Number.isInteger(View.posterGrid(777, 168, 16, 114).rowHeight));
 });
+
+test('the recording a level needs, its links in the order they are tried, and lines from a text box', () => {
+  const level = { song: { title: 'Song', artist: 'Band' }, duration_seconds: 285.4, release: ' Album version ',
+    source: { kind: 'link', url: 'https://example.org/a' },
+    backup_sources: [{ kind: 'link', url: 'https://example.org/b' }, { kind: 'link', url: 'https://example.org/a' }, { kind: 'link', url: 'http://example.org/c' }] };
+  assert.equal(View.recordingLine(level), 'Band – Song, 4:45 long (Album version)');
+  assert.equal(View.recordingLine({ song: {}, duration_seconds: 0 }), 'the song');
+  assert.deepEqual(View.sourceLinks(level), ['https://example.org/a', 'https://example.org/b']);
+  assert.deepEqual(View.sourceLinks({ source: null }), []);
+  assert.deepEqual(View.splitLines(' a \r\n\n b\n'), ['a', 'b']);
+  assert.deepEqual(View.splitLines(undefined), []);
+});

@@ -252,7 +252,7 @@ A custom projectile mesh is not part of format 1.
 
 Built and checked on a desktop with a three-colour test pack; first used by the `fates` level's flat panes (desktop only).
 
-### See-through: `glass` and `additive` (kit 0.10.0, Quest only)
+### See-through: `glass` and `additive` (kit 0.10.0)
 
 ```json
 "requires": {"game": "1.6.0.2", "kit": "0.10.0", "features": ["prop-materials/2"]},
@@ -271,7 +271,13 @@ How the kit makes them: each is a RefMat/LiveMat pair of clones of a stock mater
 
 In the desktop tools they hide nothing: `tools/check_sightlines.py` lets the eye through them and `tools/preview_scene.py` draws them blended. `tools/check_world.py` still counts them as cover over an obstacle (the player sees them).
 
-Not on Steam: the build description for Steam does not list their sources (no Steam copy to confirm them from), so a build there refuses the pack (`unsupported`). Built and verified on a desktop; **seen in a headset** (Quest 3, the laser walls of the Fall to Darkness level); not on Steam.
+**On Steam they are see-through too** (since app 0.4.1; app 0.4.0 refused the pack). The Steam 1.6.0.3 files hold the same two source materials byte for byte under the same ids, and their shaders differ only in being compiled for Direct3D 11 (single-pass instanced stereo) instead of Vulkan; the Steam build description names them, so a Steam build makes the same clones and `verify` checks them against the Steam files. Built and verified on a desktop from a Steam copy; **not yet seen in a PC headset**.
+
+**The opaque fallback.** A build description without the sources, or a build with the kit option `--opaque-see-through` (off by default; `build`, `verify`, `patch`), makes each `glass` and `additive` material an opaque stand-in instead: a Flat material (unlit) under the same name, in the material's colour (`glass`: its tint at full opacity; `additive`: the light it adds). The level installs and every name it uses resolves, but a pane is a solid sheet and a glow a solid shape, so anything behind one is hidden; if a level must also play with stand-ins, keep enemies out from behind see-through props (or give it an opaque version, as `GATES = 'solid'` in `gunkata/levels/fates_palette.py` does). The pack itself does not change: `requires.features` stays `prop-materials/2` on every platform.
+
+**The release gate.** `modkit/test_level_packs.py` checks every pack under `gunkata/levels/*/packs/` on every build of the game the kit has a description for (Quest and Steam): it validates, the packs go together, and each see-through material is a real clone there; with the game files (`GUNKATA_ORIGINAL_OBB`, `GUNKATA_STEAM_FOLDER`) all of them are also built and verified on each. A pack that one platform would refuse, or draw opaque, fails the suite.
+
+Built and verified on a desktop; **seen in a headset** on Quest (Quest 3, the laser walls of the Fall to Darkness level); not yet on PC. What to check in a PC headset: the red glass on every obstacle of the *Fall to Darkness* corridor is visible and see-through (the enemies and the corridor show through it, tinted red); the blast glows and rings of fire of *Rebel Run* draw as light added to the scene, not as black or white boxes; the Laser Sword's blade sleeve (the stock `OvershieldGunDisplay` material, which the kit clones on Steam as on Quest) looks as on Quest.
 
 ## Reserved for later
 

@@ -205,7 +205,10 @@ pub fn compare(folder: &Path, audio: &Path, options: &Options) -> Result<Matched
     let song = &manifest["song"];
     let title = manifest["title"].as_str().unwrap_or("").to_string();
     let parts: Vec<&str> = [song["artist"].as_str(), song["title"].as_str()].into_iter().flatten().filter(|part| !part.is_empty()).collect();
-    let name = if parts.is_empty() { title.clone() } else { parts.join(" - ") };
+    let mut name = if parts.is_empty() { title.clone() } else { parts.join(" - ") };
+    if let Some(release) = manifest["release"].as_str().map(str::trim).filter(|release| !release.is_empty()) {
+        name = format!("{name} ({release})");
+    }
 
     say("Decoding your audio");
     let decoded = decode_file(audio)?;
@@ -215,8 +218,8 @@ pub fn compare(folder: &Path, audio: &Path, options: &Options) -> Result<Matched
     let mut report = Report { title, expected_seconds: wanted, audio_seconds: round_to(have, 3), ..Default::default() };
     if (have - wanted).abs() > GROSS_LENGTH_SECONDS {
         return Err(refuse("different_recording", format!(
-            "This file runs {}; the level was charted to a recording of {name} that runs {}. It is a different recording or edit. Nothing was written.",
-            clock(have), clock(wanted))));
+            "Yours is {}, the level needs {} ({name}): this looks like a different version of the song. Nothing was written.",
+            crate::library::minutes(have), crate::library::minutes(wanted))));
     }
     cancelled(options.cancel)?;
     say("Comparing it with the charted recording");
@@ -227,7 +230,8 @@ pub fn compare(folder: &Path, audio: &Path, options: &Options) -> Result<Matched
     report.band_score = result.band_score;
     report.first_onset_seconds = result.first_onset_seconds;
     if !result.matches {
-        let scores = format!("Rhythm match {:.2} (needs {MIN_ONSET_SCORE}), tone match {:.2} (needs {MIN_BAND_SCORE}).", result.onset_score, result.band_score);
+        let scores = format!("Rhythm match {:.2} (needs {MIN_ONSET_SCORE}), tone match {:.2} (needs {MIN_BAND_SCORE}). Yours is {}, the level needs {}.",
+                             result.onset_score, result.band_score, crate::library::minutes(have), crate::library::minutes(wanted));
         let message = if result.band_score >= MIN_BAND_SCORE {
             format!("This sounds like {name}, but its timing drifts away from the charted recording: it is a different edit or plays at a slightly different speed. {scores} Use the same release of the song. Nothing was written.")
         } else {

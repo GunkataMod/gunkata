@@ -284,7 +284,7 @@ fn elevated() -> bool {
 
 /// What the helper's complaint means for the person, as (code, message, hint).
 ///
-/// `link_dead`: the link no longer leads to the recording. `helper_outdated`: the site changed and the
+/// `region_blocked`: the site will not play it in this country. `link_dead`: the link no longer leads to the recording. `helper_outdated`: the site changed and the
 /// helper needs its update. `no_network`: this computer is offline. `no_audio_format`: the page has
 /// no audio this app reads. Anything else is `fetch_failed` with the helper's own last line.
 pub fn classify(output: &str) -> AppError {
@@ -298,6 +298,11 @@ pub fn classify(output: &str) -> AppError {
     }
     if has(&["requested format is not available", "no video formats found", "no formats found"]) {
         return err("no_audio_format", "The link has no audio this app can read.", "Add the song file yourself.");
+    }
+    // Before "not available": a video blocked in this country is not gone, and another upload may play here.
+    if has(&["your country", "geo restrict", "geo-restrict", "georestrict", "not available in your region", "blocked it in your"]) {
+        return err("region_blocked", "The video is not available in your country.",
+                   "The same link can work elsewhere. Add the song file yourself.");
     }
     if has(&["video unavailable", "private video", "has been removed", "is not available", "no longer available", "http error 404", "http error 410",
              "unsupported url", "is not a valid url", "account associated with this video has been terminated", "does not exist", "been deleted"]) {

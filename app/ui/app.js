@@ -1161,7 +1161,9 @@
     root.classList.toggle('open', !!song);
     if (!song) return root.replaceChildren();
     const level = song.context.level;
-    const link = song.plan.source_url;
+    const link = song.plan.source_url || (song.plan.backup_urls || [])[0] || '';
+    const links = [song.plan.source_url].concat(song.plan.backup_urls || []).filter(Boolean);
+    const recording = song.plan.recording || View.recordingLine(level);
     const failure = song.failure;
     const helper = state.overview.song_helper || {};
     const working = busy() && (state.job.kind === 'helper_install' || state.job.kind === 'helper_update') ? state.job : null;
@@ -1171,7 +1173,7 @@
     const progress = working ? h('div', { id: 'helper-progress', 'aria-live': 'polite' }, ...progressParts(working, { stage: 'helper-stage' })) : null;
     const helperHalf = failure ? null : h('div', { class: 'half', id: 'song-helper-half' },
       h('h3', null, 'Install the helper'),
-      link ? h('p', null, 'Gunkata fetches each song from the link its level was built with. That needs a small free helper (yt-dlp). Gunkata will fetch songs for you from now on.')
+      link ? h('p', null, 'Gunkata fetches each song from the link its level was built with' + (links.length > 1 ? ', or from its backup links when that one does not play where you are' : '') + '. That needs a small free helper (yt-dlp). Gunkata will fetch songs for you from now on.')
         : h('p', null, 'This level has no link to its recording yet, so there is nothing to fetch. Add the file yourself.'),
       link && helper.installable === false ? h('p', { class: 'small muted' }, 'There is no helper for this kind of computer. If you install yt-dlp yourself, the app will find it.') : null,
       progress,
@@ -1180,11 +1182,11 @@
       link ? h('p', { class: 'small muted' }, 'It is downloaded from the yt-dlp project, checked, and kept outside the app. You can update or remove it in Settings. You are responsible for having the right to the audio you fetch.') : null);
     const manualHalf = h('div', { class: 'half', id: 'song-manual-half' },
       h('h3', null, 'Get it yourself'),
-      link ? h('p', null, 'The level was built with this recording:') : h('p', null, 'Use your own file of ' + (View.songLine(level) || 'the song') + ' (' + View.clock(level.duration_seconds) + ').'),
-      link ? h('p', { class: 'mono link' }, link) : null,
-      link ? h('div', { class: 'row' }, button('Open link', () => openUrl(link))) : null,
+      h('p', { id: 'song-recording' }, 'It needs this recording: ', h('strong', null, recording), '.'),
+      links.length ? h('p', null, links.length > 1 ? 'It can be found at these links:' : 'It can be found at this link:') : null,
+      ...links.map((url) => h('div', { class: 'row song-link' }, h('span', { class: 'mono link' }, url), button('Open link', () => openUrl(url)))),
       h('div', { class: 'drop', id: 'song-drop' }, h('p', null, 'Drop the song file here'), button('Choose file…', async () => useFile(await pickFile()), failure || !link ? 'action' : 'plain', busy())),
-      h('p', { class: 'small muted' }, 'The app checks it is the same recording and lines it up. Your file is not changed.'));
+      h('p', { class: 'small muted' }, 'You can get the song anywhere: Gunkata recognises the right recording by its sound and lines it up. Your file is not changed.'));
     setChildren(root, h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'song-title' },
       h('h2', { id: 'song-title' }, failure ? 'The song could not be fetched' : 'This level needs its song'),
       failure ? h('div', { class: 'panel error', role: 'alert', id: 'song-reason' }, h('p', null, h('strong', null, failure.reason)),
@@ -1266,6 +1268,7 @@
 
   function songNote(level) {
     if (level.audio_included) return 'The audio comes with this level: its submitter declared the right to share it (' + (level.audio_licence || 'see the level’s page') + ').';
+    if (View.sourceLinks(level).length > 1) return 'The song is not part of the level. It is fetched from the first link below; when that one does not play where you are, from the backup links in order. Or you add your own file of it from anywhere.';
     if (level.source && level.source.url) return 'The song is not part of the level. It is fetched from the link below, or you add your own file.';
     return 'The song is not part of the level, and the level has no link to it yet: you add your own file.';
   }
@@ -1332,7 +1335,10 @@
       ...packsPanel(level, prefix, !!review),
       h('h3', null, 'The song'),
       h('p', null, songNote(level)),
+      h('p', { class: 'small', id: 'level-recording' }, 'The recording: ' + View.recordingLine(level) + '.'),
       link ? h('div', { class: 'row' }, h('span', { class: 'mono link' }, link), button('Open link', () => openUrl(link))) : null,
+      ...(level.backup_sources || []).length ? [h('p', { class: 'small muted', id: 'backup-links' }, 'Backup links: the same recording elsewhere, tried in order when the link above does not play where you are.')]
+        .concat(View.sourceLinks(level).filter((url) => url !== link).map((url) => h('div', { class: 'row backup-link' }, h('span', { class: 'mono link' }, url), button('Open link', () => openUrl(url))))) : [],
       h('h3', null, 'Your game'),
       h('p', null, 'Like every level here, it needs Gunkata set up on your game (Setup page).'),
       h('p', { class: 'small muted' }, View.sequencesNote(level, steam)),
@@ -1682,7 +1688,7 @@
   // ---------------------------------------------------------------- Submit a level
 
   function emptyDraft() {
-    return { level_zip: '', source_url: '', start_offset_hint: null, song_title: '', artist: '', mapper: '', description: '', tags: '',
+    return { level_zip: '', source_url: '', start_offset_hint: null, backup_urls: '', release_note: '', song_title: '', artist: '', mapper: '', description: '', tags: '',
       level_version: '1.0.0', include_audio: false, licence: '', licence_note: '', kit_pull_request: '' };
   }
 
@@ -1734,7 +1740,7 @@
       renderSubmit();
       return;
     }
-    const draft = Object.assign({}, form.draft, { kit_pull_request: kit, tags: View.splitTags(form.draft.tags),
+    const draft = Object.assign({}, form.draft, { kit_pull_request: kit, tags: View.splitTags(form.draft.tags), backup_urls: View.splitLines(form.draft.backup_urls),
       start_offset_hint: form.draft.start_offset_hint === '' || form.draft.start_offset_hint == null ? null : Number(form.draft.start_offset_hint) });
     const job = begin('submit', null, { onDone: (result) => { form.result = result; }, onFail: (error) => { form.error = error; } });
     if (!job) return;
@@ -1780,6 +1786,8 @@
       parts.push(h('h3', null, '2. About it'),
         ...input('source_url', 'Link to the recording', 'Where the exact recording you charted to can be found, normally its YouTube page. Players’ copies of the app fetch the song from it. Required.', { placeholder: 'https://' }),
         ...input('start_offset_hint', 'Seconds into that recording where your audio starts (optional)', 'Leave empty when your audio starts where the linked one does.', { type: 'number', step: '0.1' }),
+        ...input('backup_urls', 'Backup links (optional)', 'Other uploads of the same recording, one per line, up to five. A video can be blocked in some countries: players whose first link does not play are given these, in order, and the app uses one only when it sounds exactly like your recording. A number after a space says where the music starts in that upload.', { rows: '3', placeholder: 'https://' }),
+        ...input('release_note', 'Which release (optional)', 'A few words that tell players which version of the song to look for: an album, a year, “radio edit”.'),
         ...input('song_title', 'Song'), ...input('artist', 'Artist'), ...input('mapper', 'Mapper (you)', null, { placeholder: 'The name to credit' }),
         ...input('level_version', 'Version of the level', 'Three numbers. 1.0.0 for a new level; raise it when you submit a revision of one that is already in the library.', { placeholder: '1.0.0' }),
         ...input('description', 'Description', 'A sentence or two about the level.', { rows: '3' }),
@@ -2280,6 +2288,10 @@
     if (state.updateCheckError) setChildren(updateNote, errorBox(state.updateCheckError));
     const maintainer = h('input', { type: 'checkbox', id: 'setting-maintainer', checked: !!settings.maintainer });
     maintainer.addEventListener('change', () => { settings.maintainer = maintainer.checked; });
+    // "Draw see-through materials solid": the game is set up again with it, so a saved change reads the game again.
+    const solidBefore = !!settings.opaque_see_through;
+    const solid = h('input', { type: 'checkbox', id: 'setting-opaque-see-through', checked: solidBefore });
+    solid.addEventListener('change', () => { settings.opaque_see_through = solid.checked; });
     const refresh = async () => {
       state.overview = await invoke('overview');
       showMaintainerTab();
@@ -2290,7 +2302,16 @@
         await refresh();
         state.library = null;
         state.images.clear();
-        setChildren(notice, h('div', { class: 'panel success' }, h('p', null, h('strong', null, 'Saved.'))));
+        const solidChanged = !!settings.opaque_see_through !== solidBefore;
+        setChildren(notice, h('div', { class: 'panel success' }, h('p', null, h('strong', null, 'Saved.'),
+          solidChanged ? ' Set Gunkata up on your game again for the change to see-through materials to take effect.' : '')));
+        if (solidChanged) {
+          // The game's status now says it needs setting up again (it was built with the other choice).
+          state.modkit = null;
+          state.steam = null;
+          if (onSteam()) loadSteam();
+          else if (state.serial) loadModkit();
+        }
       } catch (error) {
         setChildren(notice, errorBox(error));
       }
@@ -2307,6 +2328,8 @@
       h('label', { class: 'inline', for: 'setting-manual' }, manual, ' Always add song files myself (don’t ask about the helper)'),
       h('label', { class: 'inline', for: 'setting-maintainer' }, maintainer, ' Show the Maintainer page'),
       h('p', { class: 'small muted' }, 'For the library’s maintainer: its open submissions on GitHub, to play and to accept or reject. It changes nothing for anyone else.'),
+      h('label', { class: 'inline', for: 'setting-opaque-see-through' }, solid, ' Draw see-through materials solid'),
+      h('p', { class: 'small muted', id: 'setting-opaque-see-through-help' }, 'Turn this on if glass or glows in a level look wrong or invisible in your game. Gunkata then sets your game up again.'),
       h('p', null, ''),
       h('div', { class: 'row' }, button('Save', save, 'action')),
       notice,

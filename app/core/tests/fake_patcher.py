@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A stand-in for the mod-kit helper (modkit/gunkata_modkit.py), with the same interface.
 
-`build IN OUT --work DIR [--gun-entry]` writes IN plus a marker and OUT.json beside it;
+`build IN OUT --work DIR [--gun-entry] [--opaque-see-through]` writes IN plus a marker and OUT.json beside it;
 `verify IN OUT --work DIR` checks that. `sequences IN OUT [--known-sha256 HASH]` writes the synthetic sequence cache
 FAKE_PATCHER_SEQUENCES names, if IN is the stand-in original or a build of this fake kit whose hash the caller names
 (the real helper also has a list of known builds; this one has none). Output is JSON lines like the real helper's.
@@ -94,8 +94,10 @@ def record_of(pack):
     return {key: pack[key] for key in ('id', 'version', 'sha256', 'name', 'provides')}
 
 
-args = [arg for arg in sys.argv[1:] if arg != '--gun-entry']
+args = [arg for arg in sys.argv[1:] if arg not in ('--gun-entry', '--opaque-see-through')]
 gun_entry = '--gun-entry' in sys.argv
+# Settings' "Draw see-through materials solid": recorded in the build's options and key, as the real kit does.
+opaque = '--opaque-see-through' in sys.argv
 if '--work' in args:
     at = args.index('--work')
     os.makedirs(args[at + 1], exist_ok=True)
@@ -120,7 +122,8 @@ if command == 'packs':
         except (OSError, ValueError, AssertionError):
             refuse('no_description', f'{args[2]} is not the JSON this kit writes beside a build.')
         answer = dict(output_sha256=record['output_sha256'], game_version=record.get('game_version'), base={'kit_version': record.get('kit_version')},
-                      packs=record.get('packs', []), features=record.get('features', []), build_key=record.get('build_key'))
+                      packs=record.get('packs', []), features=record.get('features', []), build_key=record.get('build_key'),
+                      options=record.get('options', {}))
         if wanted:
             answer['matches'] = wanted.lower() == record['output_sha256']
         say(event='result', ok=True, **answer)
@@ -131,7 +134,7 @@ if command == 'packs':
 packs = take_packs(args)
 extra = [pack for pack in (packs or []) if not pack['builtin']]
 with open(os.environ['FAKE_PATCHER_LOG'], 'a', encoding='utf-8', newline='\n') as log:
-    log.write(command + (' --gun-entry' if gun_entry else '') + (' --packs ' + ' '.join(pack['id'] for pack in extra) if extra else '') + '\n')
+    log.write(command + (' --gun-entry' if gun_entry else '') + (' --opaque-see-through' if opaque else '') + (' --packs ' + ' '.join(pack['id'] for pack in extra) if extra else '') + '\n')
 if command == 'version':
     say(event='result', ok=True, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version=os.environ.get('FAKE_PATCHER_GAME', '1.6.0.2'),
         source_sha256='0' * 64)
@@ -157,17 +160,17 @@ if os.environ.get('FAKE_PATCHER_FAIL') == command:
         message='The kit stopped at a check: data.unity3d is not the 1.6.0.2 original')
     sys.exit(1)
 original = open(source, 'rb').read()
-patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'') + (b'OLD KIT\n' if OLD else b'') \
+patched = original + MARKER + (b'GUN ENTRY\n' if gun_entry else b'') + (b'OLD KIT\n' if OLD else b'') + (b'OPAQUE\n' if opaque else b'') \
     + b''.join(b'PACK ' + pack['sha256'].encode() + b'\n' for pack in extra)
 applied = ([] if OLD else BUILTIN if packs is None else packs)
 FEATURES = FEATURES + [f'enemySet:{name}' for pack in extra for name in pack['provides'].get('enemy_sets', [])]
-build_key = sha(('key ' + ' '.join(pack['sha256'] for pack in applied) + (' gun' if gun_entry else '')).encode())
+build_key = sha(('key ' + ' '.join(pack['sha256'] for pack in applied) + (' gun' if gun_entry else '') + (' opaque' if opaque else '')).encode())
 if command == 'build':
     say(event='progress', message='Checking that this is the original game file')
     say(event='progress', message='extracting data.unity3d')
     open(out, 'wb').write(patched)
     record = dict(format=1, tool='gunkata-modkit', kit_version=KIT_VERSION, game_version='1.6.0.2', input_sha256=sha(original),
-                  output_sha256=sha(patched), options={'gun_entry': gun_entry}, features=FEATURES,
+                  output_sha256=sha(patched), options=dict({'gun_entry': gun_entry}, **({'opaque_see_through': True} if opaque else {})), features=FEATURES,
                   packs=[record_of(pack) for pack in applied], build_key=build_key)
     json.dump(record, open(out + '.json', 'w', encoding='utf-8', newline='\n'))
     say(event='result', ok=True, **record)
@@ -177,7 +180,10 @@ elif command == 'verify':
         refuse('packs_mismatch', 'This file was built with other asset packs than the ones given.')
     body = open(out, 'rb').read()
     tail = b''.join(b'PACK ' + pack['sha256'].encode() + b'\n' for pack in extra)
-    if body not in (original + MARKER + tail, original + MARKER + b'GUN ENTRY\n' + tail, original + MARKER + b'OLD KIT\n' + tail) or record['output_sha256'] != sha(body):
+    # Like the real kit, verify takes --opaque-see-through from the record beside the build, not from its own arguments.
+    solid = b'OPAQUE\n' if (record.get('options') or {}).get('opaque_see_through') else b''
+    if body not in (original + MARKER + solid + tail, original + MARKER + b'GUN ENTRY\n' + solid + tail, original + MARKER + b'OLD KIT\n' + solid + tail) \
+            or record['output_sha256'] != sha(body):
         say(event='progress', message='VERIFY FAILED')
         say(event='result', ok=False, code='verify_failed', message='The kit stopped at a check.')
         sys.exit(1)

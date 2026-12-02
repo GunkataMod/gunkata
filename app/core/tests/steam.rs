@@ -393,3 +393,53 @@ fn gunkata_files_without_the_kits_backup_offer_only_steams_repair() {
     assert!(shown.hint.contains("Let Steam verify the game files"), "{}", shown.hint);
     assert_eq!(steam::VALIDATE_URL, "steam://validate/1079800");
 }
+
+#[test]
+fn changing_draw_see_through_materials_solid_asks_for_setup_again_on_steam() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = SteamWorld::new(dir.path());
+    let mut env = env(dir.path());
+    setup(&env, &world).unwrap();
+    assert_eq!(status(&env, &world).state, "set_up", "off, as always");
+    env.settings.opaque_see_through = true;
+    let offered = status(&env, &world);
+    assert_eq!(offered.state, "update_available");
+    assert!(offered.can_setup);
+    assert_eq!(offered.message, format!("Update available: {}", gunkata_core::modkit::SOLID_NOTE));
+    assert!(offered.hint.starts_with(gunkata_core::modkit::SOLID_DETAIL), "{}", offered.hint);
+    setup(&env, &world).unwrap();
+    assert_eq!(status(&env, &world).state, "set_up", "set up with the choice now made");
+    let record = steam::load_record(&env.data);
+    assert!(record.builds.last().unwrap().opaque_see_through);
+    env.settings.opaque_see_through = false;
+    assert_eq!(status(&env, &world).state, "update_available");
+    setup(&env, &world).unwrap();
+    assert_eq!(status(&env, &world).state, "set_up");
+}
+
+/// The bundled helper is asked for `--opaque-see-through` only when the setting is on: a stand-in helper records its
+/// command line.
+#[cfg(unix)]
+#[test]
+fn the_helper_gets_the_opaque_option_only_when_the_setting_is_on() {
+    use gunkata_core::steam::Kit;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("args.log");
+    let helper = dir.path().join("helper.sh");
+    fs::write(&helper, format!("#!/bin/sh\necho \"$@\" >> '{}'\necho '{{\"event\": \"result\", \"ok\": true}}'\n", log.display())).unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut env = env(dir.path());
+    env.settings.modkit_helper = helper.to_string_lossy().into();
+    let game = dir.path().join("game");
+    let work = dir.path().join("work");
+    for on in [false, true] {
+        env.settings.opaque_see_through = on;
+        let kit = steam::HelperKit { env: &env };
+        run(&["patch"], |job| kit.patch(&game, &work, &Extra::default(), job)).0.unwrap();
+    }
+    let lines: Vec<String> = fs::read_to_string(&log).unwrap().lines().map(str::to_string).collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains(" patch ") && !lines[0].contains("opaque"), "{}", lines[0]);
+    assert!(lines[1].ends_with(" --opaque-see-through"), "{}", lines[1]);
+}

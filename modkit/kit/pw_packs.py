@@ -266,10 +266,11 @@ def apply(bf, packs):
     """add everything `packs` hold to the opened bundle. -> ledger = [(pack id, what, first pathID, last pathID)]:
     every object this call adds is in exactly one entry."""
     packs = PK.check_together(packs); f = bf.files[SA1]; ledger = []; names = {}
-    see_through = sorted({p.id for p in packs for x in p.prop_materials if x['kind'] in K.TRANSLUCENT})
-    if see_through and not K.translucent_supported():
-        raise PK.PackError('unsupported', 'the build %s has no see-through prop materials (kinds "glass" and "additive", '
-                           'Quest 1.6.0.2 only); the packs %s ask for them' % (K.P.id, ', '.join(see_through)))
+    opaque = K.standins(packs)                                  # see-through kinds as stand-ins: no sources, or the option
+    if opaque:
+        print('%d see-through prop materials built OPAQUE on %s, %s: %s (each a flat unlit material of the same name and colour)'
+              % (len(opaque), K.P.id, 'as --opaque-see-through asks' if K.OPAQUE_SEE_THROUGH else 'which has no see-through materials',
+                 ', '.join(opaque)))
     for p, s in set_order(packs):                               # object names: no two packs may write the same prefab name
         for n in [e['prefab_name'] for e in s['enemies']] + [e['ragdoll_name'] for e in s['enemies'] if 'ragdoll_name' in e]:
             if names.setdefault(n, p.id) != p.id:

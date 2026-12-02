@@ -1643,7 +1643,8 @@ fn a_link_that_is_dead_or_gives_another_recording_says_so() {
     assert_eq!(error.code, "fetched_different_recording");
     assert!(error.message.contains("different recording") && !error.message.contains("match"), "plain words first: {}", error.message);
     assert!(error.hint.contains("Rhythm match") && error.hint.contains("yourself"), "the fingerprint figures come with the failure: {}", error.hint);
-    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:done", "5:failed"]);
+    // The fetched file is checked while the song is being had (so that a backup link could be tried), so the song step fails.
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
     assert!(!world.calls().contains("push"));
     assert_eq!(fetcher::cache_size(&world.env.data).1, 0, "the wrong recording is not kept");
     // The file fallback still works for that level.
@@ -1656,6 +1657,117 @@ fn a_link_that_is_dead_or_gives_another_recording_says_so() {
         assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
         assert!(!world.calls().contains("push"));
     }
+}
+
+/// A song world whose levels have `primary` as their link and `backups` as their backup links.
+fn backup_world(fixture: &Path, primary: &str, backups: &[&str]) -> World {
+    let world = song_world(fixture, primary);
+    let path = Path::new(&world.env.settings.index_source).join("index.json");
+    let mut index: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    for level in index["levels"].as_array_mut().unwrap() {
+        level["backup_sources"] = backups.iter().map(|url| serde_json::json!({ "kind": "link", "url": url })).collect();
+    }
+    fs::write(&path, serde_json::to_vec_pretty(&index).unwrap()).unwrap();
+    world
+}
+
+#[test]
+fn a_link_blocked_in_this_country_falls_back_to_a_backup_link_and_says_which_one_worked() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "stock-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+    let world = backup_world(fixture, "https://example.org/blocked", &["https://example.net/right2"]);
+    let planned = plan(&world, "stock-song-arena");
+    assert_eq!((planned.mode.as_str(), planned.source_url.as_str()), ("fetch", "https://example.org/blocked"));
+    assert_eq!(planned.backup_urls, ["https://example.net/right2"]);
+    assert_eq!(planned.recording, "Nobody - Stock Song, 0:20 long");
+    let (result, progress) = run_install(&world, &request);
+    let installed = result.unwrap();
+    assert_eq!(installed.song_origin, "fetched");
+    assert_eq!(fetches(&world), ["https://example.org/blocked", "https://example.net/right2"]);
+    assert!(installed.note.starts_with("The song came from backup link 1 (https://example.net/right2): https://example.org/blocked did not give it here."), "{}", installed.note);
+    assert!(progress.iter().any(|p| p.step == 4 && p.detail.contains("backup link 1")), "the song step says where it came from");
+    assert!(progress.iter().any(|p| p.step == 5 && p.state == "done" && p.detail.starts_with("It is the right recording")), "the check says it is the right recording");
+    assert!(world.calls().contains("push"));
+
+    // Kept from that fetch: the next send uses it without fetching anything, the blocked link included.
+    assert_eq!(plan(&world, "stock-song-arena").mode, "cache");
+    let (again, _) = run_install(&world, &install::Request { replace_existing: true, ..request.clone() });
+    assert_eq!(again.unwrap().song_origin, "cache");
+    assert_eq!(fetches(&world).len(), 2);
+
+    // Alone, a link blocked here says so, and the player is told how to get the song another way.
+    let world = song_world(fixture, "https://example.org/blocked");
+    let error = run_install(&world, &request).0.unwrap_err();
+    assert_eq!(error.code, "region_blocked");
+    assert_eq!(error.message, "The video is not available in your country.");
+    assert!(error.hint.contains("https://example.org/blocked") && error.hint.contains("Nobody - Stock Song, 0:20 long")
+            && error.hint.contains("Gunkata recognises the right recording"), "{}", error.hint);
+}
+
+#[test]
+fn a_link_that_gives_another_recording_is_passed_over_for_a_backup_that_matches() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "stock-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+    let world = backup_world(fixture, "https://example.org/wrong", &["https://example.org/wrong2", "https://example.org/right2"]);
+    let (result, _) = run_install(&world, &request);
+    let installed = result.unwrap();
+    assert_eq!(fetches(&world), ["https://example.org/wrong", "https://example.org/wrong2", "https://example.org/right2"]);
+    assert!(installed.note.starts_with("The song came from backup link 2 (https://example.org/right2): https://example.org/wrong, https://example.org/wrong2 did not give it here."), "{}", installed.note);
+    // Only the matching recording is kept; the others are never used.
+    assert_eq!(fetcher::cache_size(&world.env.data).1, 1);
+    assert!(fetcher::cached(&world.env.data, "https://example.org/right2").is_some());
+    assert!(fetcher::cached(&world.env.data, "https://example.org/wrong").is_none());
+}
+
+#[test]
+fn when_no_link_gives_the_song_the_failure_lists_every_link_and_the_way_round_it() {
+    let Some(fixture) = fixture() else { return };
+    let request = install::Request { slug: "stock-song-arena".into(), serial: SERIAL.into(), ..Default::default() };
+    let world = backup_world(fixture, "https://example.org/blocked", &["https://example.org/dead", "https://example.net/wrong2"]);
+    let (result, progress) = run_install(&world, &request);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "fetch_failed");
+    assert_eq!(error.message, "The song could not be had from any of this level's 3 links.");
+    for line in ["The level's link, https://example.org/blocked: The video is not available in your country.",
+                 "Backup link 1, https://example.org/dead: The link this level was built with no longer leads to the song.",
+                 "Backup link 2, https://example.net/wrong2: It gave a different recording",
+                 "The video may not be available in your country",
+                 "You can get the song yourself, anywhere you like, and choose the file: this level needs Nobody - Stock Song, 0:20 long."] {
+        assert!(error.hint.contains(line), "{line}: {}", error.hint);
+    }
+    assert_eq!(states(&progress), ["1:done", "2:done", "3:done", "4:failed"]);
+    assert!(!world.calls().contains("push"));
+    assert_eq!(fetcher::cache_size(&world.env.data).1, 0, "nothing that did not match is kept");
+    // The player's own file still works, and is said to be the right recording.
+    let (own, progress) = run_install(&world, &install::Request { audio: fixture.join("right.wav"), ..request.clone() });
+    assert_eq!(own.unwrap().song_origin, "file");
+    assert!(progress.iter().any(|p| p.step == 5 && p.detail.starts_with("It is the right recording")));
+    // A file of another recording is refused with both lengths.
+    let wrong = run_install(&world, &install::Request { audio: fixture.join("wrong.wav"), replace_existing: true, ..request.clone() }).0.unwrap_err();
+    assert_eq!(wrong.code, "different_recording");
+    assert!(wrong.message.contains("Yours is 0:20, the level needs 0:20."), "{}", wrong.message);
+}
+
+#[test]
+fn backup_links_are_read_from_the_manifest_and_left_out_of_an_index_without_them() {
+    let manifest = serde_json::json!({ "format": library::FORMAT, "slug": "a", "title": "A", "duration_seconds": 285.2, "song": { "title": "Song", "artist": "Band" },
+        "source": { "kind": "link", "url": "https://example.org/a" }, "release": "Album version",
+        "backup_sources": [{ "kind": "link", "url": "https://example.org/b", "start_offset_hint": 2.5 }, { "kind": "link", "url": "https://example.org/a" },
+                           { "kind": "link", "url": "http://example.org/c" }, { "kind": "link", "url": "https://example.net/d" }],
+        "files": { "level": "level.gunkata.zip", "level_sha256": "0".repeat(64) } });
+    let entry = library::entry_from_manifest("a", &manifest).unwrap();
+    assert_eq!(entry.source_links().iter().map(|link| link.url.as_str()).collect::<Vec<_>>(), ["https://example.org/a", "https://example.org/b", "https://example.net/d"],
+               "the primary first; repeats and plain http left out");
+    assert_eq!(entry.source_links()[1].start_offset_hint, Some(2.5));
+    assert_eq!(entry.recording_line(), "Band - Song, 4:45 long (Album version)");
+    let written = serde_json::to_value(&entry).unwrap();
+    assert!(written.get("backup_sources").is_some() && written.get("release").is_some());
+    // A level without them: no such keys at all, so what older apps read is unchanged.
+    let plain = library::entry_from_manifest("a", &serde_json::json!({ "format": library::FORMAT, "slug": "a", "title": "A", "files": { "level": "l.zip", "level_sha256": "0".repeat(64) } })).unwrap();
+    let written = serde_json::to_value(&plain).unwrap();
+    assert!(written.get("backup_sources").is_none() && written.get("release").is_none());
+    assert!(plain.source_links().is_empty());
+    assert_eq!(plain.recording_line(), "the song");
 }
 
 #[test]
@@ -1787,6 +1899,26 @@ fn a_built_level_becomes_one_checked_submission_file() {
     assert_eq!(bad(&|draft| draft.level_zip = fixture.join("library/kit-song-arena/level.gunkata.zip")), "no_audio");
     assert_eq!(bad(&|draft| draft.level_version = "v27".into()), "bad_version");
     assert_eq!(bad(&|draft| draft.kit_pull_request = "https://github.com/mikecerisano/gunkata/issues/3".into()), "bad_kit_pull_request");
+    // Backup links: each held to the rules of the first, no repeats, at most five.
+    for backups in [vec!["http://example.org/a"], vec!["https://www.youtube.com/watch?v=abc123"], vec!["https://example.org/a", "https://example.org/a"],
+                    vec!["https://example.org/1", "https://example.org/2", "https://example.org/3", "https://example.org/4", "https://example.org/5", "https://example.org/6"],
+                    vec!["https://example.org/a 9999"], vec!["https://example.org/a b c"]] {
+        assert_eq!(bad(&|draft| draft.backup_urls = backups.iter().map(|url| url.to_string()).collect()), "bad_source", "{backups:?}");
+    }
+    assert_eq!(bad(&|draft| draft.release_note = "x".repeat(201)), "bad_release");
+
+    // Backup links and the release travel with the level, into the manifest and onto the form.
+    world.env.settings.share_helper = share_helper(&world, Some(&fixture.join("preview.png")));
+    let backed = submit::Draft { backup_urls: vec!["https://example.org/mirror".into(), " ".into(), "https://example.net/other 2.5".into()],
+                                 release_note: "Album version".into(), ..draft.clone() };
+    let made = submit::prepare(&world.env, &backed, None, &|_| {}).unwrap();
+    assert!(made.ok, "{:?}", made.problems);
+    let manifest: serde_json::Value = serde_json::from_slice(&fs::read(Path::new(&made.folder).join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["backup_sources"], serde_json::json!([{"kind": "link", "url": "https://example.org/mirror"},
+                                                             {"kind": "link", "url": "https://example.net/other", "start_offset_hint": 2.5}]));
+    assert_eq!(manifest["release"], "Album version");
+    assert!(made.issue_url.contains("&backup_urls=https%3A%2F%2Fexample.org%2Fmirror%0Ahttps%3A%2F%2Fexample.net%2Fother%202.5&"), "{}", made.issue_url);
+    assert!(!url.contains("backup_urls"), "without backups the field is left out, as before");
 }
 
 #[test]
@@ -3340,4 +3472,49 @@ fn a_level_may_carry_a_larger_poster_and_an_older_one_has_none() {
     assert_eq!(level.poster, None);
     let level: library::LevelEntry = serde_json::from_value(serde_json::json!({ "slug": "a", "cover": "a/cover.png", "poster": "a/poster.jpg" })).unwrap();
     assert_eq!(level.poster.as_deref(), Some("a/poster.jpg"));
+}
+
+// ---------------------------------------------------------------- Settings, "Draw see-through materials solid"
+
+#[test]
+fn drawing_see_through_materials_solid_builds_with_the_kits_option_and_a_change_asks_for_setup_again_on_the_headset() {
+    let mut world = World::new(Some("1.6.0.2"));
+    assert!(!world.env.settings.opaque_see_through, "off unless chosen");
+    patch(&world, None).0.unwrap();
+    assert_eq!(world.patcher_calls(), ["build", "verify"], "off: the helper is asked exactly as before");
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert!(!status.update_available && status.update_note.is_empty());
+
+    // Turned on: the game is set up, but with the other choice; the Setup page offers to set it up again.
+    world.env.settings.opaque_see_through = true;
+    let status = modkit::status(&world.env, &world.adb()).unwrap();
+    assert!(status.update_available, "the choice changed, so the game needs setting up again");
+    assert_eq!(status.update_note, modkit::SOLID_NOTE);
+    assert_eq!(status.update_detail, modkit::SOLID_DETAIL);
+    patch(&world, None).0.unwrap();
+    assert_eq!(world.patcher_calls(), ["build", "verify", "build --opaque-see-through", "verify"], "built again with the option; verify reads it from the build's record");
+    assert!(fs::read(world.obb()).unwrap().windows(7).any(|window| window == b"OPAQUE\n"));
+    assert!(!modkit::status(&world.env, &world.adb()).unwrap().update_available);
+    let (_, progress) = patch(&world, None);
+    assert!(states(&progress).contains(&"3:skipped".to_string()), "nothing is built again while the choice stands: {:?}", states(&progress));
+
+    // Off again: set up again without it.
+    world.env.settings.opaque_see_through = false;
+    assert!(modkit::status(&world.env, &world.adb()).unwrap().update_available);
+    patch(&world, None).0.unwrap();
+    assert_eq!(world.patcher_calls().last().map(String::as_str), Some("verify"));
+    assert_eq!(world.patcher_calls().iter().filter(|call| call.as_str() == "build").count(), 2);
+    assert!(!fs::read(world.obb()).unwrap().windows(7).any(|window| window == b"OPAQUE\n"));
+    assert!(!modkit::status(&world.env, &world.adb()).unwrap().update_available);
+}
+
+#[test]
+fn the_setting_is_kept_and_an_older_settings_file_reads_as_off() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(gunkata_core::settings::file(dir.path()), r#"{"setup_done": true}"#).unwrap();
+    assert!(!gunkata_core::settings::load(dir.path()).opaque_see_through);
+    let mut settings = gunkata_core::settings::load(dir.path());
+    settings.opaque_see_through = true;
+    gunkata_core::settings::save(dir.path(), &settings).unwrap();
+    assert!(gunkata_core::settings::load(dir.path()).opaque_see_through);
 }
