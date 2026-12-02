@@ -143,7 +143,7 @@ class FlowTests(unittest.TestCase):
             for a, b in zip(moments, moments[1:]):
                 if b - a <= 1.01:
                     self.assertFalse(hands[a] & hands[b] - {0}, (a, b))
-        self.assertEqual(sorted(b for b in hands if bar(126) <= b < bar(127)), [bar(126) + i for i in range(4)])
+        self.assertEqual(sorted(b for b in hands if bar(126) <= b < bar(127)), [bar(126)])
 
         def cell(number):
             rows = [(round(chart.beat_at(t) - bar(number), 2), bool(row["obstacles"] or row.get("dynamic")))

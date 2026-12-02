@@ -134,16 +134,18 @@ def _walkway(node, p, x0, x1, backs=()):
     black.box((mid, DECK - THIN - .15, .85), (span, .3, .2))                                  # a keel behind the feet
 
 
-def _stair_tower(node, p, high=DECK, flip=False):
+def _stair_tower(node, p, high=DECK, flip=False, rail=True):
     """A lattice stair tower that carries the end of a walkway (centred on its origin, its lane side on +x): four
-    corner posts, girts, a landing at the walkway, and flights of steps zigzagging down its outer side."""
+    corner posts, girts, a landing at the walkway, and flights of steps zigzagging down its outer side. `rail=False`:
+    the posts stop at the landing, for a droid who stands on it (a rail round him would hide him)."""
     m = -1 if flip else 1
     steel, black, ember = node.shape(p.steel), node.shape(p.black), node.shape(p.ember)
     h = .7
+    top = high + 1.2 if rail else high - THIN
     for sx in (-1, 1):
         for sz in (-1, 1):
-            steel.tube((sx * h, 0, sz * h), (sx * h, high + 1.2, sz * h), .07, sides=4)
-    for y in (1.3, 2.6, high - .1, high + 1.2):
+            steel.tube((sx * h, 0, sz * h), (sx * h, top, sz * h), .07, sides=4)
+    for y in (1.3, 2.6, high - .1, high + 1.2)[:4 if rail else 3]:
         for a, b in (((-h, -h), (h, -h)), ((h, -h), (h, h)), ((h, h), (-h, h)), ((-h, h), (-h, -h))):
             steel.tube((a[0], y, a[1]), (b[0], y, b[1]), .04, sides=3)
     steel.box((0, high - THIN / 2, 0), (1.6, THIN, 1.6))                                     # the landing
@@ -436,6 +438,13 @@ def facility(world, where, keep=(), rank=None, overhead_until=None):
             world.side(name, side, face, z - .6)
             world.footing(x, y, z, name)
             footprints.append((min(z - .5, z + (passage if passage is not None else 0) - 2.0), z + 3.5, side, face, face + 5.0))
+        elif abs(y - DECK) < .3 and getattr(world.chart, 'stair_footings', False) and abs(abs(x) - 6.0) < .35:
+            # (Only for a chart that asks for it: r4alt's volley.) A droid in column ±2 where no block stands on its
+            # side: on the landing of a stair tower of its own, its lip 0.4 m in front of the feet.
+            name = world.model(f'FatesStairPerch{"R" if side > 0 else "L"}', _stair_tower, flip=side > 0, rail=False)
+            world.side(name, side, abs(x) + .4, z)
+            world.footing(x, y, z, name)
+            footprints.append((z - 1.0, z + 1.0, side, abs(x) - .4, abs(x) + 1.2))
         elif abs(y - DECK) < .3 and abs(x) < 4.6:
             over = (rank and rank[0] - 2 < z < rank[1] + 2) or (overhead_until and z > overhead_until)
             if over:

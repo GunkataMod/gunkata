@@ -305,7 +305,7 @@ def emperor_chart_r4(duration, modkit=False):
     ph(bar(119), '. |R . |L')
     ph(bar(121), 'b0 . . . b-1&b0&b+1 . . . b0 . . . . . b-1^&b0&b+1v . . . . . . b0 . . . . . . . . . . . . '
                  'b0v&b0&b0^', .5)
-    c.phrase(bar(126), 's-&s+ s0 s0 s-&s+')      # polish: the snare rolls through the whole bar: a punch on each beat
+    c.phrase(bar(126), 's-&s+')      # the snare roll: both hands on its first hit (a punch on every beat asked one hand twice in 0.4 s)
 
     # Bars 128-132. The breach, the first passage that mixes all three: a wall (its left knight a metre in from
     # the Thunderhawk's flank), a knight out wide either side of both hands, Near Toughs before the lintel (at

@@ -708,5 +708,124 @@ class FatesLevelTests(unittest.TestCase):
             self.assertGreaterEqual(hi, int(at * 3 // 16), key)
 
 
+class FatesAlternativeChartTests(unittest.TestCase):
+    """r4alt (GUNKATA_FATES_CHART=r4alt): r4 with a motif of its own, the deflect volley, built as a separate level. It
+    may change only shooting: every strike, lean and duck of r4, the corridor's bars and the world's events stay."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        from unittest import mock
+        from gunkata.levels import fates, fates_chart
+        cls.fates, cls.module = fates, fates_chart
+        cls.r4 = fates_chart.fates_chart_r4(fates.LEVEL.ends)
+        cls.alt = fates_chart.fates_chart_r4alt(fates.LEVEL.ends)
+        with mock.patch.dict(os.environ, {'GUNKATA_FATES_CHART': 'r4alt'}):
+            cls.chosen = fates_chart.fates_chart(fates.LEVEL.ends)
+            cls.draft, cls.stage, _ = song_scene(KEY, FULL, modkit=True)
+        cls.world = fates.world_of(cls.alt, modkit=True)
+        cls.r4_world = fates.world_of(cls.r4, modkit=True)
+
+    def t(self, bar, beat=1.0):
+        return self.alt.time(self.alt.bar(bar, beat))
+
+    def test_the_default_is_still_r4_and_the_switch_picks_the_alternative(self):
+        import os
+        from unittest import mock
+        self.assertEqual(self.module.CHART, 'r4')
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('GUNKATA_FATES_CHART', None)
+            self.assertEqual(self.module.chart_choice(), 'r4')
+            default = self.module.fates_chart(self.fates.LEVEL.ends)
+        self.assertEqual(json.dumps(default.rows, sort_keys=True), json.dumps(self.r4.rows, sort_keys=True))
+        self.assertEqual(json.dumps(self.chosen.rows, sort_keys=True), json.dumps(self.alt.rows, sort_keys=True))
+        with mock.patch.dict(os.environ, {'GUNKATA_FATES_CHART': 'r9'}):
+            with self.assertRaises(ValueError):
+                self.module.chart_choice()
+
+    def test_it_builds_with_no_problems_for_both_games(self):
+        _, problems = self.alt.report()
+        self.assertEqual(problems, [])
+        _, flags = self.alt.workout()
+        self.assertEqual(flags, [])
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {'GUNKATA_FATES_CHART': 'r4alt'}):
+            for modkit in (False, True):
+                draft, stage, _ = song_scene(KEY, FULL, modkit=modkit)
+                scene = build_scene(draft, title=SONGS[KEY][0] + ' (alt)', artist=SONGS[KEY][1],
+                                    audio=ogg_identification_fixture(FULL), stage=stage)
+                with ZipFile(BytesIO(scene)) as archive:
+                    level = json.loads(archive.read('level.pw'))
+                    events = json.loads(archive.read(level['maps'][0] + '.pw_event'))
+                count = sum(len(track['events']) for track in events['eventsData'])
+                self.assertLess(count, 1000, modkit)
+
+    def test_every_strike_lean_and_duck_of_r4_stands_where_it_was(self):
+        # The clash, the duels, the squeezes, the chain: the body's part of the chart is r4's, move for move.
+        guards = lambda chart: sorted((round(h[0], 4), round(h[2], 3)) for h in chart.hits if h[1] == 's')
+        self.assertEqual(guards(self.alt), guards(self.r4))
+        obstacles = lambda chart: sorted((round(t, 4), json.dumps(r['obstacles'], sort_keys=True))
+                                         for t, r in chart.rows.items() if r['obstacles'])
+        self.assertEqual(obstacles(self.alt), obstacles(self.r4))
+        # Strikes within three of r4 (here: the same), and strikes, leans and squats a minute not fewer.
+        def body(chart):
+            rows = [r for r in chart.rows.values() if r['obstacles']]
+            return sum(h[1] == 's' for h in chart.hits) + len(rows)
+        self.assertLessEqual(abs(sum(h[1] == 's' for h in self.alt.hits) - sum(h[1] == 's' for h in self.r4.hits)), 3)
+        self.assertGreaterEqual(body(self.alt), body(self.r4))
+
+    def test_the_corridor_and_the_quiet_bars_are_untouched(self):
+        # Bars 1-16 (the laser corridor, confirmed in play) are r4's to the droid; the gates' events in the first 20 s
+        # are byte for byte r4's; the quiet bars (8 dB or more under the loudest: 1-8, 62-72, 83, 92) hold no more
+        # enemies than in r4; and the world fires the same events as r4's.
+        bar_of = lambda chart, seconds: int(chart.beat_at(seconds + 1e-3) // 4) + 1
+        early = lambda chart: sorted((round(h[0], 4), h[1:]) for h in chart.hits if bar_of(chart, h[0]) <= 16)
+        self.assertEqual(early(self.alt), early(self.r4))
+        gates = lambda world: sorted((round(t, 4), name) for t, name in world.events if t < 20.0 and 'Gate' in name)
+        self.assertEqual(gates(self.world), gates(self.r4_world))
+        self.assertTrue(gates(self.world))
+        self.assertEqual(sorted((round(t, 4), n) for t, n in self.world.events),
+                         sorted((round(t, 4), n) for t, n in self.r4_world.events))
+        quiet = set(range(1, 9)) | set(range(62, 73)) | {83, 92}
+        count = lambda chart: sum(bar_of(chart, h[0]) in quiet for h in chart.hits)
+        self.assertLessEqual(count(self.alt), count(self.r4))
+
+    def test_the_deflect_volley_is_one_cell_repeated_on_the_drums(self):
+        # t+1 n-1^ n+2^ n-2^ a beat apart (the Tough runs in; the crane lets it down in 97), on the structures of the sea
+        # city and the lava works, five times; each its own run of single shots, so that it reads as a volley.
+        from gunkata.levels.fates_chart import VOLLEY
+        singles = {}
+        for h in self.alt.hits:
+            if h[1] != 's':
+                singles.setdefault(round(self.alt.beat_at(h[0]), 2), []).append(h)
+        for bar, beat in ((50, 1), (57, 3), (82, 1), (89, 1), (97, 1)):
+            for k, (kind, col, row, _) in enumerate(VOLLEY):
+                at = round(self.alt.bar(bar, beat + k), 2)
+                cue = singles.get(at, [])
+                self.assertEqual(len(cue), 1, (bar, beat, k))
+                h = cue[0]
+                self.assertEqual((h[1], round(h[2]), h[3]), (kind, col, row if (bar, k) != (97, 0) else 0), (bar, beat, k))
+        # Every raised droid of the alternative stands on the architecture of its place, as in r4.
+        pads = [m for m in self.world.static if m['name'] in ('FatesReactorPad', 'FatesSeaPad', 'FatesLavaPad')]
+        self.assertEqual(pads, [])
+
+    def test_the_leans_carry_fewer_droids_on_the_body_side_and_the_mix_moves_away_from_the_hotel(self):
+        from tools import chart_patterns as cp
+        import os
+        from unittest import mock
+
+        def figures():
+            events, info, grid = cp.load(track=KEY)
+            found = cp.figures(cp.actions(events, grid), events)
+            return {family: sum(f['family'] == family for f in found) for family in ('zigzag', 'lean-shot')}
+        os.environ.pop('GUNKATA_FATES_CHART', None)
+        before = figures()
+        with mock.patch.dict(os.environ, {'GUNKATA_FATES_CHART': 'r4alt'}):
+            after = figures()
+        self.assertGreaterEqual(after['zigzag'], 5)
+        self.assertLessEqual(after['lean-shot'], before['lean-shot'] // 2)
+
+
 if __name__ == '__main__':
     unittest.main()

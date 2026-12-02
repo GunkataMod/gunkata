@@ -8,6 +8,8 @@ shooting between; every drop lands on a guard for each hand. Enemies arrive thro
 unfold, droids are lifted up the sea city's lift tubes, and the lava works' crane lets them down from overhead.
 The helpers below record where and when, and the stage reads them.
 """
+import os
+
 from ..chartkit import Chart
 
 BPM, OFFSET = 147, 0.052
@@ -39,12 +41,23 @@ BARS = {'gates': 1, 'kick': 9, 'shaft': 17, 'tune': 25, 'drop': 29, 'grind': 41,
 
 
 # Which chart the level plays: 'r4' (round 4, the half-time clash: docs/patterns.md, "What the tens do") or 'r3' (the
-# round-3 chart the owner played on 2026-12-01). One line reverts the rechart.
+# round-3 chart the owner played on 2026-12-01). One line reverts the rechart. 'r4alt' is an alternative to r4 that
+# adds the level a motif of its own (fates_chart_r4alt); it is built as a separate level by setting the environment
+# variable GUNKATA_FATES_CHART=r4alt, and the default build does not change.
 CHART = 'r4'
+CHARTS = ('r3', 'r4', 'r4alt')
+
+
+def chart_choice():
+    """The chart a build plays: GUNKATA_FATES_CHART if it is set, else CHART."""
+    which = os.environ.get('GUNKATA_FATES_CHART') or CHART
+    if which not in CHARTS:
+        raise ValueError(f'GUNKATA_FATES_CHART={which!r}: choose one of {", ".join(CHARTS)}')
+    return which
 
 
 def fates_chart(duration):
-    return {'r3': fates_chart_r3, 'r4': fates_chart_r4}[CHART](duration)
+    return {'r3': fates_chart_r3, 'r4': fates_chart_r4, 'r4alt': fates_chart_r4alt}[chart_choice()](duration)
 
 
 def _finish(c):
@@ -115,6 +128,9 @@ def _begin(duration):
             placed.append((x, x + sideways, y, z))
         grid_foe(beat, col, row, kind, dist, seq, **more)
     c.foe = foe
+    # (r4alt: where a droid of round 4 is left out, its turn in the cycle of offsets is kept, so that every droid after
+    # it stands where it stands in round 4.)
+    c.skip_offsets = lambda n=1: count.__setitem__(0, count[0] + n)
 
     def roll(bar, beat, col, kind='c'):
         """A destroyer that rolls in along the catwalk and unfolds on its spot: shot on `bar`, `beat`."""
@@ -394,6 +410,170 @@ def fates_chart_r4(duration):
     # (115 b3 is an outer pillar alone, not the squeeze: a squeeze there hides the guards of 116 b1 as they run in.)
     c.section('The helmet', c.bar(117))
     P(117, 'cN0 . . . . . . .')                        # the last destroyer, close; then the helmet comes down
+    return _finish(c)
+
+
+# r4alt's motif: the deflect volley. Four droids fire in turn, one a beat: a Tough running in on the right, then three
+# up on the structures, left, right further out, left further out: a sword swings across to meet each bolt, a gun
+# swings with it. (kind, column, row, metres further down the lane)
+VOLLEY = (('t', 1, 0, .75), ('n', -1, 1, -.75), ('n', 2, 1, .75), ('n', -2, 1, -1.25))
+
+
+def fates_chart_r4alt(duration):
+    """An alternative to round 4 (GUNKATA_FATES_CHART=r4alt): the same level, every clash, duel and dodge of r4 kept,
+    with a motif of its own added, the deflect volley.
+
+    Measured against the other levels (tools/chart_patterns.py --compare), r4 was 92 % alike in its figures to the
+    hotel (genesis): both carried a target on most leans and handed strikes to shots. The alternative changes only
+    shooting: (1) the deflect volley, four droids firing in turn, one a beat on the drums, a Tough running in on the
+    right, then three up on the structures, left, right further out, left further out: an exactly repeated cell,
+    `t+1 n-1^ n+2^ n-2^`, on the terraces of the sea city (50, 57-58, 82) and the walkways, balconies and a stair
+    tower of the lava works (89, 97, where the crane's Tough opens it); (2) where r4 had a lean carry a droid on the
+    side the body goes to (a beat or less from it), the droid is left out, moved two beats before the lean, or moved
+    across the body two beats after it, as the clash answers. Every strike, lean and duck of r4 stands where it was,
+    and so do bars 1-16 (the laser corridor). Measured on 1 December 2026: 81 % alike to the hotel (r4: 92 %), and
+    less alike than r4 to each of the other levels; not played in a headset.
+    """
+    c, P, roll, lift, drop = _begin(duration)
+
+    def near(bar, beat, side, kind='n'):
+        c.foe(c.bar(bar, beat), side, 0, kind, 'N', 'bs', dz=1.5)
+
+    def volley(bar, beat=1):
+        """The deflect volley: t+1 n-1^ n+2^ n-2^, a beat apart from `bar`, `beat` (the Tough runs in)."""
+        for k, (kind, col, row, dz) in enumerate(VOLLEY):
+            c.foe(c.bar(bar, beat + k), col, row, kind, 'M', 'bs' if row else None, dz=dz)
+
+    # ---- 1. The laser gates, bars 1-8, and the first droids 9-16: as r4, token for token.
+    c.section('Laser gates', 0)
+    P(2, '|L |L . . |R |R . . _ . . . . . . .')
+    P(6, '|R |R . . |L |L . . - . . .')
+    c.section('First droids', c.bar(9))
+    P(9, 't-1:bs&n+1:bs . . . t+1:bs&n-1:bs . . .')
+    near(9, 3, -1)
+    near(10, 3, 1)
+    P(11, 'n-1:bs&n+1:bs . . . t0 . n-1:bs&n+1:bs .')
+    P(13, 't-1:bs&t+1:bs . . . n-1:bs&n+1:bs . . . n+1:bs . . . t-1:bs&n+1:bs . . .')
+    near(14, 3, 1)
+    P(15, '. . n-1:bs . . . n+1:bs .')                  # 14-16: r4's cell, three times (the polish locked it)
+
+    # ---- 2. The generator shaft, 17-20: as r4.
+    c.section('Generator shaft', c.bar(17))
+    P(17, 's- . s+ . s- . s+ . . s0 . n-1^ s-- . s++ .')
+    # 21-25: the choir. As r4, but the leans of 21 b4 and 24 b1 carry nobody (r4 put a droid on the side the body
+    # goes to there): 21's droid comes two beats before its lean, on the choir's note; 24 b4's stands with 24 b3's,
+    # two beats before the lean of 25 b1.
+    c.section('Choir', c.bar(21))
+    P(21, '. . . |L . n-1:bs |R . nN+1:bs . . . |C&|EL . n-1:bs&n-2^ .')
+    c.foe(c.bar(21, 2), 1, 0, 'n', 'M', 'bs', dz=1.0)
+    P(25, '|R')
+    near(25, 1, 1)
+    P(28, '. . - .')
+    # ---- The first drop, 29-32 (as r4).
+    c.section('First drop', c.bar(29))
+    P(29, 's-&s+ . . n+1^ s- n+1^ s+ n-1^ s- n-1^ . n+1^ s- n+2^ s+ .')
+    # 33-36 (as r4).
+    c.section('Destroyers', c.bar(33))
+    roll(33, 1, -1)
+    P(33, '. n-2^ |L&t+1:bs&t+2:bs n+2^ t-2:bs |R&n-1^ n-2^ n+1^')
+    roll(35, 1, 1)
+    P(35, '. n+1^ |L&t+2:bsE n+1:bs')
+    roll(36, 1, 0)
+    P(36, '. . |L&s++ .')
+    # 37-40: the clash (as r4).
+    c.section('Weave', c.bar(37))
+    P(37, 'n-2^ . |L&s++ . n-2^ . |C&|EL . n-2^ . |R&s-- . n+2^ . |C&|ER .')
+    # 41-44 (as r4, but 44 b3's droid, on the side the body goes to a beat after the lean, is 44 b4's across the
+    # body, on the snare, up where the pillar has passed).
+    c.section('Grind', c.bar(41))
+    P(41, 'n+2^ . |L&- . n-2^ . |R . n+1:bs . |L . . |R . n+2^')
+    near(42, 3, 1)
+    c.section('Build', c.bar(45))
+    P(45, '|R&s- . s+ . s- . s+ . s-- s0 s++ s--')
+
+    # ---- 3. The sea city 49-56: the clash mirrored (as r4); 50, after the first cut, the volley on the terraces,
+    # into the Tough the lift brings up on 51 b1.
+    c.section('Sea city', c.bar(49))
+    P(49, 't-1&t-2:bs . |R&s-- .')
+    c.skip_offsets(3)                                    # r4's n+1, t-1 and n-2^ of bar 50
+    volley(50)
+    lift(51, 1, 1, 't')
+    P(51, '. . |L&s++ . n+1^ n-2^ |C&|EL .')
+    # 53-55 (as r4, but 54 b3's lean carries only its Near droid across the body, not r4's Tough and droid on the
+    # side the body goes to).
+    P(53, 't+1&t+2 . |L . n-1 . |R . n+1^ .')
+    c.skip_offsets(2)
+    near(53, 3, -1)
+    near(54, 3, 1)
+    lift(55, 3, 1, 'c')
+    P(55, '. . |L . |R . |L .')
+    near(56, 3, -1)
+    # 57-61: the drift. As r4, but 57 b3 to 58 b2 is the volley on the terraces (r4: n+1 and n-1 two beats apart),
+    # and 58 b3's Tough gets a droid up on the terrace above it, so that the volley stands on its own.
+    c.section('Drift', c.bar(57))
+    c.skip_offsets(2)                                    # r4's n+1 on 57 b3 and n-1 on 58 b1
+    P(57, '|L . . . . . t-1 . |R . n-2^ . n+2^ . n+1^ . _ . . .')
+    volley(57, 3)
+    c.foe(c.bar(58, 3), -1, 1, 'n', 'M', 'bs', dz=1.0)
+    c.section('Hush', c.bar(62))
+    P(64, '. . |R .')
+    c.section('The monster', c.bar(65))
+    lift(65, 1, 0)
+    P(66, '. . n+1 .')
+    P(67, 't-2^ . n-1:bs .')
+    P(68, 'c0:bs . . .')
+    lift(69, 1, 1, 't')
+    P(70, '. . n-2 .')
+    P(71, '|R . n+1&n-2^ . n+1&n-1 . . .')        # (r4: 71 b1's pair on the side the body goes to; here on b3)
+    # 73-80: the climb (as r4); the choir's return carries nobody on its leans (as 21-25 here).
+    c.section('Climb', c.bar(73))
+    P(73, '|L . . . _ . . . |R . . . - . . .')
+    c.skip_offsets(1)                                    # r4's n-2^ on 77 b4
+    P(77, '. . . |R . n+1 |L . nN-1 . |C&|EL . |C&|ER . |L . .')
+    c.foe(c.bar(77, 2), -1, 0, 'n', 'M', dz=-.5)        # as 21 b2, mirrored
+    c.skip_offsets(2)                                    # r4's n+2^ on 79 b3 and n+1 on 80 b3
+    P(81, 's++ s0 s-- s++')
+    # 82, the tune alone after the roll: the volley on the terraces (r4: n-2^ and n+2^ on 1 and 3).
+    c.skip_offsets(2)
+    volley(82)
+
+    # ---- 4. The lava works (as r4).
+    c.section('Lava works', c.bar(85))
+    P(85, 's-&s+ . . s+ s- . s+ . s- . s+ . s-- . s++ .')
+    # 89 (r4: a wall of three on the downbeat and a droid up on a collector tower): the volley on the walkways and
+    # balconies, two beats after the duel's last cut; 90-92 as r4, but the Near heavy r4 put on the lean of 91 b1, on
+    # the side the body goes to, comes two beats after it, alone (r4: a Tough up there).
+    c.skip_offsets(2)                                    # r4's runners on 89 b1
+    volley(89)
+    P(90, 'n-2:bs&t-1:bs . |C&|ER |R |R . cN-1 . . . _ .')   # (r4: t-2^ on 90 b1, behind the volley's walkway)
+    c.skip_offsets(1)                                    # r4's t-2^ on 91 b3
+    c.section('Second hit', c.bar(93))
+    P(93, 's-&s+ . . . . . n+1^ . . s- . . . s+ . . . s-- . . . . . s++ . . . . s0 . n-2^ .', step=.5)
+    # 97: the crane's Tough on 1 opens the volley (in place of the runner), the rest up on the walkways and
+    # balconies, into 98 b1 (r4: n+1 and a pair of Toughs on 2 and 3).
+    drop(97, 1, 1, 't')
+    c.skip_offsets(3)
+    for k, (kind, col, row, dz) in enumerate(VOLLEY[1:]):
+        c.foe(c.bar(97, 2 + k), col, row, kind, 'M', 'bs', dz=dz)
+    P(98, 'n+2:bs . |R&s-- .')                          # (r4: n+2^, behind the volley's droid of 97 b3)
+    drop(99, 1, -1, 't')
+    P(99, '. . |C&|ER .')                                # (r4 had a droid on 99 b2 on the side the body goes to)
+    c.skip_offsets(1)
+    c.foe(c.bar(99, 2), 2, 1, 'n', 'M', dz=1.0)
+    P(100, 'n+1 . |L&s++ .')
+    # 101-104 (as r4, but 101 b2's and 104 b2's droids, a beat before a lean on its side, move to the beat before
+    # with their neighbours).
+    P(101, 'n+1&n+1^ . |EL&tN0:bs . n+2:bs . |L . |R - |L . nN-1&n-1:bs . |R .')
+    near(102, 3, -1)
+    P(105, 's+ . s- . s+ . s- . s++ s0 s-- s++')
+    c.foe(c.bar(105, 2), -2, 1, 'n', 'M', dz=-1.5)
+    c.foe(c.bar(105, 4), -2, 1, 'n', 'M', dz=2.5)
+    c.section('Last drop', c.bar(109))
+    P(109, 's-&s+ . . n+1^ s-- s0 s++ s-- s0 s++ s-- s0 s++ s-- s0 s++')
+    P(113, '. . t-1:rbs . n-1^&n+1^ . |L&s++ . t+1 . |EL . s-&s+ . m+:rideBeat .')
+    c.section('The helmet', c.bar(117))
+    P(117, 'cN0 . . . . . . .')
+    c.stair_footings = True          # fates_facility: 89 b3's droid, where no block stands on the right, on a stair tower
     return _finish(c)
 
 
