@@ -37,6 +37,11 @@ class Palette:
         self.sky = pick('(DoNotEdit)LiveMat_Flat_SkyBlue', GLOW)               # the high sky over the desert
         self.haze = pick('(DoNotEdit)LiveMat_Flat_SkyHaze', GLOW)              # its lower band, paler and warmer
         self.bark = BODY                       # takes the palette: brown under the trees
+        # See-through light from the pack (additive: added to what is behind, not fogged; kit 0.10, Quest only): the
+        # station's fireball and its ring of fire. None in the stock game, where the flat gold stands in.
+        self.blast = pick('(DoNotEdit)LiveMat_Additive_BlastGlow', None)
+        self.ring = pick('(DoNotEdit)LiveMat_Additive_RingFire', None)
+        self.core = pick('(DoNotEdit)LiveMat_Additive_CoreWhite', None)
         # Light.
         self.glow, self.hot = GLOW, INVERT      # the act's glow colour; fire and blasts
         self.amber = pick(FLAT_GOLD, GLOW)      # lamps, the suns, tracer of the rebels

@@ -75,8 +75,11 @@ class World:
         """Make sure this side has something inside nine metres between z and z + 8: if the dressing chosen for
         the bay had to give way to somebody, a low rock at the foot of the wall takes its place."""
         if not any(x * side > 0 and abs(x) < 9.6 and z <= at < z + 8 for x, at in self.dressed):
-            self.put(name, side * out, z + 4.0, yaw=37 * z, scale=.9)
-            self.dressed.append((side * out, z + 4.0))
+            for x, dz in ((out, 4.0), (out, 1.5), (out, 6.5), (out - 1.6, 4.0), (out - 1.6, .5), (out - 1.6, 7.5), (out + .6, 4.0)):
+                if self.free(side * x, z + dz, 1.2):    # not where somebody runs in or a foot comes down
+                    self.put(name, side * x, z + dz, yaw=37 * z, scale=.9)
+                    self.dressed.append((side * x, z + dz))
+                    return
 
     def stage(self, root, signal, at, x, z, wake=3.0, yaw=0.0, until=None, y=0.0):
         """An animated prop: its model, where it is placed, when it wakes, and the event that starts it."""
@@ -86,6 +89,11 @@ class World:
             self.events.append((round(at, 4), signal))
 
     def art(self):
+        # Every wait inside a tween script becomes an event of its own on a node of its own (halo_cues): a step after
+        # a wait does not land on its moment in the headset, least of all after a restart. Call art() before reading
+        # `events`: it adds theirs.
+        from .halo_cues import cue_chains
+        cue_chains(self)
         cells = {}
         for member in self.static:
             cells.setdefault(floor(float(member['point'].split(',')[2]) / 16), []).append(member)
@@ -371,10 +379,13 @@ def _float_pad(node, p):
 
 
 def pads(world, where):
-    """Something under every raised enemy, and under those who stand off the bridge."""
+    """Something under every raised enemy, and under those who stand off the bridge, that footings() did not carry."""
     seen = set()
+    carried = getattr(world, 'footings', ())
     for x, y, z in [*world.chart.raised, *world.chart.pads]:
         key = (round(x, 1), round(y, 1), round(z, 1))
+        if any(abs(x - a) < .05 and abs(y - b) < .05 and abs(z - c) < .05 for a, b, c, _ in carried):
+            continue
         if key in seen:
             continue
         seen.add(key)
@@ -471,7 +482,7 @@ def landing(world, where, tanks=(), turrets=()):
             x = side * (8.6 + (pick % 3) * .4)
             if approach:
                 if index % 2 == (side > 0):
-                    world.side(spire, side, 9.0, z + 4, turn=55)
+                    world.dress(spire, side * 9.0, z + 4, 55 if side < 0 else 125, radius=2.6)
                 else:
                     world.dress(emitter if index % 4 < 2 else rocks[1], side * 8.4, z + 4, 0 if side < 0 else 180)
             elif pick == 0:
@@ -482,7 +493,7 @@ def landing(world, where, tanks=(), turrets=()):
                 world.dress(cases[1], x, z + 3, 20 * index)
                 world.dress(cases[0], x - side * 1.5, z + 4.6, 70 + 15 * index, radius=1.2)
             elif pick == 3:
-                world.dress(bike, x, z + 4, 180 + side * 25)
+                world.dress(bike, x, z + 4, 180 + side * 25, radius=2.4)
             elif pick == 4:
                 world.dress(rocks[index % 3], x + side * .5, z + 4, 55 * index)
             elif pick == 5:
@@ -493,7 +504,7 @@ def landing(world, where, tanks=(), turrets=()):
             # The strips beside the lane: nothing over a metre.
             low = (index + (side > 0) * 3) % 5
             if low == 0:
-                world.dress(cases[0], side * 4.6, z + 1, 90 + 20 * index, radius=1.3)
+                world.dress(cases[0], side * 6.2, z + 1, 90 + 20 * index, radius=1.3)
             elif low == 2:
                 world.dress(shrub, side * 4.9, z + 6, 45 * index, radius=1.0)
             elif low == 3:
@@ -504,10 +515,15 @@ def landing(world, where, tanks=(), turrets=()):
 
 
 # ---------------------------------------------------------------- 3. the gate and the vault
-def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0):
+def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0, shut=10.0):
     """A gate of the builders set in a wall: a trapezoid opening `half` wide at the floor, closed by two leaves that
     part along a slanted seam and a wedge above them that lifts. Lines of light run down the frame and the seam.
-    Animated: `signal` opens it over `opens` seconds. Nothing is higher than GATE_TOP."""
+    Animated: `signal` opens it over `opens` seconds. Nothing is higher than GATE_TOP.
+
+    `shut` seconds after it has opened it closes again in an instant, so a level played again does not start with it
+    open (docs/worlds.md, "Set pieces must survive a replay"). That must be once the player is through and out of
+    sight of it: the gates part 2.4 to 9 s before the player is at them, and a gate staged with World.stage's default
+    `until` (its cue + 8 s) is awake until at least its cue + 13 s. Pass None to leave it open."""
     root = Node(name)
     steel, white, line, pale = root.shape(p.steel), root.shape(p.white), root.shape(p.blue), root.shape(p.pale)
     top_half, top = half - VAULT_LEAN, VAULT_TOP
@@ -708,7 +724,7 @@ def shaft(world, where):
         world.put(emitter, 0, z)
         if abs(z - island) > 11:
             side = -1 if index % 2 == 0 else 1
-            world.dress(deck, side * (8.6 + (index % 3) * .5), z + 2.0, 90 * (index % 2), y=(-3.5, 2.5, -1.5, 5.0)[index % 4], radius=3.0)
+            world.dress(deck, side * (10.4 + (index % 3) * .5), z + 2.0, 90 * (index % 2), y=(-3.5, 1.5, -1.5, 2.5)[index % 4], radius=3.0)   # clear of the escorts' band
         index += 1
         z += 8.0
     world.put(world.model('RingIsland', _island), -4.6, island)
@@ -841,6 +857,18 @@ def control(world, where, radius=12.5):
 
 
 # ---------------------------------------------------------------- 6. the snow canyon
+def _ruin(node, p, snow=True):
+    """A broken stump of one of the builders' pylons, chest high, sheared at a slant (face on +x): something to stand
+    by and step out from beside the lane, and a reminder of the bridges that fell here."""
+    steel, white, line = node.shape(p.steel), node.shape(p.white), node.shape(p.blue)
+    steel.box((0, .85, 0), (1.3, 1.7, 1.6), taper=(.8, .85), top_shift=(-.1, .15))
+    steel.box((-.1, 1.85, .1), (1.0, .5, 1.3), taper=(.4, .6), top_shift=(-.2, .25))
+    white.box((0, .2, 0), (1.5, .4, 1.8))
+    line.box((.66, 1.0, 0), (.04, 1.1, .08))
+    if snow:
+        white.box((-.05, 2.12, .2), (.7, .12, .8))
+
+
 def canyon(world, where, open_right=(0.0, 0.0), stomp=(0.0, 0.0)):
     """`open_right` is the stretch (z from, z to) where the right wall stands back for the walker to walk beside
     the lane; `stomp` the stretch where it stands astride the lane, and both walls give it room."""
@@ -853,6 +881,7 @@ def canyon(world, where, open_right=(0.0, 0.0), stomp=(0.0, 0.0)):
     cases = [world.model(f'RingSupplyCase{v}', C.supply_case, v) for v in range(2)]
     pine, spire, emitter = world.model('RingPine8', R.pine, 8.0), world.model('RingSpire', R.spire), world.model('RingBeamEmitter', R.beam_emitter)
     comm, shield, pod = world.model('RingCommSpire', C.comm_spire), world.model('RingEnergyShield', C.energy_shield), world.model('RingSupplyPod', U.supply_pod)
+    ruin = world.model('RingRuin', _ruin)
     z = start + 8.0
     while z - 8 < end:
         world.put(wide if open_right[0] - 8 < z < open_right[1] + 8 else narrow, 0, z)
@@ -871,9 +900,14 @@ def canyon(world, where, open_right=(0.0, 0.0), stomp=(0.0, 0.0)):
             if stomped and not opened:
                 world.dress(drifts[index % 2], side * 13.4, z + 4, 90 + 20 * index, radius=1.2)
                 world.dress(drifts[(index + 1) % 2], side * 5.4, z + 2.5, 85 + 10 * index, radius=1.2, scale=.6)   # low, between its feet and the lane
-                world.dress(cases[0], side * 4.9, z + 6.5, 90 + 25 * index, radius=1.3)
-                if not world.dress(rocks[0], side * 5.0, z + 2.5, 40 * index, radius=.9, scale=.7):
-                    world.put(rocks[0], side * 7.4, z + 2.5, yaw=40 * index, scale=.7)
+                world.dress(cases[0], side * 6.2, z + 6.5, 90 + 25 * index, radius=1.3)
+                if not world.dress(rocks[0], side * 6.0, z + 2.5, 40 * index, radius=.9, scale=.7):
+                    if not world.dress(rocks[0], side * 7.4, z + 2.5, 40 * index, radius=1.2, scale=.7):
+                        world.dress(rocks[0], side * 8.6, z + 1.0, 40 * index, radius=1.0, scale=.7)
+                for u, dz in ((6.4, 0.0), (6.4, 5.0), (6.4, 3.6), (7.4, 6.4), (5.8, 7.4), (6.0, 1.2), (7.2, 2.2)):
+                    if world.dress(ruin, side * u, z + dz, 0 if side < 0 else 180, radius=1.1):
+                        break
+                world.lined(side, z, rocks[1])
                 continue
             pick = (index * 5 + (side > 0) * 3) % 8
             x = side * (8.8 + (pick % 3) * .4)
@@ -904,9 +938,416 @@ def canyon(world, where, open_right=(0.0, 0.0), stomp=(0.0, 0.0)):
             if low == 0:
                 world.dress(drifts[index % 2], side * 5.0, z + 1, 90, radius=1.3, scale=.6)
             elif low == 1 and escape:
-                world.dress(cases[0], side * 4.7, z + 6, 30 * index, radius=1.2)
+                world.dress(cases[0], side * 6.2, z + 6, 30 * index, radius=1.2)
             elif low == 2:
-                world.dress(cases[0], side * 4.8, z + 6.5, 90 + 25 * index, radius=1.3)
+                world.dress(cases[0], side * 6.2, z + 6.5, 90 + 25 * index, radius=1.3)
+            elif not opened:
+                world.dress(ruin, side * 6.4, z + 3.0, 0 if side < 0 else 180, radius=1.4)
             world.lined(side, z, rocks[1])
         index += 1
         z += 8.0
+
+
+# ---------------------------------------------------------------- footings: the builders' bridges, ledges and towers
+# Every raised Covenant stands on the ring's own architecture (docs/layout.md, "Raised enemies stand on
+# architecture"): a bridge of the builders across the canyon or the corridor (in the shaft and the hall a bridge of hard
+# light between two emitters), a ledge on the canyon wall or the shaft wall with a buttress under it, a balcony of the
+# hall, or the roof of one of the builders' towers. The structure is built where the chart puts the figure: footings()
+# reads chart.raised and chart.pads, so a chart edit moves its architecture with it. A pad (pads()) is left only where
+# nothing can be built: over the lane where a carrier hovers.
+SPAN_INNER = 3.8         # a figure nearer the middle than this stands on a bridge across the route
+FIN_OUT = (1.1, 2.1)     # a builders' fin rises behind a figure on a ledge, this far further out: the wall it stands against
+PYLON = 1.8              # width (x) of the pylon that carries a bridge where there is no wall to rest it on
+
+
+def _fin(steel, white, line, side, x, y, z0, z1, tall=3.2):
+    """A fin of the builders standing on a deck behind a figure (x is its lane face): tapered, a seam of light up
+    its lane face, a pale cap. Nothing of it is between the lane and the figure."""
+    wide = FIN_OUT[1] - FIN_OUT[0]
+    centre = x + side * wide / 2
+    steel.box((centre, y + tall / 2, (z0 + z1) / 2), (wide, tall, z1 - z0), taper=(.45, .7), top_shift=(side * .25, 0))
+    white.box((centre - side * .05, y + .2, (z0 + z1) / 2), (wide + .12, .4, z1 - z0 + .12))
+    line.box((x + side * .04, y + tall * .5, (z0 + z1) / 2), (.04, tall * .7, .08))
+
+
+def _tower(steel, white, line, pale, x, y, zc, tall=3.0):
+    """A tower of the builders on a bridge deck, beside the middle of the route (x its centre)."""
+    steel.box((x, y + tall / 2, zc), (1.1, tall, 1.0), taper=(.5, .7))
+    white.box((x, y + .15, zc), (1.3, .3, 1.2))
+    pale.box((x, y + tall + .06, zc), (.3, .12, .3))
+    line.box((x - (.5 if x > 0 else -.5) * .8, y + tall * .45, zc), (.04, tall * .6, .08))
+
+
+def _pylon(steel, white, line, x0, x1, top, z0, z1):
+    """A pylon of the builders from the ground to a deck's underside: tapered, white footing, a seam on its lane face."""
+    side = 1 if x0 > 0 else -1
+    inner = min(abs(x0), abs(x1)) * side
+    steel.box(((x0 + x1) / 2, top / 2, (z0 + z1) / 2), (abs(x1 - x0), top, z1 - z0), taper=(.8, .85), top_shift=(side * .1, 0))
+    white.box(((x0 + x1) / 2, .3, (z0 + z1) / 2), (abs(x1 - x0) + .2, .6, z1 - z0 + .2))
+    line.box((inner + side * .12, top * .5, (z0 + z1) / 2), (.04, top * .7, .1))
+
+
+def _span(node, p, x0, x1, y, z0, z1, style, pylons=(), towers=(), anchor=None, posts=()):
+    """A bridge across the route at height y (its top; the figures' feet), from x0 to x1, its near edge at z0 and its
+    back at z1 (the figures' feet are at z = 0). `pylons` are the ends with no wall to rest on: (x0 of the pylon, x1);
+    `towers` the x of towers on the deck. Stone: the builders' silver plate with a seam of light along its near face,
+    the keel only outside the lane, so the underside over the lane is at y - 0.3. Light: a deck of hard light, dark and
+    glassy with bright edges, between two emitters, like the bridge of light itself."""
+    steel, white, line, pale = node.shape(p.steel), node.shape(p.white), node.shape(p.blue), node.shape(p.pale)
+    mid, wide, zc, deep = (x0 + x1) / 2, x1 - x0, (z0 + z1) / 2, z1 - z0
+    if style == 'light':
+        node.shape(p.navy).box((mid, y - .07, zc), (wide, .14, deep))
+        for z in (z0 + .06, z1 - .06):
+            node.shape(p.glow).box((mid, y - .03, z), (wide, .12, .12))
+        line.box((mid, y - .002, zc), (wide - .6, .02, .08))
+        for x, s in ((x0, 1), (x1, -1)):
+            if anchor is None or abs(x - anchor) < .01:                      # the emitter it is projected from
+                steel.box((x + s * .5, y - .3, zc), (1.0, 1.4, deep + .6), taper=(.7, .8))
+                pale.box((x + s * 1.02, y - .1, zc), (.04, .2, deep))
+            else:                                                            # its open end: a bright edge
+                node.shape(p.glow).box((x, y - .03, zc), (.12, .12, deep))
+    else:
+        steel.box((mid, y - .15, zc), (wide, .3, deep))
+        white.box((mid, y - .002, zc + .15), (wide - .8, .02, deep - .9))
+        line.box((mid, y - .17, z0 - .006), (wide - .6, .06, .02))
+        pale.box((mid, y - .005, z0 + .2), (wide - .6, .02, .05))
+        for a, b in ((x0, min(x1, -2.8)), (max(x0, 2.8), x1)):               # the keel, outside the lane only
+            if b - a > .6:
+                steel.box(((a + b) / 2, y - .6, zc + .25), (b - a, .6, deep * .5))
+                line.box(((a + b) / 2, y - .62, z0 + deep * .25 + .25 - .01), (b - a - .4, .04, .02))
+        if anchor is not None:                                               # the open end: a bright edge, and its brace
+            lip = x0 if abs(x1 - anchor) < .01 else x1
+            pale.box((lip, y - .15, zc), (.05, .2, deep - .2))
+            root, s = anchor, (1 if anchor > 0 else -1)
+            steel.profile([(root, y - .3), (root - s * min(4.0, abs(root - lip) * .6), y - .3), (root, max(.5, y - 3.2))],
+                          zc + .1, zc + .4, axis='z')
+    for a, b in pylons:
+        _pylon(steel, white, line, a, b, y - .3, z0 - .3, z1 + .3)
+    for x in towers:
+        _tower(steel, white, line, pale, x, y, zc + .2)
+    for x, z in posts:                       # an emitter post of the builders beside a figure, on the wall side of it
+        steel.box((x, y + .9, z), (1.0, 1.8, 1.0), taper=(.55, .55))
+        white.box((x, y + .12, z), (1.15, .24, 1.15))
+        line.box((x, y + 1.0, z - .38), (.06, 1.1, .04))
+        pale.box((x, y + 1.86, z), (.22, .12, .22))
+
+
+def _shelf(node, p, side, x_in, x_out, y, z0, z1, under='buttress', fin=True, style='stone'):
+    """A ledge on the `side` of the route (x_in its lip, x_out where it meets the wall or the end of its tower), top at
+    y, near edge z0, back z1. `under`: 'buttress' (a sloped brace back to the wall, its foot high enough for a runner
+    to pass under it near the lane), 'tower' (the ledge is the roof of a tower of the builders standing on the ground,
+    with a doorway in its lane face), or None (cantilevered from the wall). `fin`: a fin rises behind the figure."""
+    steel, white, line, pale = node.shape(p.steel), node.shape(p.white), node.shape(p.blue), node.shape(p.pale)
+    a, b = side * x_in, side * x_out
+    zc, deep = (z0 + z1) / 2, z1 - z0
+    deck = node.shape(p.navy) if style == 'light' else steel
+    deck.box(((a + b) / 2, y - .15, zc), (abs(b - a), .3, deep))
+    line.box((a - side * .006, y - .15, zc), (.02, .06, deep - .3))
+    pale.box((a + side * .2, y - .005, zc), (.05, .02, deep - .3))
+    if style != 'light':
+        white.box(((a + b) / 2 + side * .3, y - .002, zc), (abs(b - a) - .8, .02, deep - .6))
+    if under == 'buttress':
+        foot = max(0.0, y - 3.4)
+        steel.profile([(b, y - .3), (a + side * .7, y - .3), (b, foot)], -.25 + zc + .3, .25 + zc + .3, axis='z')
+        line.profile([(b - side * .3, y - .55), (a + side * 1.6, y - .45), (b - side * .3, foot + .9)], zc + .54, zc + .58, axis='z')
+    elif under and under[0] == 'tower':
+        inset, top = .15, y - .3
+        a2 = a + side * under[1]                                         # the tower's lane face; the ledge may overhang it
+        steel.box(((a2 + b) / 2, top / 2, zc), (abs(b - a2) - inset, top, deep - inset), taper=(.92, .92))
+        white.box(((a2 + b) / 2, .3, zc), (abs(b - a2) + .1, .6, deep + .1))
+        door = min(2.4, top - .6)
+        node.shape(p.black).box((a2 + side * (inset / 2 - .03), door / 2, zc), (.06, door, 1.1), taper=(1, .25))
+        line.box((a2 + side * (inset / 2 - .05), door + .25, zc), (.04, .06, .7))
+        for y0 in range(4, int(top) - 1, 4):                             # a band of light at every storey
+            line.box((a2 + side * (inset / 2 - .05), y0 - .5, zc), (.04, .06, deep - .5))
+    if fin:
+        _fin(steel, white, line, side, a + side * FIN_OUT[0], y, z0 + .3, z1 - .1)
+
+
+def _free_box(world, x0, x1, z0, z1, step=.7, radius=.9):
+    """Nobody stands, runs in or walks within this rectangle of ground."""
+    x, ok = min(x0, x1), True
+    while ok and x <= max(x0, x1) + 1e-6:
+        z = z0
+        while ok and z <= z1 + 1e-6:
+            ok = world.free(x, z, radius)
+            z += step
+        x += step
+    return ok
+
+
+def _place_of(where, z):
+    for name in ('vault', 'hall', 'control'):
+        a, b = where[name]
+        if a <= z < b:
+            return name
+    if where['ledge'] <= z < where['far_door']:
+        return 'shaft'
+    if where['landing'][0] <= z < where['landing'][1]:
+        return 'landing'
+    if z >= where['canyon'][0]:
+        return 'canyon'
+    return 'beach'
+
+
+def _sights(chart):
+    """(eye z, (x, y, z)) for every enemy the player has to see: where the eye is as it appears and half a second
+    later, and where it stands (the head, chest and knees are tested above its feet)."""
+    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+    found = []
+    for seconds, row in chart.rows.items():
+        for target in row['targets']:
+            if target['enemyType'] in ('Shield', 'FlyingBomb', 'Mounted Enemy'):
+                continue
+            col, level = (int(v) for v in target['placement'].split(','))
+            off = [float(v) for v in target['enemyOffset'].split(',')]
+            spot = (col * 3 + off[0], level * 4 + off[1], seconds * SPEED + reach[target['distance']] + off[2])
+            found += [(seconds * SPEED, spot), (seconds * SPEED + 1.5, spot)]
+    return found
+
+
+def _blocks(sights, box, skip=()):
+    """How many sight lines (eye at 1.6 m on the lane's middle, to a figure's knees, chest and head) pass through
+    `box` ((x0, x1), (y0, y1), (z0, z1)), leaving out the figures in `skip`."""
+    (x0, x1), (y0, y1), (z0, z1) = box
+    x0, x1, y0, y1, z0, z1 = x0 - .1, x1 + .1, y0 - .1, y1 + .1, z0 - .1, z1 + .1      # a margin: the checks see more
+    count = 0
+    for eye, (x, y, z) in sights:
+        if not eye < z0 < z or any(abs(x - a) < .05 and abs(z - c) < .05 for a, _, c in skip):
+            continue
+        for h, lean in ((.1, 0.0), (.6, 0.0), (1.2, 0.0), (1.7, 0.0), (1.2, -.3), (1.2, .3)):
+            lo, hi = 0.0, 1.0
+            for a, b, e, t in ((lean, x, x0, x1), (1.5, y + h, y0, y1), (eye, z, z0, z1)):
+                d = b - a
+                if abs(d) < 1e-9:
+                    if not e <= a <= t:
+                        lo, hi = 1.0, 0.0
+                    continue
+                u, v = sorted(((e - a) / d, (t - a) / d))
+                lo, hi = max(lo, u), min(hi, v)
+            count += lo < hi
+    return count
+
+
+def _gatehouse(node, p, side):
+    """A gatehouse of the builders beside the route (centred on x = 0 of the model), with a doorway right through it
+    across the route: whoever runs in from this side starts in its passage, out of sight, and comes out of the door.
+    Sloped walls, a white plinth, a seam of light over the door; 2.4 m across (x), 2.8 m along the route, 3.4 m tall."""
+    steel, white, line, pale, dark = node.shape(p.steel), node.shape(p.white), node.shape(p.blue), node.shape(p.pale), node.shape(p.black)
+    for z0, z1 in ((-1.4, -.65), (.65, 1.4)):                                # the two halves either side of the passage
+        steel.box((0, 1.6, (z0 + z1) / 2), (2.4, 3.2, z1 - z0), taper=(.8, .85))
+        white.box((0, .2, (z0 + z1) / 2), (2.6, .4, z1 - z0 + .1))
+    steel.box((0, 3.0, 0), (2.2, .8, 2.8), taper=(.7, .8))                     # the lintel and roof over the passage
+    pale.box((0, 3.45, 0), (.5, .1, .5))
+    for face in (-1, 1):                                                       # a seam of light over each mouth
+        line.box((face * 1.21, 2.5, 0), (.04, .06, 1.2))
+    for z in (-.67, .67):                                                      # the passage's walls in shadow
+        dark.box((0, 1.2, z), (2.3, 2.4, .02))
+    dark.box((0, 2.59, 0), (2.3, .02, 1.3))
+    line.box((-side * 1.0, 1.7, -1.42), (.06, 2.2, .04))
+
+
+def gatehouses(world, where, walls):
+    """A gatehouse wherever somebody runs in from the side in the landing zone or the canyon and the ground is free:
+    the runner comes out of its door (docs/layout.md, "How enemies enter": A, run out from behind cover)."""
+    chart, p = world.chart, world.p
+    sights = _sights(chart)
+    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+    placed = []
+    for seconds, row in sorted(chart.rows.items()):
+        for target in row['targets']:
+            col, level = (int(v) for v in target['placement'].split(','))
+            if target['enemyType'] in ('Shield', 'FlyingBomb', 'Mounted Enemy') or level or not col or \
+                    target['enemySequence'].startswith(('BeatSpawn', '__RobotLand')):
+                continue
+            off = [float(v) for v in target['enemyOffset'].split(',')]
+            side = 1 if col > 0 else -1
+            x, z = col * 3 + off[0] + side * 5.0, seconds * SPEED + reach[target['distance']] + off[2]
+            if _place_of(where, z) not in ('landing', 'canyon') or any(abs(z - c) < 4.0 and a * side > 0 for a, c in placed):
+                continue
+            wall = walls(side, z)
+            if wall is not None and abs(x) + 1.2 > wall + .6:
+                x = side * (wall - .6)                                         # set into the foot of the wall
+            mine = {(round(x - side * d, 2), round(z, 2)) for d in (0.0, 2.0, 3.5, 5.0)}
+            others = [s for s in world.spots if (round(s[0], 2), round(s[1], 2)) not in mine]
+            spots, world.spots = world.spots, others
+            free = _free_box(world, x - 1.2, x + 1.2, z - 1.4, z + 1.4, step=.6, radius=.7)
+            world.spots = spots
+            if not free or _blocks(sights, ((x - 1.2, x + 1.2), (0.0, 3.4), (z - 1.4, z + 1.4)), [(col * 3 + off[0], 0, z)]):
+                continue
+            name = world.model(f'RingGatehouse{"L" if side < 0 else "R"}', _gatehouse, side)
+            world.put(name, x, z)
+            placed.append((x, z))
+            world.spots += [(x + dx, z + dz) for dx in (-1.0, 0.0, 1.0) for dz in (-1.2, 1.2)]
+    return placed
+
+
+def footings(world, where, walls, keep_clear=()):
+    """Build what every raised enemy stands on (see the head of this section). `walls(side, z)` is the x of the wall
+    on that side at z in the landing zone and the canyon, or None where it stands back; `keep_clear` are (z0, z1)
+    stretches where nothing may cross the route (a carrier hovers there). Records each figure it carries in
+    world.footings as (x, y, z, model); call it before the places are dressed, so the dressing keeps clear of it."""
+    chart, p = world.chart, world.p
+    figures = sorted({(round(x, 2), round(y, 2), round(z, 2)) for x, y, z in [*chart.raised, *chart.pads]}, key=lambda f: f[2])
+    world.footings = []
+    sights = _sights(chart)
+    # The raised stand on nothing at ground level: their own spots do not keep a tower off the ground under them.
+    aloft = [(x, z) for x, _, z in figures]
+    ground = [(a, b) for a, b in world.spots if not any(abs(a - x) < .06 and abs(b - z) < .06 for x, z in aloft)]
+    everyone, world.spots = world.spots, ground
+    taken = []                                                           # (z0, z1) of ground a structure stands on
+    # Bridges: the figures nearer the middle, grouped by height and depth.
+    groups = []
+    for x, y, z in figures:
+        place = _place_of(where, z)
+        if place in ('beach', 'control') or (abs(x) >= SPAN_INNER and place != 'vault'):
+            continue
+        if place in ('landing', 'canyon') and any(a <= z <= b for a, b in keep_clear):
+            continue
+        for group in groups:
+            if group['place'] == place and abs(group['y'] - y) < .3 and z - group['z'][0] < 2.0 and z - group['z'][-1] < 1.3:
+                group['z'].append(z)
+                group['x'].append(x)
+                break
+        else:
+            groups.append({'place': place, 'y': y, 'z': [z], 'x': [x]})
+    decks = []                                                           # (place, y, z0, z1) of every bridge, in the world
+    def bridge(index, group):
+        """A jetty of the builders from one side of the route out to its figures, one for each side they stand on:
+        never a deck across the whole view, which would hide everyone standing at its height beyond it (a span's
+        two halves stand drawn back, the gap between them over the lane)."""
+        place, y = group['place'], group['y']
+        base = min(group['z'])
+        z0, z1 = -.5, max(group['z']) - base + .7
+        style = 'light' if place in ('shaft', 'hall') else 'stone'
+        halves = {}
+        for x, z in zip(group['x'], group['z']):
+            halves.setdefault(1 if x > 0 else -1, []).append((x, z))
+        for near, members in sorted(halves.items()):
+            # It reaches out from the wall on the figures' own side, or across from the far wall to just past them:
+            # whichever hides fewer of the enemies beyond it.
+            choices = []
+            for side in (near, -near):
+                lip = near * (min(near * x for x, _ in members) - .6) if side == near else near * (max(near * x for x, _ in members) + .6)
+                box = (tuple(sorted((lip, side * 14.0))), (y - .9, y), (base + z0, base + z1))
+                choices.append((_blocks(sights, box, [(x, 0, z) for x, z in members]), side != near, side, lip))
+            _, _, side, lip = min(choices)
+            pylons, towers = [], []
+            if place == 'vault':
+                end = side * (VAULT_HALF - VAULT_LEAN * y / VAULT_TOP + .3)
+            elif place == 'shaft':
+                end = side * SHAFT_HALF
+            elif place == 'hall':
+                end = side * HALL_HALF
+            else:
+                wall = walls(side, base)
+                if wall is not None:
+                    end = side * (wall + .4)
+                else:
+                    for inner in (8.8, 10.2, 11.4):
+                        if _free_box(world, side * inner, side * (inner + PYLON), base - 1.0, base + z1 + .4):
+                            break
+                    pylons.append((side * inner, side * (inner + PYLON)))
+                    end = side * (inner + PYLON / 2)
+                tower = ((side * 4.4, side * 5.6) if side > 0 else (side * 5.6, side * 4.4), (y, y + 3.0), (base - .3, base + .7))
+                if side == near and max(side * x for x, _ in members) < 3.2 and not _blocks(sights, tower):
+                    towers.append(side * 5.0)                            # a tower of the builders on its root
+            x0, x1 = sorted((lip, end))
+            posts = []                                                   # a post beside each figure, unless it hides somebody
+            for x, z in members:
+                xc = x + (1.6 if end > x else -1.6)
+                if x0 + .5 < xc < x1 - .5 and abs(xc) < 4.6 and not any(abs(xc - a) < 1.2 for a in towers) and \
+                        not _blocks(sights, ((xc - .5, xc + .5), (y, y + 1.8), (z - .3, z + .7)), [(m, 0, n) for m, n in members]):
+                    posts.append((xc, z - base + .2))
+            name = f'RingSpan{index}{"L" if near < 0 else "R"}'
+            world.models[name] = Node(name)
+            _span(world.models[name], p, x0, x1, y, z0, z1, style, pylons, towers, anchor=end, posts=posts)
+            world.put(name, 0, base)
+            decks.append((place, y, base + z0, base + z1, x0, x1))
+            for x, z in members:
+                world.footings.append((x, y, z, name))
+            if style == 'stone':
+                for x in range(int(x0), int(x1) + 1):
+                    world.spots.append((float(x), base + .3))            # tall dressing keeps out from under the deck
+            taken.append((base + z0, base + z1))
+
+    for index, group in enumerate(groups):
+        bridge(index, group)
+    # Ledges, balconies and towers for the figures out wide.
+    index, more = 0, len(groups)
+    for x, y, z in figures:
+        if any(abs(x - fx) < .05 and abs(y - fy) < .05 and abs(z - fz) < .05 for fx, fy, fz, _ in world.footings):
+            continue
+        place = _place_of(where, z)
+        if place in ('beach', 'control', 'vault') or abs(x) < SPAN_INNER:
+            continue
+        if any(pl == place and abs(dy - y) < .3 and z0 + .2 <= z <= z1 - .3 and xa + .3 <= x <= xb - .3 for pl, dy, z0, z1, xa, xb in decks):
+            name = next(n for fx, fy, fz, n in world.footings if abs(fy - y) < .3 and abs(fz - z) < 2.5)
+            world.footings.append((x, y, z, name))                       # it stands on the end of a bridge already there
+            continue
+        side = 1 if x > 0 else -1
+        x_in = abs(x) - .5
+        z0, z1 = -.8, 1.4
+        style, under, fin = 'stone', 'buttress', True
+        if place == 'shaft':
+            x_out, fin, style = SHAFT_HALF + .3, y < 2.0, 'stone'          # no fin up in the escorts' band
+        elif place == 'hall':
+            x_out, under = HALL_HALF + .3, None
+        else:
+            wall = walls(side, z)
+            # A tower of the builders under the ledge where the ground is free (set back up to 1.6 m, the ledge
+            # cantilevered out to the figure), else a ledge on the wall, else nothing: pads() gives it a pad.
+            back = next((d for d in (0.0, .8, 1.6) if _free_box(world, side * (x_in + d - .2), side * (x_in + d + 3.0),
+                                                                  z + z0 - .3, z + z1 + .3)), None)
+            if back is not None and (wall is None or y < 5.0):
+                x_out, under = x_in + back + 2.8, ('tower', back)
+            elif wall is not None:
+                x_out = wall + .4
+                if not _free_box(world, side * (x_in + 1.0), side * wall, z + z0, z + z1):
+                    under = None
+            elif not any(a <= z <= b for a, b in keep_clear):
+                bridge(more, {'place': place, 'y': y, 'z': [z], 'x': [x]})   # nothing beside the route: a bridge to it
+                more += 1
+                continue
+            else:
+                continue
+        if fin:                                                          # no fin where it would hide somebody beyond it
+            u0, u1 = sorted((side * (x_in + FIN_OUT[0]), side * (x_in + FIN_OUT[1])))
+            fin = not _blocks(sights, ((u0, u1), (y, y + 3.2), (z + z0 + .3, z + z1 - .1)), [(x, 0, z)])
+        name = f'RingLedge{index}'
+        index += 1
+        world.models[name] = Node(name)
+        _shelf(world.models[name], p, side, x_in, x_out, y, z0, z1, under, fin, style)
+        world.put(name, 0, z)
+        world.footings.append((x, y, z, name))
+        if place in ('landing', 'canyon'):
+            world.spots += [(side * u, z + dz) for u in (x_in + .5, x_in + 1.5, x_in + 2.5) for dz in (-.6, .8)]
+    world.spots += [spot for spot in everyone if spot not in ground]
+
+
+# ---------------------------------------------------------------- views for tools/model_view.py
+def _view(name, build, *args, **more):
+    from .halo_palette import Palette
+    node = Node(name)
+    build(node, Palette(True), *args, **more)
+    return node
+
+
+def view_jetty():
+    return _view('ViewJetty', _span, 1.3, 12.0, 4.0, -.5, 1.4, 'stone', (), (5.0,), anchor=12.0, posts=((3.5, .2),))
+
+
+def view_light_jetty():
+    return _view('ViewLightJetty', _span, -13.5, 2.8, 4.0, -.5, 1.4, 'light', anchor=-13.5)
+
+
+def view_tower_ledge():
+    return _view('ViewTowerLedge', _shelf, -1, 5.5, 8.3, 4.0, -.8, 1.4, ('tower', 0.0), True)
+
+
+def view_wall_ledge():
+    return _view('ViewWallLedge', _shelf, -1, 5.5, 12.0, 4.0, -.8, 1.4, 'buttress', True)
+
+
+def view_ruin():
+    return _view('ViewRuin', _ruin)

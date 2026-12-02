@@ -27,6 +27,10 @@ class World:
         self.p, self.chart = p, chart
         self.models, self.static, self.active, self.events = {}, [], [], []
         self.dressed = []
+        # Raised floors the architecture offers, (x0, x1, z0, z1, y): a gallery, a wall-walk, a gangway, a fighting
+        # top. A raised enemy standing inside one needs no pad of its own (pads() skips it); `padded` lists the ones
+        # that still got a pad, so a test and the build can name them.
+        self.decks, self.padded = [], []
         # Where enemies stand on the floor: tall dressing keeps clear of them.
         self.spots = [(x, z) for x, y, z in floor_spots(chart)]
         self.spots += [(x, z) for x, y, z in getattr(chart, 'raised', ())]
@@ -44,6 +48,15 @@ class World:
     def side(self, name, side, out, z, y=0.0, turn=0.0, scale=1.0):
         """A thing with its face on +x, `out` metres from the lane on one side, facing it."""
         self.put(name, side * out, z, y, turn if side < 0 else 180 - turn, scale)
+
+    def seat(self, x0, x1, z0, z1, y=4.0):
+        """Record a raised floor of the architecture (x0..x1 across, z0..z1 along the lane, its top at y)."""
+        self.decks.append((min(x0, x1), max(x0, x1), min(z0, z1), max(z0, z1), y))
+
+    def seated(self, x, y, z, margin=.35):
+        """Whether the architecture offers a floor at (x, y, z): the figure's feet inside a deck at its height."""
+        return any(x0 - margin <= x <= x1 + margin and z0 - margin <= z <= z1 + margin and abs(y - top) < .3
+                   for x0, x1, z0, z1, top in self.decks)
 
     def free(self, x, z, radius=1.6):
         return all(abs(x - a) > radius or abs(z - b) > radius for a, b in self.spots)
@@ -88,6 +101,25 @@ def floor_spots(chart):
             offset = [float(v) for v in target['enemyOffset'].split(',')]
             if level == 0 and abs(offset[1]) < .5:
                 yield col * 3 + offset[0], 0.0, seconds * SPEED + reach[target['distance']] + offset[2]
+
+
+def runners(chart):
+    """(appears, x0, z0, x1, z1, kind) of every floor enemy that runs in (guards too): where it starts when it
+    comes into view and where it arrives. The chart is `side_entry=False`, so every run comes straight down the lane:
+    five metres, 1.25 s before its cue (docs/charting.md, "Choosing your lane width"). Mouths, doors and gangplanks
+    are built where the runs start."""
+    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+    for seconds, row in sorted(chart.rows.items()):
+        for target in row['targets']:
+            sequence = target['enemySequence']
+            if target['enemyType'] in ('FlyingBomb', 'Mounted Enemy') or sequence.startswith(('BeatSpawn', '__RobotLand')):
+                continue
+            col, level = (int(v) for v in target['placement'].split(','))
+            offset = [float(v) for v in target['enemyOffset'].split(',')]
+            if level or abs(offset[1]) > .5:
+                continue
+            x, z = col * 3 + offset[0], seconds * SPEED + reach[target['distance']] + offset[2]
+            yield seconds - 1.25, x, z + 5.0, x, z, target['enemyType']
 
 
 def pop_ins(chart):
@@ -295,13 +327,178 @@ def _deck_pad(node, p):
 
 
 def pads(world, where):
-    """Something under every raised enemy, in the style of its place."""
+    """Something under every raised enemy the architecture does not carry (World.seat), in the style of its place.
+    The architecture is meant to carry nearly all of them (docs/layout.md: a pad on a pole is in no built-in level's
+    vocabulary); `world.padded` names the rest."""
     seen = set()
     for x, y, z in world.chart.raised:
         key = (round(x, 1), round(y, 1), round(z, 1))
         if key in seen:
             continue
         seen.add(key)
+        if world.seated(x, y, z):
+            continue
+        world.padded.append((x, y, z))
         style = shell_style(where, z)
         name = world.model(f'Pirates{style}Pad', {'Port': _port_pad, 'Cave': _cave_pad, 'Deck': _deck_pad}[style])
         world.put(name, x, z + .25, y)
+
+
+# ---------------------------------------------------------------- events, not waits
+WAIT = .15                          # a wait this long or longer before a step is cut out: that step gets its own event
+
+
+def _parse(script):
+    """Steps of a serialized tween script: ('W', s) or (kind, start, end, s)."""
+    fields, steps, index = script.rstrip(';').split(';'), [], 0
+    while index < len(fields):
+        head = fields[index]
+        if head[:1] == 'W':
+            steps.append(('W', float(head[1:])))
+            index += 1
+        else:
+            vector = lambda text: tuple(float(v) for v in text.split(','))
+            steps.append((head[0], vector(fields[index + 1]), vector(fields[index + 2]), float(fields[index + 3])))
+            index += 4
+    return steps
+
+
+def _legs(step):
+    """A long continuous move (a ride keeping pace with the player) cut into legs that double in length (1, 1, 2, 4,
+    8 ... s): a restart soon after the ride starts leaves at most a short leg running, and the ride nests only a
+    handful of levels deep."""
+    kind, a, b, seconds = step
+    lengths, total, size = [], 0.0, 1.0
+    while total + size < seconds - 1e-6:
+        lengths.append(size)
+        total += size
+        if len(lengths) > 1:
+            size *= 2
+    lengths.append(seconds - total)
+    out, done = [], 0.0
+    for length in lengths:
+        f0, f1 = done / seconds, (done + length) / seconds
+        out.append((kind, tuple(x + (y - x) * f0 for x, y in zip(a, b)), tuple(x + (y - x) * f1 for x, y in zip(a, b)), length))
+        done += length
+    return out
+
+
+def _runs(steps, fired):
+    """The script cut only where it waits WAIT or longer before a step: [(song seconds, cls, [steps])], cls 'T' for
+    moves and 'RS' for turns and scalings (they live on different nodes, moves outside). Steps with no such wait
+    between them stay together in one script, long continuous moves included."""
+    runs, current, clock = [], {}, fired
+    for step in steps:
+        if step[0] == 'W':
+            clock += step[1]
+            continue
+        cls = 'T' if step[0] == 'T' else 'RS'
+        run = current.get(cls)
+        if run is not None and clock - run[3] < WAIT:
+            if clock - run[3] > 1e-6:
+                run[2].append(('W', round(clock - run[3], 4)))
+            run[2].append(step)
+            run[3] = clock + step[3]
+        else:
+            run = current[cls] = [clock, cls, [step], clock + step[3]]
+            runs.append(run)
+        clock += step[3]
+    return [(start, cls, parts) for start, cls, parts, _ in runs]
+
+
+def events_not_waits(world):
+    """Make the waits of the level's tweens events (docs/worlds.md, "Set pieces must survive a restart": a step that
+    comes after a wait inside a script lands early or not at all). Only where a script waits WAIT or longer before a
+    step is it cut there; that part becomes a wrapper node with its own short script fired by its own event at its
+    own song time. Moves go on wrappers outside the node (each shifts it by its own change), turns and scalings on
+    wrappers inside it (each turns or scales it by its own change), the geometry innermost, once. A script with no
+    such wait is left as it was, long continuous rides included (docs/worlds.md allows them). The loading of a
+    custom level slows sharply with deeply nested props (round 3: a version that cut at every change of property and
+    into one-second legs nested a prop 210 deep and stalled the game's prop loading), so a node whose script would
+    need more than MAX_RUNS wrappers is left as it was and listed in world.unsplit."""
+    fired = {}
+    for seconds, signal in world.events:
+        fired.setdefault(signal, seconds)
+    world.unsplit = []
+
+    def walk(node, parent):                              # children first: a node's restructuring moves its children
+        for child in list(node.children):
+            yield from walk(child, node)
+        yield node, parent
+
+    latest = {}
+    for root in list(world.models.values()):
+        for node, parent in list(walk(root, None)):
+            tweens = [c for c in node.components if c.get('type') == 'ScriptedTween']
+            if len(tweens) != 1:
+                continue
+            signal = next(c['EventId'] for c in node.components if c.get('type') == 'LevelEventReceiver')
+            if signal not in fired:
+                continue
+            steps = _parse(tweens[0]['Script'])
+            ride = [s for s in steps if s[0] == 'T' and s[3] > LONG]
+            if not any(s[0] == 'W' and s[1] >= WAIT for s in steps) and not ride:
+                continue
+            if ride:                                     # its legs, each its own run
+                runs, clock = [], fired[signal]
+                for step in steps:
+                    if step[0] == 'W':
+                        clock += step[1]
+                        continue
+                    for leg in (_legs(step) if step in ride else [step]):
+                        runs.append((clock, 'T' if leg[0] == 'T' else 'RS', [leg]))
+                        clock += leg[3]
+            else:
+                runs = _runs(steps, fired[signal])
+            if len(runs) > MAX_RUNS:
+                world.unsplit.append(node.name)
+                continue
+            node.components = [c for c in node.components if c.get('type') not in ('ScriptedTween', 'LevelEventReceiver')]
+            outer, inner, first = [], [], set()
+            rest = {'T': tuple(node.at), 'S': tuple(node.scale) if isinstance(node.scale, (tuple, list)) else (node.scale,) * 3}
+            for index, (start, cls, parts) in enumerate(runs):
+                base = {}
+                for step in parts:
+                    if step[0] != 'W' and step[0] not in base:
+                        base[step[0]] = rest[step[0]] if step[0] in rest and step[0] not in first else step[1]
+                        first.add(step[0])
+
+                def rel(kind, v):
+                    if kind == 'S':
+                        return tuple(x / (y if abs(y) > 1e-4 else 1e-4) for x, y in zip(v, base[kind]))
+                    return tuple(x - y for x, y in zip(v, base[kind]))
+                wrapper = Node(f'{node.name}Run{index}')
+                name = f'{node.name}Run{index}At'
+                wrapper.tween(name, [step if step[0] == 'W' else (step[0], rel(step[0], step[1]), rel(step[0], step[2]), step[3])
+                                     for step in parts])
+                world.events.append((round(start, 4), name))
+                latest[root.name] = max(latest.get(root.name, 0.0), start + sum(step[-1] for step in parts))
+                (outer if cls == 'T' else inner).append(wrapper)
+            if outer:
+                chain = outer[0]
+                for wrapper in outer[1:]:
+                    chain.children.append(wrapper)
+                    chain = wrapper
+                if parent is not None:
+                    parent.children[parent.children.index(node)] = outer[0]
+                    chain.children.append(node)
+                else:                                     # a root: its moves inside it, which has no turn or scale
+                    outer[-1].children.extend(node.children)
+                    outer[-1].shapes, node.shapes = node.shapes, {}
+                    node.children = [outer[0]]
+            if inner:
+                chain = inner[0]
+                for wrapper in inner[1:]:
+                    chain.children.append(wrapper)
+                    chain = wrapper
+                holder = node if parent is not None or not outer else outer[-1]
+                chain.children.extend(holder.children)
+                chain.shapes, holder.shapes = holder.shapes, {}
+                holder.children = [inner[0]]
+    # Each prop stays awake until its last run has played.
+    world.active = [(member, wake, max(until, latest.get(member['name'], 0.0) + .5)) for member, wake, until in world.active]
+    return world
+
+
+MAX_RUNS = 12
+LONG = 2.5

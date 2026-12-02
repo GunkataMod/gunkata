@@ -14,6 +14,28 @@ from .halo_stage import aim, burst, fly
 from .saga_palette import AWAY, FULL, SPEED, TINY
 
 
+def _fly(node, signal, points, times, wait=0.0, stay=False, restore=None):
+    """halo_stage.fly. `restore` is accepted and ignored: the delayed put-back it once made was a wait inside a script,
+    which a restart breaks (docs/worlds.md, "Set pieces must survive a restart"); a part stays where it lands, and
+    `wait` becomes an event of its own (halo_cues, run by World.art)."""
+    steps = [('W', wait)] if wait > 0 else []
+    steps.append(('T', AWAY, points[0], .01))
+    steps += [('T', a, b, max(.01, s)) for a, b, s in zip(points, points[1:], times)]
+    if not stay:
+        steps.append(('T', points[-1], AWAY, .01))
+    node.tween(signal, steps)
+    return node
+
+
+def _length(script):
+    return sum(step[-1] for step in script)
+
+
+def _past(z, margin=4.0):
+    """The moment the player is `margin` metres past `z`: a part put back then is behind them."""
+    return (z + margin) / SPEED
+
+
 # ================================================================ 1. the desert
 def speeder_pass(world, name, at, side, lane=6.8, speed=11.0, behind=16.0, seconds=5.0):
     """A landspeeder overtakes on one side, low over the sand, level with the player at `at`."""
@@ -47,8 +69,9 @@ CRAWLER_X = 13.8
 CRAWLER_SCALE = 1.25
 
 
-def crawler(world, path, opens):
-    """The ore-crawler on its path, rumbling; its ramp drops on `opens` (the drop's downbeat)."""
+def crawler(world, path, opens, shuts=None):
+    """The ore-crawler on its path, rumbling; its ramp drops on `opens` (the drop's downbeat) and, with `shuts`, is
+    wound up again then (before the near rush runs in beside it)."""
     p = world.p
     name = 'SagaCrawler'
     root = Node(name)
@@ -58,13 +81,19 @@ def crawler(world, path, opens):
     steps, clock = [('T', AWAY, (CRAWLER_X, 0, path[0][1] - z_end), .01)], first + .01
     for (t0, z0), (t1, z1) in zip(path, path[1:]):
         steps.append(('T', (CRAWLER_X, 0, z0 - z_end), (CRAWLER_X, 0, z1 - z_end), t1 - t0 - (.01 if t0 == first else 0)))
-    drive.tween(name + 'Comes', steps)
+    drive.tween(name + 'Comes', steps)                            # the player is long past it
+
     hull = drive.child(name + 'Hull', scale=CRAWLER_SCALE)
     M.ore_crawler(hull, p)
     hull.tween(name + 'Comes', [('T', (0, 0, 0), (0, .08, 0), .23), ('T', (0, .08, 0), (0, 0, 0), .24)] * int((last - first) / .47))
     ramp = hull.child(name + 'Ramp', at=M.CRAWLER_RAMP)
     M.crawler_ramp(ramp, p)
-    ramp.tween(name + 'Comes', [('W', opens - first - .4), ('R', (0, 0, 0), (0, 0, 70), .25), ('R', (0, 0, 70), (0, 0, 136), .35)])
+    script = [('W', opens - first - .4), ('R', (0, 0, 0), (0, 0, 70), .25), ('R', (0, 0, 70), (0, 0, 136), .35)]
+    if shuts is not None:
+        script += [('W', shuts - opens - .2), ('R', (0, 0, 136), (0, 0, 70), .4), ('R', (0, 0, 70), (0, 0, 0), .4)]
+        ramp.tween(name + 'Comes', script)
+    else:
+        ramp.tween(name + 'Comes', script)
     for side in (-1, 1):                                                      # dust off its tracks
         dust = drive.child(f'{name}Dust{"L" if side < 0 else "R"}', at=(side * 3.2, 0, -10.5))
         dust.shape(p.sand).lathe((0, 0, 0), (0, 2.6, -4.0), ((0, 1.6), (.5, 1.8), (1, .6)), sides=7)
@@ -214,16 +243,20 @@ def generator_blast(world, at, z, x=15.0):
     burst(root, name + 'Second', name + 'Goes', p, (x - 1.5, M.GENERATOR_TOP - 4.0, -1.0), .35, size=4.0, tongues=3)
     for index in range(5):
         piece = root.child(f'{name}Shard{index}', at=AWAY)
-        piece.shape(p.white).dome((0, 0, 0), (2.2, 1.0, 1.6), sides=6, bands=2, sweep=60, rot=euler(x=40 * index, z=70 * index))
+        # Gone on its own event, by a switch on a node of its own (one script per node: the flight is the outer's).
+        gone = piece.child(f'{name}Shard{index}Gone')
+        gone.tween(name + f'Shard{index}Gone', [('S', TINY, TINY, .01)])
+        gone.shape(p.white).dome((0, 0, 0), (2.2, 1.0, 1.6), sides=6, bands=2, sweep=60, rot=euler(x=40 * index, z=70 * index))
         a = radians(index * 72 + 20)
         out = (x + 9 * sin(a), M.GENERATOR_TOP + 6 + 2 * (index % 2), 9 * cos(a))
         land = (x + 14 * sin(a), 0.4, 14 * cos(a))
         fly(piece, name + 'Goes', [top, out, land], [.6, .8], wait=.05, stay=True)
-        piece.tween(name + 'Gone', [('T', land, AWAY, .01)])
+        world.events.append((round(at + 2.4, 4), name + f'Shard{index}Gone'))
     # The globe stands on its tower until the blast and is gone under the fire.
     globe = root.child(name + 'Globe', at=top)
     M.generator_globe(globe, p)
-    globe.tween(name + 'Goes', [('W', .1), ('S', FULL, TINY, .15)])
+    script = [('W', .1), ('S', FULL, TINY, .15)]
+    globe.tween(name + 'Goes', script)
     # A white ball swells out of it and is gone.
     flare = root.child(name + 'Flare', at=top, scale=.001)
     flare.shape(p.pale).dome((0, 0, 0), (5.0, 5.0, 5.0), sides=10, bands=4, sweep=180)
@@ -233,12 +266,11 @@ def generator_blast(world, at, z, x=15.0):
     for k in (-1, 1):
         wave.shape(p.pale).plate([(-30, -1, 0), (30, -1, 0), (30, 30, 0), (-30, 30, 0)], .2 * k + .0001)
     fly(wave, name + 'Goes', [(0, 0, 22.0), (0, 0, 4.0), (0, 0, -1.0)], [1.4, .5], wait=1.8)
-    world.stage(root, name + 'Goes', at, 0, z, wake=3.0, until=at + 4)
-    world.events.append((round(at + 2.4, 4), name + 'Gone'))
+    world.stage(root, name + 'Goes', at, 0, z, wake=3.0, until=max(at + 4, _past(z, 6.0) + .5))
 
 
 # ================================================================ 3. the forest
-def bike_pass(world, name, at, side, crash=None, lane=5.0, speed=13.0, behind=14.0, seconds=4.0):
+def bike_pass(world, name, at, side, crash=None, lane=5.0, speed=13.0, behind=14.0, seconds=4.0, weave=1.0):
     """A scout on a speeder bike overtakes between the trees, weaving, level with the player at `at`. With `crash`
     (seconds after the cue) it clips a trunk ahead and goes up in a ball of fire."""
     p = world.p
@@ -246,9 +278,11 @@ def bike_pass(world, name, at, side, crash=None, lane=5.0, speed=13.0, behind=14
     lead = behind / (speed - SPEED)
     start = -behind * speed / (speed - SPEED)
     run = root.child(name + 'Run', at=AWAY)
-    lean = run.child(name + 'Lean')
+    # Gone under its fireball on its own event, by a switch on a node of its own (one script per node).
+    vanish = run.child(name + 'RunGone')
+    lean = vanish.child(name + 'Lean')
     M.bike(lean, p)
-    xs = [lane + 1.0, lane - .8, lane + .6, lane - .6, lane + 1.2]
+    xs = [lane + 1.0 * weave, lane - .8 * weave, lane + .6 * weave, lane - .6 * weave, lane + 1.2 * weave]
     legs = len(xs) - 1
     points = [(side * x, 1.0, start + speed * seconds * i / legs) for i, x in enumerate(xs)]
     if crash is not None:
@@ -257,7 +291,7 @@ def bike_pass(world, name, at, side, crash=None, lane=5.0, speed=13.0, behind=14
         points[-1] = (side * (lane + 3.2), 1.6, points[-1][2])
         fly(run, name + 'Goes', points, [seconds / legs] * k, stay=True)
         burst(root, name + 'Crash', name + 'Goes', p, points[-1], seconds / legs * k, size=2.4, debris=2)
-        run.tween(name + 'Gone', [('T', points[-1], AWAY, .01)])
+        vanish.tween(name + 'Gone', [('S', TINY, TINY, .01)])
         world.events.append((round(at - lead + seconds / legs * k + .25, 4), name + 'Gone'))
     else:
         fly(run, name + 'Goes', points, [seconds / legs] * legs)
@@ -280,7 +314,8 @@ def gliders(world, name, drops, side=-1, high=6.2, squad_x=-8.4):
         man = root.child(f'{name}Man{index}', at=target)
         turn = man.child(f'{name}Man{index}Turn', rot=euler(y=90 + 30 * (index % 3)))
         K.trooper_figure(turn, p, 'aim' if index % 2 else 'look')
-        man.tween(name + 'Comes', [('W', at - first + .3), ('S', FULL, (1.3, .2, 1.3), .12), ('W', .4), ('S', (1.3, .2, 1.3), TINY, .2)])
+        script = [('W', at - first + .3), ('S', FULL, (1.3, .2, 1.3), .12), ('W', .4), ('S', (1.3, .2, 1.3), TINY, .2)]
+        man.tween(name + 'Comes', script)
         # The glider: in from behind and above, over the trooper as the rock leaves, and on up the route.
         g = root.child(f'{name}Glider{index}', at=AWAY)
         M.glider(g, p)
@@ -291,7 +326,7 @@ def gliders(world, name, drops, side=-1, high=6.2, squad_x=-8.4):
         rock.shape(p.steel).dome((0, 0, 0), (.45, .38, .45), sides=6, bands=2, sweep=180)
         fly(rock, name + 'Comes', [(over[0], high - .2, over[2]), (target[0], 1.6, target[2])], [.55], wait=at - first - .25)
         burst(root, f'{name}Dust{index}', name + 'Comes', p, (target[0], .4, target[2]), at - first + .3, size=1.0, glow=False, tongues=0, dirt=p.land)
-    world.stage(root, name + 'Comes', first, 0, base, wake=4.0, until=drops[-1] + 4)
+    world.stage(root, name + 'Comes', first, 0, base, wake=4.0, until=max(drops[-1] + 4, _past(base + target[2], 5.0) + .5))
 
 
 def glider_flyover(world, name, at, side, high=8.5):
@@ -317,13 +352,18 @@ def scout_walker_crush(world, start, crush, side=-1, x=-8.0, ahead=24.0):
     pace = SPEED - (ahead - 11.0) / seconds              # it is eleven metres ahead of the player on the crush
     z_crush = ahead + pace * seconds
     walk = root.child(name + 'Walk', at=AWAY)
-    fly(walk, name + 'Comes', [(x, 0, z0), (x, 0, z_crush)], [seconds], stay=True)
+    _fly(walk, name + 'Comes', [(x, 0, z0), (x, 0, z_crush)], [seconds], stay=True)
     body = walk.child(name + 'Body', at=(0, M.SCOUT_HIP_Y, 0))
     sway = body.child(name + 'Sway')
-    M.scout_walker(sway, p)
+    # The topple is its own node and its own event on the crush (a wait inside the sway's script would not land).
+    topple = sway.child(name + 'Topple')
+    M.scout_walker(topple, p)
     stride = .94
-    sway.tween(name + 'Comes', [('R', (0, 0, 4), (0, 0, -4), stride / 2), ('R', (0, 0, -4), (0, 0, 4), stride / 2)] * int(seconds / stride) +
-               [('R', (0, 0, 4), (0, 0, 0), .1), ('W', .25), ('R', (0, 0, 0), (25, 0, -10), .5), ('R', (25, 0, -10), (80, 0, -30), .9)])
+    strides = int(seconds / stride)
+    sway.tween(name + 'Comes', [('R', (0, 0, 4), (0, 0, -4), stride / 2), ('R', (0, 0, -4), (0, 0, 4), stride / 2)] * strides +
+               [('R', (0, 0, 4), (0, 0, 0), .1)])
+    topple.tween(name + 'Topples', [('R', (0, 0, 0), (25, 0, -10), .5), ('R', (25, 0, -10), (80, 0, -30), .9)])
+    world.events.append((round(start + strides * stride + .35, 4), name + 'Topples'))
     for k in (-1, 1):
         leg = body.child(f'{name}Leg{"L" if k < 0 else "R"}')
         M.scout_leg(leg, p, k)
@@ -338,10 +378,11 @@ def scout_walker_crush(world, start, crush, side=-1, x=-8.0, ahead=24.0):
         log.shape(p.adobe).lathe((-3.44, 0, 0), (-3.4, 0, 0), ((0, .95), (1, .95)), sides=8)
         for xr in (-1.6, 1.6):
             pivot.shape(p.bark).tube((xr, 0, 0), (xr, -8.6, 0), .04, sides=3)
-        pivot.tween(name + 'Comes', [('W', seconds - .45), ('R', (k * 80, 0, 0), (0, 0, 0), .45), ('R', (0, 0, 0), (-k * 20, 0, 0), .4), ('R', (-k * 20, 0, 0), (0, 0, 0), .8)])
+        script = [('W', seconds - .45), ('R', (k * 80, 0, 0), (0, 0, 0), .45), ('R', (0, 0, 0), (-k * 20, 0, 0), .4), ('R', (-k * 20, 0, 0), (0, 0, 0), .8)]
+        pivot.tween(name + 'Comes', script)
     burst(root, name + 'Smash', name + 'Comes', p, (x, M.SCOUT_HEAD[1] + .4, z_crush), seconds, size=1.8, debris=2, tongues=2)
     burst(root, name + 'Down', name + 'Comes', p, (x - 2.5, .6, z_crush + 1.5), seconds + 1.4, size=2.6, dirt=p.land, tongues=3)
-    world.stage(root, name + 'Comes', start, 0, start * SPEED, wake=2.0, until=crush + 5)
+    world.stage(root, name + 'Comes', start, 0, start * SPEED, wake=2.0, until=max(crush + 5, _past(start * SPEED + z_crush, 6.0) + .5))
     return z_crush + start * SPEED
 
 
@@ -359,8 +400,8 @@ def folk_log(world, name, at, kind='LimboShort'):
     drop.shape(p.black).box((0, low + .08, -.381), (3.0, .05, .012))
     for end in (-1, 1):
         drop.shape(p.bark).lathe((end * 2.0, low + .375, 0), (end * 2.6, low + .375, 0), ((0, .48), (1, .42)), sides=8)
-    fly(drop, name + 'Drops', [(0, 9.0, 0), (0, 0, 0), (0, 0, 0)], [.6, 4.0], stay=True)
-    world.stage(root, name + 'Drops', at - 4.6, 0, z, wake=3.0, until=at + 2)
+    _fly(drop, name + 'Drops', [(0, 9.0, 0), (0, 0, 0), (0, 0, 0)], [.6, 4.0], stay=True)
+    world.stage(root, name + 'Drops', at - 4.6, 0, z, wake=3.0, until=_past(z) + .6)
     # Its two end posts are stumps standing there from the start (where the bar's posts collide).
     def fill(node, p_):
         for x in (-1.625, 1.625):
@@ -378,11 +419,12 @@ def door_opens(world, index, appears, x, z, side):
     door = root.child(name + 'Slab', at=(face + side * .05 * -1, 0, 0))
     door.shape(p.steel).box((0, 1.0, 0), (.1, 2.0, 1.4))
     door.shape(p.ember).box((-side * .06, 1.8, 0), (.02, .1, .8))
-    door.tween(name + 'Opens', [('T', (face - side * .05, 0, 0), (face - side * .05, 1.9, 0), .35)])
-    world.stage(root, name + 'Opens', appears - .5, 0, z, wake=3.0, until=appears + 4)
+    script = [('T', (face - side * .05, 0, 0), (face - side * .05, 1.9, 0), .35)]
+    door.tween(name + 'Opens', script)       # shut again behind the player
+    world.stage(root, name + 'Opens', appears - .5, 0, z, wake=3.0, until=max(appears + 4, _past(z) + .5))
 
 
-def bunker_blast(world, at, z, x=9.0):
+def bunker_blast(world, at, z, x=9.0, dark=None):
     """The bunker blows on `at`: its door is thrown out across the route, fire out of the doorway, then the mound
     lifts in three bursts and the dish on its mast falls."""
     p = world.p
@@ -390,10 +432,12 @@ def bunker_blast(world, at, z, x=9.0):
     root = Node(name)
     door = root.child(name + 'Door', at=(x - .1, 0, 0))
     M.bunker_door(door.child(name + 'DoorTurn', rot=euler(y=180)), p)
-    fly(door, name + 'Goes', [(x - .1, 0, 0), (x - 6.0, 5.0, 2.0), (x - 9.0, .2, 5.0)], [.35, .45], stay=True)
+    # Back in its doorway once the level has gone black (`dark`): it ends the flight beside the lane (it landed in
+    # the lane while the level went black on the last hit; with the station's end after it the player ran into it).
+    _fly(door, name + 'Goes', [(x - .1, 0, 0), (x - 3.0, 5.0, 1.5), (x - 3.4, .2, 4.0)], [.35, .45], stay=True)
     for index, (dx, y, dz, size, wait) in enumerate(((-.5, 1.6, 0, 3.4, .02), (4.0, 5.5, -2.0, 4.6, .35), (6.0, 6.0, 3.0, 4.0, .6), (8.0, 9.0, 0, 5.2, .9))):
         burst(root, f'{name}B{index}', name + 'Goes', p, (x + dx, y, dz), wait, size=size, debris=1 if index else 2, tongues=4)
-    world.stage(root, name + 'Goes', at, 0, z, wake=3.0, until=at + 5)
+    world.stage(root, name + 'Goes', at, 0, z, wake=3.0, until=max(at + 5, (dark or 0) + .5))
 
 
 def blackout(world, at, end, start=None):
@@ -582,7 +626,8 @@ def trip_walker(world, name, start, trips, x=-11.5, ahead=24.0):
     seconds = trips - start
     pace = SPEED - (ahead - 12.0) / seconds
     walk = root.child(name + 'Walk', at=AWAY)
-    fly(walk, name + 'Comes', [(x, 0, ahead), (x, 0, ahead + pace * seconds)], [seconds], stay=True)
+    z_trip = ahead + pace * seconds
+    _fly(walk, name + 'Comes', [(x, 0, ahead), (x, 0, z_trip)], [seconds], stay=True)
     body = walk.child(name + 'Body', at=(0, M.SCOUT_HIP_Y, 0))
     pitch = body.child(name + 'Pitch')
     M.scout_walker(pitch, p)
@@ -592,17 +637,18 @@ def trip_walker(world, name, start, trips, x=-11.5, ahead=24.0):
         M.scout_leg(leg, p, k)
         leg.tween(name + 'Comes', ([('W', stride / 2)] if k > 0 else []) +
                   [('R', (-14, 0, 0), (14, 0, 0), stride * .6), ('R', (14, 0, 0), (-14, 0, 0), stride * .4)] * int(seconds / stride))
-    pitch.tween(name + 'Comes', [('W', seconds - .1), ('R', (0, 0, 0), (35, 0, 0), .35), ('R', (35, 0, 0), (88, 0, 0), .45), ('R', (88, 0, 0), (82, 0, 0), .2)])
-    body.tween(name + 'Comes', [('W', seconds + .3), ('T', (0, M.SCOUT_HIP_Y, 0), (0, 1.2, 1.0), .5)])
-    z_trip = ahead + pace * seconds
+    script = [('W', seconds - .1), ('R', (0, 0, 0), (35, 0, 0), .35), ('R', (35, 0, 0), (88, 0, 0), .45), ('R', (88, 0, 0), (82, 0, 0), .2)]
+    pitch.tween(name + 'Comes', script)
+    script = [('W', seconds + .3), ('T', (0, M.SCOUT_HIP_Y, 0), (0, 1.2, 1.0), .5)]
+    body.tween(name + 'Comes', script)
     for k in range(2):
         log = root.child(f'{name}Log{k}', at=AWAY)
         log.shape(p.bark).tube((0, 0, -2.4), (0, 0, 2.4), .55, .5, sides=8, rot=euler(y=90))
         log.shape(p.adobe).lathe((2.4, 0, 0), (2.44, 0, 0), ((0, .5), (1, .5)), sides=8)
         a, b = (x - 9.0, .55, z_trip + .6 + 1.3 * k), (x + .5, .55, z_trip + .6 + 1.3 * k)
-        fly(log, name + 'Comes', [a, b], [1.3], wait=seconds - 1.2 + .15 * k, stay=True)
+        _fly(log, name + 'Comes', [a, b], [1.3], wait=seconds - 1.2 + .15 * k, stay=True)
     burst(root, name + 'Down', name + 'Comes', p, (x, .6, z_trip + 5.0), seconds + .8, size=2.4, dirt=p.land, tongues=2, glow=False)
-    world.stage(root, name + 'Comes', start, 0, start * SPEED, wake=2.0, until=trips + 5)
+    world.stage(root, name + 'Comes', start, 0, start * SPEED, wake=2.0, until=max(trips + 5, _past(start * SPEED + z_trip, 6.0) + .5))
 
 
 def catapult(world, name, at, x=-12.5, ahead=16.0, target=(-7.6, 0.0, 26.0)):
@@ -644,9 +690,11 @@ def tumbling_troopers(world, name, at, spots):
         K.trooper_figure(spin, p, 'aim' if k % 2 else 'look')
         out = (x - 1.5 - k * .5, 2.4 + k * .4, z - z0 + 1.5)
         down = (x - 3.0 - k * .6, .2, z - z0 + 2.8)
-        man.tween(name + 'Thrown', [('W', .02 + .05 * k), ('T', (x, y, z - z0), out, .3), ('T', out, down, .3), ('S', FULL, TINY, .2)])
-        spin.tween(name + 'Thrown', [('W', .02 + .05 * k), ('R', (0, 70 + 40 * k, 0), (160, 70 + 40 * k, 60), .6)])
-    world.stage(root, name + 'Thrown', at, 0, z0, wake=4.0, until=at + 2)
+        script = [('W', .02 + .05 * k), ('T', (x, y, z - z0), out, .3), ('T', out, down, .3), ('S', FULL, TINY, .2)]
+        man.tween(name + 'Thrown', script)
+        script = [('W', .02 + .05 * k), ('R', (0, 70 + 40 * k, 0), (160, 70 + 40 * k, 60), .6)]
+        spin.tween(name + 'Thrown', script)
+    world.stage(root, name + 'Thrown', at, 0, z0, wake=4.0, until=max(at + 2, _past(max(z for _, _, z in spots), 5.0) + .5))
 
 
 # ================================================================ the finale
@@ -664,8 +712,28 @@ def fireworks(world, name, times, ahead=20.0):
             a = radians(turn * 45)
             star.shape(mat).tube((0, 0, 0), (3.2 * cos(a), 3.2 * sin(a), 0), .16, .02, sides=4)
         star.shape(mat).dome((0, 0, 0), (.5, .5, .5), sides=6, bands=2, sweep=180)
-        star.tween(name + 'Goes', [('W', .01 + at - first), ('S', TINY, FULL, .15), ('S', FULL, (1.5, 1.5, 1.5), .6), ('S', (1.5, 1.5, 1.5), TINY, .3)])
+        signal = name + 'Goes' if k == 0 else f'{name}Goes{k}'           # one event a star: no script waits
+        star.tween(signal, [('S', TINY, FULL, .15), ('S', FULL, (1.5, 1.5, 1.5), .6), ('S', (1.5, 1.5, 1.5), TINY, .3)])
+        if k:
+            world.events.append((round(at, 4), signal))
     world.stage(root, name + 'Goes', first, 0, first * SPEED, wake=2.0, until=times[-1] + 2)
+
+
+def formation(world, name, at, high=9.0, speed=14.0, behind=10.0):
+    """Three rebel fighters in a V overtake overhead from behind and climb away ahead, level with the player at
+    `at`: one script of two legs, 2.4 s, no waits, ending at rest."""
+    p = world.p
+    root = Node(name)
+    lead = behind / (speed - SPEED)
+    leg = 1.2
+    z0 = -behind * speed / (speed - SPEED)
+    z1, z2 = z0 + speed * leg, z0 + speed * 2 * leg
+    for k, (dx, dz) in enumerate(((0.0, 0.0), (-2.6, -2.2), (2.6, -2.2))):
+        run = root.child(f'{name}Run{k}', at=AWAY)
+        M.snow_speeder(run.child(f'{name}Bank{k}', rot=euler(x=-6)), p)
+        a, b, c = (dx, high, z0 + dz), (dx * 1.2, high + .5, z1 + dz), (dx * 1.5, high + 4.0, z2 + dz)
+        run.tween(name + 'Comes', [('T', AWAY, a, .01), ('T', a, b, leg), ('T', b, c, leg), ('T', c, AWAY, .01)])
+    world.stage(root, name + 'Comes', at - lead, 0, at * SPEED, wake=2.5, until=at + 4)
 
 
 def cheering_folk(world, name, at, spots):
@@ -677,11 +745,11 @@ def cheering_folk(world, name, at, spots):
         man = root.child(f'{name}Man{k}', at=(x, y, z - z0))
         M.folk(man.child(f'{name}Man{k}Turn', rot=euler(y=90 if x < 0 else -90)), p, 'up', spear=k % 2 == 0)
         hop = [('T', (x, y, z - z0), (x, y + .5, z - z0), .18), ('T', (x, y + .5, z - z0), (x, y, z - z0), .22)]
-        man.tween(name + 'Cheers', [('W', .01 + .07 * k)] + hop * 6)
+        man.tween(name + 'Cheers', [('W', .01 + .07 * k)] + hop * 4)
     world.stage(root, name + 'Cheers', at, 0, z0, wake=6.0, until=at + 4)
 
 
-def dish_falls(world, name, at, x, z, high=11.0):
+def dish_falls(world, name, at, x, z, high=11.0, dark=None):
     """The bunker's dish on its mast topples off the ridge as the bunker goes."""
     p = world.p
     root = Node(name)
@@ -689,8 +757,9 @@ def dish_falls(world, name, at, x, z, high=11.0):
     mast.shape(p.steel).tube((0, 0, 0), (0, high, 0), .18, .12, sides=6)
     mast.shape(p.steel).lathe((0, high, 0), (-.8, high + 1.0, 0), ((0, .2), (1, 1.8)), sides=8)
     mast.shape(p.ember).box((0, high + .2, 0), (.2, .2, .2))
-    mast.tween(name + 'Falls', [('W', .5), ('R', (0, 0, 0), (0, 0, 20), .5), ('R', (0, 0, 20), (0, 0, 88), .8)])
-    world.stage(root, name + 'Falls', at, 0, z, wake=4.0, until=at + 4)
+    script = [('W', .5), ('R', (0, 0, 0), (0, 0, 20), .5), ('R', (0, 0, 20), (0, 0, 88), .8)]
+    mast.tween(name + 'Falls', script)     # up again in the dark
+    world.stage(root, name + 'Falls', at, 0, z, wake=4.0, until=max(at + 4, (dark or 0) + .5))
 
 
 # ================================================================ the ice's set piece: the walker brought down

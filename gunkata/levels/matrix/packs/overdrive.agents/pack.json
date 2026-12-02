@@ -2,10 +2,10 @@
  "format": 1,
  "id": "overdrive.agents",
  "name": "Agents",
- "version": "1.0.0",
+ "version": "1.1.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "The people of a simulated city turned against the player, told apart by outline: a security guard in a peaked cap (one hit), a bulky tactical policeman in helmet and goggles (two), a tall agent in a dark suit and dark glasses (four), a riot policeman behind a tall shield, a motorcycle policeman and a squid-like hunting machine. They fire bullets.",
+ "description": "The people of a simulated city turned against the player, told apart by outline: a security guard in a peaked cap (one hit), a soldier in a flared helmet and web gear with a long rifle (two), a tall agent in a dark suit and dark glasses (four), a riot policeman behind a tall shield, a motorcycle policeman and a squid-like hunting machine. They fire bullets.",
  "requires": {
   "game": "1.6.0.2",
   "kit": "0.8.0",
@@ -37,12 +37,12 @@
    "sha256": "ebd44f6af42b7141ad3692ab0f0f1016cb3312a2c24df2471c25d98743f6938f"
   },
   "meshes/agents_2sh_body.mesh": {
-   "bytes": 43764,
-   "sha256": "6d68a7521b0b8346c7d63a246c1682826aab0018a5431a363ba8b4734f1cc238"
+   "bytes": 73110,
+   "sha256": "7378fd2196f2e2ab9e4005e91c0ecbcfd7457f57cdff88b61b396adc55e1c3d0"
   },
   "meshes/agents_2sh_gun.mesh": {
-   "bytes": 4224,
-   "sha256": "2255454af14d99a0930a7132ae52550ad191868bc38a50db6f7d22e52888fa11"
+   "bytes": 9720,
+   "sha256": "dfcb16ce7bef2f54e019c7adc055eb4caa02330a3a2376fbdc251e87839cee54"
   },
   "meshes/agents_4sh_body.mesh": {
    "bytes": 45536,
@@ -313,8 +313,8 @@
     "Agents_2SH_body": {
      "file": "meshes/agents_2sh_body.mesh",
      "float": "f4",
-     "vertices": 1548,
-     "triangles": 844,
+     "vertices": 2610,
+     "triangles": 1310,
      "unity_name": "enm_Agents_2SH_geo",
      "bones": [
       "Head",
@@ -337,11 +337,15 @@
      "submeshes": [
       {
        "material": "Tactical",
-       "triangles": 808
+       "triangles": 920
       },
       {
        "material": "stock:glow",
-       "triangles": 12
+       "triangles": 216
+      },
+      {
+       "material": "Skin",
+       "triangles": 150
       },
       {
        "material": "Lens",
@@ -352,13 +356,13 @@
     "Agents_2SH_gun": {
      "file": "meshes/agents_2sh_gun.mesh",
      "float": "f4",
-     "vertices": 156,
-     "triangles": 80,
+     "vertices": 360,
+     "triangles": 180,
      "unity_name": "EnemyGun_Agents_2SH",
      "submeshes": [
       {
        "material": "stock:keep",
-       "triangles": 80
+       "triangles": 180
       }
      ]
     },
@@ -647,22 +651,21 @@
      "base": "henchman_2sh",
      "prefab_name": "Enemy_Agents_2SH",
      "ragdoll_name": "Ragdoll_Enemy_Agents_2SH",
-     "scale": 1.04,
      "mesh": "Agents_2SH_body",
      "gun": {
       "mode": "main",
       "mesh": "Agents_2SH_gun",
       "muzzle": [
        0.0,
-       0.07,
-       0.35
+       0.06,
+       0.77
       ]
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Agents_Trooper_Helmet_Detach",
+        "name": "Agents_Soldier_Helmet_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -670,7 +673,7 @@
         ],
         "spin": 6.0,
         "variance": 0.5,
-        "mass": 1.6
+        "mass": 1.4
        }
       ]
      }

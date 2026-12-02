@@ -22,7 +22,7 @@ and their set pieces in `fates_reactor.py`, `fates_sea.py` and `fates_lava.py`; 
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from . import Level
-from . import fates_crowd as K, fates_finale as F, fates_lava as A, fates_places as L, fates_reactor as R, fates_sea as S
+from . import fates_crowd as K, fates_facility as M, fates_finale as F, fates_lava as A, fates_places as L, fates_reactor as R, fates_sea as S
 from .fates_chart import BARS, BPM, OFFSET, SPEED, fates_chart, places
 from .fates_enemies import PACK_ID, SET
 from .fates_palette import Palette
@@ -30,6 +30,7 @@ from .fates_palette import Palette
 KEY = 'fates'
 _time = lambda bar, beat=1.0: OFFSET + ((bar - 1) * 4 + beat - 1) * 60.0 / BPM
 SEAL = _time(BARS['seal'])                               # the last kick: the helmet shuts and the picture goes black
+ENDS = round(SEAL + 1.9, 2)                              # sealed in and black: the recording's last seconds are not played
 # tools/listen.py with separated drums: kick lands -0.9 ms after the grid (middle half within 29.9 ms), by quarter
 # -7.4, -0.1, -0.9, +2.7 ms. Bar lines fall on beat 0: every entry starts a row.
 
@@ -55,7 +56,7 @@ def plan(chart):
     where = places(chart)
     return {
         'where': where,
-        'door': (where['door'], t(BARS['stop'] - 2, 3)),            # the blast door parts in the build, before the guards beyond it run
+        'door': (where['door'], t(BARS['stop'] - 3, 3)),            # the blast door parts in the build, before the guards beyond it appear
         'hatch': (where['hatch'], t(BARS['hatch'] - 1, 1)),         # the dock hatch rolls open in the empty bar
         'hunt': (t(BARS['hush']), t(BARS['monster'])),              # the fish comes in the hush; the monster bites on the hit
         'schools': ((t(51), 8.5, 1), (t(58), 7.5, -1), (t(70), 8.0, 1), (t(74), 7.0, -1), (t(78), 8.5, -1)),
@@ -74,6 +75,7 @@ def world_of(chart, modkit=False):
     what = plan(chart)
     where = what['where']
     world = L.World(p, chart)
+    world.ends = ENDS                 # nothing may still be moving when the level ends (replay-safe)
     t = lambda bar, beat=1.0: chart.time(chart.bar(bar, beat))
 
     # Keep the dressing clear of the rank of droids and of the set pieces beside the lane.
@@ -85,13 +87,25 @@ def world_of(chart, modkit=False):
     fish_from, bite = what['hunt']
     _, side2, z2 = what['gantry2']
     keep = ((gantry_z - 8, gantry_z + 8, gantry_side), (tower_z - 8, tower_z + 8, tower_side), (z2 - 8, z2 + 8, side2),
-            (t(102) * SPEED, t(108) * SPEED + 34, 1))
+            (t(102) * SPEED + 12.0, t(108) * SPEED + 34, 1))       # the barge, from 4 m behind its stern as it breaks away
 
     # The places.
     R.corridor(world, where, chart.unit)
     R.shaft(world, where)
-    S.gallery(world, where, keep_clear=((fish_from * SPEED - 4, bite * SPEED + 26, 1),))
-    A.works(world, where, keep_clear=keep)
+    R.tier_catwalks(world, where)
+    # The city outside the glass on the right stays open while the hunt passes it: from the fish's tail as it comes
+    # up from behind to where the giant sinks away (its reach after the bite).
+    hunt_clear = ((fish_from * SPEED - 18, bite * SPEED + 46, 1),)
+    S.gallery(world, where, keep_clear=hunt_clear)
+    S.terraces(world, where, keep_clear=hunt_clear)
+    # The Mustafar facility round the chart (fates_facility): its blocks, walkways, towers and pipe runs carry the
+    # droids and stage their arrivals; what it covers is kept clear of the works' dressing, fountains and booms.
+    built = M.facility(world, where, keep, rank=(rank_from, rank_to), overhead_until=what['helmet'][2] - 34.0)
+    world.aprons = built
+    covered = lambda x, z, margin=2.0: any(a - margin < z < b + margin and side * x > 0 and inner - margin < abs(x) < outer + margin
+                                           for a, b, side, inner, outer in built)
+    A.works(world, where, keep_clear=keep + tuple((a - 4, b, side) for a, b, side, inner, outer in built if outer > 8))
+    M.landmarks(world, where, rank=(rank_from, rank_to), helmet=what['helmet'][2])
     L.shells(world, where, modkit, beat=60.0 / BPM)
     L.pads(world, where)
     L.ledges(world, where)
@@ -147,23 +161,30 @@ def world_of(chart, modkit=False):
         A.eruption(world, f'FatesEruption{index}', side * 30.0, z, 26.0, bursts)
     for index, (bar, side) in enumerate(((87, -1), (97, 1), (103, -1))):
         at = t(bar)
+        if covered(side * 8.8, at * SPEED + 14.0, margin=1.5):           # a block of the facility stands there
+            continue
         A.dipping_boom(world, f'FatesDip{index}', at - 1.0, side, at * SPEED + 14.0, [t(bar, 1), t(bar + 2, 1)])
     world.side(world.model('FatesShieldPlatform', A._shield_platform), 1, 12.0, lava_from + 64.0)
     world.side(world.model('FatesShieldPlatform', A._shield_platform), -1, 12.0, lava_from + 124.0)
-    A.embers(world, t(113) * SPEED, SEAL * SPEED + 8, every=5.0, prefix='FatesStorm', out=6.8, both=True)   # the build to the helmet
+    A.embers(world, t(113) * SPEED, SEAL * SPEED + 8, every=5.0, prefix='FatesStorm', out=6.8, both=True,
+             stop=ENDS)   # the build to the helmet
     A.collapse(world, 'FatesGantryFalls', what['gantry'][0], gantry_side, gantry_z)
     A.collapse(world, 'FatesGantryFallsAgain', what['gantry2'][0], side2, z2)
     # The river moves the whole way; fountains burst beside the lane on the drops' downbeats; skimmers cross.
     at = t(85) - 1.0
     while at < t(116):
         for side in (-1, 1):
-            A.flow(world, f'FatesFlow{int(at * 10)}{"L" if side < 0 else "R"}', at, side, at * SPEED)
+            A.flow(world, f'FatesFlow{int(at * 10)}{"L" if side < 0 else "R"}', at, side, at * SPEED, stop=ENDS)
         at += 12.0
     index = 0
     for first, last in ((85, 91), (93, 99), (109, 115)):                  # two to every bar pair of the drops, side to side
         for bar in range(first, last + 1, 2):
             for beat, side in ((1, -1 if bar % 4 == 1 else 1), (3, 1 if bar % 4 == 1 else -1)):
                 at = t(bar, beat)
+                if covered(side * 6.5, at * SPEED + 10.0):          # a building stands there: burst on the other side
+                    side = -side
+                if covered(side * 6.5, at * SPEED + 10.0):
+                    continue
                 A.fountain(world, f'FatesFountain{index}', at, side, at * SPEED + 10.0)
                 index += 1
     for index, (bar, side) in enumerate(((91, -1), (100, 1), (106, -1))):
@@ -208,8 +229,14 @@ LEVEL = Level(
     modkit_enemy_set=SET,                           # the Gunkata build: the set the pack below provides
     packs=(f'{KEY}/packs/{PACK_ID}',),
     downbeat=0,
-    ends=round(SEAL + 1.9, 2),                      # sealed in and black: the recording's last seconds are not played
+    ends=ENDS,                      # sealed in and black: the recording's last seconds are not played
     briefing=(137, 'A reactor of laser gates, a city under the sea, a works over rivers of lava, and the helmet at the end.'),
     family=FAMILY,
+    checks_allow=(('replay', 'FatesHelmetDark/*', 'the black lining that seals the player in at the end: it is still closed '
+                   'when the level ends, so a replay shows it in the lane for the 4 s before the seal (putting it back would '
+                   'flash the world in the last frame)'),
+                  ('replay', 'FatesGate*/FatesGate*Sheet', 'a corridor curtain opens for good on its own event (no wait '
+                   'inside a script: docs/worlds.md, "Set pieces must survive a restart"); if a replay kept the props '
+                   'as the last run left them, its curtains would stand open (no wall, the safe state), not shut')),
     # No perch_style or shell_style: the level stands its own platforms and shells, a style to each place.
 )

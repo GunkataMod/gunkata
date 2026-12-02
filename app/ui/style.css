@@ -51,14 +51,14 @@ ol, ul { margin: 6px 0; padding-left: 22px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-top: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0; overflow: hidden; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
 .card:hover { border-color: var(--accent); }
-.card img, .card .nocover { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #222a33; }
 .card .body { padding: 10px 12px 12px; }
 .card .title { font-weight: 600; }
 .effort-high { color: var(--warn); } .effort-moderate { color: var(--accent); } .effort-light { color: var(--good); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 6px 0; }
 .facts dt { color: var(--muted); } .facts dd { margin: 0; }
-.detail { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
-.detail img.cover { width: 220px; height: 220px; object-fit: cover; border-radius: 8px; background: #222a33; }
+.detail { display: grid; grid-template-columns: clamp(180px, 32%, 260px) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 14px; }
+.detail .frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.detail .frames img { height: auto; width: 100%; }
 .frames { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
 .frames img { height: 120px; border-radius: 6px; }
 .steps { list-style: none; padding: 0; margin: 8px 0; }
@@ -75,6 +75,7 @@ td, th { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line);
 th { color: var(--muted); font-weight: 500; border-top: 0; }
 .filters button.current { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 760px) { .detail { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .detail .poster { width: min(260px, 100%); } }
 .steps.setup li { padding-top: 12px; padding-bottom: 12px; }
 .steps.setup li.todo { opacity: .6; }
 .steps.setup .step-body { margin-top: 8px; }
@@ -86,10 +87,29 @@ textarea { width: 100%; resize: vertical; }
 select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 label.inline { display: flex; align-items: center; font-weight: 400; }
 .controls { display: grid; gap: 10px; margin: 6px 0 4px; }
-.grid.virtual { align-content: start; }
-.grid.virtual .card { height: 338px; }
-/* The cover keeps one height however wide the column, so the lines under it (song, rating, workout, tags) always show. */
-.grid.virtual .card img, .grid.virtual .card .nocover { aspect-ratio: auto; height: 176px; }
+/* A level's poster, 9:16 like the game's own: shown whole, never cropped. A cover of another shape (an older
+   level's) sits inside the frame on a dark ground; a level with no picture shows its title instead. */
+.poster { position: relative; aspect-ratio: 9 / 16; width: 100%; background: #0d1014; overflow: hidden; display: grid; place-items: center; }
+.poster img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.poster.empty { background: linear-gradient(160deg, #222a33, #14181d); }
+.poster-title { padding: 0 14px; text-align: center; font-weight: 600; font-size: 17px; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere; }
+.detail .poster { border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
+/* The library: a wall of posters. drawGrid sets the columns and each card's height from the window's width. */
+#page-library.current:not(:has(.detail)) { max-width: 1240px; }
+.grid.virtual { align-content: start; gap: 16px; }
+.grid.virtual .card { display: flex; flex-direction: column; border-radius: 6px; border-color: transparent; background: transparent;
+  transition: transform .15s ease, border-color .15s ease; }
+.grid.virtual .card .poster { flex: none; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+.grid.virtual .card .body { flex: 1; padding: 9px 2px 0; min-height: 0; }
+.grid.virtual .card .title { font-size: 14px; }
+.grid.virtual .card:hover { border-color: transparent; transform: translateY(-3px); }
+.grid.virtual .card:hover .poster { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grid.virtual .card:focus-visible { outline: none; }
+.grid.virtual .card:focus-visible .poster { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .grid.virtual .card, .grid.virtual .card:hover { transition: none; transform: none; } }
+/* Installed: a small poster beside a level the library knows. */
+.installed-level { display: flex; gap: 12px; align-items: flex-start; }
+.installed-level .poster { width: 45px; flex: none; border-radius: 3px; }
 .card .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .body > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 20px; }
 .stars { color: var(--warn); }

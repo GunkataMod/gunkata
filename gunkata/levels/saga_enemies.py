@@ -11,10 +11,13 @@ than painted, the dark lenses and slits are the pack's black glow colour, and th
                                  flared lower edge; shoulder bells, stepped chest plate, back pack, abdomen plate with
                                  its lit buttons, belt boxes and the detonator across the back, one knee plate; the
                                  short rifle with scope and side magazine. White. The helmet comes away.
-    Scout     Tough, two hits    shorter and dark: a black jumpsuit with a white breastplate, round bells, forearm
-                                 guards, big knee plates and a pack low on the back; the helmet's flat brim jutting
-                                 over broad lenses and the long snout down the face; tall boots, a holster on the
-                                 right one, a hold-out pistol. The helmet comes away.
+    Pilot     Tough, two hits    the fighter pilot, all black where the trooper is white, and a head taller (the
+                                 bigger base at full size): the deep helmet with its ridge from brow to nape, big
+                                 angular smoked lenses and the breather at the chin, two ribbed hoses looping out to
+                                 the chest box, the flak vest, flared gauntlets, tall boots, a pistol. No lit eyes: its
+                                 light is the chest box's panel of white and blue squares, three switches in the
+                                 level's glow and a red button. The helmet comes away. (Until 2.1.0 this tier was the
+                                 scout; in the headset it read as another trooper, so the scout now only rides.)
     Guard     Heavy, four hits   the tallest and widest: a floor-length robe flaring at the hem, the cape over the
                                  shoulders and down the back, long sleeves; the helmet's smooth crown, the ridge over
                                  a narrow dark slit and the long face plate that narrows to a point on the chest; a
@@ -23,7 +26,8 @@ than painted, the dark lenses and slits are the pack's black glow colour, and th
                                  the sides and back, a short face plate with dark lenses, the cloth cowl, one
                                  pauldron, a big pack, the chest box with its lights, a skirt to the shins; behind a
                                  tall hexagonal blast shield with a lit vision slot.
-    Rider     Mounted            a scout on a speeder bike: a long slim body tapering to the nose, the rounded engine
+    Rider     Mounted            a scout on a speeder bike (black jumpsuit, white breastplate and bells, the brimmed,
+                                 long-snouted helmet, as the film's bike riders): a long slim body tapering to the nose, the rounded engine
                                  with its flaps, saddle, handlebars and pedals, two long rods out front to the
                                  upright steering vanes, a lit drive at the tail.
     Probe     FlyingBomb         a probe droid: a flattened head ringed with round lenses (one lit), aerials, a short
@@ -122,12 +126,14 @@ def face_rings(H, rows, back=.02):
     return rings
 
 
-def trooper_helmet(enemy, paint, lens='Lens'):
+def trooper_helmet(enemy, paint, lens='Lens', eyes=EYES, glove='Glove', detail=True):
     """The trooper's helmet, sculpted: a domed cap with a ridge round it at the brow, two big teardrop lenses set
     back under the brow and slanting down to the nose, a nose bridge, cheeks that stand proud of the lenses, the
     downturned frown of the mouth grille with its teeth, a dark vent down the chin between two round aerators that
     point forward and down, raised ear caps and the ribbed cheek tubes on the sides, and a lower edge that flares out
-    wider than the neck behind. -> the Head joint"""
+    wider than the neck behind. `detail=False` keeps the shell, face, brow, lenses, frown and aerators and leaves out
+    the small parts (teeth, ear tabs, cheek tubes, the tears and the aerators' mouths), for troopers seen as scenery.
+    -> the Head joint"""
     H = enemy.joints['Head']
     P = lambda x, y, z: t(H + V(x, y, z))
     with part(enemy, 'Head', paint) as shape:
@@ -148,15 +154,18 @@ def trooper_helmet(enemy, paint, lens='Lens'):
             # The aerators: round snouts low on the cheeks, pointing forward and down, open at the end.
             shape.lathe(P(s * .058, -.08, .14), P(s * .068, -.11, .222), ((0, .03), (.8, .033), (1, .029)), sides=9)
             shape.lathe(P(s * .15, .08, -.03), P(s * .174, .08, -.03), ((0, .044), (1, .035)), sides=8)       # ear cap
+            if not detail:
+                continue
             shape.box(P(s * .163, .122, -.03), (.022, .016, .026))                                          # the tab over it
             for k in range(4):                                                                              # the ribbed cheek tube
                 f = .1 + k * .22
                 shape.box((0, 0, 0), (.012, .034, .014), rot=euler(x=-40, y=s * 55), at=P(s * (.15 - .04 * f), .035 - .1 * f, .1 * f + .005))
-        for s in (-1, 1):                                                                                   # teeth over the frown
+        for s in (-1, 1) if detail else ():                                                                 # teeth over the frown
             for k in range(3):
                 x = s * (.016 + k * .016)
                 shape.box(P(x, .006 - k * .012, .182 + k * .0), (.007, .028, .012))
-        shape.box(P(0, .012, .186), (.007, .028, .012))
+        if detail:
+            shape.box(P(0, .012, .186), (.007, .028, .012))
     with part(enemy, 'Head', lens) as shape:
         shape.hull(arc_rings(H, ((.148, .142, .163, .07), (.126, .145, .163, .07)), back=.02))           # the dark band across the brow
         teardrop = ((.122, .118), (.126, .1), (.112, .08), (.084, .07), (.056, .058), (.034, .036), (.026, .05),
@@ -164,25 +173,28 @@ def trooper_helmet(enemy, paint, lens='Lens'):
         for s in (-1, 1):
             # The lenses, set back under the brow and tipped to face a little down, as a recess in shadow.
             shape.profile([(s * x, y - .095) for x, y in teardrop], 0, .016, axis='z', rot=euler(x=18), at=P(0, .095, .128))
-            shape.profile([(s * x, y) for x, y in ((.1, .055), (.116, .055), (.112, .02), (.1, .026))], 0, .012, axis='z',
-                          at=P(0, 0, .156))                                                                  # the tear under each eye
-            shape.lathe(P(s * .064, -.104, .198), P(s * .068, -.11, .225), ((0, .02), (1, .02)), sides=6)    # the aerators' mouths
+            if detail:
+                shape.profile([(s * x, y) for x, y in ((.1, .055), (.116, .055), (.112, .02), (.1, .026))], 0, .012, axis='z',
+                              at=P(0, 0, .156))                                                              # the tear under each eye
+                shape.lathe(P(s * .064, -.104, .198), P(s * .068, -.11, .225), ((0, .02), (1, .02)), sides=6)   # the aerators' mouths
             shape.profile([(s * x, y) for x, y in ((.0, .028), (.03, .022), (.064, -.004), (.064, -.022), (.03, .004), (0, .01))],
                           0, .01, axis='z', at=P(0, 0, .176))                                               # the frown
         shape.hull([[P(x, y, z) for x, y in ((-.013, -.0), (.013, -.0), (.01, -.12), (-.01, -.12))] for z in (.17, .19)])   # the vent down the chin
-    with part(enemy, 'Head', EYES) as shape:
+    with part(enemy, 'Head', eyes) as shape:
         for s in (-1, 1):                                                                                   # the lenses lit white inside a dark rim
             shape.profile([(s * x, y - .095) for x, y in inset(teardrop)], .016, .022, axis='z', rot=euler(x=18), at=P(0, .095, .128))
-    with part(enemy, 'Head', 'Glove') as shape:
+    with part(enemy, 'Head', glove) as shape:
         shape.tube(P(0, -.1, -.02), P(0, .0, -.02), .085, .09, sides=8)                                     # the black neck seal
     return H
 
 
-def trooper_body(enemy, paint, glove='Glove', lens='Lens'):
+def trooper_body(enemy, paint, glove='Glove', lens='Lens', detail=True):
     """A trooper's hard plates over a black body glove. Chest plate with a step under the pectorals, back plate with
     its small rectangular pack, abdomen plate with the button box, a belt of square boxes with the detonator across
     the lower back, cod and butt plates, rounded bells over the shoulders, plates on the upper arms, gauntlets, thigh
-    and shin plates with a dark gap at the knee, the small plate on the left knee, low white boots."""
+    and shin plates with a dark gap at the knee, the small plate on the left knee, low white boots. `detail=False`
+    leaves out the small parts and the lit ones (pack fittings, button box and buttons, belt boxes, detonator, knee
+    plate), for troopers seen as scenery."""
     J = enemy.joints
     hips, spine, chest, neck = J['Hips'], J['Spine'], J['Spine2'], J['Neck']
     cx = lambda x, y, z: t(V(x, y, z))
@@ -204,27 +216,31 @@ def trooper_body(enemy, paint, glove='Glove', lens='Lens'):
         # The back plate and the rectangular pack on it.
         shape.hull([[cx(x, y, z) for x, y in ((-.16, yc + .12), (.16, yc + .12), (.15, yc - .08), (-.15, yc - .08))] for z in (-.04, -.135)])
         shape.box(cx(0, yc + .02, -.155), (.19, .12, .05), taper=(.92, .9))                               # the pack
-        shape.lathe(cx(-.04, yc + .02, -.18), cx(-.04, yc + .02, -.193), ((0, .028), (1, .022)), sides=8)     # its round fitting
-        for x in (.025, .05):
-            shape.box(cx(x, yc + .02, -.186), (.012, .05, .016))                                          # and its two bars
+        if detail:
+            shape.lathe(cx(-.04, yc + .02, -.18), cx(-.04, yc + .02, -.193), ((0, .028), (1, .022)), sides=8)  # its round fitting
+            for x in (.025, .05):
+                shape.box(cx(x, yc + .02, -.186), (.012, .05, .016))                                      # and its two bars
     with part(enemy, 'Spine', paint) as shape:
         y = (float(hips[1]) + yc) / 2
         shape.box(cx(0, y - .02, .095), (.22, .23, .05), taper=(1.15, .85))                                 # the abdomen plate
-        shape.box(cx(.045, y + .015, .125), (.05, .085, .02))                                              # its button box
         shape.box(cx(0, y + .02, -.105), (.24, .14, .05), taper=(1.1, .85))                                 # the kidney plate
-    with part(enemy, 'Spine', packkit.GLOW) as shape:
-        for k in range(4):
-            shape.box(cx(.045, y + .045 - k * .02, .137), (.016, .012, .008))                               # its buttons
+        if detail:
+            shape.box(cx(.045, y + .015, .125), (.05, .085, .02))                                          # its button box
+    if detail:
+        with part(enemy, 'Spine', packkit.GLOW) as shape:
+            for k in range(4):
+                shape.box(cx(.045, y + .045 - k * .02, .137), (.016, .012, .008))                           # its buttons
     y = float(hips[1])
     with part(enemy, 'Hips', paint) as shape:
         shape.lathe(cx(0, y - .06, 0), cx(0, y + .02, 0), ((0, .158), (1, .152)), sides=12, squash=.78)    # the belt
-        for x in (-.105, -.063, -.021, .021, .063, .105):
+        for x in (-.105, -.063, -.021, .021, .063, .105) if detail else ():
             shape.box(cx(x, y - .02, .13), (.036, .062, .03))                                              # its boxes
-        shape.tube(cx(.03, y - .03, -.15), cx(.16, y - .03, -.13), .034, sides=8)                          # the detonator across the back
+        if detail:
+            shape.tube(cx(.03, y - .03, -.15), cx(.16, y - .03, -.13), .034, sides=8)                      # the detonator across the back
         shape.hull([[cx(x, yy, z) for x, yy in ((-.075, y - .06), (.075, y - .06), (.05, y - .17), (-.05, y - .17))] for z in (.07, .115)])    # cod plate
         shape.hull([[cx(x, yy, z) for x, yy in ((-.12, y - .05), (.12, y - .05), (.1, y - .2), (-.1, y - .2))] for z in (-.08, -.135)])   # butt plate
-    with part(enemy, 'Hips', packkit.GLOW) as shape:
-        for s in (-1, 1):
+    with part(enemy, 'Hips', packkit.GLOW if detail else paint) as shape:
+        for s in (-1, 1) if detail else ():
             shape.tube(cx(.095 + s * .068, y - .03, -.141 - s * .009), cx(.095 + s * .072, y - .03, -.14 - s * .009), .022, sides=6)   # its caps
     for side, sign in (('Left', -1), ('Right', 1)):
         shoulder, elbow, wrist = (J[side + name] for name in ('Arm', 'ForeArm', 'Hand'))
@@ -251,7 +267,7 @@ def trooper_body(enemy, paint, glove='Glove', lens='Lens'):
             shape.tube(t(knee), t(ankle), .045, .04, sides=6)
         with part(enemy, side + 'Leg', paint) as shape:                                                  # the shin plates, swelling at the calf
             shape.lathe(t(knee + (ankle - knee) * .13), t(ankle + V(0, .03, 0)), ((0, .056), (.3, .064), (1, .05)), sides=9, squash=1.05)
-            if side == 'Left':
+            if side == 'Left' and detail:
                 shape.box(t(knee + V(0, -.005, .055)), (.085, .085, .03), taper=(.8, 1))                    # the plate on the left knee
         x, y0, z = (float(v) for v in ankle)
         with part(enemy, side + 'Foot', paint) as shape:                                                 # low boots
@@ -416,10 +432,18 @@ def guard(group):
     return enemy
 
 
-def trooper(group):
+def trooper(group, detail='full'):
     """Normal, one hit: the trooper, slim white plates over a black body glove on an ordinary frame. Read by the
-    sculpted helmet (dark brow band, teardrop lenses, frown, aerators), the shoulder bells and the dark joint gaps."""
+    sculpted helmet (dark brow band, teardrop lenses, frown, aerators), the shoulder bells and the dark joint gaps.
+
+    `detail='crowd'`: the same trooper for the background battle (saga_crowd), which paints only `White` and `Lens`
+    (black): the helmet keeps its shape, the small parts and the lit ones go, the body glove is drawn in `Lens` and
+    the eyes in `White` inside their black rims."""
     enemy = group.enemy('Normal', 'robot_1sh', scale=1.0)
+    if detail == 'crowd':
+        trooper_body(enemy, 'White', glove='Lens', detail=False)
+        trooper_helmet(enemy, 'White', eyes='White', glove='Lens', detail=False)
+        return enemy
     trooper_body(enemy, 'White')
     trooper_helmet(enemy, 'White')
     enemy.gun(e11())
@@ -493,14 +517,154 @@ def scout_body(enemy, paint, glove='Glove', lean=0.0):
     return chest
 
 
-def scout(group):
-    """Tough, two hits: the scout. Shorter (the prefab at 0.92) and dark: a black jumpsuit with white breastplate,
-    bells, knee plates and the low pack; the helmet's flat brim over the eyes and long snout; tall boots, a pistol."""
-    enemy = group.enemy('Tough', 'robot_2sh', scale=.92)
-    scout_body(enemy, 'White')
-    scout_helmet(enemy, 'White')
+# ---------------------------------------------------------------- the pilot (Tough)
+# From photographs of the Episode IV costume (the exhibited original and fans' copies of it): an all-black flight suit
+# under a black flak vest, the black helmet deeper than a trooper's with a raised ridge from brow to nape and the
+# Imperial crest on its sides, a face mask with big angular lenses and a breather at the chin, two thick ribbed hoses
+# that loop out from the breather to the corners of the chest box, the box's panel of white and blue squares, three
+# rocker switches and a red button, a belt with a broad silver buckle, gauntlets with stiff flared cuffs to mid
+# forearm, loose trousers with thigh pockets bloused into tall riding boots.
+PANEL_BLUE, PANEL_RED, SMOKE = 'PanelBlue', 'PanelRed', 'Smoke'
+
+
+def bezier(points, count):
+    """`count` + 1 points along a cubic Bezier through the four `points`."""
+    p0, p1, p2, p3 = (np.asarray(p, float) for p in points)
+    return [p0 * (1 - u) ** 3 + 3 * p1 * u * (1 - u) ** 2 + 3 * p2 * u * u * (1 - u) + p3 * u ** 3
+            for u in (k / count for k in range(count + 1))]
+
+
+def hose(shape, points, radius, count=7, ribs=True):
+    """A ribbed hose along a cubic Bezier: a tube per span and a thicker ring at every joint."""
+    path = bezier(points, count)
+    for a, b in zip(path, path[1:]):
+        shape.tube(t(a), t(b), radius, sides=6)
+        if ribs:
+            along = unit(b - a) * .012
+            mid = (a + b) / 2
+            shape.tube(t(mid - along), t(mid + along), radius * 1.3, sides=6)
+
+
+def pilot_helmet(enemy, paint, lens=SMOKE):
+    """The pilot's helmet, sculpted: a deep black dome reaching well behind the head, a raised ridge over it from the
+    brow to the nape, round bosses over the ears, the face mask under the brow with two big angular lenses slanting
+    down to the nose, and the breather standing out at the chin where the hoses start. -> the Head joint"""
+    H = enemy.joints['Head']
+    P = lambda x, y, z: t(H + V(x, y, z))
+    with part(enemy, 'Head', paint) as shape:
+        shape.lathe(P(0, -.07, -.065), P(0, .285, -.055),
+                    ((0, .168), (.15, .176), (.4, .175), (.6, .167), (.75, .15), (.87, .117), (.95, .075), (1, .02)),
+                    sides=12, squash=1.22)                                                                      # the dome
+        # The ridge: a fin standing on the crown from the brow to the nape.
+        crown = [(z, .285 - .315 * ((z + .055) / .215) ** 2) for z in (.15, .1, .04, -.03, -.1, -.17, -.23)]
+        fin = [(z, y + .032) for z, y in crown] + [(z, y - .02) for z, y in reversed(crown)]
+        shape.profile(fin, -.016, .016, axis='x', at=P(0, 0, 0))
+        # The face mask, forward of the dome: brow, lens surround, cheeks and chin.
+        shape.hull(face_rings(H, ((.13, .15, .16, .11), (.07, .155, .165, .115), (.0, .148, .182, .12), (-.06, .128, .196, .12),
+                                  (-.11, .1, .2, .11), (-.14, .075, .19, .09))))
+        shape.box(P(0, .128, .158), (.25, .03, .05), taper=(.92, .8))                                           # the brow
+        shape.hull([[P(x, -.135, z) for x, z in ((-.06, .12), (.06, .12), (.045, .245), (-.045, .245))],
+                    [P(x, -.07, z) for x, z in ((-.045, .13), (.045, .13), (.03, .225), (-.03, .225))]])            # the breather
+        for s in (-1, 1):
+            shape.lathe(P(s * .17, .07, -.07), P(s * .2, .07, -.07), ((0, .06), (1, .045)), sides=8)            # ear boss
+    with part(enemy, 'Head', lens) as shape:
+        for s in (-1, 1):
+            # The lenses: big, angular, wider at the temple and slanting down to the nose.
+            outline = ((.022, .112), (.128, .118), (.138, .084), (.112, .03), (.06, .02), (.024, .06))
+            shape.profile([(s * x, y) for x, y in outline], 0, .016, axis='z', rot=euler(x=14), at=P(0, 0, .15))
+        for k in range(4):
+            shape.box(P(-.024 + k * .016, -.1, .238), (.008, .045, .01))                                        # the breather's grille
+    return H
+
+
+def pilot_body(enemy, paint, glove='Glove', buckle='Steel'):
+    """The pilot's black kit: flight suit, flak vest, chest box with its lit panel, the two hoses up to the helmet,
+    a belt with the silver buckle, flared gauntlets, thigh pockets and tall boots."""
+    J = enemy.joints
+    hips, chest, neck, head = J['Hips'], J['Spine2'], J['Neck'], J['Head']
+    cx = lambda x, y, z: t(V(x, y, z))
+    yc, yh = float(chest[1]), float(hips[1])
+    yb = yc - .06                                                                       # the middle of the chest box
+    with part(enemy, 'Spine2', paint) as shape:
+        shape.lathe(cx(0, yc - .15, -.01), cx(0, float(neck[1]) + .0, -.015), ((0, .16), (.6, .19), (1, .12)), sides=10, squash=.7)   # the suit
+        # The flak vest: a hard shell over chest and back, broad at the shoulders.
+        vest = ((-.2, .0), (-.17, .11), (-.08, .15), (.08, .15), (.17, .11), (.2, .0), (.17, -.13), (.08, -.16), (-.08, -.16), (-.17, -.13))
+        shape.hull([[cx(x, y, z) for x, z in vest] for y in (yc - .13, yc + .12)])
+        shape.box(cx(0, yc + .14, -.01), (.24, .05, .22), taper=(.75, .8))                                      # its collar
+        # The chest box, standing proud of the vest.
+        shape.box(cx(0, yb, .2), (.3, .17, .1), taper=(1, .95))
+        shape.box(cx(0, yb - .1, .17), (.2, .05, .06))                                                             # its lower lip
+        # The hoses: from the breather out round past the box and into its top corners.
+        for s in (-1, 1):
+            hose(shape, (head + V(s * .05, -.115, .215), head + V(s * .24, -.13, .29), V(s * .34, yb - .14, .29), V(s * .15, yb + .05, .25)), .026)
+    # The panel: on the left a frame of four squares, the top two white and the lower two blue; on the right three
+    # rocker switches under a small red and a white button.
+    with part(enemy, 'Spine2', EYES) as shape:
+        for x in (-.1, -.048):
+            shape.box(cx(x, yb + .03, .254), (.046, .046, .01))
+        shape.box(cx(.06, yb + .062, .254), (.022, .022, .01))
+    with part(enemy, 'Spine2', PANEL_BLUE) as shape:
+        for x in (-.1, -.048):
+            shape.box(cx(x, yb - .022, .254), (.046, .046, .01))
+    with part(enemy, 'Spine2', PANEL_RED) as shape:
+        shape.box(cx(.1, yb + .062, .254), (.022, .022, .01))
+    # The hit counter: two big red lamps under the chest box, well apart, clear of the hoses, each in a black rim: the one thing on the
+    # figure that says "twice" at a glance, in a colour no other kind carries lit (the trooper's eyes are white, the
+    # level's glow gold, white or yellow). Added in 2.3.0 after the headset: the pilot was shot once and left.
+    with part(enemy, 'Spine2', glove) as shape:                                          # the rims (8 materials at most)
+        for s in (-1, 1):
+            shape.box(cx(s * .085, yc - .225, .15), (.13, .12, .06))
+    with part(enemy, 'Spine2', PANEL_RED) as shape:
+        for s in (-1, 1):
+            shape.box(cx(s * .085, yc - .225, .182), (.095, .085, .02))
+    with part(enemy, 'Spine2', packkit.GLOW) as shape:
+        for x in (.04, .078, .116):
+            shape.box(cx(x, yb + .0, .254), (.03, .07, .01))
+    with part(enemy, 'Spine', paint) as shape:
+        shape.lathe(cx(0, yh - .03, 0), cx(0, yc - .12, -.005), ((0, .15), (1, .155)), sides=8, squash=.74)
+    with part(enemy, 'Hips', paint) as shape:
+        shape.lathe(cx(0, yh - .07, 0), cx(0, yh + .0, 0), ((0, .168), (1, .163)), sides=10, squash=.76)           # the belt
+    with part(enemy, 'Hips', buckle) as shape:
+        shape.box(cx(0, yh - .035, .135), (.11, .065, .02))                                                       # the buckle
+    for side, sign in (('Left', -1), ('Right', 1)):
+        shoulder, elbow, wrist = (J[side + name] for name in ('Arm', 'ForeArm', 'Hand'))
+        hip, knee, ankle = (J[side + name] for name in ('UpLeg', 'Leg', 'Foot'))
+        with part(enemy, side + 'Arm', paint) as shape:                                                          # loose sleeves
+            shape.lathe(t(shoulder), t(elbow), ((0, .075), (.5, .068), (1, .058)), sides=7)
+        with part(enemy, side + 'ForeArm', paint) as shape:
+            shape.tube(t(elbow), t(elbow + (wrist - elbow) * .45), .055, .05, sides=7)
+        with part(enemy, side + 'ForeArm', glove) as shape:                                                     # the gauntlet's flared cuff
+            shape.lathe(t(elbow + (wrist - elbow) * .3), t(wrist), ((0, .085), (.35, .07), (.6, .048), (1, .042)), sides=8)
+        hand = wrist + unit(wrist - elbow) * .1
+        with part(enemy, side + 'Hand', glove) as shape:
+            shape.tube(t(wrist), t(hand), .04, .034, sides=6)
+            shape.box(t(hand), (.058, .058, .058))
+        with part(enemy, side + 'UpLeg', paint) as shape:                                                       # baggy trousers
+            shape.lathe(t(hip), t(knee), ((0, .1), (.45, .1), (1, .072)), sides=8)
+            shape.box(t(hip + (knee - hip) * .55 + V(sign * .085, 0, .02)), (.04, .14, .12))                      # the thigh pocket
+        with part(enemy, side + 'Leg', paint) as shape:
+            shape.tube(t(knee), t(ankle + V(0, .32, 0)), .07, .066, sides=7)
+        with part(enemy, side + 'Leg', glove) as shape:                                                        # tall riding boots
+            shape.lathe(t(ankle + V(0, -.02, -.01)), t(ankle + V(0, .36, .0)), ((0, .068), (.6, .07), (.9, .078), (1, .082)), sides=8)
+        x, y0, z = (float(v) for v in ankle)
+        with part(enemy, side + 'Foot', glove) as shape:
+            shape.hull([[t(V(x + dx, yy, z + dz)) for dx, dz in ((-.058, -.07), (.058, -.07), (.058, .1), (.045, .16), (-.045, .16), (-.058, .1))]
+                        for yy in (0.0, .07)])
+
+
+PILOT_SCALE = 1.14     # 2.33 m: 14% over its first size, 22% over the trooper, still under the guard (2.40 m)
+
+
+def pilot(group):
+    """Tough, two hits: the pilot. All black where the trooper is white; the deep ridged dome of a helmet; the two
+    hoses looping out from the chin to the chest box; no lit eyes, the light is on the chest: the panel's white and
+    blue squares, and above it two big red lamps that count the hits. On the taller base at PILOT_SCALE, so it
+    stands a head and more over the trooper."""
+    enemy = group.enemy('Tough', 'robot_2sh', scale=PILOT_SCALE)
+    pilot_body(enemy, 'Night')
+    pilot_helmet(enemy, 'Night')
     enemy.gun(hold_out())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.0, name='Imperials_Scout_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.2, name='Imperials_Pilot_Helmet_Detach')
     return enemy
 
 
@@ -719,10 +883,10 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='2.1.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='2.3.0', author='Gunkata', license='MIT',
                              description='An empire\'s soldiers, sculpted from the films\' costumes and told apart by outline: a white '
-                                         'armoured trooper with the domed, frowning helmet and shoulder bells (one hit), a shorter scout '
-                                         'in black with a brimmed, long-snouted helmet and a pack (two), a tall crimson guard in a '
+                                         'armoured trooper with the domed, frowning helmet and shoulder bells (one hit), a taller fighter '
+                                         'pilot in black with breather hoses and a lit chest box (two), a tall crimson guard in a '
                                          'floor-length robe and cape with a pointed face plate and a pike (four), a snow trooper with a '
                                          'brimmed helmet, cowl and skirt behind a blast shield, a scout on a speeder bike and a floating '
                                          'probe droid. They fire red bolts.')
@@ -736,6 +900,11 @@ def enemy_pack():
     pack.prop_material('flat', 'SunPale', (1.0, .86, .52))           # the smaller of the two suns
     pack.prop_material('flat', 'SkyBlue', (.48, .66, .88))           # the high sky over the desert
     pack.prop_material('flat', 'SkyHaze', (.70, .78, .84))           # its lower band, toward the warm haze
+    # The battle station's end (scenery): light added to the sky behind it, so the fireball and its ring glow over
+    # whatever they cross and do not grey out in the fog.
+    pack.prop_material('additive', 'BlastGlow', (1.0, .62, .30))     # the fireball round the white core
+    pack.prop_material('additive', 'RingFire', (1.0, .74, .40))      # the flat ring of fire that sweeps past
+    pack.prop_material('additive', 'CoreWhite', (1.0, .97, .90))     # the white-hot core and the pin-prick before it
     # One paint over the whole body of each kind, far apart in hue; the glows are what contrasts.
     group.body('White', (.86, .87, .84), edge=(1.0, 1.0, 1.0))
     group.body('Crimson', (.62, .03, .03))
@@ -746,8 +915,11 @@ def enemy_pack():
     group.glow('Lens', (.0, .0, .0))
     group.glow(EYES, (1.0, 1.0, 1.0))
     group.glow('Visor', (.2, 1.0, .35))
+    group.glow(SMOKE, (.16, .18, .22))
+    group.glow(PANEL_BLUE, (.1, .45, 1.0))
+    group.glow(PANEL_RED, (1.0, .08, .05))
     trooper(group)
-    scout(group)
+    pilot(group)
     guard(group)
     shield_trooper(group)
     rider(group)

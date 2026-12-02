@@ -3,6 +3,7 @@ import unittest
 
 from gunkata.hotel_boss import AHEAD, GUN, REACH_X, SIDE_X, burst
 from gunkata.hotel_dressing import NARROW, WALL, Palette
+from gunkata.hotel_setpieces import on_cue
 from gunkata.hotel_stunts import hotel_plan, stunt_pieces
 from gunkata.scenes import GENESIS_BLAST, GENESIS_DROP, genesis_chart
 
@@ -15,6 +16,15 @@ def _tweens(node, found):
             found[node['name']] = component['Script']
     for child in node.get('children', ()):
         _tweens(child, found)
+    return found
+
+
+def _listens(node, found):
+    for component in node.get('components', ()):
+        if component['type'] == 'LevelEventReceiver':
+            found[node['name']] = component['EventId']
+    for child in node.get('children', ()):
+        _listens(child, found)
     return found
 
 
@@ -37,7 +47,8 @@ class HotelBossTest(unittest.TestCase):
     def setUpClass(cls):
         cls.chart = genesis_chart(DURATION)
         cls.plan, cls.stunts = hotel_plan(cls.chart, GENESIS_DROP, GENESIS_BLAST, DURATION)
-        cls.models, cls.active, cls.events = stunt_pieces(cls.stunts)
+        cls.models, cls.active, events = stunt_pieces(cls.stunts)
+        cls.events = on_cue(cls.models, events)          # as the build does (gunkata.hotel_setpieces.setpieces)
 
     def test_bursts_walk_toward_the_player_and_stay_out_of_the_lane(self):
         boss = self.stunts['heli_boss']
@@ -76,14 +87,31 @@ class HotelBossTest(unittest.TestCase):
         self.assertLess(SIDE_X, -WALL)
         self.assertGreater(AHEAD, 5)
 
-    def test_gun_tracer_and_flash_share_one_clock(self):
+    def test_each_shot_is_its_own_event_with_its_tracer_and_flash(self):
+        from gunkata.hotel_boss import shot_events
+
         model = next(m for m in self.models if m['key'] == 'HotelHeliStrafe')
         scripts = _tweens(model['object'], {})
-        gun, tracer, muzzle = (_seconds(scripts['HotelHeliStrafe' + part]) for part in ('Gun', 'Tracer', 'Muzzle'))
-        self.assertAlmostEqual(gun, tracer, places=2)
-        self.assertAlmostEqual(gun, muzzle, places=2)
-        shots = sum(len(b) for b in self.stunts['heli_boss']['bursts'])
-        self.assertEqual(scripts['HotelHeliStrafeTracer'].count('SHotelHeliStrafeTracer'), 2 * shots)
+        listens = _listens(model['object'], {})
+        shots = shot_events('GunkataHotelHeliStrafe', self.stunts['heli_boss']['bursts'])
+        self.assertEqual(len(shots), sum(len(b) for b in self.stunts['heli_boss']['bursts']))
+        fired = dict((name, at) for at, name in self.events)
+        for index, (event, (at, _, _)) in enumerate(shots):
+            self.assertAlmostEqual(fired[event], at, places=3)                 # on the shot itself, no wait before it
+            for part in ('Tracer', 'Muzzle'):
+                name = f'HotelHeliStrafe{part}{index}'
+                self.assertEqual(listens[name], event)
+                self.assertNotIn(';W', ';' + scripts[name])
+                self.assertLess(_seconds(scripts[name]), .1)
+                parts = scripts[name].rstrip(';').split(';')
+                self.assertEqual([float(v) for v in parts[1].split(',')], [.01] * 3)      # rests out, ends out
+                self.assertEqual([float(v) for v in parts[-2].split(',')], [.01] * 3)
+        # Each shot's glass bursts on the same shot.
+        for glass in ('HotelStrafeGlass1', 'HotelStrafeGlass2'):
+            model = next(m for m in self.models if m['key'] == glass)
+            for node, event in _listens(model['object'], {}).items():
+                if 'Hit' in node:
+                    self.assertTrue(any(abs(fired[event] - at) < .02 for _, (at, _, _) in shots), node)
 
     def test_rappel_roof_light_is_over_the_two_who_drop(self):
         m = GENESIS_DROP
@@ -135,10 +163,12 @@ class HotelBossTest(unittest.TestCase):
             self.assertGreater(z - shot * 3, 5.5)
         self.assertEqual([abs(x) for _, x, _ in crew], sorted((abs(x) for _, x, _ in crew), reverse=True))   # nearer the lane each time
         # The hatch is open and still before the first of them is there, and nothing else is charted until the next drum.
-        scripts = _tweens(next(m for m in self.models if m['key'] == 'HotelHeliCrash')['object'], {})
-        hatch = scripts['HotelHeliCrashHatch']
-        self.assertAlmostEqual(float(hatch.split(';')[0][1:]), HATCH_OPENS, places=3)
-        self.assertLess(crash - CRASH_LEAD + _seconds(hatch), crew[0][0])
+        wreck = next(m for m in self.models if m['key'] == 'HotelHeliCrash')['object']
+        hatch = _tweens(wreck, {})['HotelHeliCrashHatch']
+        flung = dict((name, at) for at, name in self.events)[_listens(wreck, {})['HotelHeliCrashHatch']]
+        self.assertAlmostEqual(flung, crash - CRASH_LEAD + HATCH_OPENS, places=3)     # its own event, no wait
+        self.assertNotIn(';W', ';' + hatch)
+        self.assertLess(flung + _seconds(hatch), crew[0][0])
         later = [h[0] for h in self.chart.hits if crew[-1][0] + beat + .01 < h[0] < 194.0]
         self.assertEqual(later, [])
 

@@ -49,5 +49,30 @@ class Palette:
         self.pale = pick(FLAT_BONE, GLOW)       # white light
 
 
+def behind(script, fired, z, margin=4.0, least=.5):
+    """Seconds to wait after `script` (fired at `fired` s) before its node is put back at rest (Node.tween's
+    `restore`): once the player is `margin` metres past `z`, so it happens out of view behind them. A level played
+    again without relaunching the game starts from the state the last run left (docs/worlds.md, "Set pieces must
+    survive a replay"). Stage the prop with `until` past `passed(z, margin)` so it is still awake then."""
+    length = sum(step[-1] for step in script)
+    return max(least, passed(z, margin) - fired - length)
+
+
+def passed(z, margin=4.0):
+    """The moment the player is `margin` metres past `z`."""
+    return (z + margin) / SPEED
+
+
 def entry(root):
     return prop(root.name, root)
+
+
+# A test, not the default: keep the gates' and panes' props loaded to the end of the level. The restart probe showed
+# that props in their culling range are put back on an in-level restart; a prop already culled out was never tested,
+# and the curtains went missing only after such a restart. Set GUNKATA_FATES_AWAKE=1 to build the test variant.
+import os as _os
+KEEP_AWAKE = _os.environ.get('GUNKATA_FATES_AWAKE') == '1'
+
+
+def awake(until):
+    return 1000.0 if KEEP_AWAKE else until

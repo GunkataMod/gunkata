@@ -938,7 +938,7 @@ def cmd_build_loose(a):
         print('saved %s  %d bytes  %.1fs' % (rel, len(data), time.time() - t)); written[rel] = path
     if not a.no_sound:
         with open(original_path(game, BANK_NAME, originals), 'rb') as fh: bank = fh.read()
-        if build_guns(a): nb = import_gun().add_pistol_sound_sets(bank, build_guns(a))
+        if build_guns(a): nb = import_gun().add_sound_sets(bank, build_guns(a))
         else: nb = patch_bank(bank, None)
         path = os.path.join(out, *BANK_NAME.split('/')); os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'wb') as fh: fh.write(nb)
@@ -996,9 +996,10 @@ def apply_boltgun(pm, bf, data_path, obj):
 
 def build_guns(a):
     """the kit guns a build puts into the gun case (pw_gun.GUNS): none (the boltgun replaces the default pistol),
-    the Boltgun alone (--gun-entry) or all of them (--gun-case)."""
+    the Boltgun alone (--gun-entry) or all of them (--gun-case), and with a.saber_test_variants (a headset test aid)
+    the Laser Sword's test variants after them (pw_gun.SABER_TEST_VARIANTS)."""
     entry, case = bool(getattr(a, 'gun_entry', False)), bool(getattr(a, 'gun_case', False))
-    return import_gun().guns_for(entry, case) if entry or case else []
+    return import_gun().guns_for(entry, case, bool(getattr(a, 'saber_test_variants', False))) if entry or case else []
 
 
 def apply_steps(pm, bf, data, a, packs):
@@ -1029,6 +1030,8 @@ def apply_steps(pm, bf, data, a, packs):
     for gun in guns:                                         # each as its own gun-case entry; Glock and SFX_01 stay stock
         G = import_gun()
         step('gun entry %s' % gun['name'], lambda bf, gun=gun: G.add_gun_entry(bf, obj=a.boltgun, gun=gun, sound=not a.no_sound))
+    if getattr(a, 'forgiving_deflector', False):             # opt-in, global: the Deflector modifier's catch settings
+        import_gun().apply_forgiving_deflector(bf)
     if getattr(a, 'menus_on_top', False):
         MN = import_menus()
         assert MN.available(), 'menus_on_top is not available on %s: %s' % (P.id, MN.SECTION.get('why'))
@@ -1063,7 +1066,7 @@ def cmd_build(a):
     if not a.no_sound:
         with zipfile.ZipFile(a.obb) as z: bank = z.read(BANK_NAME)
         new_bank = os.path.join(a.work, 'new', 'Global.bnk')
-        if build_guns(a): nb = import_gun().add_pistol_sound_sets(bank, build_guns(a))
+        if build_guns(a): nb = import_gun().add_sound_sets(bank, build_guns(a))
         else: nb = patch_bank(bank, os.path.join(a.work, 'bolter_wav'))
         with open(new_bank, 'wb') as f: f.write(nb)
         repl[BANK_NAME] = new_bank
@@ -1173,14 +1176,16 @@ def cmd_verify(a):
     assert hit == (pack_dbs if PX.has_enemy_sets(packs) else set()), ('EnemyDB / RagdollDB changed, or did not, against the pack list', hit)
     allowed |= hit
     G = import_gun(); guns = G.guns_in(B); has_gun = bool(guns)
-    assert guns in ([], G.GUNS[:1], G.GUNS), ('not a set of guns the kit builds', [g['name'] for g in guns])
+    assert guns in ([], G.GUNS[:1], G.GUNS, G.ALL_GUNS), ('not a set of guns the kit builds', [g['name'] for g in guns])
     if has_gun:                                              # --gun-entry / --gun-case: Glock mesh and every renderer stay stock
         allowed.discard((SA1, BOLT_MESH))
         gun_ids, gun_changed = G.verify_gun_entry(A, B, set(added[SA1])); allowed |= set(gun_changed)
         assert not any(tn == 'SkinnedMeshRenderer' for l in changed.values() for _, tn in l), 'a stock renderer changed'
     else:
         gun_ids = set()
-    if bank_new and has_gun: G.verify_pistol_sound_sets(bank_old, bank_new, guns)
+    deflector = G.verify_deflector(A, B)
+    if deflector: allowed.add((SA1, G.DEFLECTOR['object']))
+    if bank_new and has_gun: G.verify_sound_sets(bank_old, bank_new, guns)
     elif bank_new: verify_bank(bank_old, bank_new)
     else: print('bank: Global.bnk is the stock file (built with --no-sound)')
     menu_ids = import_menus().verify(A, B, changed, menus); allowed |= menu_ids
@@ -1308,7 +1313,8 @@ def cmd_verify(a):
     env, E = (None, LooseData(os.path.abspath(a.obb), overlay=getattr(a, 'originals', None))) if CONTAINER == 'loose-files' else pm.load(od)
     with contextlib.redirect_stdout(io.StringIO()):
         blocks, ledger = apply_steps(pm, E, od, argparse.Namespace(no_boltgun=not boltgun and not has_gun, gun_entry=guns == G.GUNS[:1],
-                                                                    gun_case=len(guns) > 1, no_sound=not sound, menus_on_top=menus,
+                                                                    gun_case=len(guns) > 1, saber_test_variants=guns == G.ALL_GUNS, no_sound=not sound, menus_on_top=menus,
+                                                                    forgiving_deflector=deflector,
                                                                     boltgun=os.path.join(home, 'boltgun.obj')), packs)
     exp = F._snapshot(E)
     got = {(fn, pid): F._digest(o.get_raw_data()) for fn, fl in B.files.items() if hasattr(fl, 'objects') for pid, o in fl.objects.items()}

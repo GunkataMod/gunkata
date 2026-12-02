@@ -12,11 +12,14 @@ robot's mounted skeleton:
                                        with a plume swept back off it, a coat whose skirts flare out to the knee,
                                        wide turned-back cuffs, tall boots with folded tops, a cutlass in its
                                        scabbard on the left hip, a beard. Crimson. Two lit buttons. The hat flies.
-    sea-changed     Heavy, four hits   one of the ghost ship's crew: huge and hunched, a crust of shell over the
-    brute                              back that rises above its head, the head carried low in front of it with a
-                                       beard of hanging tentacles, a crab's great claw for a left arm, barnacles on
-                                       the shoulders and shins, a blunderbuss. Sea green. Four lit barnacles on the
-                                       shell. The claw and the shell come away.
+    Davy Jones      Heavy, four hits   the captain of the ghost ship as in the second and third films: an octopus's
+                                       head whose mantle sweeps back from under a wide crusted tricorn with its
+                                       corners drawn into horns, no nose, a beard of long tentacles to the belt that
+                                       curl at the ends, a high collar, a long barnacled coat to the shins, a great
+                                       crab claw for a left arm, a tentacle forefinger, a crab's leg for a right leg,
+                                       a pipe, a cutlass. Black-green coat, olive-tan beard. Pale lit eyes, the
+                                       beard's ends faintly lit, an ember in the pipe, four lit barnacles on the
+                                       shoulders. The claw and the hat come away.
     hatch bearer    Shield             a deckhand in a knit cap and a sash behind a ship's hatch grating carried as a
                                        shield: a square lattice of timbers in a frame, iron straps across it. Tar.
     sea-horse rider Mounted            a skeleton rider on a sea beast that gallops on the horse's bones: a long
@@ -313,125 +316,220 @@ def officer(enemy, paint):
     return enemy
 
 
-# ---------------------------------------------------------------- the sea-changed brute
+# ---------------------------------------------------------------- Davy Jones
 def barnacle(shape, at, size=.05):
     shape.lathe(t(at), t(at + V(0, size * 1.2, 0)), ((0, size), (.8, size * .7), (1, size * .35)), sides=5)
 
 
-def brute(enemy, paint, lit=True):
-    """Heavy: a hunched sea-changed sailor. A crust of shell over the back that rises above its head, the head low in
-    front with a beard of tentacles, a crab's claw for a left arm, barnacles, a blunderbuss."""
+def curve(shape, points, r0, r1, sides=4):
+    """A tapering tube along a polyline: one tube a span, the radius falling from r0 to r1."""
+    count = len(points) - 1
+    for k, (a, b) in enumerate(zip(points, points[1:])):
+        shape.tube(t(a), t(b), r0 + (r1 - r0) * k / count, r0 + (r1 - r0) * (k + 1) / count, sides=sides)
+
+
+def tentacle(root, length, spread, forward, curl, turns=1.0):
+    """The points of one tentacle of the beard: down from `root`, out by `spread` (x), bowed forward by `forward`
+    (z) so it lies on the chest, then a hook at the end that curls `curl` (+1 to the right, -1 to the left; 0 hangs
+    straight) up and round through about `turns` of a half turn."""
+    points = []
+    for s in (0, .25, .5, .75, 1.0):
+        points.append(root + V(spread * s * s, -length * s, forward * sin(pi * min(1.0, s * 1.4) / 2)))
+    if curl:
+        tip, r = points[-1], .035 + .01 * length
+        for k in range(1, 3):
+            a = pi * turns * k / 2
+            points.append(tip + V(curl * r * (1 - cos(a)), -r * sin(a), .02 * sin(a)))
+    return points
+
+
+def davy_jones(enemy, paint, beard='Squid', lit=True):
+    """Heavy: Davy Jones, captain of the ghost ship, as in the second and third films. Everything that tells him
+    is sculpted: the octopus head whose mantle sweeps back from under the hat, the beard of long tentacles of
+    different lengths that hangs to the belt and curls at the ends, no nose, the wide tricorn crusted over with its
+    corners drawn out into horns, the high collar, the long barnacled captain's coat with wide cuffs flaring to the
+    shins, the great crab claw of his left arm, the tentacle forefinger of his right hand, the crab's leg for a
+    right leg, the pipe in his beard and the cutlass at his hip. Pale drowned eyes under the brim, an ember in the
+    pipe, four lit barnacles over the shoulders: four hits."""
     J = enemy.joints
     hips, chest, neck, head = J['Hips'], J['Spine2'], J['Neck'], J['Head']
+    # -- the arms: coat sleeves to wide turned-back cuffs; barnacle crusts on the shoulders.
     for side, sign in (('Left', -1), ('Right', 1)):
         shoulder, elbow, wrist = J[side + 'Arm'], J[side + 'ForeArm'], J[side + 'Hand']
-        along = unit(wrist - elbow)
         with part(enemy, side + 'Arm', paint) as shape:
-            ball(shape, shoulder + V(sign * .04, .02, 0), (.16, .14, .16), sides=7, bands=3)
-            shape.tube(t(shoulder), t(elbow), .11, .1, sides=7)
-            barnacle(shape, shoulder + V(sign * .06, .13, 0), .06)
-            barnacle(shape, shoulder + V(sign * .14, .07, .06), .045)
-        hip, knee, ankle = J[side + 'UpLeg'], J[side + 'Leg'], J[side + 'Foot']
-        with part(enemy, side + 'UpLeg', paint) as shape:
-            shape.tube(t(hip + V(0, .05, 0)), t(knee), .13, .11, sides=7)
-        with part(enemy, side + 'Leg', paint) as shape:
-            ball(shape, knee, (.12, .12, .13), sides=6, bands=2)
-            shape.lathe(t(knee), t(ankle), ((0, .1), (.5, .115), (1, .09)), sides=7)
-            barnacle(shape, knee * .5 + ankle * .5 + V(sign * .08, 0, .06), .05)
-        with part(enemy, side + 'Foot', paint) as shape:
-            x, y, z = (float(v) for v in ankle)
-            shape.box((x + sign * .02, .06, z + .1), (.2, .12, .36), taper=(.85, .8))
-    with part(enemy, 'LeftShoulder', paint) as shape:                                    # a crust of coral and shell on one shoulder
-        top = J['LeftArm'] + V(-.08, .16, 0)
-        shape.dome(t(top), (.22, .16, .22), sides=6, bands=2, sweep=180)
-        for k, (dx, dz, h) in enumerate(((-.05, .05, .32), (.06, -.06, .26), (-.12, -.08, .22), (.04, .1, .18))):
-            shape.tube(t(top + V(dx, .05, dz)), t(top + V(dx * 1.8, h, dz * 1.6)), .05, .012, sides=4)
-    # The right arm: a heavy forearm and fist that holds the gun.
+            ball(shape, shoulder + V(sign * .03, .02, 0), (.12, .11, .12), sides=6, bands=2)
+            shape.tube(t(shoulder), t(elbow), .085, .075, sides=6)
+            barnacle(shape, shoulder + V(sign * .05, .1, -.03), .05)
+            barnacle(shape, shoulder + V(sign * .11, .06, .05), .04)
+    # The coat's right forearm and its wide cuff; the hand and its tentacle forefinger, curled out.
     elbow, wrist = J['RightForeArm'], J['RightHand']
+    along = unit(wrist - elbow)
     with part(enemy, 'RightForeArm', paint) as shape:
-        shape.lathe(t(elbow), t(wrist), ((0, .1), (.5, .12), (1, .09)), sides=7)
+        shape.tube(t(elbow), t(wrist), .07, .06, sides=6)
+        shape.lathe(t(elbow * .45 + wrist * .55), t(wrist - along * .005), ((0, .085), (1, .14)), sides=7)
     with part(enemy, 'RightHand', paint) as shape:
-        shape.box(t(wrist + unit(wrist - elbow) * .07), (.13, .14, .13))
-    # The left arm: a crab's great claw. A ridged forearm, then a broad palm and two jaws, the lower fixed and
-    # heavy, the upper hinged and hooked: half a metre from the wrist, as wide as the chest from the front.
+        shape.box(t(wrist + along * .05), (.07, .09, .08))
+        finger = wrist + along * .09 + V(0, -.01, .04)
+        curve(shape, [finger, finger + V(.05, -.05, .08), finger + V(.07, -.13, .1), finger + V(.03, -.18, .07),
+                      finger + V(-.01, -.16, .04)], .02, .007, sides=4)
+    # The left arm is the crab's: a ridged carapace from the coat's cuff, a swollen palm, two hooked jaws a
+    # hand's span apart, the whole claw longer than the forearm and as broad as the head.
     elbow, wrist = J['LeftForeArm'], J['LeftHand']
     along = unit(wrist - elbow)
     down = unit(np.cross(along, V(0, 0, 1)))
     if down[1] > 0:
         down = -down
     with part(enemy, 'LeftForeArm', paint) as shape:
-        shape.lathe(t(elbow), t(wrist), ((0, .11), (.5, .13), (1, .12)), sides=7)
-        for k in (.3, .6):
-            barnacle(shape, elbow * (1 - k) + wrist * k + V(0, .11, 0), .04)
+        shape.lathe(t(elbow), t(elbow * .55 + wrist * .45), ((0, .085), (1, .14)), sides=7)          # the coat's cuff
+        shape.lathe(t(elbow * .55 + wrist * .45), t(wrist), ((0, .09), (.5, .1), (1, .085)), sides=6)
+        for k in (.6, .8):                                                                             # spines on the carapace
+            root = elbow * (1 - k) + wrist * k
+            shape.tube(t(root - down * .07), t(root - down * .16 + along * .04), .03, .004, sides=3)
     with part(enemy, 'LeftHand', paint) as shape:
-        palm = wrist + along * .14
-        shape.lathe(t(wrist), t(wrist + along * .3), ((0, .12), (.5, .17), (1, .14)), sides=8, squash=.75)
-        lower_tip = palm + along * .62 + down * .16
-        upper_tip = palm + along * .58 - down * .26
+        palm_end = wrist + along * .34
+        shape.lathe(t(wrist), t(palm_end), ((0, .1), (.35, .19), (.75, .2), (1, .16)), sides=8, squash=.7)
+        for k in (.3, .6):                                                                             # knobs on the palm's back
+            shape.tube(t(wrist + along * k * .34 - down * .17), t(wrist + along * (k * .34 + .04) - down * .26), .035, .005, sides=3)
 
-        def jaw(root_a, root_b, tip, mid_bulge):
-            mid = (root_a + root_b) / 2 * .5 + tip * .5 + mid_bulge
+        def jaw(root, tip, bow, width, teeth_side):
+            mid = root * .5 + tip * .5 + bow
             rings = []
-            for centre, half, thick in ((root_a * .5 + root_b * .5, .1, .07), (mid, .08, .06), (tip, .02, .015)):
+            for centre, half, thick in ((root, width, .075), (mid, width * .75, .055), (tip, .015, .012)):
                 rings.append([t(centre + V(0, 0, -half) - down * thick), t(centre + V(0, 0, half) - down * thick),
                               t(centre + V(0, 0, half) + down * thick), t(centre + V(0, 0, -half) + down * thick)])
             shape.hull(rings)
-        jaw(palm + down * .05, palm + down * .16, lower_tip, down * .08)                            # the fixed jaw, heavy
-        jaw(palm - down * .04, palm - down * .14, upper_tip, -down * .1)                            # the hinged one, hooked
+            for k in (.3, .55):                                                                         # teeth on the inner edge
+                at = root * (1 - k) + tip * k + bow * (1 - abs(1 - 2 * k)) * .8
+                shape.tube(t(at), t(at + teeth_side * .07), .022, .003, sides=3)
+        jaw(palm_end + down * .08, palm_end + along * .4 + down * .2, down * .1, .09, -down)            # the fixed jaw, below
+        jaw(palm_end - down * .08, palm_end + along * .42 - down * .1, -down * .12, .08, down)          # the hinged one, hooked over
+    # -- the legs: a sea boot on the left; on the right, below the knee, the jointed leg of a crab.
+    for side, sign in (('Left', -1), ('Right', 1)):
+        hip, knee = J[side + 'UpLeg'], J[side + 'Leg']
+        with part(enemy, side + 'UpLeg', paint) as shape:
+            shape.tube(t(hip + V(0, .04, 0)), t(knee), .1, .085, sides=6)
+    knee, ankle = J['LeftLeg'], J['LeftFoot']
+    with part(enemy, 'LeftLeg', paint) as shape:
+        shape.lathe(t(knee + V(0, .08, 0)), t(knee + V(0, -.05, 0)), ((0, .11), (1, .095)), sides=7)
+        shape.lathe(t(knee + V(0, -.05, 0)), t(ankle), ((0, .08), (1, .068)), sides=7)
+    with part(enemy, 'LeftFoot', paint) as shape:
+        x, y, z = (float(v) for v in ankle)
+        shape.box((x, .05, z + .08), (.12, .1, .3), taper=(.85, .8))
+    knee, ankle = J['RightLeg'], J['RightFoot']
+    with part(enemy, 'RightLeg', paint) as shape:
+        joint = knee * .45 + ankle * .55 + V(.03, 0, .06)                                              # the crab leg's own knee, forward
+        ball(shape, knee, (.08, .08, .08), sides=6, bands=2)
+        shape.lathe(t(knee), t(joint), ((0, .07), (.5, .085), (1, .05)), sides=6)
+        ball(shape, joint, (.055, .055, .055), sides=5, bands=2)
+        shape.lathe(t(joint), t(ankle), ((0, .05), (.4, .06), (1, .03)), sides=6)
+        for k in (.3, .7):                                                                             # spines down its back
+            at = knee * (1 - k) + joint * k
+            shape.tube(t(at + V(0, 0, -.06)), t(at + V(0, .04, -.14)), .022, .003, sides=3)
+    with part(enemy, 'RightFoot', paint) as shape:                                                    # the point it stands on
+        shape.tube(t(ankle), (float(ankle[0]), .0, float(ankle[2]) + .1), .03, .006, sides=5)
+    # -- the coat: long skirts from the waist to the shins, split in front, the hem ragged; a broad belt.
     with part(enemy, 'Hips', paint) as shape:
-        shape.lathe(t(hips + V(0, -.14, 0)), t(hips + V(0, .1, 0)), ((0, .24), (1, .27)), sides=9, squash=.8)
-        for k in range(7):                                                                             # ragged tatters of breeches
-            a = radians(k * 51 + 20)
-            root = hips + V(sin(a) * .25, -.12, cos(a) * .2)
-            shape.tube(t(root), t(root + V(sin(a) * .04, -.18 - .06 * (k % 2), cos(a) * .03)), .06, .01, sides=3)
+        waist, hem = float(hips[1]) + .02, .3
+        sides = 12
+        for k in range(sides):
+            a0, a1 = 2 * pi * k / sides + pi / sides, 2 * pi * (k + 1) / sides + pi / sides
+            if k in (2, 3):                                                                             # the split, in front
+                continue
+            top = [(sin(a) * .21, waist, cos(a) * .17) for a in (a0, a1)]
+            low = [(sin(a) * .44, hem - (.07 if k % 2 else 0), cos(a) * .36) for a in (a1, a0)]
+            shape.plate(top + low, .015)
+        shape.lathe((0, waist - .1, 0), (0, waist + .06, 0), ((0, .23), (1, .22)), sides=9, squash=.8)       # the belt
+        shape.box((0, waist - .02, .19), (.12, .1, .03))                                                      # its buckle
+        for k in range(5):                                                                             # tatters off the hem behind
+            a = pi + (k - 2) * .45
+            root = V(sin(a) * .42, hem + .02, cos(a) * .34)
+            shape.tube(t(root), t(root + V(sin(a) * .03, -.12 - .05 * (k % 2), cos(a) * .03)), .05, .008, sides=3)
+        # The cutlass in its scabbard on the left hip, hanging back under the coat's edge; its basket hilt forward.
+        top = hips + V(-.26, .02, .1)
+        shape.tube(t(top), t(top + V(-.06, -.66, -.3)), .025, .014, sides=4)
+        shape.dome(t(top + V(0, .05, .06)), (.07, .06, .06), sides=6, bands=2, sweep=180)
+        shape.tube(t(top + V(0, .04, .06)), t(top + V(0, .16, .13)), .018, sides=4)
     with part(enemy, 'Spine', paint) as shape:
-        shape.lathe(t(hips + V(0, .05, .03)), t(chest + V(0, .02, .06)), ((0, .27), (.5, .32), (1, .3)), sides=9, squash=.85)
+        shape.lathe(t(hips + V(0, .02, 0)), t(chest), ((0, .21), (1, .24)), sides=9, squash=.78)
     with part(enemy, 'Spine2', paint) as shape:
-        top = float(J['LeftArm'][1]) + .06
-        shape.lathe(t(chest + V(0, -.08, .1)), (0, top, float(chest[2]) + .1), ((0, .34), (.6, .38), (1, .3)), sides=9, squash=.8)
-    # The shell: a crusted dome over the back and the shoulders, its crown above the head, ridged and barnacled. On
-    # a bone of its own so that it comes away.
-    back = chest + V(0, .12, -.16)
-    with part(enemy, 'Spine1', paint) as shape:
-        shape.dome((0, 0, 0), (.46, .7, .36), sides=10, bands=4, sweep=90, rot=euler(x=-24), at=t(back + V(0, -.16, -.02)))
-        for k in range(5):                                                                             # a ridge of plates over the crown
-            a = radians(-60 + k * 30)
-            shape.box((0, 0, 0), (.13, .12, .12), rot=euler(z=-a * 57.3), taper=(.5, .5),
-                      at=t(back + V(sin(a) * .34, .44 + cos(a) * .14, -.26 - cos(a) * .04)))
-        for at, size in (((-.28, .25, -.2), .07), ((.22, .38, -.24), .08), ((.05, .52, -.22), .06), ((-.12, .1, -.33), .07), ((.3, .05, -.27), .06)):
-            barnacle(shape, back + V(*at), size)
-    with part(enemy, 'Spine1', packkit.GLOW if lit else paint) as shape:                              # four lit barnacles: four hits
-        for at in ((-.2, .42, .02), (.2, .44, .02), (-.36, .2, .05), (.36, .22, .05)):              # on the shell's front rim, seen over the shoulders
-            ball(shape, back + V(*at), (.05, .05, .05), sides=5, bands=2)
-    # The head, low and forward: a broad flat skull crusted over, little eyes, and a beard of tentacles hanging.
-    face = head + V(0, -.02, .16)
+        top = float(J['LeftArm'][1]) + .05
+        shape.lathe(t(chest + V(0, -.08, 0)), (0, top, float(chest[2])), ((0, .25), (.7, .28), (1, .22)), sides=9, squash=.75)
+        for sign in (-1, 1):                                                                           # wide lapels
+            shape.plate([(sign * .04, top - .02, .19), (sign * .19, top - .02, .15), (sign * .13, top - .34, .21), (sign * .04, top - .4, .22)], .02)
+        # The high collar: stood up round the back of the neck to the ears and flaring out.
+        for k in range(5):
+            a0, a1 = pi * (.6 + .16 * k), pi * (.6 + .16 * (k + 1))
+            low = [(sin(a) * .17, top - .03, cos(a) * .13 - .02) for a in (a0, a1)]
+            high = [(sin(a) * .23, top + .27, cos(a) * .19 - .04) for a in (a1, a0)]
+            shape.plate(low + high, .02)
+        for at in ((-.15, -.06, .17), (.16, -.14, .16), (-.2, -.22, -.12), (.12, -.05, -.18)):          # barnacles on the coat
+            barnacle(shape, chest + V(*at), .04)
+    with part(enemy, 'Spine2', packkit.GLOW if lit else paint) as shape:                              # four lit barnacles: four hits
+        for at in ((-.3, .2, .06), (-.24, .25, -.07), (.3, .2, .06), (.24, .25, -.07)):
+            ball(shape, chest + V(*at), (.035, .035, .035), sides=5, bands=2)
+    # -- the head: an octopus's. A brow and cheeks over no nose, the mantle swelling back from under the hat and
+    # hanging behind; the beard of tentacles; the pipe; the siphon on the left cheek.
+    face = head + V(0, .12, .06)
+    tips = []
+    with part(enemy, 'Head', beard) as shape:
+        for k in range(13):                                                                            # the beard, to the belt
+            u = (k - 6) / 6
+            root = face + V(u * .1, -.06 - .035 * abs(u), .1 - .06 * u * u)
+            length = .66 - .3 * abs(u) + (.06, -.05, .03, -.08, .05, 0)[k % 6]
+            curl = (0, 1, -1, 1, 0, -1, 1, -1, 0, 1, -1, 0, 1)[k]
+            points = tentacle(root, length, u * .2, .13 + .04 * (1 - abs(u)), curl, turns=1.2 if k % 2 else .9)
+            curve(shape, points, .042 - .01 * abs(u), .007, sides=3)
+            tips.append(points[4])
+        for sign in (-1, 1):                                                                           # two longer feelers at the jaw's corners
+            root = face + V(sign * .12, -.06, .0)
+            curve(shape, tentacle(root, .46, sign * .26, .06, sign, turns=1.4), .024, .005, sides=3)
     with part(enemy, 'Head', paint) as shape:
-        # A hammerhead's head, as on the ghost ship's bosun: a flat wide blade of a skull across the shoulders,
-        # an eye at each end of it, a blunt snout under it, crusted over.
-        shape.box(t(face + V(0, .05, -.02)), (.24, .2, .26), taper=(.8, .8))
-        shape.hull([[t(face + V(-.42, .12, z0)), t(face + V(.42, .12, z0)), t(face + V(.42, .2, z0)), t(face + V(-.42, .2, z0))]
-                    for z0 in (-.08, .1)])
+        shape.dome(t(face + V(0, .0, -.02)), (.11, .12, .11), sides=8, bands=3)                       # the skull under the skin
+        shape.box(t(face + V(0, .045, .075)), (.2, .045, .07), taper=(.9, .7))                         # the brow ridge, heavy
+        shape.box(t(face + V(0, -.04, .07)), (.17, .1, .07), taper=(1, .9))                           # cheeks and upper lip: no nose
+        shape.lathe(t(face + V(0, .05, -.04)), t(face + V(0, -.16, -.34)),                            # the mantle, swept back and down
+                    ((0, .12), (.3, .17), (.65, .15), (1, .06)), sides=8)
+        shape.tube(t(face + V(-.1, -.02, .03)), t(face + V(-.17, -.0, .08)), .025, .018, sides=5)      # the siphon
+        # The pipe, gripped in the beard: a stem out to his right and up, the bowl turned up at its end.
+        stem = face + V(.04, -.08, .13)
+        shape.tube(t(stem), t(stem + V(.13, -.03, .09)), .012, .012, sides=4)
+        shape.lathe(t(stem + V(.13, -.07, .09)), t(stem + V(.13, .02, .09)), ((0, .025), (1, .032)), sides=6)
+    with part(enemy, 'Head', 'Lens') as shape:                                                         # dark sockets round the eyes
         for sx in (-1, 1):
-            shape.box(t(face + V(sx * .44, .16, .01)), (.06, .12, .2))                       # the blade's rounded ends
-        shape.box(t(face + V(0, .0, .14)), (.14, .12, .12), taper=(.7, .8))                   # the snout
-        barnacle(shape, face + V(.2, .2, -.05), .05)
-        barnacle(shape, face + V(-.12, .2, .0), .04)
-        for k in range(6):                                                                             # the tentacle beard
-            x = (k - 2.5) * .042
-            root = face + V(x, -.04, .08 - abs(x) * .3)
-            mid = root + V(x * .3, -.16, .04)
-            tip = mid + V(x * .5 + (.03 if k % 2 else -.03), -.14 - .03 * (k % 3), -.04)
-            shape.tube(t(root), t(mid), .03, .022, sides=4)
-            shape.tube(t(mid), t(tip), .022, .006, sides=4)
-            shape.tube(t(tip), t(tip + V(0, .03, .04)), .007, .003, sides=3)
-    with part(enemy, 'Head', packkit.GLOW) as shape:
+            shape.box(t(face + V(sx * .045, .01, .105)), (.05, .038, .02))
+    with part(enemy, 'Head', 'Drowned') as shape:                                                      # the pale drowned eyes
         for sx in (-1, 1):
-            shape.box(t(face + V(sx * .47, .16, .06)), (.03, .06, .06))                     # eyes at the blade's tips
+            shape.box(t(face + V(sx * .045, .01, .113)), (.032, .024, .02))
+        for tip in tips[::2]:                                                                          # and the beard's ends, faintly alight
+            ball(shape, tip + V(0, 0, .01), (.018, .018, .018), sides=4, bands=2)
+    with part(enemy, 'Head', 'Spark') as shape:                                                        # the pipe's ember
+        shape.box(t(stem + V(.13, .03, .09)), (.045, .02, .045))
+    # -- the hat, on a bone of its own: a low crown and a wide brim turned up into three walls, crusted with
+    # barnacles, its corners drawn out into horns that sweep up and out (the front one forward).
+    crown = face + V(0, .1, -.02)
+    with part(enemy, 'Neck', paint) as shape:
+        shape.lathe(t(crown), t(crown + V(0, .13, -.01)), ((0, .14), (.7, .13), (1, .1)), sides=8)
+        width = .74
+        front = crown + V(0, -.02, width * .42)
+        left, right = crown + V(-width / 2, .02, -width * .2), crown + V(width / 2, .02, -width * .2)
+        for a, b in ((front, left), (left, right), (right, front)):
+            mid = (a + b) / 2
+            mid_top = mid + (crown - mid) * .35 + V(0, .17, 0)
+            a_top, b_top = a + (crown - a) * .12 + V(0, .09, 0), b + (crown - b) * .12 + V(0, .09, 0)
+            shape.plate([t(a), t(mid), t(mid_top), t(a_top)], .03)
+            shape.plate([t(mid), t(b), t(b_top), t(mid_top)], .03)
+        for corner, out in ((front, V(0, .02, .1)), (left, V(-.1, .02, -.05)), (right, V(.1, .02, -.05))):    # the corners, drawn out and hooked up
+            curve(shape, [corner + V(0, .06, 0), corner + out * .7 + V(0, .07, 0), corner + out + V(0, .16, 0)], .05, .008, sides=4)
+        for at, size in (((-.12, .1, .14), .035), ((.16, .08, .02), .04), ((-.05, .14, -.1), .03), ((.08, .12, .2), .03)):
+            barnacle(shape, crown + V(*at), size)
     enemy.gun(blunderbuss(), muzzle=(0, .06, .52))
     enemy.detach('LeftHand', impulse=(-2.6, 2.4, -.6), spin=7, variance=.5, mass=1.4, name='CursedCrew_Claw_Detach')
-    enemy.detach('Spine1', impulse=(0, 2.8, -2.2), spin=5, variance=.5, mass=2.0, name='CursedCrew_Shell_Detach')
-    enemy.mass_scale(1.8)
+    enemy.detach('Neck', impulse=(.4, 3.8, -1.4), spin=8, variance=.5, mass=.6, name='CursedCrew_CaptainHat_Detach')
+    enemy.mass_scale(1.6)
     return enemy
+
+
+brute = davy_jones          # the name pirates_crowd knows the heavy's figure by
 
 
 # ---------------------------------------------------------------- the hatch bearer
@@ -526,7 +624,7 @@ def sea_beast(enemy, paint):
     enemy.mount_part('Head', paint, head)
     lit = Shape()
     for sign in (-1, 1):
-        lit.box(t(h + V(sign * .11, .04, .1)), (.03, .05, .06))
+        lit.box(t(h + V(sign * .12, .04, .1)), (.04, .07, .08))
     enemy.mount_part('Head', packkit.GLOW, lit)
     for side in ('L', 'R'):
         sign = -1 if side == 'L' else 1
@@ -592,30 +690,39 @@ def bomb(group):
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.0.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.1.0', author='Gunkata', license='MIT',
                              description='A cursed pirate crew told apart by outline: a bandanaed skeleton deckhand in a torn shirt '
-                                         '(one hit), a crimson officer in a tricorn and long coat with a cutlass (two), a hunched '
-                                         'sea-green brute with a shell on its back, a crab claw and a tentacle beard (four), a '
+                                         '(one hit), a crimson officer in a tricorn and long coat with a cutlass (two), the tentacle-bearded sea '
+                                         'captain in a horned hat with a crab claw (four), a '
                                          'sailor behind a hatch grating, a skeleton riding a sea beast, and a lit powder bomb. '
                                          'They fire musket balls.')
     group = pack.enemy_set(SET, based_on='Normal')
     # One paint over the whole body of each kind, far apart in hue; the glows are what contrasts.
     group.body('Bone', (.78, .7, .5), edge=(.95, .9, .75))
     group.body('Crimson', (.5, .03, .04), edge=(.9, .45, .4))
-    group.body('Kelp', (.05, .36, .26), edge=(.5, .85, .7))
+    group.body('Kelp', (.03, .15, .12), edge=(.4, .85, .7))       # Davy Jones's coat: black-green, dark as the level's own
+                                                                    # enemies (its looks are built to show black ones)
+    group.body('Squid', (.7, .62, .38), edge=(.95, .9, .7))      # and his tentacles: a drowned olive-tan
     group.body('Tar', (.24, .13, .05), edge=(.7, .55, .35))
-    group.body('Abyss', (.07, .1, .45), edge=(.5, .6, .95))
+    group.body('Abyss', (.15, .2, .66), edge=(.6, .7, 1.0))        # brighter than the night's fog, so the beast stands off it
     group.body('Iron', (.05, .05, .06), edge=(.55, .55, .6))
     group.glow('Spark', (1.0, .55, .1))
+    group.glow('Drowned', (.72, 1.0, .9))                     # Davy Jones's pale eyes
+    group.glow('Lens', (0, 0, 0))                             # the dark round them: drawn unlit, black
     deckhand(group.enemy('Normal', 'henchman_1sh', scale=1.0), 'Bone')
     officer(group.enemy('Tough', 'henchman_2sh', scale=1.08), 'Crimson')
-    brute(group.enemy('Heavy', 'henchman_4sh', scale=1.15), 'Kelp')
+    davy_jones(group.enemy('Heavy', 'henchman_4sh', scale=1.15), 'Kelp')
     bearer = group.enemy('Shield', 'henchman_shield', scale=1.0)
     sailor(bearer, 'Tar')
     bearer.shield(*hatch_grating())
     bearer.static_materials(body='Tar', shield_glow='Spark')
     rider(group)
     bomb(group)
+    # The beach's own paints, for the scenery (pirates_palette): the stock bone paint read as white sand in the
+    # headset. A golden tan, darker and more saturated than it looks on a monitor (docs/worlds.md, "Colours that read
+    # in the headset"), and yellower than the desert ochre of the Star Wars level.
+    pack.prop_material('paint', 'BeachSand', (.74, .57, .24))       # dry sand: golden tan
+    pack.prop_material('paint', 'WetSand', (.40, .28, .12))         # the wet sand by the surf, and the ripples' shadows
     group.shots(projectile={'kind': 'slug', 'nose_radius': .09, 'nose_length': .12, 'tip_z': .06,
                             'trail_length': .5, 'trail_radius': .6, 'trail_z': -.08},
                 cheap={'kind': 'streak', 'radius': .9, 'length': .6, 'tip_z': .06},

@@ -46,6 +46,8 @@ def @KEY@_chart(duration):
     c.phrase(8, '|L . |R . _ . . .')                # lean left, lean right, squat
     c.section('First shots', 16)                    # one enemy every two beats, left then right
     c.phrase(16, 'n-1 . n+1 . n-2 . n+2 .')
+    c.section('Up high', 32)                        # raised enemies: the build stands them on architecture
+    c.phrase(32, 'n-1^ . n+1^ . n0^ . . .')
     return c
 
 
@@ -80,9 +82,12 @@ LEVEL = Level(
     enemy_set='Normal',             # docs/worlds.md, "Enemy sets": which sets are known to load
     downbeat=0,                     # beat index of any bar line of the chart
     briefing=(0, @DESCRIPTION_REPR@),      # (whole seconds where the menu preview starts, description)
-    perch_style='grid',             # what raised enemies stand on: gunkata/perches.py
+    footholds='masonry',            # the build makes what raised enemies stand on and come out of: a style of
+                                    # gunkata/footholds.py (masonry, scaffold, timber, rock, crates, neon): docs/layout.md
+    perch_style='grid',             # only with footholds=None: a pole perch from gunkata/perches.py
     family=FAMILY,                  # used with --accents; baking it is optional (docs/worlds.md, "Lighting families")
-    districts=((9, .45, 12),) * len(FAMILY.acts),     # the road, per phase: (half width, bank height, skyline height)
+    districts=((12, .45, 12),) * len(FAMILY.acts),    # the road, per phase: (half width, bank height, skyline height).
+                                    # 12 m: a column-2 runner starts 11 m out, on the road, not in the bank
 )
 '''
 

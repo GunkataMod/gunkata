@@ -90,12 +90,19 @@ class SagaLevelTests(unittest.TestCase):
             self.assertTrue(row['targets'] or row['obstacles'] or row.get('dynamic'), name)
 
     def test_the_trench_run_identity(self):
-        """The dodge level of the nine: footwork, footwork with a shot, or shooting; strikes in one block only."""
+        """The dodge level of the nine: footwork, footwork with a shot, or shooting. Its strikes are short cells handed
+        to shots in the drops, and one bare run, storming the bunker's door, is the signature."""
         minutes = FULL / 60
         strikes = sorted(hit[0] for hit in self.chart.hits if hit[1] == 's')
-        self.assertLessEqual(len(strikes), 12)
-        for at in strikes:                                  # storming the bunker's door, and the last kick
-            self.assertTrue(95 <= self.bar_of(at + 1e-3) <= 98 or abs(at - self.saga.LAST_HIT) < .01, f'{at:.2f}s')
+        self.assertTrue(18 <= len(strikes) <= 28, len(strikes))
+        shots = sorted(hit[0] for hit in self.chart.hits if hit[1] in 'ntc')
+        beat = 60 / self.chart.bpm
+        handed = [at for at in strikes if any(0 < abs(at - shot) <= 2 * beat + .01 for shot in shots)]
+        self.assertTrue(.25 <= len(handed) / len(strikes) <= .55, f'{len(handed)} of {len(strikes)} handed to a shot')
+        solo = [at for at in strikes if 95 <= self.bar_of(at + 1e-3) <= 98]
+        self.assertGreaterEqual(len(solo), 10)                                   # the bare run at the bunker's door
+        cells = [at for at in strikes if at not in solo and abs(at - self.saga.LAST_HIT) > .01]
+        self.assertTrue(all(at in handed or self.bar_of(at + 1e-3) == 92 for at in cells))    # 92: the lean into a guard
         leans = squats = 0
         for seconds, row in self.chart.rows.items():
             things = [*row['obstacles'], *row.get('dynamic', ())]
@@ -103,13 +110,109 @@ class SagaLevelTests(unittest.TestCase):
             squats += any(o['type'] != 'Sidestep' for o in things)
         self.assertGreaterEqual(leans / minutes, 22)
         self.assertGreaterEqual(squats / minutes, 6)
-        # One verb per passage: most four-bar blocks are 85% one verb, and only the finale mixes all three.
-        shares = re.findall(r'(\d+)% (?:of four-bar blocks give one verb|mix shooting)', self.chart.texture()[0][0])
-        one, three = (float(v) for v in shares)
-        self.assertGreaterEqual(one, 45)
-        self.assertLessEqual(three, 5)
-        # The strike block is a run, not single strikes handed to shots.
-        self.assertTrue(all(b - a < 1.0 for a, b in zip(strikes[:-2], strikes[1:-2])))
+        # Round 4: a target carried on a dodge, or a girder over a pillar, is two verbs at once on purpose (two-verb
+        # moments win over verb churn, docs/patterns.md "What the tens do"), so four-bar blocks are no longer pinned to
+        # one verb. Mixing all three verbs in one block stays rare: the corrected rule, under 10%.
+        three = float(re.findall(r'(\d+)% mix shooting', self.chart.texture()[0][0])[0])
+        self.assertLessEqual(three, 10)
+        # The bare run keeps its cell: every gap a whole number of beats, one or two.
+        gaps = [round((b - a) / beat, 2) for a, b in zip(solo, solo[1:])]
+        self.assertTrue(set(gaps) <= {0.0, 1.0, 2.0}, gaps)
+
+    def side_rows(self, first, last):
+        """(bar, beat, sides of the pillars, whether a bar rides on the pillar) for the pillar rows of bars first..last."""
+        out = []
+        for seconds, row in sorted(self.chart.rows.items()):
+            bar = self.bar_of(seconds + 1e-3)
+            if not first <= bar <= last:
+                continue
+            sides = sorted({o['placement'] for o in row['obstacles'] if o['type'] == 'Sidestep'})
+            if sides:
+                beat = round(self.chart.beat_at(seconds) * 4) / 4 % 4 + 1
+                out.append((bar - first, beat, sides, any(o['type'] != 'Sidestep' for o in row['obstacles'])))
+        return out
+
+    def compounds(self, first, last):
+        return sum(1 for *_, girder in self.side_rows(first, last) if girder)
+
+    def test_the_trench_wall_returns_with_the_music_and_grows(self):
+        """Round 4: the trench wall (three pillars on one side, held, then the gun from that side) is flown every time
+        the song's march or drop comes round, and each return asks more of the body at once: the street plain, the
+        trenches with a girder (a shallow bar over the wall's last pillar), the chase (the street's music again) the
+        street's wall exactly, mirrored, with the girder, and the bunker on every beat with its girders."""
+        street, trenches, chase, bunker = (self.compounds(*span) for span in ((27, 30), (33, 34), (75, 76), (87, 92)))
+        self.assertEqual(street, 0)
+        self.assertGreaterEqual(trenches, 2)
+        self.assertGreaterEqual(chase, trenches)
+        self.assertGreaterEqual(bunker, chase)
+        mirror = {'Left': 'Right', 'Right': 'Left', 'FarLeft': 'FarRight', 'FarRight': 'FarLeft'}
+        first = [(bar, beat, [mirror[p] for p in sides]) for bar, beat, sides, _ in self.side_rows(27, 28)]
+        again = self.side_rows(75, 76)
+        self.assertEqual(first, [(bar, beat, sides) for bar, beat, sides, _ in again])
+        self.assertEqual([girder for *_, girder in again], [False, False, True] * 2)     # the girder on each wall's end
+        # The wall's call is answered across the body: after each wall's last pillar the next shot is on that side.
+        for bar in (27, 28, 33, 34, 75, 76):
+            rows = self.side_rows(bar, bar)
+            side = -1 if 'Left' in rows[-1][2][0] else 1
+            end = self.t(bar, rows[-1][1])
+            after = sorted((at, col) for at, kind, col, *_ in self.chart.hits if kind in 'ntc' and end < at < end + 1.2)
+            self.assertTrue(after and after[0][1] * side > 0, bar)
+
+    def test_the_polish_after_the_outside_review(self):
+        """Round 4 polish: the street (27-30) and the dish volleys (47-50) are exact two-bar cells; the snare roll
+        (33-37) no longer stacks eight squats; the trench wall stands on the loudest bar (53) as the walker falls."""
+        def shots(first, last):
+            return [(self.bar_of(at + 1e-3) - first, round(self.chart.beat_at(at) * 4) / 4 % 4, col)
+                    for at, kind, col, *_ in self.chart.hits if kind in 'ntc' and first <= self.bar_of(at + 1e-3) <= last]
+        self.assertEqual([r for r in self.side_rows(29, 30)], [r for r in self.side_rows(27, 28)])
+        self.assertEqual([(b, beat, col) for b, beat, col in shots(29, 30) if beat >= 2],
+                         [(b, beat, col) for b, beat, col in shots(27, 28) if beat >= 2])
+        self.assertEqual(self.side_rows(49, 50), self.side_rows(47, 48))
+        self.assertEqual([side for _, _, side, _ in self.side_rows(47, 50)], [['Left'], ['Right']] * 2)
+        ducks = sum(1 for seconds, row in self.chart.rows.items() if 33 <= self.bar_of(seconds + 1e-3) <= 37
+                    and any(o['type'] != 'Sidestep' for o in row['obstacles']))
+        self.assertLessEqual(ducks, 4)
+        self.assertEqual([sides for _, _, sides, _ in self.side_rows(53, 53)], [['Left'], ['Left'], ['FarLeft']])
+
+    def test_the_body_rests_in_the_quiet_and_works_two_ways_at_once_in_the_loud(self):
+        # The bars 8 dB or more under the song's loudest hold no lean, squat or strike (round 4: the tens rest there).
+        for bar in (1, 2, 13, 14, 15, 16, 57, 58):
+            for seconds, row in self.chart.rows.items():
+                if self.bar_of(seconds + 1e-3) == bar:
+                    self.assertFalse(row['obstacles'] or row.get('dynamic'), bar)
+            self.assertFalse([h for h in self.chart.hits if h[1] == 's' and self.bar_of(h[0] + 1e-3) == bar], bar)
+        # Compounds (a pillar with a bar over it) and dodges carrying a target.
+        compound = carried = dodges = 0
+        for seconds, row in self.chart.rows.items():
+            things = [*row['obstacles'], *row.get('dynamic', ())]
+            if not things:
+                continue
+            dodges += 1
+            compound += any(o['type'] == 'Sidestep' for o in things) and any(o['type'] != 'Sidestep' for o in things)
+            carried += any(abs(hit[0] - seconds) < .02 for hit in self.chart.hits)     # cued on the dodge's moment
+        self.assertGreaterEqual(compound, 8)
+        self.assertGreaterEqual(carried / dodges, .18)
+
+    def test_the_dodges_land_on_the_drummers_hits(self):
+        """Round 4: leans and squats on a kick, snare, tom or cymbal of the separated drums (in the intro, on the
+        orchestra's booms between the beats). Needs the notes file made from the recording (local-scenes)."""
+        from pathlib import Path
+        notes = Path(__file__).resolve().parents[1] / 'local-scenes' / 'saga.notes.json'
+        if not notes.exists():
+            self.skipTest('no local-scenes/saga.notes.json (made from the recording, never in the repository)')
+        drums = sorted(at for kind in ('kick', 'snare', 'tom', 'cymbal') for at, _ in json.loads(notes.read_text())['drums'][kind])
+        moves = [seconds for seconds, row in self.chart.rows.items() if row['obstacles'] or row.get('dynamic')]
+        drummed = [at for at in moves if 55 > self.bar_of(at + 1e-3) or self.bar_of(at + 1e-3) > 70]   # not the drumless half
+        on = sum(1 for at in drummed if any(abs(at - d) <= .045 for d in drums))
+        self.assertGreaterEqual(on / len(drummed), .85, f'{on} of {len(drummed)}')
+
+    def test_the_round_three_chart_is_still_there_behind_one_switch(self):
+        from gunkata.levels import saga_chart
+        self.assertEqual(saga_chart.CHART, 'r4')
+        old = saga_chart.saga_chart_r3(FULL)
+        self.assertEqual(old.report()[1], [])
+        self.assertEqual(len([h for h in old.hits if h[1] == 's']), 23)
+        self.assertGreater(len(old.raised), 30)
 
     def test_no_strike_in_a_drumless_passage(self):
         # The intro (to bar 22) and the breakdown and its build (bars 55 to 70) have no drums.
@@ -150,19 +253,32 @@ class SagaLevelTests(unittest.TestCase):
         self.assertEqual([hit[1] for hit in hits[-2:]], ['s', 's'])
         self.assertAlmostEqual(hits[-1][0], self.saga.LAST_HIT, places=3)
         self.assertEqual(self.saga.FAMILY.acts[-1][1].main, '000000')
-        self.assertAlmostEqual(self.saga.FAMILY.acts[-1][0], self.saga.LAST_HIT, delta=.01)
-        self.assertLess(self.saga.LEVEL.ends - self.saga.LAST_HIT, 3.0)
-        self.assertGreater(FULL - self.saga.LEVEL.ends, 0)
+        # The station's end answers that last kick, then black as its ring-out dies (bar 104), and the level ends in
+        # the black with the song's silent tail cut.
+        self.assertAlmostEqual(self.saga.FAMILY.acts[-1][0], self.t(self.bars['end'] + 2), delta=.02)
+        self.assertAlmostEqual(self.saga.LEVEL.ends - self.saga.BLACK, 1.2, delta=.05)
+        self.assertGreater(FULL - self.saga.LEVEL.ends, 2.0)
 
     # ---- where enemies come from
-    def test_every_raised_enemy_stands_on_a_platform(self):
+    def test_every_raised_enemy_stands_on_architecture_or_at_worst_a_platform(self):
+        """The architecture of each place (saga_works) carries the raised enemies: a roof terrace and the street's
+        gateway, the emplacements of the trench line, the folk's platforms and walkways, the landing platform. A bare
+        platform (saga_world.pads) is only the fallback, and on the ice and in the forest there is none."""
         pads = [tuple(float(v) for v in member['point'].split(',')[:3]) for member in self.world.static
                 if member['name'].startswith('SagaPad')]
+        footings = [(x, y, z) for x, y, z, _ in self.world.footings]
         asked = [(x, y, z) for _, x, y, z, target in self.enemies()
                  if abs(y) > .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy', 'Shield')]
         self.assertGreater(len(asked), 30)
+        bare = 0
         for x, y, z in asked:
-            self.assertTrue(any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for a, b, c in pads), (x, y, z))
+            carried = any(abs(x - a) <= .3 and abs(y - b) <= .2 and abs(z - c) <= .6 for a, b, c in footings)
+            padded = any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for a, b, c in pads)
+            self.assertTrue(carried or padded, (x, y, z))
+            bare += not carried
+            if z >= self.where['ice'][0]:
+                self.assertTrue(carried, f'a bare platform on the ice or in the forest at {(x, y, z)}')
+        self.assertLessEqual(bare / len(asked), .10)
         self.assertEqual(self.chart.perches, [])
 
     def test_the_ramp_troopers_appear_at_the_foot_of_the_crawlers_ramp(self):
@@ -181,7 +297,7 @@ class SagaLevelTests(unittest.TestCase):
 
     def test_whoever_drops_from_the_walker_lands_under_it(self):
         path = self.what['walker']
-        self.assertEqual(len(self.chart.belly), 3)
+        self.assertEqual(len(self.chart.belly), 4)
         for appears, x, z in self.chart.belly:
             wx, wz = self.kit.walker_at(path, appears)
             self.assertEqual(wx, 0.0)
@@ -240,12 +356,70 @@ class SagaLevelTests(unittest.TestCase):
         # The suns are gone before the docking bay, the station is up for the last drop and bursts on its moment.
         self.assertLess(self.what['suns'][1] * SPEED, self.where['bay'][0] + 3)
         fired = dict((name, seconds) for seconds, name in self.stage.events)
-        self.assertAlmostEqual(fired['SagaStationGoes0'], self.t(self.bars['burst']), delta=.01)
+        self.assertLess(fired['SagaStationRides'], self.t(self.bars['drop4']))
+
+    def test_the_station_ends_in_stages_after_the_last_kick(self):
+        """The ending the player cannot miss: a beat of stillness after the last kick, then the station goes over
+        about three seconds in pieces each fired by its own event (pin-prick, core, ring, wave, glow), with fighters
+        in a V overhead, before the black. No script of it is long, and every one ends at rest."""
+        fired = dict((name, seconds) for seconds, name in self.stage.events)
+        beat = 60.0 / 128
+        steps = [fired[f'SagaStation{key}'] for key in ('Ignites', 'Ring', 'Wave', 'Fades')]
+        self.assertAlmostEqual(steps[0] - self.saga.LAST_HIT, beat, delta=.01)
+        self.assertEqual(steps, sorted(steps))
+        self.assertGreater(steps[-1] - steps[0], 1.5)
+        self.assertLess(self.saga.FADES + 1.35, self.saga.BLACK + .4)             # the glow is out as the black closes
+        self.assertLess(fired['SagaVictoryComes'], self.saga.BLACK - 2.0)
+        self.assertGreater(fired['SagaStationEndRides'], self.saga.LAST_HIT - 2.0)
+        self.assertLess(fired['SagaStationEndRides'], self.saga.LAST_HIT)          # the fighters out before the last kick
+        # No chart event after the last kick: nothing left to shoot while it goes.
+        self.assertLessEqual(max(self.chart.rows), self.saga.LAST_HIT + .01)
+        # One script a node, short, without long waits, ending where it began.
+        end = self.world.models['SagaStationEnd']
+        nodes = [end]
+        while nodes:
+            node = nodes.pop()
+            nodes.extend(node.children)
+            scripts = [c['Script'] for c in node.components if c['type'] == 'ScriptedTween']
+            if node.name == 'SagaStationEndRide':
+                continue
+            self.assertLessEqual(len(scripts), 1, node.name)
+            for script in scripts:
+                fields = script.rstrip(';').split(';')
+                waits = [float(f[1:]) for f in fields if f[:1] == 'W']
+                self.assertLess(sum(waits), .5, node.name)
+                steps = [fields[i:i + 4] for i, f in enumerate(fields) if f[:1] in 'TRS' and i + 3 < len(fields)]
+                self.assertLess(sum(float(st[3]) for st in steps) + sum(waits), 2.0, node.name)
+                firsts, lasts = {}, {}
+                for kind, start, stop, _ in steps:
+                    firsts.setdefault(kind, start)
+                    lasts[kind] = stop
+                self.assertEqual(firsts, lasts, node.name)
+
+    def test_the_two_hit_pilot_is_bigger_and_counts_its_hits(self):
+        """Headset round 3: the pilot was shot once and left. It is now 14% larger than it was (scale grows the hit
+        capsules with it), well over the trooper and still under the guard, with two red lamps on its chest."""
+        import sys
+        from pathlib import Path
+        from gunkata.levels import saga_enemies
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+        import enemy_models as em
+        self.assertAlmostEqual(saga_enemies.PILOT_SCALE, 1.14)
+        pack = em.load_pack(Path(saga_enemies.__file__).parent / 'saga' / 'packs' / saga_enemies.PACK_ID)
+        em.register_pack(pack)
+        kinds = {slot: kind for kind, slot in em.SLOT_OF_TYPE.items()}
+        high = {slot: max(float(tri[..., 1].max()) for tri, _, _ in em.enemy_model('Imperials', kinds[slot]))
+                for slot in ('Normal', 'Tough', 'Heavy')}
+        self.assertGreater(high['Tough'] / high['Normal'], 1.18)
+        self.assertLess(high['Tough'], high['Heavy'])
+        tough = next(e for g in pack.sets for e in g['enemies'] if e['slot'] == 'Tough')
+        self.assertAlmostEqual(float(tough.get('scale', 1.0)), 1.14, places=3)
 
     def test_the_level_closes_in_black(self):
         fired = dict((name, seconds) for seconds, name in self.stage.events)
         self.assertIn('SagaBlackoutRides', fired)
-        self.assertLess(fired['SagaBlackoutRides'], self.saga.LAST_HIT)
+        self.assertLess(fired['SagaBlackoutRides'], self.saga.BLACK)
+        self.assertGreater(fired['SagaBlackoutRides'], self.saga.FADES)
         name, begins, _ = __import__('gunkata.lighting', fromlist=['family_phases']).family_phases(self.saga.FAMILY, FULL)[-1]
         self.assertEqual((self.stage.colors[name], *self.stage.lighting[name]), ('000000', '000000', '000000'))
 
@@ -301,8 +475,8 @@ class SagaLevelTests(unittest.TestCase):
         self.assertAlmostEqual(fired['SagaBunkerBlastGoes'], self.t(self.bars['blow']), delta=.01)
         self.assertAlmostEqual(fired['SagaDishFallsFalls'], self.t(self.bars['blow']), delta=.01)
         self.assertIn('SagaFireworksGoes', fired)
-        self.assertGreater(fired['SagaFireworksGoes'], self.t(self.bars['burst']))
-        self.assertLess(fired['SagaFireworksGoes'] + 1.8, self.saga.LAST_HIT + .5)
+        self.assertGreater(fired['SagaFireworksGoes'], self.saga.WAVE)                 # the victory, after the blast
+        self.assertLess(max(at for at, name in self.stage.events if name.startswith('SagaFireworksGoes')) + 1.05, self.saga.BLACK + .4)
 
     def test_the_second_walker_falls_across_the_lane_and_the_player_ducks_under_its_keel(self):
         from gunkata.obstacle_shells import UNDERSIDE
@@ -317,6 +491,55 @@ class SagaLevelTests(unittest.TestCase):
         for seconds, x, y, z, target in self.enemies():                       # nobody stands in its wreck while it lies there
             if falls - 4 < seconds < under + 1:
                 self.assertFalse(abs(z - zc) < 6.0 and abs(x) < 12.0, (seconds, x, z))
+
+    # ---------------------------------------------------------------- restart: every visible change on its own event
+    def nodes(self):
+        """(key, node) of every node of the built level's props, as the exporter writes them."""
+        def walk(key, node):
+            yield key, node
+            for child in node.get('children', ()):
+                yield from walk(key, child)
+        for model in self.stage.art['propsDictionary']:
+            yield from walk(model['key'], model['object'])
+
+    def test_no_script_waits_before_a_visible_step_and_no_node_has_two(self):
+        # docs/worlds.md, "Set pieces must survive a restart": a step after a wait inside a script does not land on its
+        # moment; each change is its own event on its own node (halo_cues does it for the whole World).
+        from gunkata.levels.halo_cues import FLASH, SPLIT, _parse
+        from gunkata.modelkit import script_seconds
+        listeners = {}
+        for key, node in self.nodes():
+            tweens = [c for c in node.get('components', ()) if c.get('type') == 'ScriptedTween']
+            self.assertLessEqual(len(tweens), 1, (key, node['name']))
+            for c in node.get('components', ()):
+                if c.get('type') == 'LevelEventReceiver':
+                    listeners[c['EventId']] = listeners.get(c['EventId'], 0) + 1
+            for tween in tweens:
+                steps = _parse(tween['Script'])
+                self.assertNotEqual(steps[0][0], 'W', (key, node['name']))
+                if any(step[0] == 'W' and step[1] >= SPLIT for step in steps):     # only a flash holds inside its script
+                    self.assertLessEqual(script_seconds(tween['Script']), FLASH + 1e-6, (key, node['name']))
+        fired = {}
+        for seconds, name in self.stage.events:
+            fired[name] = fired.get(name, 0) + 1
+        for name in listeners:
+            self.assertIn(name, fired)              # every listener is fired (the exporter writes one firing a listener)
+
+    def test_the_set_pieces_moments_are_events_of_their_own_and_nothing_is_put_back_later(self):
+        fired = {name: seconds for seconds, name in self.stage.events}
+        blow = self.t(self.bars['blow'])
+        self.assertAlmostEqual(fired['SagaDishFallsFallsSagaDishFallsMastCue0'], blow + .5, delta=.01)     # the mast tips
+        scout_at, crush = self.what['scout']
+        self.assertTrue(crush - 1.0 < fired['SagaScoutTopples'] < crush + .4, (fired['SagaScoutTopples'], crush))
+        gen = [name for name in fired if name.startswith('SagaGeneratorBlastShard') and name.endswith('Gone')]
+        self.assertEqual(len(gen), 5)
+        # The bunker's door and the dish's mast lie where they fell: no step after the fall puts them back.
+        for key, node in self.nodes():
+            if node['name'] in ('SagaBunkerBlastDoor', 'SagaDishFallsMast'):
+                for c in node.get('components', ()):
+                    if c.get('type') == 'ScriptedTween':
+                        self.assertNotIn('W', c['Script'])
+                        self.assertNotIn('-40,', c['Script'])     # AWAY (0, -40, ...) is never a target again
 
 
 if __name__ == '__main__':

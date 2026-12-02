@@ -110,6 +110,8 @@ pub struct LevelEntry {
     pub level_sha256: String,
     pub level_bytes: Option<u64>,
     pub cover: Option<String>,
+    /// The level's poster at a size to show large (`poster.jpg`, 9:16), when the folder carries one; else the cover.
+    pub poster: Option<String>,
     pub previews: Vec<String>,
     pub source: Option<SourceLink>,
     pub tags: Vec<String>,
@@ -309,6 +311,7 @@ pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> O
         counts: manifest["counts"].clone(), manifest: inside("manifest.json"),
         level: inside(files["level"].as_str().unwrap_or("level.gunkata.zip")), level_sha256: text(&files["level_sha256"]),
         level_bytes: files["level_bytes"].as_u64(), cover: files["cover"].as_str().map(inside),
+        poster: files["poster"].as_str().filter(|name| !name.is_empty()).map(inside),
         previews: files["previews"].as_array().map(|names| names.iter().filter_map(|name| name.as_str()).map(inside).collect()).unwrap_or_default(),
         source: serde_json::from_value(manifest["source"].clone()).ok().flatten(),
         tags: serde_json::from_value(manifest["tags"].clone()).unwrap_or_default(),

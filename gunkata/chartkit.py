@@ -17,7 +17,10 @@ rest and ``&`` joins things that share a step.
              bring it in half a metre left or right of centre, ``s--`` / ``s++``
              0.8 m (use these beside a pillar, so the lean carries the strike);
              ``s-&s+`` is one for each hand
-    b0^      flying bomb at head height; m- / m+ a rider galloping past on a side
+    b0^      flying bomb at head height, flying straight at the player; ``b-1`` / ``b+1`` are half a
+             metre left or right of the head (lanes, not grid columns: a bomb in grid column 1 passes
+             3 m wide and never threatens). ``v`` / ``^`` put it at 0.5 or 1.5 m. m- / m+ a rider
+             galloping past on a side
     u-2^     sentry turret
     |L |R    pillar on the left or right half of the lane (lean away from it)
     |C       centre pillar, |FL |FR |EL |ER the outer pillars, |G a narrow gate
@@ -67,6 +70,11 @@ MIRROR_PILLAR = {'L': 'R', 'R': 'L', 'C': 'C', 'FL': 'FR', 'FR': 'FL', 'EL': 'ER
 # A shield guard at Middle range with its run ending eleven metres closer stops
 # right in front of the rail: the built-in charts use this for nine guards in ten.
 SHIELD_PULL = -11.0
+# A flying bomb flies straight along its facing at 10 m/s and does not home in (Gallop_Forward_NoShoot, the
+# sequence the built-in charts give 253 of their 298 bombs). They put 285 of 298 in grid column 0, within half a
+# metre of the rail sideways and 0.5 to 1.5 m up, so it comes at the player. A bomb's lane is BOMB_LANE metres.
+BOMB_LANE = 0.5
+BOMB_REACH = 0.75          # m: a bomb whose path never comes this near the player's body is ignorable
 # What the built-in Normal and Easy charts keep of their Hard chart (docs/music_to_chart.md): the
 # share of cue moments, one heavy in `heavy` and one Tough in `tough` left as they are, one enemy
 # taken from every `multi`-th cue of two or more, and every `dodge`-th plain obstacle removed.
@@ -183,8 +191,9 @@ class Chart:
         """A shield guard that finishes its run in whipping range on this beat."""
         self.foe(beat, 0, 0, 's', 'M', 'shield', dx=dx, dz=SHIELD_PULL)
 
-    def bomb(self, beat, col=0, height=1.0):
-        self.foe(beat, col, 0, 'b', 'M', 'bomb', dy=height)
+    def bomb(self, beat, lane=0, height=1.0):
+        """A flying bomb that flies at the player: `lane` half-metres left (-) or right (+) of the rail."""
+        self.foe(beat, 0, 0, 'b', 'M', 'bomb', dx=lane * BOMB_LANE, dy=height)
 
     def rider(self, beat, side, lane=4.5, seq='ride'):
         self.foe(beat, 0, 0, 'm', 'M', seq, dx=side * lane)
@@ -281,7 +290,7 @@ class Chart:
             return self.rider(beat, sign * side, seq=seq or 'ride')
         col = sign * int(rest or 0)
         if kind == 'b':
-            return self.bomb(beat, col, height=1.0 + .6 * row)
+            return self.bomb(beat, col, height=1.0 + .5 * row)
         self.foe(beat, col, row, kind, dist, seq or None, perch=perch)
 
     # -- output ------------------------------------------------------------
@@ -632,6 +641,8 @@ class Chart:
             return 's' + side if side else f's (dx={col * 3:g})'
         if kind == 'm':
             token = 'm-' if col < 0 else 'm+'
+        elif kind == 'b' and abs(col * 3 / BOMB_LANE - round(col * 3 / BOMB_LANE)) < 1e-6:
+            token = 'b' + f'{round(col * 3 / BOMB_LANE):+d}'.replace('+0', '0')
         else:
             whole = abs(col - round(col)) < 1e-6
             token = kind + (f'{round(col):+d}'.replace('+0', '0') if whole else f'{col:+.2f}') + '^' * max(0, row) \
@@ -676,6 +687,34 @@ class Chart:
                     hit = [t for t, (lo, hi) in blocks if abs(t - stands) < .3 and lo - .3 < x < hi + .3]
                     if hit:
                         found.append(f'{seconds:.2f}s: an enemy stands inside the obstacle at {hit[0]:.2f}s')
+        return found
+
+    def _bombs(self):
+        """Flying bombs whose straight flight never comes within BOMB_REACH of the player's body.
+
+        The bomb flies at 10 m/s along its facing from about a second before its cue for four seconds; the
+        player rides the rail at 3 m/s, body from 0.3 to 1.75 m up.
+        """
+        reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+        found = []
+        for seconds, row in sorted(self.rows.items()):
+            for target in row['targets']:
+                if target['enemyType'] != 'FlyingBomb' or not target['enemySequence'].startswith('Gallop'):
+                    continue            # the skull sequences dive and curve: tools/check_paths.py follows them
+                o = [float(v) for v in target['enemyOffset'].split(',')]
+                col, level = (int(v) for v in target['placement'].split(','))
+                qx, qy, qz, qw = o[3:7]
+                heading = (2 * (qx * qz + qy * qw), 1 - 2 * (qx * qx + qy * qy))      # facing's x and z
+                x, z, y = col * 3 + o[0], reach[target['distance']] + o[2], level * 4 + o[1]
+                vx, vz = 10 * heading[0], 10 * heading[1] - 3.0
+                speed = vx * vx + vz * vz
+                t = 0.0 if speed < 1e-9 else max(-1.1, min(3.0, -(x * vx + z * vz) / speed))
+                side = ((x + vx * t) ** 2 + (z + vz * t) ** 2) ** .5
+                up = max(0.0, .3 - y, y - 1.75)
+                miss = (side * side + up * up) ** .5
+                if miss > BOMB_REACH:
+                    found.append(f'{seconds:.2f}s: a flying bomb passes {miss:.1f} m from the player and never '
+                                 f'comes at them (write it in the lane: b0, b-1, b+1)')
         return found
 
     def _crowding(self):
@@ -743,5 +782,6 @@ class Chart:
                 problems.append(f'{a:.2f}s: shield guards {b - a:.2f}s apart')
         problems.extend(self._crowding())
         problems.extend(self._clipping())
+        problems.extend(self._bombs())
         lines.extend('  ! ' + p for p in problems)
         return '\n'.join(lines), problems

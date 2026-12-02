@@ -101,7 +101,7 @@ def battle_droid(enemy, paint, detach=True):
     for side, sign in (('Left', -1), ('Right', 1)):
         shoulder, elbow, wrist = J[side + 'Arm'], J[side + 'ForeArm'], J[side + 'Hand']
         with part(enemy, side + 'Arm', paint) as shape:
-            ball(shape, shoulder, (.055, .055, .055), sides=6)
+            ball(shape, shoulder, (.055, .055, .055), sides=5, bands=2)
             shape.tube(t(shoulder), t(elbow), .03, .026, sides=5)
         with part(enemy, side + 'ForeArm', paint) as shape:
             ball(shape, elbow, (.04, .04, .04), sides=5)
@@ -201,123 +201,195 @@ def super_droid(enemy, paint):
 
 
 # ---------------------------------------------------------------- the destroyer
+# The droideka of the film, measured from stills and a side drawing at 1.75 m to the top of the arch (the enemy's
+# scale makes it 1.9 m). Side view, facing +z: a ball of a hub at knee height; two thin legs splayed out to the sides
+# and forward and one straight back, each ending in a pointed claw; a thin column up from the hub to a small hunched
+# head with a red photoreceptor; the long segmented back arching from behind the hub up over the head and forward
+# past it, ending in a sensor tip; two arms that hang from behind the head and end in fat twin-barrelled blasters
+# held level, forward, at hip height.
 def destroyer_arc():
-    """The destroyer's shell as (z, y) points from the back of its hips up and over to the tucked front: one curved
-    spine bent forward, no head. Shared with the rolled-up wheel the reactor stages (fates_reactor.wheel)."""
-    return [(-.5, .5), (-.53, .86), (-.43, 1.22), (-.22, 1.52), (.05, 1.66), (.3, 1.56), (.47, 1.27), (.52, .92), (.46, .68)]
+    """The arched back as (z, y) points, from its rear end behind the hub up over the head to the tip in front.
+    The rolled-up wheel the reactor stages is the same back curled into a circle (fates_reactor.wheel)."""
+    return [(-.47, .86), (-.53, 1.08), (-.53, 1.31), (-.46, 1.5), (-.33, 1.64), (-.16, 1.73), (.04, 1.76), (.24, 1.74),
+            (.42, 1.68), (.57, 1.6), (.68, 1.53)]
 
 
-def _arc_rings(arc, widths, depth, centre=(0.0, 1.0)):
-    """Cross-sections of the shell, square to the arc, each a quad of `widths[i]` half width and `depth` thickness."""
+ARC_WIDTHS = (.1, .12, .14, .16, .19, .21, .21, .19, .15, .1, .07)     # half widths of the back plates along the arc
+CLAW = .2                                                                 # length of a pointed foot
+
+
+def _frame(arc, k):
+    """Tangent and outward normal (z, y) of the arc at point k."""
+    a, b = arc[max(0, k - 1)], arc[min(len(arc) - 1, k + 1)]
+    tz, ty = b[0] - a[0], b[1] - a[1]
+    n = (tz * tz + ty * ty) ** .5
+    tz, ty = tz / n, ty / n
+    return (tz, ty), (-ty, tz)                       # the arc runs clockwise seen from +x: outward is to the left
+
+
+def back_plates(shape, arc, widths, crown=.04, depth=.05, gap=.1, lip=.02):
+    """The segmented back: one curved plate between each pair of arc points, a raised lip on its leading edge and a
+    gap before the next, so the back reads as ribs. Cross-section: a crowned top over a flat underside."""
+    for k in range(len(arc) - 1):
+        (z0, y0), (z1, y1) = arc[k], arc[k + 1]
+        rings = []
+        for f, extra in ((gap / 2, lip), (gap / 2 + .16, 0), (1 - gap / 2, 0)):
+            z, y = z0 + (z1 - z0) * f, y0 + (y1 - y0) * f
+            w = widths[k] + (widths[k + 1] - widths[k]) * f
+            (_, _), (nz, ny) = _frame(arc, k if f < .5 else k + 1)
+            ring = []
+            for x, up in ((-w, 0), (-.6 * w, .65), (0, 1), (.6 * w, .65), (w, 0), (.55 * w, -1.2), (-.55 * w, -1.2)):
+                lift = (crown + extra) * up if up >= 0 else depth * up
+                ring.append((x, y + ny * lift, z + nz * lift))
+            rings.append(ring)
+        shape.hull(rings)
+
+
+def _claw(shape, ankle, tip, width=.055, depth=.03):
+    """A pointed foot: a flat blade from the ankle that narrows to a point on the ground."""
+    ankle, tip = np.asarray(ankle, float), np.asarray(tip, float)
+    along = tip - ankle
+    across = np.cross(along, V(0, 1, 0))
+    if np.linalg.norm(across) < 1e-6:
+        across = V(1, 0, 0)
+    across = across / np.linalg.norm(across)
+    flat = np.cross(across, along)
+    flat = flat / np.linalg.norm(flat)
     rings = []
-    for (z, y), w in zip(arc, widths):
-        oz, oy = z - centre[0], y - centre[1]
-        n = (oz * oz + oy * oy) ** .5
-        oz, oy = oz / n, oy / n                                   # outward from the arc's middle
-        at = lambda k: (y + oy * depth * k, z + oz * depth * k)
-        (y0, z0), (y1, z1), (y2, z2) = at(-1.0), at(-.2), at(.5)
-        rings.append([(-w * .75, y0, z0), (w * .75, y0, z0), (w, y1, z1), (w * .55, y2, z2), (-w * .55, y2, z2), (-w, y1, z1)])
-    return rings
+    for f, w, d in ((0, .6, .8), (.3, 1, 1), (.75, .55, .7), (1, .06, .1)):
+        c = ankle + along * f
+        rings.append([t(c + across * width * w * sx + flat * depth * d * sz) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    shape.hull(rings)
 
 
-def destroyer(enemy, paint, lights=True, detach=True, heavy=False):
-    """Heavy: a crouching arch. No head: one curved spine bent forward over three splayed legs (two in front, one
-    behind), the front of the arch tucked down, two arms thrust FORWARD each ending in a twin-barrelled cannon. Low and
-    wide: about 1.7 m to the top of the arch, 1.3 m across the cannons. Four lights along the crest: four hits."""
+def _leg(shape, socket, knee, ankle, tip, radius=.03):
+    """A thin insect leg: a socket, a twin-rod thigh to a ball knee, a shin, a pointed claw."""
+    socket, knee, ankle = (np.asarray(p, float) for p in (socket, knee, ankle))
+    ball(shape, socket, (.06, .06, .06), sides=5, bands=2)
+    shape.tube(t(socket), t(knee), radius, radius * .85, sides=5)
+    shape.tube(t(socket + V(0, .05, 0)), t(knee + V(0, .04, 0)), radius * .5, sides=4)          # the piston over it
+    ball(shape, knee, (.048, .048, .048), sides=5, bands=2)
+    shape.tube(t(knee), t(ankle), radius * .9, radius * .8, sides=5)
+    _claw(shape, ankle, tip)
+
+
+def _blaster(shape, elbow, y, x, z0=.08, z1=.46, barrels=.74):
+    """A droideka's arm from the elbow forward: a short forearm, a fat ribbed cylindrical casing, twin barrels one
+    above the other. -> the two muzzle points."""
+    shape.tube(t(elbow), (x, y, z0 + .04), .026, sides=5)
+    ribs = [(0, .045), (.07, .066)]
+    for a in (.2, .5):                                                                        # two raised bands
+        ribs += [(a, .066), (a + .04, .075), (a + .16, .075), (a + .2, .066)]
+    ribs += [(.94, .066), (1, .05)]
+    shape.lathe((x, y, z0), (x, y, z1), ribs, sides=6)
+    muzzles = []
+    for dy in (.026, -.026):
+        shape.tube((x, y + dy, z1 - .02), (x, y + dy, barrels), .016, sides=5)
+        shape.tube((x, y + dy, barrels - .05), (x, y + dy, barrels), .022, sides=5)               # the muzzle ring
+        muzzles.append((x, y + dy, barrels))
+    shape.box((x, y - .07, z0 + .12), (.03, .05, .14))                                          # the power pack under it
+    return muzzles
+
+
+def stub_gun():
+    """The destroyer's own blasters are part of its arms: the gun the game puts in its hand is swapped for a stub
+    too small to see, so no second gun hangs in the air above them."""
+    gun = Shape()
+    gun.box((0, 0, 0), (.012, .012, .012))
+    return gun
+
+
+def destroyer(enemy, paint, lights=True, detach=True):
+    """Heavy (and, behind its bubble, Shield): the droideka. Rigged on the robot skeleton so that what the game
+    animates cannot fold it: the hub, the back leg and the shield bulb ride the hips; each front leg rides its thigh
+    bone whole, rigid, so a step swings it from the hip and never bends it; the column, the arched back and the
+    shoulders ride the chest (Spine2), so it turns to face the player as a man turns his chest; each arm with its
+    blaster rides its collar bone (Left/RightShoulder) and comes away whole; the head rides the head bone.
+
+    `lights`: the four muzzles glow (four hits). Without, the shield bulb glows instead."""
     J = enemy.joints
-    hips, chest = J['Hips'], J['Spine2']
-    for side, sign in (('Left', -1), ('Right', 1)):
-        hip, knee, ankle = J[side + 'UpLeg'], J[side + 'Leg'], J[side + 'Foot']
-        bend = V(sign * .58, .72, .2)                                # knees thrown out wide and forward
-        claw = V(sign * .78, .0, .36)
-        with part(enemy, side + 'UpLeg', paint) as shape:
-            shape.tube(t(hip), t(bend), .065, .05, sides=6)
-        with part(enemy, side + 'Leg', paint) as shape:
-            ball(shape, bend, (.07, .07, .07), sides=6)
-            shape.tube(t(bend), t(claw + V(0, .07, 0)), .05, .035, sides=6)
-        with part(enemy, side + 'Foot', paint) as shape:
-            for turn in (-40, 0, 40):
-                a = radians(turn)
-                shape.tube(t(claw + V(0, .07, 0)), t(claw + V(sin(a) * .22, 0, cos(a) * .22)), .035, .012, sides=4)
-        # The arms lie along their bones, so that when the game aims them they thrust forward: a short upper arm out
-        # of the arch, and a forearm that is one long twin-barrelled cannon.
-        shoulder, elbow, wrist = J[side + 'Arm'], J[side + 'ForeArm'], J[side + 'Hand']
-        along = (wrist - elbow) / np.linalg.norm(wrist - elbow)
-        with part(enemy, side + 'Arm', paint) as shape:
-            ball(shape, shoulder, (.09, .09, .09), sides=6)
-            shape.tube(t(shoulder), t(elbow), .06, .055, sides=6)
-        with part(enemy, side + 'ForeArm', paint) as shape:
-            ball(shape, elbow, (.07, .07, .07), sides=6)
-            shape.tube(t(elbow), t(wrist), .07, .08, sides=6)
-            shape.tube(t(wrist - along * .05), t(wrist + along * .12), .1, .1, sides=6)         # the breech
-            across = np.cross(along, V(0, 0, 1))
-            across = across / np.linalg.norm(across) * .045
-            for k in (-1, 1):
-                shape.tube(t(wrist + across * k + along * .1), t(wrist + across * k + along * .48), .03, sides=6)
-                shape.tube(t(wrist + across * k + along * .44), t(wrist + across * k + along * .5), .042, sides=6)
-    with part(enemy, 'Hips', paint) as shape:                         # the third leg, behind, and the hip block
-        root = V(0, .95, -.42)
-        knee3 = V(0, .7, -.78)
-        foot3 = V(0, 0, -.92)
-        shape.tube(t(root), t(knee3), .065, .05, sides=6)
-        ball(shape, knee3, (.07, .07, .07), sides=6)
-        shape.tube(t(knee3), t(foot3 + V(0, .07, 0)), .05, .035, sides=6)
-        for turn in (140, 180, 220):
-            a = radians(turn)
-            shape.tube(t(foot3 + V(0, .07, 0)), t(foot3 + V(sin(a) * .22, 0, cos(a) * .22)), .035, .012, sides=4)
-        shape.box((0, 1.0, -.2), (.42, .26, .36), taper=(.8, .9))
+    hub = V(0, .56, -.03)
     arc = destroyer_arc()
-    widths = [.22, .28, .32, .34, .34, .33, .3, .25, .18]
-    rings = _arc_rings(arc, widths, .15)
+    # -- the hub, the back leg, the rear end of the back
+    with part(enemy, 'Hips', paint) as shape:
+        ball(shape, hub, (.17, .19, .19), sides=8, bands=4)
+        shape.tube(t(hub + V(0, -.02, -.02)), t(hub + V(0, -.02, .02)), .2, sides=8)            # a band round its waist
+        _leg(shape, hub + V(0, -.01, -.17), V(0, .5, -.64), V(0, .2, -.73), V(0, 0, -.76))
+        ball(shape, V(0, .74, -.36), (.075, .085, .085), sides=8, bands=3)                       # the shield generator bulb
+        shape.tube(t(hub + V(0, .12, -.12)), (0, .74, -.33), .03, sides=5)
+    # -- the front legs: splayed out to the sides and forward, each rigid on its thigh bone
+    for side, sign in (('Left', -1), ('Right', 1)):
+        with part(enemy, side + 'UpLeg', paint) as shape:
+            _leg(shape, hub + V(sign * .15, -.01, .07), V(sign * .47, .45, .22), V(sign * .53, .2, .27), V(sign * .55, 0, .29))
+    # -- the column from the hub to the neck: a spine of vertebrae, and a conduit up the back of it
     with part(enemy, 'Spine', paint) as shape:
-        shape.hull(rings[0:5])
+        for k in range(4):
+            y = .76 + k * .1
+            shape.box((0, y, -.03), (.1 - k * .006, .065, .08), taper=(.85, .85))
+        shape.tube((0, .72, -.03), (0, 1.12, -.05), .025, sides=5)
     with part(enemy, 'Spine2', paint) as shape:
-        shape.hull(rings[4:8])
-        for k in (2, 5):                                              # plates either side of the arch
-            z, y = arc[k]
-            for sign in (-1, 1):
-                shape.box((sign * (widths[k] + .02), y - .06, z), (.05, .22, .22))
-    with part(enemy, 'Head', paint) as shape:                         # the tucked front of the arch: it comes away
-        shape.hull(rings[7:9])
-    with part(enemy, 'Head', packkit.GLOW) as shape:
-        z, y = arc[8]
-        shape.box((0, y + .02, z + .06), (.2, .035, .02))             # the eye slit under the front of the arch
-    if heavy:
-        # The four-hit kind is armoured: a saw-toothed crest standing up along the arch and a broad plate over each
-        # shoulder, so it is wider at the top and ridged where the shield kind is smooth.
-        with part(enemy, 'Spine2', paint) as shape:
-            for k in range(1, 6):
-                (z0, y0), (z1, y1) = arc[k], arc[k + 1]
-                base = []
-                for z, y in ((z0, y0), (z1, y1)):
-                    oz, oy = z, y - 1.0
-                    n = (oz * oz + oy * oy) ** .5
-                    base.append((z + oz / n * .06, y + oy / n * .06, oz / n, oy / n))
-                (za, ya, nza, nya), (zb, yb, nzb, nyb) = base
-                tip = .26
-                shape.plate([(0, ya, za), (0, yb, zb), (0, ya + nya * tip, za + nza * tip)], .05)
-            for sign in (-1, 1):
-                shoulder = J['LeftArm' if sign < 0 else 'RightArm']
-                shape.box(t(shoulder + V(sign * .06, .14, 0)), (.44, .14, .46), taper=(.65, .8))
-                shape.box(t(shoulder + V(sign * .25, -.02, 0)), (.1, .34, .42), taper=(.8, 1))
-    if lights:
-        with part(enemy, 'Spine2', packkit.GLOW) as shape:          # four lights along the crest
-            for k in (2, 3, 4, 5):
-                (z, y), corner = arc[k + 1], rings[k + 1][3]
-                oz, oy = z, y - 1.0
-                n = (oz * oz + oy * oy) ** .5
-                lift = .03
-                at = (0, corner[1] + oy / n * lift, corner[2] + oz / n * lift)
-                if heavy:                                             # either side of the crest, as pairs of eyes
-                    for sign in (-1, 1):
-                        shape.box((sign * .06, at[1], at[2]), (.05, .07, .07))
-                else:
-                    shape.box(at, (.08, .07, .07))
-    enemy.gun(wrist_cannon())
+        for k in range(3):
+            y = 1.16 + k * .085
+            shape.box((0, y, -.05), (.085, .055, .075), taper=(.85, .85))
+        shape.tube((0, 1.1, -.05), (0, 1.38, -.05), .022, sides=5)
+        shape.tube((0, .74, -.15), (0, 1.0, -.2), .022, sides=4)                                  # the conduit behind
+        shape.tube((0, 1.0, -.2), (0, 1.3, -.16), .022, sides=4)
+        # the shoulder yoke behind the head, with a ball at each end
+        shape.box((0, 1.36, -.13), (.56, .06, .08), taper=(.8, 1))
+        # the back itself: ribbed plates over a thin spine
+        back_plates(shape, arc, ARC_WIDTHS)
+        for (z0, y0), (z1, y1) in zip(arc, arc[1:]):
+            (_, _), (nz, ny) = _frame(arc, arc.index((z0, y0)))
+            shape.tube((0, y0 - ny * .06, z0 - nz * .06), (0, y1 - ny * .06, z1 - nz * .06), .024, sides=3)
+        # the strut from the yoke up to the back, and the back's own rear end down to the bulb
+        shape.tube((0, 1.38, -.15), (0, 1.62, -.25), .025, sides=5)
+        shape.tube((0, .88, -.46), (0, .78, -.4), .03, sides=5)
+        # the sensor tip at the front end of the back, with its cable hanging
+        (z, y) = arc[-1]
+        shape.tube((0, y, z), (0, y - .08, z + .14), .03, .022, sides=6)
+        shape.tube((0, y - .08, z + .14), (0, y - .26, z + .2), .008, sides=3)
+    # -- the head: small, hunched forward on its neck under the arch
+    head = V(0, 1.44, .05)
+    with part(enemy, 'Head', paint) as shape:
+        shape.tube((0, 1.34, -.05), t(head + V(0, -.08, -.04)), .025, sides=5)                   # the neck
+        rings = []
+        for y, w, d, lean in ((-.13, .035, .035, -.03), (-.06, .06, .05, -.01), (.04, .07, .055, .02), (.11, .06, .05, .05), (.15, .035, .035, .07)):
+            c = head + V(0, y, lean)
+            rings.append([t(c + V(-w, 0, -d)), t(c + V(w, 0, -d)), t(c + V(w * 1.05, 0, d * .3)), t(c + V(w * .55, 0, d)),
+                          t(c + V(-w * .55, 0, d)), t(c + V(-w * 1.05, 0, d * .3))])
+        shape.hull(rings)
+        shape.box(t(head + V(0, .085, .07)), (.13, .022, .05))                                    # the brow over the eye
+        shape.box(t(head + V(0, -.02, .06)), (.09, .05, .025))                                    # the sensor plate under it
+    with part(enemy, 'Head', 'EyeRed') as shape:                                                 # the photoreceptor
+        ball(shape, head + V(0, .045, .09), (.045, .04, .032), sides=6, bands=2)
+        for sx in (-1, 1):
+            shape.box(t(head + V(sx * .045, -.02, .075)), (.022, .022, .02))
+    # -- the arms: from the shoulders behind the head, hanging, then the blasters forward at hip height
+    muzzles = []
+    for side, sign in (('Left', -1), ('Right', 1)):
+        shoulder, elbow = V(sign * .3, 1.36, -.13), V(sign * .34, .93, -.06)
+        with part(enemy, side + 'Shoulder', paint) as shape:
+            ball(shape, shoulder, (.055, .055, .055), sides=5, bands=2)
+            shape.tube(t(shoulder), t(elbow), .026, .022, sides=5)
+            shape.tube(t(shoulder + V(0, -.04, .05)), t(elbow + V(0, .06, .04)), .013, sides=4)    # the piston in front
+            ball(shape, elbow, (.045, .045, .045), sides=5, bands=2)
+            # a curved guard plate on the outside of the upper arm
+            shape.plate([(sign * .38, 1.3, -.17), (sign * .4, 1.3, -.03), (sign * .41, 1.04, .0), (sign * .39, 1.04, -.14)], .025)
+            muzzles += _blaster(shape, elbow, .87, sign * .34)
+    for side, sign in (('Left', -1), ('Right', 1)):
+        if lights:
+            with part(enemy, side + 'Shoulder', packkit.GLOW) as shape:
+                for x, y, z in muzzles:
+                    if x * sign > 0:
+                        shape.tube((x, y, z - .01), (x, y, z + .03), .03, sides=6)          # a lit muzzle ring
+    if not lights:
+        with part(enemy, 'Hips', packkit.GLOW) as shape:                                        # the shield generator lit
+            ball(shape, V(0, .74, -.44), (.04, .045, .02), sides=6, bands=2)
+    enemy.gun(stub_gun())
     if detach:
-        enemy.detach('Head', impulse=(0, 3.0, 1.4), spin=8, variance=.5, mass=.9, name='Droids_Destroyer_Head_Detach')
-        enemy.detach('LeftForeArm', impulse=(-2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Droids_Destroyer_GunL_Detach')
-        enemy.detach('RightForeArm', impulse=(2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Droids_Destroyer_GunR_Detach')
+        enemy.detach('Head', impulse=(0, 3.0, 1.4), spin=8, variance=.5, mass=.6, name='Droids_Destroyer_Head_Detach')
+        enemy.detach('LeftShoulder', impulse=(-2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Droids_Destroyer_GunL_Detach')
+        enemy.detach('RightShoulder', impulse=(2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Droids_Destroyer_GunR_Detach')
         enemy.mass_scale(1.6)
     return enemy
 
@@ -403,7 +475,7 @@ def bike_droid(group):
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.2.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.3.0', author='Gunkata', license='MIT',
                              description='A droid army told apart by outline: a rod-thin sand battle droid with a snouted head '
                                          '(one hit), a dark blue barrel-chested super droid with club forearms (two), a copper '
                                          'three-legged destroyer with twin arm cannons (four), the destroyer behind a blue bubble '
@@ -427,11 +499,9 @@ def enemy_pack():
     group.glow('Bubble', (.2, .45, 1.0))
     battle_droid(group.enemy('Normal', 'robot_1sh', scale=1.0), 'Sand')
     super_droid(group.enemy('Tough', 'robot_2sh', scale=1.1), 'Navy')
-    destroyer(group.enemy('Heavy', 'robot_4sh', scale=1.1), 'Copper', heavy=True)
+    destroyer(group.enemy('Heavy', 'robot_4sh', scale=1.1), 'Copper')
     shielded = group.enemy('Shield', 'robot_shield', scale=1.05)
     destroyer(shielded, 'Copper', lights=False, detach=False)
-    with part(shielded, 'Spine2', packkit.GLOW) as shape:
-        shape.box((0, 1.72, -.05), (.07, .07, .07))
     shielded.shield(*bubble_shield())
     shielded.static_materials(body='Copper', shield_glow='Bubble')
     probe(group)

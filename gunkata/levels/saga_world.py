@@ -20,6 +20,43 @@ TRENCH = 7.2                         # the lip of each trench line's berm
 TREES = 9.6                          # the giant trees' middles
 
 
+class SagaWorld(World):
+    """The level's container (halo_places.World) with two lists of its own:
+
+    - `footings`: (x, y, z, name) of each raised spot a structure carries (a roof terrace, an emplacement's top, a
+      platform round a tree, a walkway over the lane). `pads` puts no platform under a raised enemy standing there.
+    - `bays`: (side, z0, z1) stretches where a place's repeating dressing (a trench line, a row of vaporators, a
+      tree) gives way to a structure (saga_works) built first.
+    """
+
+    def __init__(self, p, chart):
+        super().__init__(p, chart)
+        self.footings, self.bays = [], []
+
+    def foot(self, x, y, z, name):
+        self.footings.append((x, y, z, name))
+
+    def carried(self, x, y, z):
+        """Whether a structure carries the raised spot (x, y, z): the build's own tolerance for a surface at the
+        feet is 0.3 m sideways, 0.2 m up and 0.6 m along the lane."""
+        return any(abs(x - a) <= .3 and abs(y - b) <= .2 and abs(z - c) <= .6 for a, b, c, _ in self.footings)
+
+    def yields(self, side, z0, z1=None):
+        """Whether anything of a place's repeating dressing between z0 and z1 on `side` (-1 left, 1 right, 0 either)
+        must give way to a structure."""
+        z1 = z0 if z1 is None else z1
+        return any((s == side or not s or not side) and a < z1 and z0 < b for s, a, b in self.bays)
+
+    def lined(self, side, z, name, out=9.7):
+        """World.lined, but the filler keeps off the spots enemies stand on and run from, as World.dress does: tried
+        at three places along the bay before it gives up (a runner starting at x 8 ran through a stump put there)."""
+        if any(x * side > 0 and abs(x) < 9.6 and z <= at < z + 8 for x, at in self.dressed):
+            return
+        for dz in (4.0, 1.5, 6.5):
+            if self.dress(name, side * out, z + dz, yaw=37 * z, radius=1.6, scale=.9):
+                return
+
+
 # ---------------------------------------------------------------- ground
 def ground(duration):
     """The .pw_geo: a level visible ground just under the props' own, and a floor collider under the lane."""
@@ -209,7 +246,7 @@ def pads(world, where):
     seen = set()
     for x, y, z in world.chart.raised:
         key = (round(x, 1), round(y, 1), round(z, 1))
-        if key in seen:
+        if key in seen or world.carried(x, y, z):
             continue
         seen.add(key)
         style = shell_style(where, z)
@@ -254,6 +291,8 @@ def desert(world, where, crawler=(0.0, 0.0)):
         world.dressed.append((side * out, z))
         reserve(world, side * (out + hx * .6), z, hx, hz)
     for side, z in ((1, 6.0), (-1, 30.0), (1, 58.0), (-1, 80.0), (1, 84.0)):
+        if world.yields(side, z - 3.0, z + 3.0):
+            continue
         world.side(row, side, 7.4 if z != 84.0 else 6.6, z)
         world.dressed.append((side * 7.4, z))
     beast = world.model('SagaPackBeast', M.pack_beast)
@@ -298,7 +337,9 @@ def desert(world, where, crawler=(0.0, 0.0)):
     z, k = street0, 0
     while z < freighter_z - 9.0:
         pick = k % 4
-        if pick == 0:
+        if world.yields(-1, z, z + (7.2 if pick != 1 else 4.4)):
+            pass                                                                   # a structure of saga_works stands here
+        elif pick == 0:
             world.side(blocks[k % 3], -1, STREET, z + 3.6)
             world.dress(stall, -5.4, z + 2.0, yaw=90, radius=1.2)
         elif pick == 1:
@@ -332,7 +373,8 @@ def ice(world, where, generator_z, walker=()):
     z = start
     while z < end - 4:
         for side in (-1, 1):
-            world.side(gun if (index + (side > 0)) % 3 == 0 else trench, side, TRENCH, z + 4.0)
+            if not world.yields(side, z, z + 8.0):
+                world.side(gun if (index + (side > 0)) % 3 == 0 else trench, side, TRENCH, z + 4.0)
             pick = (index * 2 + (side > 0)) % 4
             if side > 0 and abs(z + 4 - generator_z) < 14:
                 pass
@@ -356,10 +398,11 @@ def ice(world, where, generator_z, walker=()):
 
 
 # ---------------------------------------------------------------- 3. the forest moon
-def forest(world, where, bunker_z, pillboxes=(), clear=()):
+def forest(world, where, bunker_z, pillboxes=(), clear=(), riders=()):
     """Giant trees either side, ferns and logs and stumps beside the lane, the folk's platforms round some of the
     trees and their bridges across the route high overhead; the bunker in its hillside at the end. `clear`: stretches
-    of z on the left where the battle stands, kept free of trees near the lane."""
+    of z on the left where the battle stands, kept free of trees near the lane. `riders`: stretches of z where riders
+    and bikes pass 4 to 6.6 m out: no ferns beside the lane there."""
     p = world.p
     start, end = where['forest']
     tiles(world, 'SagaFloor', _floor, start - 2, end)
@@ -377,6 +420,9 @@ def forest(world, where, bunker_z, pillboxes=(), clear=()):
             if side > 0 and near_bunker:
                 continue
             open_left = side < 0 and any(a <= z + 4 <= b for a, b in clear)
+            if world.yields(side, z, z + 8.0):
+                world.lined(side, z, stump, out=8.6)
+                continue
             tree_x = side * (TREES + 1.8 * ((index + (side > 0)) % 3 == 1) + (6.0 if open_left else 0))
             if (index + (side > 0)) % 2 == 0:
                 if world.free(tree_x, z + 4, 2.0):
@@ -387,8 +433,12 @@ def forest(world, where, bunker_z, pillboxes=(), clear=()):
             else:
                 world.side(trees[(index + 2) % 3], side, TREES + 9.0, z + 2, turn=33 * index % 60 - 30)
                 if not open_left:
-                    world.dress(log if index % 3 == 0 else stump, side * 8.0, z + 5, 0 if index % 3 == 0 else 40 * index, radius=1.6)
-            if not open_left:
+                    # A log lies along the route 7 m long: kept out of every runner's start (x 8) and run.
+                    if index % 3 == 0:
+                        world.dress(log, side * 9.3, z + 5, 0, radius=3.8)
+                    else:
+                        world.dress(stump, side * 8.0, z + 5, 40 * index, radius=1.6)
+            if not open_left and not any(a - 6 <= z + 1.5 <= b + 6 for a, b in riders):
                 world.dress(ferns[index % 3], side * 5.3, z + 1.5, 40 * index, radius=1.0, scale=.75)
                 world.dress(ferns[(index + 1) % 3], side * 7.0, z + 6, 70 * index, radius=1.2)
             world.lined(side, z, stump, out=8.6)
@@ -410,3 +460,36 @@ def _pillbox(node, p):
     node.shape(p.steel).box((-.4, 1.2, 0), (.8, 2.4, 3.0))
     node.shape(p.black).box((.02, 1.0, 0), (.06, 2.0, 1.3))
     node.shape(p.amber).box((.04, 2.2, 0), (.04, .12, .6))
+
+
+# ---------------------------------------------------------------- the approach to the bunker's door
+def _revetment(node, p, long=3.6):
+    """One length of the empire's low revetment along the approach to the bunker (face on +x, the lane side, at
+    x = 0): grey duracrete 1.1 m high with a chamfered top, a black band, a footing of earth banked behind it."""
+    steel, dark, land = node.shape(p.steel), node.shape(p.black), node.shape(p.land)
+    steel.box((-.3, .55, 0), (.6, 1.1, long), taper=(.7, 1))
+    dark.box((.005, .78, 0), (.012, .12, long - .2))
+    land.box((-1.1, .3, 0), (1.2, .6, long + .2), taper=(.4, 1))
+    steel.box((-.3, .04, 0), (.8, .08, long + .1))
+
+
+def _approach_lamp(node, p):
+    """A lamp post of the approach: a thin grey post outside the revetment, a red lamp on top."""
+    node.shape(p.steel).tube((0, 0, 0), (0, 2.0, 0), .05, sides=4)
+    node.shape(p.ember).box((0, 2.05, 0), (.14, .1, .14))
+
+
+def approach(world, z0, z1, half=2.25):
+    """The approach to the bunker's door: a straight run between two low revetments at the edge of the lane,
+    from z0 to z1. The guards storming the door come down it (the lane between the walls is theirs), so nothing
+    stands there but the walls, 1.1 m high (they hide no one's head or body from the player), and lamps outside."""
+    wall, lamp = world.model('SagaRevetment', _revetment), world.model('SagaApproachLamp', _approach_lamp)
+    z, k = z0 + 1.8, 0
+    while z < z1:
+        for side in (-1, 1):
+            world.side(wall, side, half, z)
+            if k % 2 == 0:
+                world.put(lamp, side * (half + .75), z + 1.6)
+        world.dressed.extend(((-half, z), (half, z)))
+        z += 4.0
+        k += 1

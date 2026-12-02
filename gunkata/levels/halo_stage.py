@@ -12,17 +12,21 @@ from math import asin, atan2, cos, degrees, radians, sin, sqrt
 from ..modelkit import Node, euler
 from ..obstacle_shells import UNDERSIDE
 from . import halo_covenant as C, halo_places as L, halo_relics as R, halo_unsc as U
+from .halo_cues import legs
 from .halo_palette import AWAY, FULL, SPEED, TINY
 
 WALKER_SIDE = 18.5                  # the walker's middle, right of the lane, while it keeps pace
 WALKER_AHEAD = 10.0
-CARRIER_Y = 4.9                     # a carrier's belly while its passengers drop
+CARRIER_Y = 6.2                     # a carrier's belly while its passengers drop
 BEAM_LEAD = 2.3                     # a beam is on this long before the obstacle inside it reaches the player
 
 
 # ---------------------------------------------------------------- helpers
-def fly(node, signal, points, times, wait=0.0, stay=False):
-    """Move a node that rests at AWAY along `points`, one leg per entry of `times`; it returns to AWAY unless `stay`."""
+def fly(node, signal, points, times, wait=0.0, stay=False, back=None):
+    """Move a node that rests at AWAY along `points`, one leg per entry of `times`; it returns to AWAY unless `stay`.
+    `wait` delays the start (World.art turns it into an event of its own: halo_cues). `back` is accepted and ignored:
+    the delayed put-back it once made was a wait inside a script, which a restart breaks (docs/worlds.md, "Set pieces
+    must survive a restart"); a part that stays where it landed is left there."""
     steps = [('W', wait)] if wait > 0 else []
     steps.append(('T', AWAY, points[0], .01))
     steps += [('T', a, b, max(.01, s)) for a, b, s in zip(points, points[1:], times)]
@@ -30,6 +34,23 @@ def fly(node, signal, points, times, wait=0.0, stay=False):
         steps.append(('T', points[-1], AWAY, .01))
     node.tween(signal, steps)
     return node
+
+
+def _length(script):
+    """How long a tween script runs, in seconds (each step at least 0.01 s, as Node.tween writes it)."""
+    return sum(step[1] if step[0] == 'W' else max(step[-1], .01) for step in script)
+
+
+def _past(z, margin=5.0):
+    """The moment the player is `margin` metres past the absolute `z`: a part put back at rest then is behind them."""
+    return (z + margin) / SPEED
+
+
+def _back(script, fired, z, margin=5.0):
+    """Node.tween's `restore` for a part at absolute `z` whose `script` is fired at `fired` s: wait until the player
+    is `margin` metres past it, so it jumps back to rest out of view (docs/worlds.md, "Set pieces must survive a
+    replay"). Stage the prop with `until` past `_past(z, margin)` so it is still awake then."""
+    return max(.5, _past(z, margin) - fired - _length(script))
 
 
 def aim(dx, dy, dz):
@@ -85,7 +106,7 @@ def flame(parent, name, signal, p, at, size, seconds):
     fire.shape(p.glow).lathe((0, 0, 0), (0, size * 1.1, 0), ((0, size * .28), (.5, size * .3), (1, .03)), sides=5)
     low, high = (1, .72, 1), (.9, 1.2, .9)
     fire.tween(signal, [('S', FULL, high, .21), ('S', high, low, .26), ('S', low, FULL, .22)] * max(1, int(seconds / .69)))
-    return fire
+    return legs(fire, .69)              # one leap a leg, each its own event (halo_cues): a restart leaves no fire leaping
 
 
 # The ring in the sky is in halo_finale.
@@ -105,7 +126,7 @@ def cruiser_pass(world, at, crash):
         ship.shape(p.glow).tube((x, y, z), (x - .3, y + size * 1.3, z - size * 1.6), size * .32, .05, sides=5)
     a = (-15.5, 15.0, 2.6 * SPEED - 23.0 - 2.6 * (SPEED + 6.3))
     b = (-23.0, 12.5, a[2] + (SPEED + 6.3) * seconds)
-    fly(ship, 'RingCruiserPasses', [a, b], [seconds])
+    legs(fly(ship, 'RingCruiserPasses', [a, b], [seconds]))      # under a second a leg, each its own event (halo_cues)
     world.stage(root, 'RingCruiserPasses', start, 0, start * SPEED, wake=1.5, until=start + seconds + 1)
     glare = Node('RingCruiserCrash')
     for index, (x, size, wait) in enumerate(((-17.0, 6.0, 0.0), (-11.0, 3.4, .35))):
@@ -128,9 +149,11 @@ def lifeboat_fall(world, index, at, side):
     fall.shape(p.hot).tube((0, 2.0, 0), (side * 5.0, 15.0, 7.0), 1.3, .1, sides=6)                  # its trail, back up the way it came
     fall.shape(p.glow).tube((0, 2.0, 0), (side * 3.0, 9.0, 4.2), .7, .06, sides=5)
     land = (side * 9.2, 0, 0)
-    fly(fall, name + 'Falls', [(side * 20, 38, 19), land], [.62], stay=True)
+    z = at * SPEED + 12.0
+    gone = _past(z, 8.0)                    # the wreck lies along the lane: wait until the player is well past its tail
+    fly(fall, name + 'Falls', [(side * 20, 38, 19), land], [.62], stay=True, back=gone - (at - .62))
     burst(root, name + 'Hit', name + 'Falls', p, (side * 8.4, .2, -.6), .62, size=2.6, dirt=p.bone, debris=1)
-    world.stage(root, name + 'Falls', at - .62, 0, at * SPEED + 12.0, wake=2.0, until=at + 9)
+    world.stage(root, name + 'Falls', at - .62, 0, z, wake=2.0, until=max(at + 9, gone + 1.0))
 
 
 def campfire(world, name, at, x, z, size=1.0, seconds=14.0):
@@ -368,7 +391,9 @@ def car_pass(world, name, at, side, lane=7.3, speed=10.5, behind=22.0, seconds=6
         bolt = root.child(f'{name}Round{number}', at=AWAY)
         bolt.shape(p.amber).tube((0, 0, -1.0), (0, 0, 1.0), .07, sides=4, rot=aim(*(b - a for a, b in zip(muzzle, target))))
         fly(bolt, name + 'Goes', [muzzle, target], [.11], wait=leaves - cue)
-    # The crowd. Each stands from the moment the prop wakes; it falls back, or is thrown up and apart, and is gone.
+    # The crowd. Each stands from the moment the prop wakes; it falls back, or is thrown up and apart, and is gone;
+    # once the player is past where it stood, it is stood up again unseen, so a replay starts with the crowd there.
+    last = at + seconds
     for index, ((x, z, kind, pose), (dies, how, _)) in enumerate(zip(crowd, plan)):
         here = (x, 0, z - base)
         body = root.child(f'{name}Foe{index}', at=here)
@@ -381,15 +406,20 @@ def car_pass(world, name, at, side, lane=7.3, speed=10.5, behind=22.0, seconds=6
         if how == 'shot':
             knocked = (x + side * .35, .3, z - base + .8)
             down = (x + side * .6, 0, z - base + 1.4)
-            body.tween(name + 'Goes', [('W', wait), ('T', here, knocked, .13), ('T', knocked, down, .15), ('S', FULL, TINY, .14)])
-            tip.tween(name + 'Goes', [('W', wait), ('R', (0, 0, 0), (82, 0, -side * 14), .28)])
+            fall = [('W', wait), ('T', here, knocked, .13), ('T', knocked, down, .15), ('S', FULL, TINY, .14)]
+            topple = [('W', wait), ('R', (0, 0, 0), (82, 0, -side * 14), .28)]
         else:
             thrown = (x + side * 1.6, 2.3, z - base + 3.0)
             down = (x + side * 2.8, .4, z - base + 5.2)
-            body.tween(name + 'Goes', [('W', wait), ('T', here, thrown, .2), ('T', thrown, down, .18), ('S', FULL, TINY, .08)])
-            tip.tween(name + 'Goes', [('W', wait), ('R', (0, 0, 0), (150, 0, -side * 70), .4)])
+            fall = [('W', wait), ('T', here, thrown, .2), ('T', thrown, down, .18), ('S', FULL, TINY, .08)]
+            topple = [('W', wait), ('R', (0, 0, 0), (150, 0, -side * 70), .4)]
+        far = z + (5.2 if how != 'shot' else 1.4)                           # the furthest it comes to lie
+        body.tween(name + 'Goes', fall)        # gone for good (no put-back: a restart breaks waits inside a script)
+        tip.tween(name + 'Goes', topple)
+        last = max(last, _past(far) + .5)
         if tank is not None:
-            tank.tween(name + 'Goes', [('W', wait), ('T', (0, 0, 0), (side * .4, 1.5, -.9), .2), ('T', (side * .4, 1.5, -.9), (side * .9, .9, -1.8), .15)])
+            fling = [('W', wait), ('T', (0, 0, 0), (side * .4, 1.5, -.9), .2), ('T', (side * .4, 1.5, -.9), (side * .9, .9, -1.8), .15)]
+            tank.tween(name + 'Goes', fling)
         hit = root.child(f'{name}Foe{index}Hit', at=(x, 1.0, z - base - .2), scale=.001)
         hit.shape(p.hot).dome((0, 0, 0), (.5, .5, .5), sides=5, bands=2, sweep=180)
         hit.tween(name + 'Goes', [('W', wait), ('S', TINY, FULL, .05), ('S', FULL, TINY, .14)])
@@ -404,7 +434,7 @@ def car_pass(world, name, at, side, lane=7.3, speed=10.5, behind=22.0, seconds=6
         bolt.shape(p.glow).dome((0, 0, 0), (.16, .16, .16), sides=5, bands=2, sweep=180)
         bolt.shape(p.hot).tube((0, 0, 0), (0, 0, -.6), .12, .02, sides=4, rot=aim(*(u - v for u, v in zip(b, a))))
         fly(bolt, name + 'Goes', [a, b], [.25], wait=leaves - cue)
-    world.stage(root, name + 'Goes', cue, 0, base, wake=4.0, until=at + seconds)
+    world.stage(root, name + 'Goes', cue, 0, base, wake=4.0, until=last)
 
 
 def car_jump(world, name, cue, side=-1):
@@ -470,11 +500,12 @@ def bridge_lights(world, where, at):
         root = Node(name)
         deck = root.child(name + 'Deck', scale=(1, 1, .001))
         L._bridge(deck, p)
-        deck.tween(name + 'Lights', ([('W', .2 * index)] if index else []) + [('S', (1, 1, .001), (1, 1, 1), .2)])
-        world.stage(root, name + 'Lights', at, 0, z, wake=9.0, until=at + 14)
+        script = ([('W', .2 * index)] if index else []) + [('S', (1, 1, .001), (1, 1, 1), .2)]
+        deck.tween(name + 'Lights', script)     # lit for good: the deck is the floor (no put-back: a restart breaks waits)
+        world.stage(root, name + 'Lights', at, 0, z, wake=9.0, until=max(at + 14, _past(z + 8.0) + 1.0))
 
 
-def sentinel_escort(world, name, start, end, side, shots, ahead=8.5, out=6.4, high=4.6):
+def sentinel_escort(world, name, start, end, side, shots, ahead=8.5, out=6.4, high=5.4):
     """A sentinel that keeps pace beside the bridge and fires its beam down at the bridge's edge on each of `shots`."""
     p = world.p
     root = Node(name)
@@ -551,8 +582,10 @@ def alcove(world, index, appears, side, z):
     door.shape(p.steel).box((.3, 1.7, 0), (.14, 3.4, 2.6))
     door.shape(p.blue).box((.38, 1.7, 0), (.03, 2.6, .1))
     door.shape(p.white).box((.38, 2.6, 0), (.03, .5, 1.8), taper=(1, .5))
-    door.tween(name + 'Opens', [('T', (0, 0, 0), (0, 3.3, 0), .3)])
-    world.stage(root, name + 'Opens', appears - .45, side * (L.HALL_HALF - .55), z, wake=6.0, yaw=0 if side < 0 else 180)
+    lift = [('T', (0, 0, 0), (0, 3.3, 0), .3)]
+    door.tween(name + 'Opens', lift)        # open for good: its figure stands in the bay (no put-back: a restart breaks waits)
+    world.stage(root, name + 'Opens', appears - .45, side * (L.HALL_HALF - .55), z, wake=6.0, yaw=0 if side < 0 else 180,
+                until=max(appears + 7.55, _past(z) + 1.0))
 
 
 def roof_hatch(world, name, at, z, y=8.8):
@@ -565,8 +598,9 @@ def roof_hatch(world, name, at, z, y=8.8):
         leaf = root.child(f'{name}Leaf{side + 1}', at=(side * 2.2, y, 0))
         leaf.shape(p.steel).box((0, 0, 0), (4.4, .22, 2.6))
         leaf.shape(p.blue).box((0, -.12, 0), (3.6, .03, .1))
-        leaf.tween(name + 'Opens', [('T', (side * 2.2, y, 0), (side * 6.6, y, 0), .3)])
-    world.stage(root, name + 'Opens', at - .4, 0, z, wake=7.0)
+        slide = [('T', (side * 2.2, y, 0), (side * 6.6, y, 0), .3)]
+        leaf.tween(name + 'Opens', slide)   # open for good (no put-back: a restart breaks waits)
+    world.stage(root, name + 'Opens', at - .4, 0, z, wake=7.0, until=max(at + 7.6, _past(z, 6.0) + 1.0))
 
 
 def hologram(world, at, swell, z, leaves):
@@ -782,13 +816,16 @@ def beam_bar(world, index, at, source, kind='LimboShort', name=None, piers=True)
     for x in (-1.5, -.5, .5, 1.5):
         bar.shape(p.hot).box((x, .006, -.006), (.14, .762, .762))                                 # collars, proud in front and on top only
     bar.shape(p.hot).box((0, -.33, -.381), (3.2, .09, .012))                                      # the lip to get under
-    on = [('S', (1, .001, .001), (1, .2, .2), .12), ('S', (1, .2, .2), (1, 1, 1), .5), ('W', BEAM_LEAD - .62 + .25), ('S', (1, 1, 1), (1, .001, .001), .2)]
+    # On for good once struck: a beam round an obstacle never goes out (it is behind the player by then), so no wait
+    # inside its script and no state where the bar is there and its beam is not (docs/worlds.md, "Set pieces must
+    # survive a restart").
+    on = [('S', (1, .001, .001), (1, .2, .2), .12), ('S', (1, .2, .2), (1, 1, 1), .5)]
     bar.tween(name + 'Cuts', on)
     side = 0 if abs(source[0]) < 1 else 1 if source[0] > 0 else -1
     start = (side * 2.0, low + (.375 if side else .75), 0)
     feed, off, full = ray(root, name + 'Feed', p, start, (source[0], source[1], source[2] - z), radius=.11)
     feed.shape(p.glow).dome((0, 0, 0), (.3, .3, .3), sides=6, bands=2, sweep=180)
-    feed.tween(name + 'Cuts', [('S', off, full, .12), ('W', BEAM_LEAD + .13), ('S', full, off, .2)])
+    feed.tween(name + 'Cuts', [('S', off, full, .12)])
     if piers:
         beam_piers(world, z, kind)
     world.stage(root, name + 'Cuts', at - BEAM_LEAD, 0, z, wake=3.0)
@@ -808,15 +845,16 @@ def beam_lance(world, index, at, x, source):
     post.shape(p.pale).box((0, 2.2, -.381), (.26, 3.4, .012))                                     # the core, on the face the player sees
     for y in (.0, 1.1, 2.2, 3.3):
         post.shape(p.hot).box((0, y + (.25 if y == 0 else .06), 0), (.774, .5 if y == 0 else .12, .774))   # collars of fire, 12 mm proud
-    post.tween(name + 'Strikes', [('S', thin, (.3, 1, .3), .12), ('S', (.3, 1, .3), FULL, .4), ('W', BEAM_LEAD - .52 + .3), ('S', FULL, thin, .2)])
+    post.tween(name + 'Strikes', [('S', thin, (.3, 1, .3), .12), ('S', (.3, 1, .3), FULL, .4)])     # on for good, as beam_bar
     scorch = root.child(name + 'Scorch', at=(x, .03, 0), scale=.001)
     scorch.shape(p.black).lathe((0, 0, 0), (0, .03, 0), ((0, 1.3), (1, 1.1)), sides=8)
     scorch.shape(p.hot).lathe((0, .03, 0), (0, .05, 0), ((0, .7), (1, .6)), sides=8)
-    scorch.tween(name + 'Strikes', [('S', TINY, FULL, .3)])
+    burn = [('S', TINY, FULL, .3)]
+    scorch.tween(name + 'Strikes', burn)
     feed, off, full = ray(root, name + 'Feed', p, (x, 4.0, 0), (source[0], source[1], source[2] - z), radius=.11)
     feed.shape(p.glow).dome((0, 0, 0), (.32, .32, .32), sides=6, bands=2, sweep=180)
-    feed.tween(name + 'Strikes', [('S', off, full, .12), ('W', BEAM_LEAD + .18), ('S', full, off, .2)])
-    world.stage(root, name + 'Strikes', at - BEAM_LEAD, 0, z, wake=3.0)
+    feed.tween(name + 'Strikes', [('S', off, full, .12)])
+    world.stage(root, name + 'Strikes', at - BEAM_LEAD, 0, z, wake=3.0, until=max(at - BEAM_LEAD + 8, _past(z, 4.0) + 1.0))
 
 
 # ---------------------------------------------------------------- the hall's moment
@@ -889,7 +927,9 @@ def strafe(world, name, at, side, crash=False):
     points = [(x, y, start + speed * seconds * index / legs) for index, (x, y) in enumerate(track)]
     if crash:
         points[-1] = (-side * 8.2, .6, points[2][2] + 13.0)
-    fly(run, name + 'Passes', points, [seconds / legs] * legs, stay=crash)
+    # A wreck is cleared once the player is past it (out of view), so a replay does not start with it lying there.
+    gone = _past(at * SPEED + points[-1][2]) if crash else None
+    fly(run, name + 'Passes', points, [seconds / legs] * legs, stay=crash, back=None if gone is None else gone - (at - lead))
     bank = run.child(name + 'Bank', rot=euler(z=side * 22, y=-side * 14))
     C.flyer(bank, p)
     for index in range(2):                                                        # its guns: two bolts into the far strip
@@ -903,7 +943,7 @@ def strafe(world, name, at, side, crash=False):
     if crash:
         burst(root, name + 'Struck', name + 'Passes', p, points[2], seconds * 2 / 3, size=1.6)
         burst(root, name + 'Down', name + 'Passes', p, points[-1], seconds, size=3.0, dirt=p.white, debris=1)
-    world.stage(root, name + 'Passes', at - lead, 0, at * SPEED, wake=1.5, until=at + 8)
+    world.stage(root, name + 'Passes', at - lead, 0, at * SPEED, wake=1.5, until=max(at + 8, (gone or 0) + 1.0))
 
 
 def blasts(world, name, at, spots, dirt, debris=0):
@@ -926,6 +966,7 @@ def rockfall(world, name, at, side, ahead=13.0):
         a = (side * 11.6, 9.5, ahead + index * 2.2)
         b = (side * (9.6 - .5 * index), 4.5, ahead + index * 2.2 + .6)
         c = (side * (8.2 - .4 * index), .6, ahead + index * 2.2 + 1.2)
-        fly(block, name + 'Falls', [a, b, c], [.35, .3], wait=.1 + .12 * index, stay=True)
+        gone = _past(at * SPEED + c[2])            # cleared once the player is past it, so a replay starts with the wall up
+        fly(block, name + 'Falls', [a, b, c], [.35, .3], wait=.1 + .12 * index, stay=True, back=gone - at)
     burst(root, name + 'Blast', name + 'Falls', p, (side * 10.8, 7.5, ahead + 3), .02, size=3.2, debris=1)
-    world.stage(root, name + 'Falls', at, 0, at * SPEED, wake=3.0, until=at + 9)
+    world.stage(root, name + 'Falls', at, 0, at * SPEED, wake=3.0, until=max(at + 9, gone + 1.0))

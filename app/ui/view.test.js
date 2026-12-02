@@ -238,3 +238,13 @@ test('the Maintainer page: groups, facts, and when Accept is offered', () => {
   assert.equal(View.reviewPoster({ account: { login: 'm', can_write: false } }), 'copy');
   assert.equal(View.reviewPoster({}), 'copy');
 });
+
+test('the wall of posters: as many columns as fit, cards 9:16 with their lines, whole pixels', () => {
+  const wide = View.posterGrid(1000, 168, 16, 114);
+  assert.equal(wide.columns, 5);
+  assert.equal(wide.cardHeight, Math.round(((1000 - 64) / 5) * 16 / 9) + 114);
+  assert.equal(wide.rowHeight, wide.cardHeight + 16);
+  assert.equal(View.posterGrid(600, 168, 16, 114).columns, 3);
+  assert.equal(View.posterGrid(100, 168, 16, 114).columns, 1, 'one column, however narrow');
+  assert.ok(Number.isInteger(View.posterGrid(777, 168, 16, 114).rowHeight));
+});

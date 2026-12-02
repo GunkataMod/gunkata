@@ -6,7 +6,8 @@ spaceport street) to the end of the first drop; through a docking bay onto an ic
 a four-legged walker that steps across the lane and over the player, the shield generator that goes up on the last
 kick of the second drop); and, carried by its blast, onto a forest moon of giant trees (a speeder-bike chase between
 the trunks, the small furry folk crushing a scout walker with their logs and dropping rocks from gliders, the
-pillboxes, and the bunker that blows as the battle station bursts high overhead; then black on the last hit).
+pillboxes, and the bunker that blows; on the last kick the battle station hanging huge overhead goes in stages, a
+white core, a ring of fire sweeping past, fighters home in a V; then black as the last hit rings away).
 
     python3 -m gunkata pack build saga
     python3 -m gunkata cinematic "local-scenes/Main Theme - Rebel Run.zip" --track saga --audio "song.m4a" \
@@ -21,14 +22,27 @@ The chart is in `saga_chart.py`; the places in `saga_world.py`; what moves in `s
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from . import Level
-from . import saga_sky as Y, saga_stage as S, saga_world as W
+from . import saga_sky as Y, saga_stage as S, saga_works as K, saga_world as W
+from .halo_cues import REPLAY_END
 from .saga_chart import BARS, BPM, OFFSET, SPEED, places, saga_chart
 from .saga_enemies import PACK_ID, SET
 from .saga_palette import Palette
 
 KEY = 'saga'
 _time = lambda bar, beat=1.0: OFFSET + ((bar - 1) * 4 + beat - 1) * 60.0 / BPM
-LAST_HIT = _time(BARS['end'])                            # the last kick of the song: black
+LAST_HIT = _time(BARS['end'])                            # the last kick of the song: both hands, the player's last action
+BEAT = 60.0 / BPM
+# The ending, beat by beat after the last kick (189.4 s). The music leaves one bar of the last hit ringing away
+# (bar 103, -12 dB) before it is gone (bar 104, -33 dB): the station's end fills that bar, and the black comes as
+# the ring-out dies.
+IGNITES = round(LAST_HIT + BEAT, 3)                      # a beat of stillness on the last hit, then a pin-prick of white
+RING = round(IGNITES + .5, 3)                            # the core has swallowed it: the fireball, the flat ring spreads
+WAVE = round(RING + .5, 3)                               # the ring sweeps out over the player, fragments rain past
+FADES = round(WAVE + 1.0, 3)                             # the fireball sinks to a glow
+VICTORY = round(WAVE + .9, 3)                            # fighters in a V overhead, level with the player; fireworks
+BLACK = round(_time(BARS['end'] + 2), 2)                 # bar 104: the ring-out is gone, the screen goes black
+ENDS = round(BLACK + 1.2, 2)                             # the level ends in the black; the song's silent tail is not played
+DARK = BLACK + .5                                        # the black box is shut round the eye: props go back to rest unseen
 # tools/listen.py with separated drums: kick lands -0.9 ms after the grid (middle half within 13.5 ms), by quarter
 # -6, -0.7, -6, -1 ms. Bar lines fall on beat 0: every entry starts a row.
 
@@ -45,7 +59,9 @@ FAMILY = Family(
           (_time(BARS['breakdown']), Look('7A8C5C', '98AE80', 'FFE0A0')),  # the forest moon: green shade, sunlight
           (_time(BARS['drop3']), Look('6E8250', '8CA672', 'FFD27A')),   # the chase
           (_time(BARS['drop4']), Look('8A6248', 'C08A62', 'FFB070')),   # the bunker at dusk: smoke and fire
-          (round(LAST_HIT, 2), Look('000000', '000000', '000000'))),     # the last hit: to black
+          (round(IGNITES + .3, 2), Look('D8BC96', 'FFE4C0', 'FFFFFF')),  # the station's white core: the forest lit by it
+          (round(WAVE + .6, 2), Look('9C6440', 'D08A58', 'FFB868')),     # its afterglow: the forest in orange
+          (BLACK, Look('000000', '000000', '000000'))),                 # the ring-out gone: to black
     accent=Look('F4F8FF', 'FFFFFF', 'FFFFFF'),                # one bar of white, as the shield generator goes up
     enemy='000000', peak=round(_time(BARS['last2']), 2),
     hits=(round(_time(BARS['drop1']), 2), round(_time(BARS['drop2']), 2), round(_time(BARS['drop3']), 2), round(_time(BARS['drop4']), 2)))
@@ -61,6 +77,7 @@ def plan(chart):
         'speeders': ((t(BARS['boom'], 2), 1), (t(BARS['speeder'], 2), -1), (t(17), 1)),
         'crawler': S.crawler_path(chart, BARS),
         'ramp': t(BARS['drop1']),
+        'ramp_shuts': t(24, 2.5),                    # wound up after its two passengers, before the near rush of 26
         'fighters': ((t(9, 3), -1), (t(25, 3), 1), (t(29, 3), -1)),             # two fighters scream over the street on the march
         'snow_speeders': ((t(32, 3), 1), (t(34, 3), -1), (t(36, 3), 1), (t(44), -1), (t(48), 1), (t(51), -1)),
         'walker': S.walker_path(chart, BARS),
@@ -83,8 +100,10 @@ def plan(chart):
         'scout': (t(BARS['build2']) - 2.0, t(BARS['crush'])),
         'blow': t(BARS['blow']),
         'burst': t(BARS['burst']),
-        'station': (t(BARS['drop4']) - 1.0, LAST_HIT + 3.0),
-        'black': LAST_HIT,
+        'station': (t(BARS['drop4']) - 1.0, ENDS - .1),
+        'finale': {'Escape': t(BARS['burst'], 2), 'Ignites': IGNITES, 'Ring': RING, 'Wave': WAVE, 'Fades': FADES},
+        'victory': VICTORY,
+        'black': BLACK,
     }
 
 
@@ -94,15 +113,21 @@ def world_of(chart, modkit=False):
     what = plan(chart)
     t = lambda bar, beat=1.0: chart.time(chart.bar(bar, beat))
     where = what['where']
-    world = W.World(p, chart)
+    world = W.SagaWorld(p, chart)
     path = what['crawler']
     scout_at, crush = what['scout']
     battle = (scout_at * SPEED - 4, crush * SPEED + 30)
     pillboxes = [(x, z, 1 if x > 0 else -1) for _, x, z in chart.door]
 
+    # The architecture enemies stand on and come out of first (saga_works), so the places' dressing gives way to it.
+    K.desert_works(world, what)
+    K.ice_works(world, what)
+    K.forest_works(world, what)
     W.desert(world, where, crawler=(path[0][1], path[-1][1]))
     W.ice(world, where, where['generator'], what['walker'])
-    W.forest(world, where, where['bunker'], pillboxes=pillboxes, clear=(battle,))
+    rides = [(at * SPEED - 20, at * SPEED + 30) for at, _ in what['patrols']] + [(where['chase'][0] - 10, where['chase'][1] + 10)]
+    W.forest(world, where, where['bunker'], pillboxes=pillboxes, clear=(battle,), riders=rides)
+    W.approach(world, t(95) * SPEED + 8.0, t(99) * SPEED + 2.0)      # the guards storm the door down it
     W.shells(world, where, modkit)
     W.pads(world, where)
 
@@ -110,7 +135,7 @@ def world_of(chart, modkit=False):
     Y.suns(world, *what['suns'])
     for index, (at, side) in enumerate(what['speeders']):
         S.speeder_pass(world, f'SagaSpeeder{index}', at, side)
-    S.crawler(world, path, what['ramp'])
+    S.crawler(world, path, what['ramp'], what['ramp_shuts'])
     for index, (at, side) in enumerate(what['fighters']):
         S.snow_speeder_pass(world, f'SagaFighter{index}', at, side, high=9.0)
     # 2. The ice.
@@ -138,9 +163,9 @@ def world_of(chart, modkit=False):
     for index, (at, side) in enumerate(what['flyovers']):
         S.glider_flyover(world, f'SagaFlyover{index}', at, side)
     for index, (at, side) in enumerate(what['patrols']):
-        S.bike_pass(world, f'SagaPatrol{index}', at, side)
+        S.bike_pass(world, f'SagaPatrol{index}', at, side, lane=5.7, weave=.7)
     for index, (at, side, crash) in enumerate(what['bikes']):
-        S.bike_pass(world, f'SagaBike{index}', at, side, crash=crash)
+        S.bike_pass(world, f'SagaBike{index}', at, side, crash=crash, lane=5.7, weave=.7)     # outside the riders at 4 m
     S.gliders(world, 'SagaGliders', what['gliders'])
     S.scout_walker_crush(world, scout_at, crush)
     S.trip_walker(world, 'SagaTripper', t(77), t(82))
@@ -154,16 +179,21 @@ def world_of(chart, modkit=False):
         S.folk_log(world, f'SagaFolkLog{index}', at)
     for index, (appears, x, z) in enumerate(chart.door):
         S.door_opens(world, index, appears, x, z, 1 if x > 0 else -1)
-    S.bunker_blast(world, what['blow'], where['bunker'])
-    S.dish_falls(world, 'SagaDishFalls', what['blow'], 17.5, where['bunker'])
+    S.bunker_blast(world, what['blow'], where['bunker'], dark=DARK)
+    S.dish_falls(world, 'SagaDishFalls', what['blow'], 17.5, where['bunker'], dark=DARK)
+    # The attack run: two fighters overtake overhead toward the station as the bunker's shield is down.
     for index, at in enumerate((what['burst'] + .35, what['burst'] + .9)):
-        S.snow_speeder_pass(world, f'SagaFinaleFighter{index}', at, 1 if index else -1, high=10.0, speed=16.0)
-    end_z = what['burst'] * SPEED
-    S.cheering_folk(world, 'SagaCheer', what['blow'], [(-7.6, 0, end_z + 6.0), (-8.4, 0, end_z + 7.5), (-7.9, 0, end_z + 10.0),
-                                                       (8.2, 0, end_z + 12.0), (8.8, 0, end_z + 14.5), (-8.8, 0, end_z + 13.0)])
-    S.fireworks(world, 'SagaFireworks', [what['burst'] + .25 + .3 * k for k in range(6)])
-    Y.station(world, *what['station'], (what['burst'],))
-    S.blackout(world, what['black'], chart.duration)
+        S.snow_speeder_pass(world, f'SagaFinaleFighter{index}', at, 1 if index else -1, high=10.0, speed=16.0, seconds=4.0)
+    # The station's end (saga_sky.station), then the victory: a V of fighters overhead, the folk cheering beside the
+    # path and fireworks over the trees in the afterglow, then black.
+    Y.station(world, *what['station'], what['finale'])
+    win = what['victory']
+    S.formation(world, 'SagaVictory', win)
+    end_z = win * SPEED
+    S.cheering_folk(world, 'SagaCheer', what['finale']['Wave'], [(-7.6, 0, end_z + 6.0), (-8.4, 0, end_z + 7.5), (-7.9, 0, end_z + 10.0),
+                                                                 (8.2, 0, end_z + 8.0), (8.8, 0, end_z + 10.5), (-8.8, 0, end_z + 12.5)])
+    S.fireworks(world, 'SagaFireworks', [what['finale']['Wave'] + .5 + .25 * k for k in range(4)], ahead=14.0)
+    S.blackout(world, what['black'], ENDS - 1.05)          # its ride ends inside the level
     return world
 
 
@@ -188,11 +218,24 @@ LEVEL = Level(
     modkit_enemy_set=SET,                           # the Gunkata build: the set the pack below provides
     packs=(f'{KEY}/packs/{PACK_ID}',),
     downbeat=0,
-    ends=round(LAST_HIT + 2.2, 2),                  # black on the last hit; the fade-out is not played
+    ends=ENDS,                                      # black as the last hit's ring-out dies; the silent tail is not played
     briefing=(71, 'A desert under two suns, trenches on an ice world under a walker, and a speeder-bike chase through a forest of giant trees to the bunker.'),
     family=FAMILY,
     # No perch_style or shell_style: the level stands its own platforms and shells, a style to each place (saga_world).
     checks_allow=(('rides', 'SagaBlackout*', 'the black box round the eye at the end: the player is inside it, in the dark'),
                   ('rides', 'SagaSand', 'the ground tile under the ore-crawler\'s tracks: it drives on it'),
-                  ('rides', 'SagaSnowfall*', 'falling snow round the player: scenery is meant to stand in it'),),
+                  ('rides', 'SagaSnowfall*', 'falling snow round the player: scenery is meant to stand in it'),) +
+    tuple(('replay', pattern, REPLAY_END + why) for pattern, why in (
+        ('SagaCrawler/*', 'the ore-crawler parked 14 m off the lane'),
+        ('SagaGeneratorBlast/*', 'the generator\'s globe gone, its shards lying off the lane'),
+        ('SagaGliders/*', 'the glider riders gone: dressing in the sky'),
+        ('SagaCatapult/*', 'the catapult\'s arm thrown: dressing beside the lane'),
+        ('SagaFolkLog*', 'the log in place round its bar: the honest state over an obstacle'),
+        ('SagaTripper/*', 'the logs lying where the scout walker tripped, 11 m off the lane'),
+        ('SagaTumble/*', 'troopers thrown by the blast: dressing off the lane'),
+        ('SagaScout/*', 'the swinging logs hanging still, 8 m off the lane'),
+        ('SagaDoor*', 'a pillbox door standing open'),
+        ('SagaBunkerBlast/*', 'the bunker door lying 5.6 m off the lane'),
+        ('SagaDishFalls/*', 'the dish fallen off the ridge'),
+    )),
 )

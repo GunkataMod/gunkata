@@ -41,7 +41,8 @@ Verified on the desktop only: a scaffolded level built from the command line (th
 | `enemy_set` | a stock enemy set ([Enemy sets](#enemy-sets)) | `'Normal'` |
 | `downbeat` | beat index of any bar line of the chart (`Chart.thinned` keeps downbeats longest) | `0` |
 | `briefing` | `(preview_seconds, description)`; the seconds must be a whole number ([format.md](format.md#how-the-game-reads-a-scene), "The level list") | `(0, '')` |
-| `perch_style` | a style in `gunkata/perches.py`; needed as soon as the chart has one raised enemy | none |
+| `footholds` | a foothold style (`'masonry'`, `'scaffold'`, `'timber'`, `'rock'`, `'crates'`, `'neon'`) or `footholds.Footholds(style, ...)`: the build stands every raised enemy on architecture it makes, opens enemy paths through the level's repeated scenery and gives enemies doorways ([layout.md](layout.md#footholds-and-carving-the-builder-does-it)). A scaffolded level has `'masonry'` | none |
+| `perch_style` | a style in `gunkata/perches.py`; needed as soon as the chart has one raised enemy, unless `footholds` is set | none |
 | `shell_style` | a style in `gunkata/obstacle_shells.py`; the obstacle set becomes `'Rocks'` ([Obstacle shells](#obstacle-shells)) | none |
 | `family` | a `Family` for lighting from the music ([Lighting families](#lighting-families)) | none |
 | `palette_cues` | hand-written cues `(start, end, main, fog, glow, fade)`: the fallback | `()` |
@@ -106,7 +107,7 @@ python3 tools/make_poster.py KEY --hero gunkata.levels.KEY:hero_builder --layer 
 - **A level with a recipe** (`gunkata/poster/recipes/KEY.py`, a function `poster(ctx)`) is drawn by it: the nine levels here each have one, composed by hand from their own models, and each rebuilds its installed cover exactly on a machine with the same fonts. Three of them (`derezzed`, `genesis`, `emperor`) take some props, posed, from the built level: give `--scene "local-scenes/Name.zip"` (or have it at its usual name); without it those props are left out with a note.
 - **Any other level gets the generic poster** (`gunkata/poster/generic.py`): `--hero MODULE:FUNC` (a function returning a modelkit `Node`, modelled facing +z) near the camera, `--layer MODULE:FUNC[@x,y,z,yaw,scale]` shapes in the haze behind it, `--enemies` the level's own pack tiers in a rank, all over a gradient from the first act of its `FAMILY` and its accent; title and artist from its `LEVEL`. `--lettering` is one of `chrome` (default), `metal`, `outline`, `neon`, `tall`, `glitch`. For a cover the level is proud of, copy a recipe and compose it: pick the one set piece the level is remembered by as the hero.
 - **Fonts** are found on the computer at run time (folders in `GUNKATA_FONTS`, then the usual system and user font folders); none is in the repository. The recipes name free fonts under the SIL Open Font Licence (Bebas Neue, Barlow Condensed, Bowlby One SC, Orbitron, Xolonium, Cinzel, Playfair Display, Abril Fatface, Dancing Script, Source Code Pro, Noto Sans JP; `rapture` uses Futura from macOS, else Jost). A missing face is replaced by the next in its list, or by Pillow's own, and the tool says which: the poster then differs from the installed cover.
-- The game shows the whole cover in its list at about 90 × 160; the desktop app shows its centre square. Keep the hero and the title readable at that size, and look at the master yourself before sending it to the person: like every look, the poster is theirs to approve.
+- The game shows the whole cover in its list at about 90 × 160. The desktop app and the public index show it whole too, at 9:16, on a wall of posters (about 170 to 200 px wide) and larger on a level's page; a shared level that carries `poster.jpg` (docs/sharing.md) is shown from that instead, so it stays sharp. Keep the hero and the title readable at that size, and look at the master yourself before sending it to the person: like every look, the poster is theirs to approve.
 - It is a desk render of our own models. Never trace, copy or sample the game's poster art.
 
 ### Stage
@@ -134,12 +135,13 @@ In order, after calling your builder:
 
 1. Fails with `Chart problems` if `chart.report()` finds any. Appends the accent report (`--accents`) and the workout summary.
 2. Derives the Normal and Easy charts with `chart.thinned(name, downbeat=DOWNBEATS[KEY])` and fails if either has problems.
-3. **Perches.** `perches(style, chart.perches)` for every raised enemy, each placement in a static culling range. Style: `MODKIT_PERCH_STYLES[KEY]` in a mod-kit build if present, else `PERCH_STYLES[KEY]`.
-4. **Floating-enemy check.** `chart.floating(placements)`: fails with `Enemies floating in mid-air` for a raised enemy with no perch and no trailing `!`.
-5. **Shells.** If `SHELL_STYLES[KEY]` exists (or `MODKIT_SHELL_STYLES[KEY]` in a mod-kit build): `shells(style, chart.beat_data(), .75 if modkit else .86)`, and the obstacle set becomes `'Hidden'` (mod kit) or `OBSTACLE_SETS[KEY]`.
-6. Drops culling ranges with no members.
-7. **Lighting.** With `--accents` and a `FAMILIES` entry: `accent_cues`. Otherwise the baked cues if they match, otherwise `PALETTE_CUES[KEY]`. Fails on `lighting.check` problems.
-8. Sets description and preview time from `BRIEFINGS`, the cover ([The cover](#the-cover)), the enemy set (`MODKIT_ENEMY_SETS.get(KEY, ENEMY_SETS[KEY])` unless `--stock`), and merges `stage.events` with `chart.events`.
+3. **Footholds and carving** (only with `footholds` set, [layout.md](layout.md#footholds-and-carving-the-builder-does-it)). `footholds.apply` stands every raised spot on existing structure, a ledge, a bridge or a support of the style (a pad only as the last resort), moves each spot it carries from `chart.perches` to `chart.on_scenery`, opens paths and sight lines through the level's repeated props, adds entrances, and prints one `footholds (...)` line with the counts, then a line for each bare pad and each path left for the author.
+4. **Perches.** `perches(style, chart.perches)` for every raised enemy still on the list, each placement in a static culling range. Style: `MODKIT_PERCH_STYLES[KEY]` in a mod-kit build if present, else `PERCH_STYLES[KEY]`.
+5. **Floating-enemy check.** `chart.floating(placements)`: fails with `Enemies floating in mid-air` for a raised enemy with no perch and no trailing `!`.
+6. **Shells.** If `SHELL_STYLES[KEY]` exists (or `MODKIT_SHELL_STYLES[KEY]` in a mod-kit build): `shells(style, chart.beat_data(), .75 if modkit else .86)`, and the obstacle set becomes `'Hidden'` (mod kit) or `OBSTACLE_SETS[KEY]`.
+7. Drops culling ranges with no members.
+8. **Lighting.** With `--accents` and a `FAMILIES` entry: `accent_cues`. Otherwise the baked cues if they match, otherwise `PALETTE_CUES[KEY]`. Fails on `lighting.check` problems.
+9. Sets description and preview time from `BRIEFINGS`, the cover ([The cover](#the-cover)), the enemy set (`MODKIT_ENEMY_SETS.get(KEY, ENEMY_SETS[KEY])` unless `--stock`), and merges `stage.events` with `chart.events`.
 
 It returns `(draft, stage, report_text)`; the CLI prints the report and writes the ZIP.
 
@@ -194,6 +196,8 @@ def _demo(duration, modkit=False):
 The scaffold writes this same shape with one phase and no set piece. Verified on the desktop only: this builder, registered as `demo` with a perch style and a shell style, went through `song_scene` (stock and `modkit=True`, all three difficulties) and `gunkata.export.build_scene` with a synthetic Ogg header (`ogg_identification_fixture` in `tests/test_export.py`), and the ZIP rendered in `tools/preview_scene.py` and passed `tools/check_sightlines.py`. It has not been played in a headset.
 
 ## A theme is a journey
+
+[layout.md](layout.md) measures how the built-in levels build their places and stage enemies in them (ledges, bridges, doorways, corridors, gates round obstacles) and says how to build each; `tools/check_staging.py` checks a built level against it.
 
 A level approved from a table of metrics (density, flow, sightlines all in range) came back from its first headset run as "barren" and "doesn't feel like the theme". One corridor with themed textures is not a theme. Before modelling, write the level down as a route through distinct places, one for each section or two of the song (a beach, a canyon, a bridge, a hangar, the ship home), each with its own ground, its own scenery and at least one set piece the player would recognise from its outline alone: a vehicle, a ship overhead, a gate, a creature. Change the place where the music changes. Then check each place in the simulator at the second the player enters it: if two frames from different sections could be swapped without anyone noticing, the places are not distinct yet. `gunkata/levels/halo_places.py` is a worked example of a level built as a route of places.
 
@@ -374,7 +378,7 @@ def gate(signal='DemoGateDrops'):
 
 - **Script.** A list of steps that run one after another on that node: `('T' | 'R' | 'S', start, end, seconds)` for local position, local Euler degrees and scale, or `('W', seconds)` to wait. Nothing is applied until the event fires, so build the node at the first step's start value. Keep each rotation step under 180°. Two motions at once need two nodes (parent and child).
 - **Names.** The script addresses its node by name, so give every tweened node a name of its own. The examples also give each placed occurrence its own model key and event id (`GridLightCycle3`, `GunkataGridLightCycle3`), because of the next rule.
-- **One receiver per firing.** Each firing of an event goes to a single listening node, which then stops listening. The exporter counts the receivers of each event over all placed copies (`_receiver_counts` in `gunkata/export.py`) and writes the event that many times on consecutive samples. List each event once.
+- **One receiver per firing.** Each firing of an event goes to a single listening node, which then stops listening: in the headset a receiver acted only on the first firing of its name in a run, and listened again after any restart ([Set pieces must survive a restart](#set-pieces-must-survive-a-restart)). The exporter counts the receivers of each event over all placed copies (`_receiver_counts` in `gunkata/export.py`) and writes the event that many times on consecutive samples. List each event once.
 - **Firing.** `c.event(beat, name, lead=0.0)` or `c.event_at(seconds, name)` on the chart, or `(seconds, name)` in `Stage.events`; `song_scene` merges the two. The example charts also carry plain attributes (`c.stunts`, `c.pods`, `c.lifts`, `c.arrivals`, `c.life`): dicts and lists of times that the set-piece modules read. They are a convention of those charts, not part of `Chart`.
 - **Return convention.** Every set-piece function in the examples returns `(models, active, events)`: `propsDictionary` entries, `(placement, wake_seconds)` pairs for `_awake`, and `(seconds, event_id)` pairs. Wake a prop one to eight seconds before its cue.
 - **Rest a moving prop off-stage.** It is visible from the moment its range wakes. Park it far to the side or shrink it to nothing, jump it in with a first step of 0.01 s and send it back in the last.
@@ -391,7 +395,47 @@ def gate(signal='DemoGateDrops'):
 | Basilica | `imperium_stage.imperium(modkit)` | `hawk_prop`, `strider_prop`, `gate_titan_prop` (`_boss`: stomp, hull slam, death), `barrage_prop`; `_fire` and `_gunfire` give one recoil, flash and tracer per shot |
 | Basilica | `imperium_events.imperium_events(chart, modkit)` | drop pods, bunkers, `tracer_volley`, `flank_bursts`, `hawk_pass` |
 
+### Set pieces must survive a restart
+
+A level is often played again without the game being relaunched: a restart from the pause menu, or Replay from the results screen. What the game does then was measured in the headset with a probe level (game 1.6.0.2; one recording, checked frame by frame; four runs: a fresh load, an in-level restart from the pause menu, Replay from the results screen, quit to the menu and reload). Everything in this list was seen in that recording, for props that were inside their culling range at the moment of the restart:
+
+- **Props are put back.** On all three kinds of second run every prop stood at its authored rest, and a tween fired again started from its authored start value. The game does put a custom level's props back.
+- **Scripts do not carry over.** A script still running at an in-level restart, or when the level ended, did not go on into the next run.
+- **Waits are exact.** Waits of 0.5 to 4 s inside a script landed within about 0.1 s of their time on every kind of run. Scripts and their waits stop while the game is paused and go on when it resumes.
+- **Early events fire.** Events from 0.05 s on all fired, in order, on every kind of run. The only thing early about them is that the picture is still fading in for about the first 0.3 to 0.5 s, so the player may not see a change made then.
+- **Two kinds of restart.** An in-level restart shows no loading screen: about 1.5 to 2 s of black, and the song starts again about 3.6 s after it stopped. The level already loaded is reused. Replay from the results screen and reopening the level show the "Reading level art" loading screen: the level is built again.
+- **A receiver acts once a run.** A receiver acts on the first firing of its event name in a run; firing the name again does not start it again (the exporter's `_receiver_counts` in `gunkata/export.py` already writes one firing per receiver). This is reset on every kind of restart.
+- **One tween a node.** With two tween/receiver pairs on one node, either receiver started the node's first tween; the second tween never ran.
+- **A script moves its own node and its children.** A script on a node moved a child of that node. It did not move a sibling, a node of another prop, or its own parent. A grandchild was not tried.
+- **No lifecycle events.** The game fired none of `LevelStart`, `OnRestart`, `OnRestartGame`, `OnRestartSongDuringPause`, `LevelComplete`, `LevelFail`, `LevelQuit` or `Restart` into the level.
+- **A prop is loaded ahead of its range.** A prop whose culling range began at slice 7 was there, and received its event, while the player was at slice 4.
+
+**Still unexplained.** In *Duel of the Fates* (round 3, 2026-12-01) the see-through laser curtains of the corridor were sometimes missing after an in-level restart, and right again after quitting and reloading. The probe does not explain it. A hypothesis, not tested: an in-level restart, which reuses the loaded level, puts back only the props loaded at that moment, so a prop already culled out behind the player keeps the state its run left it in, and perhaps its spent receivers. Also not tested: one event name with several receivers after an in-level restart; glass and additive materials after one; a tweened node inside a tweened node (which `events_not_waits` in `gunkata/levels/halo_cues.py` writes). A build of *Duel of the Fates* that keeps the gates loaded to the end (`GUNKATA_FATES_AWAKE=1`, `gunkata/levels/fates_palette.py`) would test the hypothesis; it has not been played.
+
+The first reading of that session, made before the probe, is refuted for props in their range: that the game does not put props back ("end as you began", with `restore=` as a necessity), that waits inside a script land late after a restart or early on a fresh load ("events land; waits do not"), and that nothing should fire in the first second (the events fire; only the picture is late). The levels built on that reading are not wrong for it: a switch written as its own event, a waitless script (`events_not_waits`), a delayed put-back with `restore=` and a quiet first second are all harmless. Timing is not a reason for any of them; the open question above may still be.
+
+So, until the open question is settled:
+
+- **Rest in the state that tells the truth if an event never comes**: a pane lit on its obstacle, a curtain open. If a prop is somehow not reset, or its receiver is spent, it then shows what is really there. Never rest a prop in the lane where no collider is.
+- **One tween per node**, and a script moves its own node and its children only (above). Two motions at once, or two moments of one part, need two nodes.
+- **Waits are fine.** A wait inside a script lands on time; a long script is not a fault for timing.
+- **The first second**: events fire, but the picture is still fading in for about half a second. Put nothing the player must see there.
+- **Ask for restarts in a playtest**: play, restart from the pause menu twice, Replay from the results screen, then quit and reload. Note which kind of restart any fault follows.
+
+### Set pieces must survive a replay
+
+`tools/check_world.py` has two desk checks named after the first reading. Neither models what the probe saw, and neither is a verdict. Read their findings as places worth a look in a restart test, chiefly for props already culled out when the player restarts (the open question above).
+
+- `replay` plays the second run from the state the first left every prop in: `MUST FIX` for a tweened part that ends the run away from its authored transform and is in view before its step comes round again, `WARN` for a tween still running when the level ends. For props in range at a restart the game puts them back, so this is not what happens there; it is the shape the unexplained curtain fault would take if the hypothesis holds. A one-shot set piece that ends in its final pose (a door left open, a tower fallen) is reported for the same reason.
+- `restart` restarts the level at every second of the first run with that run's scripts still running, their steps landing RESTART_GAP (1 s) later in the second run, and reports `MUST FIX` where such a stale step shows a part, in view, otherwise than a clean run would, and one `WARN` counting the scripts longer than 2.5 s. The probe saw no script carry over, so this mechanism is refuted for props in range.
+
+`modelkit.script_seconds` and `modelkit.long_scripts(art, limit)` measure scripts for a level's own tests.
+
 `gunkata/hotel_dressing.py` is the example of static dressing at scale: `Dresser.put` refuses any prop in the lane, in a column an enemy runs down, or between the eye and an enemy.
+
+### Loading limits
+
+Seen in the headset: a level of about 2,350 events with a prop depth of 210 took minutes to load and then hung. Levels with no more than about 1,000 events, a prop depth of no more than about 25 and no more than about 450 nodes a prop loaded normally. Where between the two the limit lies is not known.
 
 ### A battle the player watches
 
@@ -516,11 +560,15 @@ In the chart: `c.phrase(beat, '~')` for the rising bar and `c.event(beat, 'DemoT
 
 ## Perches
 
+**Use footholds first.** `footholds='masonry'` (or another style) in the level's `Level` makes the build stand raised enemies on ledges, bridges, terraces and towers of that style, and leaves a pad only where nothing else fits: [layout.md, "Footholds and carving"](layout.md#footholds-and-carving-the-builder-does-it). A scaffolded level starts with it. The perch below is what a level gets without footholds, and what an existing level keeps until it adopts them.
+
 `gunkata/perches.py` gives every raised enemy something to stand on. The `^`, `^^` and `!` notation is in [charting.md](charting.md#phrase-notation).
 
 - `STYLES = ('grid', 'hotel', 'basilica', 'reliquary')`; `'reliquary'` uses mod-kit paints.
 - `perches(style, positions)` returns `(models, placements)` for `(x, y, z)` positions (`chart.perches`). One model per `(reach, height)`; positions that round to the same 0.1 m are placed once.
 - A perch is a bare deck with a thin pole behind the figure: a rail or a box hides the enemy from below. Within 2.4 m of the lane's centre the pole is carried out to x = ±3.5 on an arm (`reach`), so nothing stands on the rail.
+
+A perch is the fallback, not the plan: the built-in levels stand a median 80 % of their raised enemies on architecture and about 1 % on a pad on a pole ([layout.md](layout.md#raised-enemies-stand-on-architecture)).
 
 **Adding a style.** Add the name to `STYLES` and a branch in `_perch(style, height, reach=0.0)`. The deck top is at y = 0 of the model (the enemy's feet); everything else hangs below it. Then set `perch_style` in the level's `Level`.
 
@@ -695,6 +743,11 @@ Desktop checks prove a scene is well formed. Only a headset run shows whether it
 | `MUST FIX depth` … rides with the player … reaches N m | A part that keeps pace with the player has geometry past `DRAW_DEPTH` (47 m, in `tools/preview_scene.py`, with its evidence): the game cuts it where the player looks at it | Bring the frame inside about 32 m ([Sky objects](#sky-objects)) |
 | `note depth` … moves … never nearer than N m / stands … never nearer | A moving part is never inside the draw depth while its tween runs, or a still prop never while it exists: it is never drawn | Move it nearer or take it out. Still scenery far ahead is not flagged: it is drawn as the player nears it |
 | `WARN rides` … and X passes through it at x, y | A part that keeps pace with the player (a `T` step of 2 s or more within 0.5 m/s of the player's 3 m/s, found from the tween data) is crossed by still scenery as the player passes it | Raise or move the rider, or the scenery. If it is meant, allow it (below) |
+| `MUST FIX replay` … ends the run … instead of its authored …; on a replay it stands so from the start until … | A desk model, not what the game does: a second run starting from the state the first left. A tweened part (named, with how many more of the prop's parts) ends the run away from its authored transform, and is in view before its tween's first step on the next run. "Hidden on a replay" / "shown on a replay" when its scale collapses it on one run and not the other. In the headset, props in their culling range were put back on every kind of restart; this is the shape the unexplained fates fault would take if a prop culled out at an in-level restart is not ([Set pieces must survive a restart](#set-pieces-must-survive-a-restart)) | Check that its rest state tells the truth if its event never comes, and try an in-level restart in the headset. A put-back with `restore=` on `Node.tween` silences it and does no harm, but it is not known to be needed ([Set pieces must survive a replay](#set-pieces-must-survive-a-replay)) |
+| `WARN replay` … runs to N s, past the end of the level | A tween is still running when the level ends. In the headset such a script did not carry into the next run | Nothing is known to go wrong; shorten it to end inside `ends` if the end of the level should show it finished |
+| `note replay` … but is nowhere in view before its first step | It ends away from rest only where nobody can see it before it moves again | Nothing, or put it back anyway |
+| `MUST FIX restart` restarted at N s with the first run's script (…) still running, it is … in view at … | A desk model of a mechanism the headset refuted: the first run's scripts running on into the second run. In the probe no script carried over a restart, for props in their range | Read it as a prompt for a restart test, not a fault. One event per change does no harm ([Set pieces must survive a restart](#set-pieces-must-survive-a-restart)) |
+| `WARN restart` N tween scripts run longer than 2.5 s | How many scripts would leave a tail in the next run if scripts carried over a restart; in the headset they did not | Nothing: waits inside a script are exact |
 | `WARN ending` | More than 3 s from the last chart row, event, tween step or colour change to the end of the level (a long ride in the sky does not count) | Set `ends` on the `Level` about 2 s after it ([Ending the level](#ending-the-level)) |
 | `MUST FIX bare` … N% of its near face below 2.2 m has scenery over it at contact | Mod-kit builds only (obstacle set `Hidden`): the game's obstacle is invisible and the scenery over it is all the player sees. Rays straight down the lane at a grid on the collider's near faces (a pillar, a bar's beam and its posts), below 2.2 m, with the scene posed for the obstacle's cue; under 85% of them meet scenery within 15 cm in front of the face or inside the collider. The line names the parts over it | Put the prop over the collider at its cue ([Building a prop round an obstacle](#building-a-prop-round-an-obstacle)): a set piece that has not arrived, or stands beside the collider, leaves it bare |
 | `WARN late` … covered N% at contact but M% 1 s before | The same rays, with the scene posed 1.0 s and 0.5 s before the cue: covered at contact, not two beats before | Bring the prop in earlier: the player has to read the obstacle before reaching it |

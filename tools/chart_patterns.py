@@ -998,7 +998,99 @@ def signature(events, acts, found, rows, grid, info):
     sig['figure entropy'] = -sum((c / total) * log(c / total, 2) for c in fam_rates if c)
     sig['figure families used'] = sum(1 for c in fam_rates if c)
     sig.update(texture(rows, found, strikes))
+    sig.update(feel(acts, events))
     return sig
+
+
+# What the moment-to-moment feel measures are (docs/patterns.md, "Feel"). Each was a difference between the
+# built-in charts and ours, or between our charts before and after the one-verb rechart, in the study of
+# 1 December 2026; the reference spreads are in official_study/feel_reference.json.
+FEEL_LEGEND = {
+    'trigger pulls/min': 'shots a minute, each counted by the hits it needs (a Tough two, a heavy four)',
+    'one-beat steps %': 'share of the gaps between consecutive moments that are exactly one beat',
+    'half-beat steps %': 'share of the gaps that are half a beat or less (a flurry)',
+    'two-beat steps %': 'share of the gaps that are exactly two beats',
+    'time in gaps over 2 s %': 'share of the chart spent in gaps of over two seconds with nothing to do (air)',
+    'strikes handed to a shot %': 'strikes with a shot as the moment just before or just after, within two beats',
+    'strikes beside a lean %': 'strikes within a beat of a lean',
+    'strikes off the beat %': 'strikes whose contact is not on a whole beat',
+    'aim stays %': 'consecutive shots (two beats apart or less) in the same column at the same height',
+    'aim crosses centre %': 'consecutive shots that swing from one side of the lane to the other',
+    'enemies off the grid %': 'enemies (not guards, riders or bombs) moved off their 3 m grid point sideways, '
+                              'in depth or in height',
+    'spots used': 'different (column, height, range) spots that enemies stand on',
+}
+
+
+def _moments(acts):
+    out = []
+    for a in acts:
+        v = verb_class(a)
+        if out and abs(a['beat'] - out[-1][0]) < .03:
+            out[-1][1].add(v)
+        else:
+            out.append([a['beat'], {v}, a['t']])
+    return out
+
+
+def feel(acts, events):
+    """Moment-to-moment feel: pulse, air, hand-offs round the strikes, aim path and placement (FEEL_LEGEND)."""
+    out = {}
+    if not acts:
+        return out
+    mom = _moments(acts)
+    minutes = max(.5, (mom[-1][2] - mom[0][2]) / 60)
+    shots = [a for a in acts if a['verb'] == 'shoot']
+    out['trigger pulls/min'] = sum(a['hits'] for a in shots) / minutes
+    gaps = [b[0] - a[0] for a, b in zip(mom, mom[1:])]
+    n = max(1, len(gaps))
+    out['one-beat steps %'] = 100 * sum(abs(g - 1) < .06 for g in gaps) / n
+    out['half-beat steps %'] = 100 * sum(g <= .56 for g in gaps) / n
+    out['two-beat steps %'] = 100 * sum(abs(g - 2) < .06 for g in gaps) / n
+    secs = [b[2] - a[2] for a, b in zip(mom, mom[1:])]
+    span = max(1e-6, mom[-1][2] - mom[0][2])
+    out['time in gaps over 2 s %'] = 100 * sum(s for s in secs if s > 2) / span
+    # Strikes and what is round them.
+    handed = beside = 0
+    strike_moments = [i for i, m in enumerate(mom) if 'K' in m[1]]
+    for i in strike_moments:
+        before = mom[i - 1] if i else None
+        after = mom[i + 1] if i + 1 < len(mom) else None
+        if (before and 'S' in before[1] and mom[i][0] - before[0] <= 2.01) or \
+                (after and 'S' in after[1] and after[0] - mom[i][0] <= 2.01):
+            handed += 1
+    leans = [a['beat'] for a in acts if a['verb'] in ('lean', 'gate')]
+    strikes = [a for a in acts if a['verb'] == 'strike']
+    for a in strikes:
+        if any(abs(a['beat'] - b) <= 1.01 for b in leans):
+            beside += 1
+    out['strikes handed to a shot %'] = 100 * handed / max(1, len(strike_moments))
+    out['strikes beside a lean %'] = 100 * beside / max(1, len(strikes))
+    out['strikes off the beat %'] = 100 * sum(abs(a['beat'] - round(a['beat'])) > .06 for a in strikes) / max(1, len(strikes))
+    # Aim path between consecutive shots.
+    stay = cross = pairs = 0
+    for a, b in zip(shots, shots[1:]):
+        if b['beat'] - a['beat'] > 2.01:
+            continue
+        pairs += 1
+        ca, cb = round(a['col']), round(b['col'])
+        if ca == cb and round(a['h']) == round(b['h']):
+            stay += 1
+        if ca * cb < 0:
+            cross += 1
+    out['aim stays %'] = 100 * stay / max(1, pairs)
+    out['aim crosses centre %'] = 100 * cross / max(1, pairs)
+    # Placement.
+    placed = [e for e in events if e['what'] == 'enemy' and e['kind'] not in ('s', 'b', 'm')]
+    off = 0
+    for e in placed:
+        dx = abs(e['col'] - round(e['col'])) > .05
+        dz = abs(e['ahead'] - REACH.get(e['range'], 12.0)) > .25
+        dy = abs(e['h'] - round(e['h'])) > .05
+        off += dx or dz or dy
+    out['enemies off the grid %'] = 100 * off / max(1, len(placed))
+    out['spots used'] = len({(round(e['col']), round(e['h']), e['range']) for e in placed})
+    return out
 
 
 def blocks_of(rows, size=4):
@@ -1095,8 +1187,59 @@ def distance(sig_a, sig_b, spread):
     return numbers, mix
 
 
+FEEL_REFERENCE = REFERENCE.with_name('feel_reference.json')
+
+
 def load_reference():
-    return json.loads(REFERENCE.read_text()) if REFERENCE.exists() else None
+    """The built-in spreads: pattern_reference.json, with the feel spreads (feel_reference.json) merged into its
+    `signature` and `signature_melee`."""
+    if not REFERENCE.exists():
+        return None
+    ref = json.loads(REFERENCE.read_text())
+    if FEEL_REFERENCE.exists():
+        extra = json.loads(FEEL_REFERENCE.read_text())
+        ref['signature'].update(extra['signature'])
+        ref['signature_melee'].update(extra['signature_melee'])
+    return ref
+
+
+def write_feel_reference(study, out=None):
+    """Aggregate the feel numbers of the built-in Hard charts in a study folder (charts/, features/) into
+    feel_reference.json: the 10th percentile, median and 90th percentile, and the same over the seven melee charts.
+    Aggregates only; no chart content."""
+    study = Path(study)
+    index = json.loads((study / 'charts' / 'INDEX.json').read_text())
+    melee = {'GoodNews', 'HalloweenParty', 'Majesty', 'SayMas', 'Shred', 'Soulbound', 'TheWayHome'}
+    values, values_melee = defaultdict(list), defaultdict(list)
+    names = []
+    for scene in index['scenes']:
+        if not scene.get('playable'):
+            continue
+        name = scene['scene']
+        events, info = read_official(study / 'charts' / f'{name}_Hard.json')
+        grid = Grid.from_features(json.loads((study / 'features' / f'{name}.json').read_text()))
+        numbers = feel(actions(events, grid), events)
+        names.append(name)
+        for k, v in numbers.items():
+            values[k].append(v)
+            if name in melee:
+                values_melee[k].append(v)
+
+    def spread(vals):
+        s = sorted(vals)
+
+        def q(p):
+            k = (len(s) - 1) * p
+            lo, hi = int(k), min(len(s) - 1, int(k) + 1)
+            return round(s[lo] + (s[hi] - s[lo]) * (k - lo), 2)
+        return [q(.1), q(.5), q(.9)]
+    data = {'about': 'Feel numbers (tools/chart_patterns.py FEEL_LEGEND) of the built-in Hard charts of Pistol Whip '
+                     '1.6.0.2: 10th percentile, median, 90th percentile. Aggregates only.',
+            'charts': len(names),
+            'signature': {k: spread(v) for k, v in values.items()},
+            'signature_melee': {k: spread(v) for k, v in values_melee.items()}}
+    Path(out or FEEL_REFERENCE).write_text(json.dumps(data, indent=1) + '\n')
+    return data
 
 
 # --------------------------------------------------------------------------
@@ -1179,7 +1322,7 @@ def print_result(result, reference=None, show_bars=True, sections=()):
         if ref and v == 0 and ref['charts_using_%'] >= 60:
             mark = '  never here'
         print(f'  {fam:<20} {v:6.2f}{extra}{mark}')
-    print('\n' + '\n'.join(f'  {k}: {v}' for k, v in SIGNATURE_LEGEND.items()))
+    print('\n' + '\n'.join(f'  {k}: {v}' for k, v in {**SIGNATURE_LEGEND, **FEEL_LEGEND}.items()))
 
 
 def load(path=None, track=None, features=None, accents=None, downbeat=None):
@@ -1212,7 +1355,13 @@ def main(argv=None):
     parser.add_argument('--reference', action='store_true', help='print the built-in spread beside each figure')
     parser.add_argument('--compare', action='store_true', help='pairwise similarity of all the charts given')
     parser.add_argument('--no-bars', action='store_true', help='leave out the bar-by-bar list')
+    parser.add_argument('--write-feel-reference', metavar='STUDY',
+                        help='remake official_study/feel_reference.json from a study folder (charts/, features/)')
     args = parser.parse_args(argv)
+    if args.write_feel_reference:
+        data = write_feel_reference(args.write_feel_reference)
+        print(f"{FEEL_REFERENCE}: {data['charts']} charts, {len(data['signature'])} numbers")
+        return 0
     reference = load_reference() if (args.reference or args.compare) else None
     if (args.reference or args.compare) and reference is None:
         print(f'No reference figures at {REFERENCE}.', file=sys.stderr)

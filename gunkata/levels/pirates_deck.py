@@ -9,13 +9,14 @@ smoke out over the water, a slow run-out again). Boarders swing across on ropes 
 spots. A ball takes our mainmast: it falls across the deck, and the player ducks under it. Then the sea goes still
 and the maelstrom opens on the right.
 """
-from math import cos, pi, radians, sin
+from math import asin, cos, degrees, pi, radians, sin
 
 from ..modelkit import Node, euler
 from . import pirates_crowd as K
 from . import pirates_ships as B
 from ..obstacle_shells import UNDERSIDE
 from .pirates_palette import AWAY, FULL, SPEED, TINY
+from . import pirates_rigging as G
 from .pirates_places import DECK, SEA
 
 RAIL = 1.4                           # the bulwark's cap rail: height over the deck
@@ -39,7 +40,7 @@ def _deck(node, p):
         wood.box((x + sign * .45, (RAIL + SEA) / 2, 0), (.2, RAIL - SEA, 8.0))           # the hull's side, down to the sea
         black.box((x + sign * .56, -1.2, 0), (.05, .3, 8.0))                             # a wale
         for z in (-2.0, 2.0):
-            black.box((x + sign * .02, .75, z), (.32, .62, .7))                          # the gun port
+            black.box((x + sign * .02, .85, z), (.32, .62, .7))                          # the gun port
         for z in (-3.2, -.2, 2.8):
             iron.box((x - sign * .05, 1.0, z), (.06, .05, .5))                           # pins with line belayed
             bone.box((x - sign * .1, .75, z), (.04, .5, .12))
@@ -52,14 +53,15 @@ def gun(node, p):
     """A gun on its carriage (pointing -x, out of the left side): a black barrel with a swelled breech and muzzle,
     a wooden carriage on four trucks, breeching rope."""
     iron, wood, bone, black = node.shape(p.iron), node.shape(p.wood), node.shape(p.bone), node.shape(p.black)
-    iron.lathe((.9, .72, 0), (-1.3, .72, 0), ((0, .24), (.1, .26), (.3, .2), (.9, .16), (1, .2)), sides=7)
-    iron.dome((.92, .72, 0), (.14, .14, .14), sides=5, bands=2, sweep=180)
-    wood.box((.3, .42, 0), (1.3, .36, .7))
+    iron.lathe((.9, .84, 0), (-1.3, .84, 0), ((0, .24), (.1, .26), (.3, .2), (.9, .16), (1, .2)), sides=7)
+    iron.dome((.92, .84, 0), (.14, .14, .14), sides=5, bands=2, sweep=180)
+    wood.box((.3, .45, 0), (1.3, .5, .7))
+    wood.box((.75, .78, 0), (.35, .2, .6))                                          # the quoin under the breech
     for x in (-.2, .75):
         for z in (-.3, .3):
             black.tube((x, .16, z - .06), (x, .16, z + .06), .16, sides=6)
-    bone.tube((.9, .6, -.4), (-.2, .6, -.6), .03, sides=3)
-    bone.tube((.9, .6, .4), (-.2, .6, .6), .03, sides=3)
+    bone.tube((.9, .7, -.4), (-.2, .7, -.6), .03, sides=3)
+    bone.tube((.9, .7, .4), (-.2, .7, .6), .03, sides=3)
 
 
 def _helm(node, p):
@@ -104,8 +106,8 @@ def _grating(node, p):
 def _rigging(node, p, variant=0):
     """What hangs over the deck between the masts the chart stands in the lane: a course yard and a topsail yard
     with white sails set and bellying forward, their sheets, a lantern swinging under the lower yard, and the ratlines
-    (shrouds with their rungs) running up from inside each bulwark toward the tops. All of it over 7 m or against the
-    bulwarks, and inside 7.2 m of the lane (the black ship lies close alongside)."""
+    (shrouds with their rungs) running up from the channels outboard of each side toward the tops, outside the gangways.
+    All of it over 7 m or outboard of the gangways (the black ship lies close alongside)."""
     wood, white, bone, iron, flame, black = (node.shape(m) for m in (p.wood, p.white, p.bone, p.iron, p.flame, p.black))
     low = 11.5 + variant * .8
     wood.tube((-7.1, low, 0), (7.1, low, 0), .16, .1, sides=5)
@@ -122,13 +124,15 @@ def _rigging(node, p, variant=0):
         bone.tube((x, low, 0), (x * .97, low + 6.0, 0), .04, sides=3)                 # sheets
     iron.tube((1.5, low, 0), (1.5, low - 1.6, 0), .02, sides=3)                     # a lantern hung from the yard
     flame.lathe((1.5, low - 2.2, 0), (1.5, low - 1.6, 0), ((0, .14), (.5, .2), (1, .1)), sides=6)
-    for sign in (-1, 1):                                                            # ratlines inside each bulwark
-        foot, head = sign * (DECK - .1), sign * 5.0
+    for sign in (-1, 1):                                                            # the shrouds and their ratlines,
+        foot, head = sign * 8.2, sign * 6.2                                         # set up outboard on the channels,
+        wood.box((sign * 7.7, .95, 0), (1.5, .16, 7.6))                             # clear of the gangways
         for dz in (-2.4, -1.2, 0.0, 1.2, 2.4):
-            black.tube((foot, RAIL + .1, dz * 1.3), (head, low - .2, dz * .5), .035, sides=3)
+            black.tube((foot, 1.05, dz * 1.3), (head, low - .2, dz * .5), .035, sides=3)
+            black.lathe((foot, .85, dz * 1.3), (foot, 1.25, dz * 1.3), ((0, .12), (.5, .16), (1, .12)), sides=5)   # deadeyes
         for k in range(1, 9):
             f = k / 9
-            x, y = foot + (head - foot) * f, RAIL + .1 + (low - .3 - RAIL) * f
+            x, y = foot + (head - foot) * f, 1.05 + (low - 1.25) * f
             black.tube((x, y, -3.1 * (1 - f) - 1.2 * f), (x, y, 3.1 * (1 - f) + 1.2 * f), .02, sides=3)
 
 
@@ -193,7 +197,7 @@ def alongside(world, name, start, end, volleys, leaves):
         ours = (-DECK - .3, RAIL + .15, rail[2] + 1.0)
         away.shape(p.bone).tube(rail, ours, .035, sides=3)
         away.shape(p.iron).box(ours, (.3, .2, .3))
-    B.broadside(ship, p, name + 'Fires', 1, [at - start for at in volleys], size=.75)
+    B.broadside(ship, p, name + 'Fires', 1, [at - start for at in volleys], size=.75, world=world, start=start)
     world.events.append((round(start, 4), name + 'Fires'))
     # Sheering off: she turns away to port and falls astern.
     off = leaves - start
@@ -211,28 +215,38 @@ def our_gun(world, name, at, z, side=-1):
     gun(carriage, p)
     out, back = (0, 0, 0), (1.4, 0, 0)
     carriage.tween(name + 'Fires', [('T', out, back, .12), ('W', .6), ('T', back, out, 1.4)])
-    f = root.child(name + 'Flash', at=(side * 1.6, .72, 0), rot=euler(y=180 if side < 0 else 0), scale=.001)
+    f = root.child(name + 'Flash', at=(side * 1.6, .84, 0), rot=euler(y=180 if side < 0 else 0), scale=.001)
     B.flash(f, p, 1.1)
     f.tween(name + 'Fires', [('S', TINY, FULL, .06), ('S', FULL, (1.5, 1.5, 1.5), .4), ('S', (1.5, 1.5, 1.5), TINY, .3)])
     world.stage(root, name + 'Fires', at, side * (DECK - 1.1), z, wake=4.0, until=at + 3)
 
 
 def swings_across(world, index, appears, x, z, kind='deckhand'):
-    """A boarder swings across from the black ship's rigging on a rope and lands on its spot, where it becomes the
-    enemy on its second: the rope's top is high above the spot; the figure swings down from out over the water on
-    the left in one second, lands, and is scaled away as the enemy appears; the rope swings back empty."""
+    """A boarder swings down onto its spot on a rope from our yards, where it becomes the enemy on its second. The
+    black ship's crew are already on our gangways: the boarder stands on the inner edge of the gangway across the
+    waist from its spot (the left one for a spot right of the middle, the right one for a spot left of it), swings
+    down across the waist in one second, lands, and is scaled away as the enemy appears; the rope swings back empty.
+    The rope's length is what carries the figure from the gangway's height (4 m) to the deck at its spot. Once the
+    player is past, everything is put back as it was (a replay starts from rest)."""
     p = world.p
     name = f'PiratesSwing{index}'
     root = Node(name)
-    high = 11.0
-    pivot = root.child(name + 'Pivot', at=(0, high, 0), rot=euler(z=-58))
+    start = 5.4 if x < -.2 else -5.4                                    # where it stands, on the far gangway's edge
+    rel = start - x
+    high = (rel * rel + 4.05 ** 2) / (2 * 4.05)                         # the rope that drops it 4.05 m over `rel`
+    lean = degrees(asin(max(-1.0, min(1.0, rel / high))))              # the rope's angle at the start
+    pivot = root.child(name + 'Pivot', at=(0, high, 0), rot=euler(z=lean))
     pivot.shape(p.bone).tube((0, 0, 0), (0, -high + 2.1, 0), .03, sides=3)
     body = pivot.child(name + 'Body', at=(0, -high, 0))
     K.figure(body, p, kind, arms_up=True)
-    pivot.tween(name + 'Swings', [('R', (0, 0, -58), (0, 0, 4), .95), ('R', (0, 0, 4), (0, 0, 0), .05), ('W', .05),
-                                  ('R', (0, 0, 0), (0, 0, -40), 1.2), ('T', (0, high, 0), AWAY, .01)])
-    body.tween(name + 'Swings', [('W', .96), ('S', FULL, TINY, .02)])
-    world.stage(root, name + 'Swings', appears - 1.1, x, z, wake=2.0, until=appears + 3)
+    fired = appears - 1.1
+    past = (z + 4.0) / SPEED                                             # the player is past the spot
+    over = -.07 * lean
+    steps = [('R', (0, 0, lean), (0, 0, over), .95), ('R', (0, 0, over), (0, 0, 0), .05), ('W', .05),
+             ('R', (0, 0, 0), (0, 0, .7 * lean), 1.2), ('T', (0, high, 0), AWAY, .01)]
+    pivot.tween(name + 'Swings', steps, restore=max(.1, past - fired - 2.26))
+    body.tween(name + 'Swings', [('W', .96), ('S', FULL, TINY, .02)], restore=max(.1, past - fired - .98))
+    world.stage(root, name + 'Swings', fired, x, z, wake=2.0, until=max(appears + 3, past + 1.0))
 
 
 def mast_falls(world, name, shot, cue, modkit=True):
@@ -274,19 +288,21 @@ def mast_falls(world, name, shot, cue, modkit=True):
     for d in (-2.6, 2.7):
         bone.tube((top - .1, along + d * .3, -.2), (cx + .2, along + d, .4), .03, sides=3)
         bone.tube((cx + .2, along + d, .4), (cx + 1.7, along + d * 1.05, .8), .03, sides=3)
-    for k in range(2):
-        y = 9.0 + k * 5.5
-        wood.tube((0, y, -6.0 + k * 1.5), (0, y, 6.0 - k * 1.5), .14, .09, sides=5)
-        white.tube((0, y - .25, -5.6 + k * 1.5), (0, y - .25, 5.6 - k * 1.5), .3, .22, sides=6)
+    for k in range(2):                                                                  # the yards: the lower one shot
+        y = 9.0 + k * 5.5                                                               # through, its far arm gone (it
+        far = .4 if k == 0 else 6.0 - k * 1.5                                           # would sweep the skids it falls past)
+        wood.tube((0, y, -6.0 + k * 1.5), (0, y, far), .14, .09, sides=5)
+        white.tube((0, y - .25, -5.6 + k * 1.5), (0, y - .25, far - .4), .3, .22, sides=6)
+    wood.tube((0, 9.0, .4), (.25, 9.3, .75), .1, .03, sides=4)                         # its splintered end
     wood.box((0, 7.0, 0), (1.8, .14, 1.6))
     bone.tube((0, 7.0, .7), (-2.0, -1.6, 1.0), .03, sides=3)
     mast.tween(name + 'Falls', [('W', .25), ('R', (0, 0, 0), (0, 0, -40), .7), ('R', (0, 0, -40), (0, 0, -90), .35),
                                 ('R', (0, 0, -90), (0, 0, -86), .1), ('R', (0, 0, -86), (0, 0, -90), .1),
-                                ('W', cue - shot + 2.0), ('T', (0, pivot_y, 0), AWAY, .01)])
+                                ('W', cue - shot + 2.0), ('T', (0, pivot_y, 0), AWAY, .01)], restore=.5)
     blast = root.child(name + 'Blast', at=(0, pivot_y, 0), scale=.001)
     B.flash(blast, p, 1.0)
     blast.tween(name + 'Falls', [('S', TINY, FULL, .06), ('S', FULL, (1.6, 1.6, 1.6), .35), ('S', (1.6, 1.6, 1.6), TINY, .3)])
-    world.stage(root, name + 'Falls', shot, foot_x, z, wake=8.0, until=cue + 4)
+    world.stage(root, name + 'Falls', shot, foot_x, z, wake=8.0, until=cue + 5)
 
 
 def _post_casks(node, p):
@@ -337,9 +353,11 @@ def maelstrom(world, name, start, end, x=22.0, radius=14.0):
 
 
 def places(world, where, helm_at, beast_from):
-    """The deck from the gangway to the bow, the sea either side, gratings, the capstan, the helm."""
+    """The deck from the gangway to the bow, the sea either side, gratings, the capstan, the helm; and its
+    architecture (pirates_rigging): the gangways, the skids, the breaks with their doors, the hoods and pumps."""
     p = world.p
     start, end = where['deck']
+    world.deck_works = G.build(world, where, start + 1.0, min(end, where.get('under', end)), beast_from)
     deck, sea = world.model('PiratesDeck', _deck), world.model('PiratesSea', _sea)
     grating, capstan = world.model('PiratesGrating', _grating), world.model('PiratesCapstan', _capstan)
     guns = world.model('PiratesGun', gun)
@@ -361,8 +379,10 @@ def places(world, where, helm_at, beast_from):
     w = root.child('PiratesWheelSpin', at=(0, 1.35, -.12))
     wheel(w, p)
     spin = [('R', (0, 0, 0), (0, 0, 170), .5), ('R', (0, 0, 170), (0, 0, 340), .5), ('R', (0, 0, -20), (0, 0, 160), .6)]
-    w.tween('PiratesWheelSpins', spin * 8)
-    world.stage(root, 'PiratesWheelSpins', helm_at, 4.3, helm_z, wake=4.0, until=helm_at + 14)
+    past = (helm_z + 4.0) / SPEED                                                  # the player is past the helm
+    turns = max(1, min(8, int((past - helm_at) / 1.6)))
+    w.tween('PiratesWheelSpins', spin * turns, restore=max(.1, past - helm_at - 1.6 * turns))
+    world.stage(root, 'PiratesWheelSpins', helm_at, 4.3, helm_z, wake=4.0, until=max(helm_at + 14, past + 1.0))
     world.put(world.model('PiratesBell', _bell), 5.6, start + 22.0, yaw=180)
     clutter = [world.model(f'PiratesClutter{v}', _clutter, v) for v in range(2)]
     z, index = start + 4.0, 0
@@ -396,5 +416,5 @@ def deck_hit(world, name, at, x, z):
         piece.shape(p.wood).box((0, 0, 0), (.1, .08, .8), rot=euler(y=k * 33))
         out = (-side * (.6 + .3 * k), 2.6 + (k % 3) * .5, (k - 2.5) * .7)
         land = (-side * (1.0 + .3 * k), .05, (k - 2.5) * 1.1)
-        piece.tween(name + 'Hits', [('T', AWAY, (0, 1.2, 0), .01), ('T', (0, 1.2, 0), out, .35), ('T', out, land, .4), ('W', 2.0), ('T', land, AWAY, .01)])
+        piece.tween(name + 'Hits', [('T', AWAY, (0, 1.2, 0), .01), ('T', (0, 1.2, 0), out, .35), ('T', out, land, .4), ('T', land, AWAY, .01)])
     world.stage(root, name + 'Hits', at, x, z, wake=2.0, until=at + 4)

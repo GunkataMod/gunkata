@@ -47,6 +47,10 @@ class Level:
     packs: tuple = ()               # asset packs the Gunkata build needs (docs/packs.md): a built-in pack's id, or a
                                     # pack folder relative to this folder ('KEY/packs/<id>'). The kit's own two
                                     # sets need no entry. The pack that provides modkit_enemy_set must be here.
+    footholds: object = None        # gunkata/footholds.py: a style name ('masonry', 'scaffold', 'timber', 'rock',
+                                    # 'crates', 'neon') or footholds.Footholds(style, ...). The build then stands
+                                    # every raised enemy on architecture it makes, opens enemy paths through the
+                                    # level's repeated scenery and gives enemies doorways (docs/layout.md). None: off
     checks_allow: tuple = ()        # findings of tools/check_world.py made on purpose: (check, name pattern, reason)
                                     # triples, e.g. ('rides', 'RingEvac/RingEvacFly', 'the player is inside it, in the
                                     # dark'). The pattern is matched (fnmatch) against the line's subject or, for a
@@ -86,7 +90,7 @@ def _problem(level, module):
         return f'the version {level.version!r} must be three numbers, like 1.0.0.'
     if isinstance(level.packs, str) or not all(isinstance(ref, str) and ref for ref in level.packs):
         return 'LEVEL.packs must be a tuple of pack ids or pack folders, like (\'KEY/packs/yourname.pack\',).'
-    from_checks = ('depth', 'rides', 'detached', 'menu', 'ending', 'cover', 'bare', 'late', 'oversize')
+    from_checks = ('depth', 'rides', 'detached', 'menu', 'ending', 'cover', 'bare', 'late', 'oversize', 'replay')
     for item in level.checks_allow:
         if (not isinstance(item, tuple) or len(item) != 3 or item[0] not in from_checks
                 or not all(isinstance(part, str) and part.strip() for part in item)):
@@ -94,6 +98,12 @@ def _problem(level, module):
                     + ', '.join(from_checks) + ', and every part written out.')
     if preview != int(preview):
         return 'the preview time in LEVEL.briefing must be a whole number of seconds (docs/format.md, "The level list").'
+    if level.footholds is not None:
+        from ..footholds import settings_of
+        try:
+            settings_of(level.footholds)
+        except ValueError as error:
+            return f'LEVEL.footholds: {error}'
     return None
 
 
@@ -127,6 +137,8 @@ def install():
             if value is not None:
                 table[key] = value
         scenes.LEVEL_PACKS[key] = tuple(level.packs)
+        if level.footholds is not None:
+            scenes.FOOTHOLDS[key] = level.footholds
         if level.checks_allow:
             scenes.WORLD_ALLOW[key] = tuple(level.checks_allow)
         productions.BRIEFINGS[key] = (int(level.briefing[0]), level.briefing[1])

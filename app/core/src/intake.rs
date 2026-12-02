@@ -699,12 +699,13 @@ fn lower_name(text: &str, first_max: usize, rest: &[u8]) -> bool {
         && bytes[1..].iter().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || rest.contains(byte))
 }
 
-/// review.py's PACK_FILE: what a packed level folder holds.
+/// review.py's PACK_FILE: what a packed level folder holds. `poster.jpg` is the larger poster a folder may carry
+/// (docs/sharing.md); review.py needs it in its list too before a submission with one can be fetched there.
 fn level_file_ok(inside: &str) -> bool {
     let parts: Vec<&str> = inside.split('/').collect();
     match parts.as_slice() {
         [name] => {
-            if ["manifest.json", "level.gunkata.zip", "cover.png", "audio.ogg", "audio.opus", "audio.mp3"].contains(name) {
+            if ["manifest.json", "level.gunkata.zip", "cover.png", "poster.jpg", "audio.ogg", "audio.opus", "audio.mp3"].contains(name) {
                 return true;
             }
             if let Some(number) = name.strip_prefix("preview-").and_then(|rest| rest.strip_suffix(".png")) {

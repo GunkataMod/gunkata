@@ -262,21 +262,38 @@ class HaloLevelTests(unittest.TestCase):
         minutes = FULL / 60
         from gunkata.levels.halo_chart import STRIKE_BARS
         strikes = sorted(hit[0] for hit in self.chart.hits if hit[1] == 's')
-        self.assertTrue(11.0 <= len(strikes) / minutes <= 15.0, len(strikes) / minutes)
+        # Round 3 reshaped the runs (docs/patterns.md, "Feel"); the strike budget stays within 15% of the 46 before it.
+        self.assertTrue(39 <= len(strikes) <= 53, len(strikes))
         for at in strikes:
             self.assertIn(self.bar_of(at + 1e-3), STRIKE_BARS, f'{at:.2f}s')
-        # Runs: guards two beats or less apart. Most strikes are in runs of four or more, none longer than ten.
+        # Runs: guards three beats or less apart. Each run is a rhythmic cell on the drums (docs/charting.md, "Guards"):
+        # at most two different gaps in it (one change of pace), never the off-beat 1.5, and none longer than ten.
         beat = 60.0 / 174
-        runs, run = [], [strikes[0]]
-        for a, b in zip(strikes, strikes[1:]):
-            if b - a <= 2 * beat + .01:
+        times = sorted(set(round(at, 3) for at in strikes))
+        runs, run = [], [times[0]]
+        for a, b in zip(times, times[1:]):
+            if b - a <= 3 * beat + .01:
                 run.append(b)
             else:
                 runs.append(run)
                 run = [b]
         runs.append(run)
-        self.assertGreaterEqual(sum(len(r) for r in runs if len(r) >= 4) / len(strikes), .7)
+        for run in runs:
+            gaps = {round((b - a) / beat * 4) / 4 for a, b in zip(run, run[1:])}
+            self.assertLessEqual(len(gaps), 2, run)
+            self.assertNotIn(1.5, gaps, run)
         self.assertLessEqual(max(len(r) for r in runs), 10)
+        # Handed over: a quarter or more of the strikes have a shot as the moment just before or after, within two
+        # beats (built-in melee levels 16 to 54%; the one-verb chart before round 3 handed 12%).
+        moments = sorted({(round(hit[0], 3), hit[1] == 's') for hit in self.chart.hits})
+        handed = 0
+        for index, (at, strike) in enumerate(moments):
+            if not strike:
+                continue
+            before = [m for m in moments[:index] if m[0] < at - .01][-1:]
+            after = [m for m in moments[index + 1:] if m[0] > at + .01][:1]
+            handed += any(not s and abs(t - at) <= 2 * beat + .01 for t, s in before + after)
+        self.assertGreaterEqual(handed / sum(strike for _, strike in moments), .25)
         # High and far: Far is a fifth of the enemies or near it, and half of them stand up on pads.
         targets = [target for row in self.chart.rows.values() for target in row['targets']
                    if target['enemyType'] not in ('Shield', 'FlyingBomb', 'Mounted Enemy')]
@@ -284,28 +301,118 @@ class HaloLevelTests(unittest.TestCase):
         raised = sum(int(target['placement'].split(',')[1]) > 0 for target in targets) / len(targets)
         self.assertGreaterEqual(far, .15)
         self.assertGreaterEqual(raised, .40)
+        # Round 4: more of them run in (seen for 1.25 s, so the aim tracks): the split's across-the-body shots in the
+        # canyon come out of the builders' doorways (round 3: 17%).
+        running = ('__DefaultEnemySequence', '__DefaultEnemySequence_EarlyFire', 'Run_BeatShoot_Stop')
+        self.assertGreaterEqual(sum(target['enemySequence'] in running for target in targets) / len(targets), .20)
         # Fast, not a speed level: never a stream (three shot cues in a row each half a beat or less apart).
         shots = sorted({round(hit[0], 3) for hit in self.chart.hits if hit[1] not in 'smb'})
         for a, b, c in zip(shots, shots[1:], shots[2:]):
             self.assertFalse(b - a <= beat / 2 + .01 and c - b <= beat / 2 + .01, f'{a:.2f}s')
-        # The body works harder than the chart this one replaced (53 leans and 16 squats, 17.4 a minute together): the
-        # strikes it gave up came back as runs of their own, and its dodge passages fill the bars that were empty.
-        leans = squats = 0
-        for row in self.chart.rows.values():
-            kinds = [o['type'] for o in row['obstacles']] + [o['type'] for o in row.get('dynamic', ())]
-            leans += 'Sidestep' in kinds
-            squats += any(kind.startswith('Limbo') for kind in kinds)
-        self.assertGreaterEqual((leans + squats) / minutes, 23.0)
+        # The body works at least as hard as round 3's chart (strikes, leans and squats a minute): round 4 moved the
+        # body work out of the quiet bars onto the drums, it did not take any away.
+        def work(chart):
+            leans = squats = 0
+            for row in chart.rows.values():
+                kinds = [o['type'] for o in row['obstacles']] + [o['type'] for o in row.get('dynamic', ())]
+                leans += 'Sidestep' in kinds
+                squats += any(kind.startswith('Limbo') for kind in kinds)
+            return leans, squats, sum(hit[1] == 's' for hit in chart.hits)
+        from gunkata.levels.halo_chart import halo_chart_r3
+        leans, squats, struck = work(self.chart)
+        self.assertGreaterEqual(leans + squats + struck, sum(work(halo_chart_r3(FULL))))
         self.assertGreaterEqual(squats / minutes, 4.0)
 
+    def test_the_body_leans_on_the_backbeat_and_rests_in_the_quiet(self):
+        # docs/patterns.md, "What the tens do": the body on the drummer's hits, rest in the quiet bars. In the bars with
+        # the drum and bass backbeat (kick on 1 and 3-and, snare on 2 and 4) most leans land on a snare; the chant (to
+        # bar 20) and the hush (101 to 108) ask a move only on a moment of the world, about one every two bars.
+        backbeat = set(range(37, 52)) | set(range(69, 84)) | set(range(87, 99)) | set(range(117, 131)) | set(range(133, 164))
+        on = off = quiet = 0
+        for seconds, row in self.chart.rows.items():
+            kinds = [o['type'] for o in row['obstacles']] + [o['type'] for o in row.get('dynamic', ())]
+            bar = self.bar_of(seconds + 1e-3)
+            if kinds and (bar <= 20 or 101 <= bar <= 108):
+                quiet += 1
+            if 'Sidestep' in kinds and bar in backbeat:
+                step = round(self.chart.beat_at(seconds + 1e-3) % 4 * 2) / 2 % 4
+                on, off = on + (step in (1.0, 3.0)), off + (step not in (1.0, 3.0))
+        self.assertGreaterEqual(on / (on + off), .70, (on, off))
+        self.assertLessEqual(quiet / 28, .5)
+
+    def test_the_breakbeat_split(self):
+        # The level's special thing (halo_chart.halo_chart_r4): the body takes the snare, the gun the kick. In H1
+        # (41-44), H2 (71-75, 81-83) and the peak's locked cell grown into H3 (140-148)
+        # every lean is on a snare (2 or 4) and most shots are on a kick (1 or 3-and); the shots after a lean go across
+        # the body or on the far side of the next pillar as often as on the body's side, and the dodges carry targets
+        # and come two at once (a lean with a duck in it).
+        split = set(range(41, 45)) | set(range(71, 76)) | set(range(81, 84)) | set(range(140, 149))
+        where = lambda seconds: (self.bar_of(seconds + 1e-3), round(self.chart.beat_at(seconds + 1e-3) % 4 * 2) / 2 % 4)
+        leans = []
+        for seconds, row in sorted(self.chart.rows.items()):
+            sides = {o['placement'] for o in row['obstacles'] if o['type'] == 'Sidestep'}
+            if sides:
+                leans.append((seconds, -1 if 'Left' in sides.pop() else 1))       # the pillar's side
+                bar, step = where(seconds)
+                if bar in split:
+                    self.assertIn(step, (1.0, 3.0), f'{seconds:.2f}s')
+        shots = [(seconds, x) for seconds, x, _, _, target in self.enemies()
+                 if self.bar_of(seconds + 1e-3) in split and target['enemyType'] not in ('Shield', 'FlyingBomb', 'Mounted Enemy')]
+        cues = {round(hit[0], 3) for hit in self.chart.hits if hit[1] not in 'smb' and self.bar_of(hit[0] + 1e-3) in split}
+        kick = sum(where(at)[1] in (0.0, 2.5) for at in cues)
+        self.assertGreaterEqual(kick / len(cues), .70, (kick, len(cues)))
+        body = other = 0
+        for seconds, x in shots:
+            before = [side for at, side in leans if seconds - 4 * self.chart.unit - .01 <= at <= seconds + .01]
+            if before and abs(x) > .5:
+                if (x > 0) != (before[-1] > 0):
+                    body += 1
+                else:
+                    other += 1
+        self.assertGreaterEqual(other, body * .5, (body, other))
+        # The eight identical drum bars of the peak (141-148) state one cell, the side turning each bar:
+        # 141-144 the same rhythm (a shot on the 1 and the 3-and, a lean on the 2 and the 4), 145 grown by a Near Tough
+        # on the 2, 146 and 148 the cell again; never an empty bar.
+        def rhythm(bar):
+            cues = sorted({round(where(hit[0])[1], 2) for hit in self.chart.hits if self.bar_of(hit[0] + 1e-3) == bar})
+            moves = sorted({round(where(at)[1], 2) for at, row in self.chart.rows.items()
+                            if self.bar_of(at + 1e-3) == bar and (row['obstacles'] or row.get('dynamic'))})
+            return cues, moves
+        cell = ([0.0, 2.5], [1.0, 3.0])
+        for bar in (141, 142, 143, 144, 146, 148):
+            self.assertEqual(rhythm(bar), cell, bar)
+        for bar in range(141, 149):
+            self.assertTrue(any(rhythm(bar)), bar)
+
+    def test_the_round_3_chart_still_builds(self):
+        # CHART = 'r3' in halo_chart.py brings the round-3 chart back in one line: it must still build clean.
+        from gunkata.levels.halo_chart import halo_chart_r3
+        chart = halo_chart_r3(FULL)
+        self.assertEqual(chart.report()[1], [])
+        self.assertEqual(chart.perches, [])
+
     def test_each_passage_is_given_one_verb(self):
-        # docs/patterns.md: most four-bar blocks are one verb; all three mixed only at the two climaxes (77-80, 149-152).
+        # docs/patterns.md: four-bar blocks of one verb, all three mixed only at the climaxes. Round 4 puts targets ON
+        # the dodges (two verbs at one moment win over purity: docs/patterns.md, "What the tens do"), so fewer blocks
+        # are pure than round 3's 53%; the chart still never trips the texture flag.
         import re
         lines, flags = self.chart.texture()
         one, three = (float(v) for v in re.findall(r'(\d+)% ', lines[0])[:2])
         self.assertEqual(flags, [])
-        self.assertGreaterEqual(one, 55)
+        self.assertGreaterEqual(one, 30)
         self.assertLessEqual(three, 10)
+        # Two at once: dodge moments that carry a target or a guard, and compound dodges (a lean with a duck in it).
+        hits = [hit[0] for hit in self.chart.hits]
+        dodges = carried = compound = 0
+        for seconds, row in self.chart.rows.items():
+            kinds = [o['type'] for o in row['obstacles']] + [o['type'] for o in row.get('dynamic', ())]
+            if not kinds:
+                continue
+            dodges += 1
+            carried += any(abs(at - seconds) < .02 for at in hits)
+            compound += len(kinds) > 1
+        self.assertGreaterEqual(carried / dodges, .10, (carried, dodges))
+        self.assertGreaterEqual(compound / dodges, .08, (compound, dodges))
 
     def test_the_song_ends_on_a_heavy_and_then_a_guard_for_each_hand_on_the_last_kick(self):
         hits = sorted(self.chart.hits)
@@ -331,15 +438,37 @@ class HaloLevelTests(unittest.TestCase):
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
     # ---- where enemies come from
-    def test_every_raised_enemy_and_every_one_off_the_bridge_stands_on_a_pad(self):
+    def test_every_raised_enemy_and_every_one_off_the_bridge_stands_on_architecture(self):
+        # docs/layout.md: the raised stand on the builders' bridges, ledges and towers (halo_places.footings), not on
+        # bare pads; a pad is the fallback, at most one in ten, and none in the landing zone or the canyon but where a
+        # carrier hovers over the lane.
         pads = [tuple(float(v) for v in member['point'].split(',')[:3]) for member in self.world.static
                 if member['name'] in ('RingGravPad', 'RingFloatPad')]
+        footings = self.world.footings
         asked = [(x, y, z) for _, x, y, z, target in self.enemies()
                  if abs(y) > .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy', 'Shield')]
         self.assertGreater(len(asked), 40)
+        on_pads = 0
         for x, y, z in asked:
-            self.assertTrue(any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for a, b, c in pads), (x, y, z))
-        self.assertEqual(self.chart.perches, [])                  # the level stands its own pads: nothing is left to perches.py
+            built = any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z - c) < .6 for a, b, c, _ in footings)
+            padded = any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for a, b, c in pads)
+            self.assertTrue(built or padded, (x, y, z))
+            on_pads += padded and not built
+        self.assertLessEqual(on_pads / len(asked), .1)
+        for name, x, y, z in [(m['name'], *(float(v) for v in m['point'].split(',')[:3])) for m in self.world.static]:
+            if name == 'RingGravPad':
+                self.assertFalse(self.where['landing'][0] < z < self.where['landing'][1] - 25 or z > self.where['canyon'][0], (x, y, z))
+        self.assertEqual(self.chart.perches, [])                  # the level stands its own: nothing is left to perches.py
+
+    def test_no_bridge_is_low_over_the_lane(self):
+        # A deck over the lane reads as an obstacle when it is low: every underside over the lane is 3.7 m up or more.
+        for name in self.world.models:
+            if not name.startswith(('RingSpan', 'RingLedge')):
+                continue
+            for _, triangle in self.world.models[name].world_triangles():
+                for x, y, z in triangle:
+                    if abs(x) < 2.3:
+                        self.assertTrue(y >= 3.69 or y <= .01, (name, x, y))
 
     def test_nobody_stands_or_runs_on_thin_air_over_the_shaft(self):
         # Between the ledge and the far door the only floor is the bridge (2.3 m either side) and the island.
@@ -568,12 +697,15 @@ class HaloLevelTests(unittest.TestCase):
             for body in bodies:
                 steps = script(body, name + 'Goes')
                 waited = steps[0][1]
-                self.assertEqual(steps[-1][0], 'S')
-                self.assertEqual(steps[-1][2], (.001, .001, .001))
-                gone = waited + sum(step[3] for step in steps[1:])
+                fall = next(index for index, step in enumerate(steps) if step[0] == 'S') + 1
+                self.assertEqual(steps[fall - 1][2], (.001, .001, .001))
+                gone = waited + sum(step[3] for step in steps[1:fall])
                 self.assertLessEqual(gone - waited, .5)
                 cue = at - 22.0 / (10.5 - SPEED)
                 self.assertLessEqual(cue + gone, at + 6.2)
+                # Gone for good: no delayed put-back, which is a wait inside a script and does not survive a restart
+                # (docs/worlds.md, "Set pieces must survive a restart").
+                self.assertEqual(len(steps), fall)
 
     def test_the_route_is_lined_every_eight_metres_on_both_sides(self):
         # docs/worlds.md: something inside nine metres of the lane every six to eight metres, the whole way.
@@ -649,6 +781,145 @@ class HaloLevelTests(unittest.TestCase):
             lo, hi = (int(v) for v in placed[key].split(','))
             self.assertLessEqual(lo, int(at * 3 // 16), key)
             self.assertGreaterEqual(hi, int(at * 3 // 16), key)
+
+    # ---------------------------------------------------------------- restart: every visible change on its own event
+    def props(self):
+        """(key, node) of every node of the built level's props, as the exporter writes them."""
+        def walk(key, node):
+            yield key, node
+            for child in node.get('children', ()):
+                yield from walk(key, child)
+        for model in self.stage.art['propsDictionary']:
+            yield from walk(model['key'], model['object'])
+
+    def test_no_script_waits_before_a_visible_step_and_no_node_has_two(self):
+        from gunkata.levels.halo_cues import FLASH, SPLIT, _parse
+        from gunkata.modelkit import script_seconds
+        listeners = {}
+        for key, node in self.props():
+            tweens = [c for c in node.get('components', ()) if c.get('type') == 'ScriptedTween']
+            self.assertLessEqual(len(tweens), 1, (key, node['name']))
+            for c in node.get('components', ()):
+                if c.get('type') == 'LevelEventReceiver':
+                    listeners[c['EventId']] = listeners.get(c['EventId'], 0) + 1
+            for tween in tweens:
+                steps = _parse(tween['Script'])
+                self.assertNotEqual(steps[0][0], 'W', (key, node['name']))
+                if any(step[0] == 'W' and step[1] >= SPLIT for step in steps):     # only a flash holds inside its script
+                    self.assertLessEqual(script_seconds(tween['Script']), FLASH + 1e-6, (key, node['name']))
+        fired = {}
+        for seconds, name in self.stage.events:
+            fired[name] = fired.get(name, 0) + 1
+        for name in listeners:
+            self.assertIn(name, fired)              # every listener is fired (the exporter writes one firing a listener)
+
+    def test_the_sky_ring_the_cruiser_and_the_fires_go_in_legs_under_a_second(self):
+        from gunkata.modelkit import script_seconds
+        found = {}
+        for key, node in self.props():
+            for c in node.get('components', ()):
+                if c.get('type') == 'ScriptedTween' and key in ('RingArc', 'RingCruiser', 'RingFirstFire'):
+                    found.setdefault(key, []).append(script_seconds(c['Script']))
+        self.assertGreater(len(found['RingArc']), 60)
+        for key, lengths in found.items():
+            self.assertLess(max(lengths), 1.0, key)
+
+    def test_the_beams_round_obstacles_come_on_with_their_event_and_never_go_out(self):
+        for name, model in self.world.models.items():
+            if name.startswith(('RingBeam', 'RingLance')) and not name.startswith('RingBeamPier'):
+                for node in model.children:
+                    for c in node.components:
+                        if c.get('type') == 'ScriptedTween':
+                            steps = script(node, c['Name'][:-len(node.name)])
+                            self.assertNotIn('W', [step[0] for step in steps], node.name)
+                            last = steps[-1][2]
+                            self.assertGreaterEqual(min(last), .2 if node.name.endswith('Feed') else .9, node.name)
+
+
+class CueChainTests(unittest.TestCase):
+    """halo_cues: a script cut at its waits into a chain of nodes, each with its own event, moves the part exactly as
+    the script did, and a part hidden and shown again is shown on a copy (no thousandfold ratio)."""
+
+    def test_the_chain_reproduces_the_script(self):
+        import numpy as np
+        from gunkata.modelkit import Node, euler
+        from gunkata.levels.halo_cues import cue_chains, legs, _parse
+
+        def build():
+            root = Node('R')
+            door = root.child('Door', at=(1, 2, 3), rot=euler(y=30), scale=(1, 1, 1))
+            door.shape().box((0, 0, 0), (1, 1, 1))
+            door.tween('Go', [('W', .5), ('T', (1, 2, 3), (4, 2, 3), .3), ('R', (0, 30, 0), (0, 120, 0), .4), ('W', 2.0),
+                              ('S', (1, 1, 1), (.001, 1, .001), .2), ('W', 1.0), ('T', (4, 2, 3), (4, 5, 9), .5),
+                              ('R', (0, 120, 0), (40, 120, 10), .3), ('S', (.001, 1, .001), (1, 1, 1), .2)])
+            lamp = root.child('Lamp', at=(1, 1, 1), scale=.001)
+            lamp.shape().box((0, 0, 0), (1, 1, 1))
+            lamp.tween('Go', [('W', .2)] + [('S', (.001,) * 3, (1, 1, 1), .01), ('W', .17), ('S', (1, 1, 1), (.001,) * 3, .01), ('W', .17)] * 3)
+            ride = root.child('Ride')
+            ride.shape().box((0, 0, 0), (1, 1, 1))
+            legs(ride.tween('Go', [('T', (0, 0, 0), (0, 0, 30), 10.0)]), .9)
+            return root
+
+        def value(script, signal_times, at):
+            """{(kind, node): value} at `at`, stepping each script as the game does."""
+            out = {}
+            for signal, text in script:
+                starts = [t for t in signal_times.get(signal, ()) if t <= at]
+                if not starts:
+                    continue
+                clock = at - max(starts)
+                name = next(field[1:] for field in text.split(';') if field[:1] in ('T', 'R', 'S'))
+                for step in _parse(text):
+                    if step[0] == 'W':
+                        clock -= step[1]
+                        if clock < 0:
+                            break
+                        continue
+                    part = min(1, max(0, clock / step[3]))
+                    out[(step[0], name)] = np.add(step[1], np.multiply(part, np.subtract(step[2], step[1])))
+                    clock -= step[3]
+                    if clock < 0:
+                        break
+            return out
+
+        def matrices(node, values, parent=np.eye(4)):
+            angles = values.get(('R', node.name))
+            turn = euler(*angles) if angles is not None else (node.rot if node.rot is not None else np.eye(3))
+            size = values.get(('S', node.name), node.scale if isinstance(node.scale, tuple) else (node.scale,) * 3)
+            local = np.eye(4)
+            local[:3, :3] = np.asarray(turn) @ np.diag(size)
+            local[:3, 3] = values.get(('T', node.name), node.at)
+            here = parent @ local
+            found = [here] if node.shapes else []
+            for child in node.children:
+                found += matrices(child, values, here)
+            return found
+
+        def scripts(node):
+            listens = [c['EventId'] for c in node.components if c.get('type') == 'LevelEventReceiver']
+            found = [(listens[0], c['Script']) for c in node.components if c.get('type') == 'ScriptedTween']
+            for child in node.children:
+                found += scripts(child)
+            return found
+
+        before, after = build(), build()
+        world = type('W', (), {})()
+        world.models, world.events, world.active = {'R': after}, [(5.0, 'Go')], [({'name': 'R'}, 0.0, 20.0)]
+        cue_chains(world)
+        times = {}
+        for seconds, name in world.events:
+            times.setdefault(name, []).append(seconds)
+        self.assertGreater(len(times), 10)
+        for at in np.arange(4.9, 16.0, .05):
+            a, b = value(scripts(before), {'Go': [5.0]}, at), value(scripts(after), times, at)
+            for one, two in zip(before.children, after.children):
+                shown = [m for m in matrices(two, b) if np.abs(m[:3, :3]).max(axis=0).min() > .05]
+                was = [m for m in matrices(one, a) if np.abs(m[:3, :3]).max(axis=0).min() > .05]
+                self.assertEqual(len(shown), len(was), (at, one.name))
+                for m, n in zip(was, shown):
+                    self.assertLess(np.abs(m - n).max(), 1e-3, (at, one.name))
+                for m in matrices(two, b):                  # nothing is ever blown up by a ratio
+                    self.assertLess(np.abs(m[:3, :3]).max(), 2.0, (at, one.name))
 
 
 if __name__ == '__main__':

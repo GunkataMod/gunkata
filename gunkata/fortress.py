@@ -32,13 +32,23 @@ BREACH_WATCH_AT = 204.815
 BREACH_WATCH_Z = 625.95
 LINTEL_DUCK = 208.910
 LINTEL_RELEASE = round(LINTEL_DUCK - 4.2 - .903, 3)      # it has landed on the bar 4.2 s before the duck
+WINCH_AT, CROWN_AT, DOORS_AT = 91.8, 210.0, 210.2        # where the winch yard, the crown shutter and the doors stand
+# Restarts (docs/worlds.md, "Set pieces must survive a restart"): each visible change is its own event at its own
+# song time, on its own node, with no wait inside a script; nothing is put back after a wait. A dodge prop comes
+# down onto its obstacle on one event and is thrown clear as the player passes on another, on a node inside it.
+WINCH_FALL_SIGNAL, WINCH_FALL = 'FortressCounterweightFalls', round(WINCH_DROP - .26, 3)
+SCRAP_STRIKE_SIGNAL, SCRAP_BITE = 'FortressScrapBites', round(SCRAP_STRIKE - .19, 3)
+CLAMP_LIFT_SIGNAL, CLAMP_LIFT = 'FortressCrusherClampLifts', round(CLAMP_START + 1.13 + 4.6, 3)
+LINTEL_CLEAR_SIGNAL, LINTEL_CLEAR = 'FortressBreachLintelClears', round(LINTEL_RELEASE + .903 + 4.4, 3)
+# The base look at the start of each phase, as FAMILIES['emperor'] in gunkata/productions.py has it there
+# (the colour cues replace these through the song; the first is also the menu colour).
 COLORS = dict(zip(('Arrival', 'Pursuit', 'Blackout', 'Finale'),
-                  ('646873', '72736E', '555E5A', '5E636B')))
+                  ('5C462E', '524B2A', '2E4B3C', '39335C')))
 LIGHTING = {
-    'Arrival': ('77736E', 'E7B87D'),
-    'Pursuit': ('606D6B', 'E2C397'),
-    'Blackout': ('65766D', 'BBC9B0'),
-    'Finale': ('636B78', 'F5D2A2'),
+    'Arrival': ('755034', 'F2A75C'),
+    'Pursuit': ('665735', 'E6C467'),
+    'Blackout': ('325749', 'C3D9AD'),
+    'Finale': ('3D3D70', 'FFDB94'),
 }
 
 # Only the large battlefield wrecks anchor acts. Foreground cover varies over the route.
@@ -154,22 +164,27 @@ def _scrap_engine(*, animated=False):
     jaw.verts[:] = [_point(tuple(a - b for a, b in zip(map(float, vertex.split(',')), pivot)))
                     for vertex in jaw.verts]
     wait = SCRAP_STRIKE - SCRAP_START - .78 - .19
-    motion = _animated('ScrapMandible', [jaw.child('Hinged lower crusher', BODY_MATERIAL)], SCRAP_SIGNAL,
+    # Two events: the jaw opens wide on SCRAP_SIGNAL and creeps wider (one slow motion), and snaps shut on the
+    # strike (SCRAP_STRIKE_SIGNAL, 0.19 s before SCRAP_STRIKE) on a joint inside it: turns about x add.
+    bite = _animated('ScrapBite', [jaw.child('Hinged lower crusher', BODY_MATERIAL)], SCRAP_STRIKE_SIGNAL,
+                     'RScrapBite;0,0,0;38,0,0;0.19;RScrapBite;38,0,0;30,0,0;0.56;')
+    motion = _animated('ScrapMandible', [bite], SCRAP_SIGNAL,
                        'RScrapMandible;0,0,0;-22,0,0;0.78;'
-                       f'RScrapMandible;-22,0,0;-30,0,0;{wait:.6g};'
-                       'RScrapMandible;-30,0,0;8,0,0;0.19;'
-                       'RScrapMandible;8,0,0;0,0,0;0.56;', _pose(pivot))
+                       f'RScrapMandible;-22,0,0;-30,0,0;{wait:.6g};', _pose(pivot))
     bloom = Mesh()
     bloom.box((0, 0, 0), (6.3, .44, .33))
     for i in range(-3, 4):
         height, depth = .25 + abs(i) * .15, -2.9 + .23 * abs(i)
         _panel(bloom, ((.73 * i - .13, 0, 0), (.73 * i + .13, 0, 0),
                        (1.4 * i + .03, height, depth), (1.4 * i - .03, height, depth)))
-    flash = _animated('ScrapFurnace', [bloom.child('Furnace sparks', GLOW)], SCRAP_SIGNAL,
+    # The furnace glows up with the jaw and flares on the strike: the flare a node inside (scales multiply).
+    flare = _animated('ScrapFlare', [bloom.child('Furnace sparks', GLOW)], SCRAP_STRIKE_SIGNAL,
+                      f'SScrapFlare;1,1,1;{1.15 / .52:.6g},{1.15 / .52:.6g},{1.15 / .52:.6g};0.19;'
+                      f'SScrapFlare;{1.15 / .52:.6g},{1.15 / .52:.6g},{1.15 / .52:.6g};'
+                      f'{.015 / .52:.6g},{.015 / .52:.6g},{.015 / .52:.6g};0.56;')
+    flash = _animated('ScrapFurnace', [flare], SCRAP_SIGNAL,
                       'SScrapFurnace;0.015,0.015,0.015;0.30,0.30,0.30;0.78;'
-                      f'SScrapFurnace;0.30,0.30,0.30;0.52,0.52,0.52;{wait:.6g};'
-                      'SScrapFurnace;0.52,0.52,0.52;1.15,1.15,1.15;0.19;'
-                      'SScrapFurnace;1.15,1.15,1.15;0.015,0.015,0.015;0.56;',
+                      f'SScrapFurnace;0.30,0.30,0.30;0.52,0.52,0.52;{wait:.6g};',
                       _pose((0, 3.65, -6.55), scale=(.015, .015, .015)))
     return _prop('FortressScrapCrusher', body.child(body_name, BODY_MATERIAL),
                  light.child(light_name, GLOW), motion, flash)
@@ -203,14 +218,15 @@ def _crusher_clamp(modkit=False):
         heat.box((x, 1.81, -.55), (.32, .18, .058))
     initial, mid, low = (-3.15, 4.15, 7.90), (-.7, 1.26, 2.75), (0, 0, 0)
     # Settle over the native short-limbo bar before the collision plane passes.
+    # Down while the bar is still thirteen metres off (one motion on CLAMP_SIGNAL); it rises clear on its own
+    # event as the player passes under it (CLAMP_LIFT, on a node inside), and stays up.
     phase = f'TRam;{_point(initial)};{_point(mid)};.72;'
     phase += f'TRam;{_point(mid)};{_point(low)};.41;'
-    phase += f'TRam;{_point(low)};{_point(low)};4.6;'      # down while the bar is still thirteen metres off
-    phase += f'TRam;{_point(low)};{_point((3.2, 4.9, -2.7))};.96;'
     marks = hazard_lip(-1.5, 1.5, 1.39, 1.57, -.52) if modkit else []      # mod kit: the lip to get under
-    clamp = _animated('Ram', [iron.child('Scrap press jaw', BODY_MATERIAL),
-                              heat.child('Heated teeth', GLOW), *marks],
-                      CLAMP_SIGNAL, phase, transform=_pose(initial))
+    lift = _animated('RamLift', [iron.child('Scrap press jaw', BODY_MATERIAL),
+                                 heat.child('Heated teeth', GLOW), *marks],
+                     CLAMP_LIFT_SIGNAL, f'TRamLift;0,0,0;{_point((3.2, 4.9, -2.7))};.96;')
+    clamp = _animated('Ram', [lift], CLAMP_SIGNAL, phase, transform=_pose(initial))
     return _prop('FortressCrusherClamp', frame.child('Gantry rail', BODY_MATERIAL), clamp)
 
 
@@ -232,19 +248,20 @@ def _counterweight():
         weight.box((x, .12, -2.02), (.60, 1.55, .13))
         glow.box((x, .91, -2.08), (.73, .15, .16))
     hold = WINCH_DROP - WINCH_START - .26
-    falling = _animated('Counterweight', [weight.child('Winch weight', BODY_MATERIAL),
-                                           glow.child('Weight lamps', GLOW)], WINCH_SIGNAL,
-                        f'TCounterweight;0,6.9,0;0,8.2,0;{hold:.6g};'
-                        'TCounterweight;0,8.2,0;0,1.73,0;0.26;'
-                        'TCounterweight;0,1.73,0;0,1.67,0;0.35;', _pose((0, 6.9, 0)))
+    # Two events: the weight is hauled up on WINCH_SIGNAL (one slow motion), and drops on its own event
+    # (WINCH_FALL_SIGNAL, 0.26 s before WINCH_DROP) on a node inside; it stays down.
+    drop = _animated('CounterweightDrop', [weight.child('Winch weight', BODY_MATERIAL),
+                                           glow.child('Weight lamps', GLOW)], WINCH_FALL_SIGNAL,
+                     'TCounterweightDrop;0,0,0;0,-6.47,0;0.26;TCounterweightDrop;0,-6.47,0;0,-6.53,0;0.35;')
+    falling = _animated('Counterweight', [drop], WINCH_SIGNAL, f'TCounterweight;0,6.9,0;0,8.2,0;{hold:.6g};',
+                        _pose((0, 6.9, 0)))
     wake = Mesh()
     for index in range(7):
         lateral = index - 3
         _panel(wake, ((.21*lateral - .16, 0, 0), (.21*lateral + .16, 0, 0),
                       (1.1*lateral + .04, 1.15 - .12*abs(lateral), -.74),
                       (1.1*lateral - .04, 1.15 - .12*abs(lateral), -.74)))
-    sparks = _animated('WinchSparks', [wake.child('Weight impact', GLOW)], WINCH_SIGNAL,
-                       f'SWinchSparks;0.01,0.01,0.01;0.01,0.01,0.01;{hold:.6g};'
+    sparks = _animated('WinchSparks', [wake.child('Weight impact', GLOW)], WINCH_FALL_SIGNAL,
                        'SWinchSparks;0.01,0.01,0.01;1.25,1.25,1.25;0.26;'
                        'SWinchSparks;1.25,1.25,1.25;0.01,0.01,0.01;0.44;',
                        _pose((0, .84, -2), scale=(.01, .01, .01)))
@@ -374,7 +391,8 @@ def _crown_shutter():
         light.box((side * 2.34, 8.11, -1.9), (2.32, .14, .04))
     light.box((0, 7.16, -1.63), (.49, 1.56, .093))
     return _prop('FortressCrownShutter', _animated('Crown', [body.child('Drop shutter', BODY_MATERIAL),
-                 light.child('Gate release strips', GLOW)], BREACH_SIGNAL, 'TCrown;0,0,0;0,5.9,0;1.12;'))
+                 light.child('Gate release strips', GLOW)], BREACH_SIGNAL,
+                 'TCrown;0,0,0;0,5.9,0;1.12;'))           # up on the breach, and up for good
 
 
 def _breach_lintel(modkit=False):
@@ -391,14 +409,15 @@ def _breach_lintel(modkit=False):
             stone.box((x + .15 * index, height, .13), (.23, .28, .28))
     start = (-1.86, 3.48, 3.46)
     lean = (-.86, 1.48, 1.88)
+    # It falls onto the bar on LINTEL_SIGNAL (one motion) and lies there; as the player passes under it, it is
+    # thrown clear on its own event (LINTEL_CLEAR_SIGNAL, on a node inside), and stays clear.
     script = (f'TLintel;{_point(start)};{_point(lean)};0.54;'
-              f'TLintel;{_point(lean)};0,0,0;0.363;'
-              'TLintel;0,0,0;0,0,0;4.40;'
-              'TLintel;0,0,0;-6.85,-1.32,-1.69;0.61;')
+              f'TLintel;{_point(lean)};0,0,0;0.363;')
     marks = hazard_lip(-1.8, 1.8, 1.50, 1.64, -.68) if modkit else []
-    node = _animated('Lintel', [stone.child('Falling stone crossbeam', BODY_MATERIAL),
-                               crest.child('Iron heraldic plate', STANDARD_MATERIAL), *marks],
-                     LINTEL_SIGNAL, script, _pose(start))
+    clear = _animated('LintelClear', [stone.child('Falling stone crossbeam', BODY_MATERIAL),
+                                      crest.child('Iron heraldic plate', STANDARD_MATERIAL), *marks],
+                      LINTEL_CLEAR_SIGNAL, 'TLintelClear;0,0,0;-6.85,-1.32,-1.69;0.61;')
+    node = _animated('Lintel', [clear], LINTEL_SIGNAL, script, _pose(start))
     return _prop('BasilicaBreachLintel', node)
 
 
@@ -415,7 +434,7 @@ def _keep_lock(side):
     moving = _animated('KeepLock', [body.child('Iron locking plates', BODY_MATERIAL),
                                     light.child('Gate lock guides', GLOW)], KEEP_SIGNAL,
                        f'TKeepLock;0,0,0;{side * 3.6},.9,.3;0.87;'
-                       f'TKeepLock;{side * 3.6},.9,.3;{side * 4.65},1.14,.5;1.06;')
+                       f'TKeepLock;{side * 3.6},.9,.3;{side * 4.65},1.14,.5;1.06;')        # open for good
     return _prop(f'FortressKeepLock{side:+d}', moving)
 
 
@@ -434,7 +453,7 @@ def _breach_door(side, signal):
                                           light.child('Latch pilot', GLOW)],
              'components': [_transform(),
                             {'type': 'ScriptedTween', 'Name': signal,
-                             'Script': f'TPanel;0,0,0;{side * 4.4},0,0;1.05;'},
+                             'Script': f'TPanel;0,0,0;{side * 4.4},0,0;1.05;'},          # open for good
                             {'type': 'LevelEventReceiver', 'EventId': signal,
                              'ActionType': 'ScriptedTweenTrigger'}]}
     return _prop(f'FortressDoor{side:+d}', panel)
@@ -604,7 +623,7 @@ def fortress(arrangement, modkit=False):
             static.setdefault((max(-1, cell - lookahead), cell + 3), []).append(member)
     place(crusher['key'], -18.4, 157.0, y=-.68, yaw=-.55, scale=1.44, motion=True, sightline=8)
     place(clamp['key'], 0, CRUSHER_DUCK + .50 / SPEED, motion=True)
-    place(winch['key'], -15.6, 91.8, y=-.40, yaw=-.18, scale=1.21, motion=True, sightline=7)
+    place(winch['key'], -15.6, WINCH_AT, y=-.40, yaw=-.18, scale=1.21, motion=True, sightline=7)
     place('FortressScrapEngine', 21.2, 158.6, y=-.8, yaw=.30, scale=1.23, sightline=7)
     place('FortressScrapEngine', 22.4, 238.8, y=-.67, yaw=.32, scale=1.40, sightline=7)
 
@@ -612,13 +631,13 @@ def fortress(arrangement, modkit=False):
     models.extend((carrier, wreck, crown, lintel))
     place(carrier['key'], -8, 618.4 / SPEED, y=8, scale=1.10, motion=True, sightline=8)
     place(wreck['key'], 21.8, 192.8, y=.3, yaw=-.34, scale=1.40, sightline=6)
-    place(crown['key'], 0, 210.0, scale=1.12, motion=True, sightline=7)
+    place(crown['key'], 0, CROWN_AT, scale=1.12, motion=True, sightline=7)
     place(lintel['key'], 0, LINTEL_DUCK, motion=True)
     for side in (-1, 1):
         door = _breach_door(side, BREACH_SIGNAL)
         keep_lock = _keep_lock(side)
         models.extend((door, keep_lock))
-        place(door['key'], side * 4.92, 210.2, scale=1.08, motion=True, sightline=6)
+        place(door['key'], side * 4.92, DOORS_AT, scale=1.08, motion=True, sightline=6)
         place(keep_lock['key'], side * 5.25, 251.72, scale=1.08, motion=True, sightline=7)
 
     def groups(placements):
@@ -633,6 +652,8 @@ def fortress(arrangement, modkit=False):
     art = {'staticProps': [], 'staticCullingRanges': groups(static), 'propsDictionary': models,
            'dynamicProps': [], 'dynamicCullingRanges': groups(dynamic)}
     events = tuple(sorted(((WINCH_START, WINCH_SIGNAL), (SCRAP_START, SCRAP_SIGNAL),
+                           (WINCH_FALL, WINCH_FALL_SIGNAL), (SCRAP_BITE, SCRAP_STRIKE_SIGNAL),
+                           (CLAMP_LIFT, CLAMP_LIFT_SIGNAL), (LINTEL_CLEAR, LINTEL_CLEAR_SIGNAL),
                            (CLAMP_START, CLAMP_SIGNAL), (CARRIER_REVEAL, FLEET_SIGNAL),
                            (CARRIER_BREAK, CARRIER_SIGNAL), (BREACH_OPEN, BREACH_SIGNAL),
                            (LINTEL_RELEASE, LINTEL_SIGNAL),

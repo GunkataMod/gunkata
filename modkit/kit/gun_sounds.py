@@ -31,6 +31,10 @@ Where the sounds come from
     revolver_reload_clicks_cc0.wav     "revolvercock1.wav" by Dredile, with the hinge of "Revolver Reload Break 2" by tkane0512
                                        freesound.org/people/Dredile/sounds/111676/ and .../tkane0512/sounds/722902/
     (the freesound files were taken from the pages' public high-quality previews, 128 kbit/s)
+  * The Laser Sword's sounds (a melee weapon: swing, hit, ignition when it comes out, the Deflector's impact) are
+    synthesised here from nothing: no recording, nothing from any film or game. Three candidates for the swing, the
+    hit and the ignition, two for the impact; LASERSWORD_SWING, _HIT, _IGNITE and _IMPACT name the ones a build uses
+    (candidate A of each). NOT APPROVED BY EAR.
   The reload files of the Magnum and the Boltgun are stored 150 cents sharp: the game plays every pistol reload 150 cents down (+-100 at random).
   Nothing here is taken from Pistol Whip or from any other game.
 
@@ -39,6 +43,8 @@ How the game plays them (read from its sound bank: modkit/README.md, "A gun's ow
           five takes of each but the trigger, chosen at random.
   reload  one event: a stereo sample at once (five takes) and a mono one 0.3 s later (six takes). The whole reload
           is in the first; the second is silence, because the first is pitched at random and the two would drift.
+
+  swing, hit, swap, impact (a melee weapon): see "the Laser Sword" below.
 
 Every function here is a synthesiser in pw_gun's sense: f(layer, variant, channels, sample_rate) -> int16 (n, channels).
 """
@@ -502,3 +508,417 @@ def make_recorded_reload(name):
 
 synth_flintlock_reload = make_recorded_reload(FLINTLOCK_RELOAD)
 synth_revolver_reload = make_recorded_reload(REVOLVER_RELOAD)
+
+
+# ------------------------------------------------------------------ the Laser Sword (a melee weapon: no shot, no reload)
+# Synthesised here from nothing: no recording, nothing from any film or game. Made the way the films' weapon was made
+# from real-world sources, with each source modelled instead of recorded:
+#   the HUM BED   an idling motor (a stack of five or six harmonic-rich voices round 80..105 Hz, a few cents apart, so
+#                 they beat slowly, each with its own slow pitch and level wander) under the buzz a mains-fed picture
+#                 tube puts into an unshielded cable (60 Hz: odd harmonics with a rectified edge); a tube-like soft clip
+#                 (twice oversampled, so it adds no aliases), the band 60 Hz .. 6 kHz with a presence bump at 300..800 Hz,
+#                 then a short small-room reverb. Made once per candidate and ear, 4 s long; a take reads its own part.
+#   SWING, HIT, DEFLECT, IGNITE   since round three: parametric models over that bed (a swing: the hum swelling on a
+#                 plateau, its pitch carried up on the way in and down on the way out, a low-pass opening with the level,
+#                 a little air; a clash: the hum surging with a pitch jump, continuous arcing crackle and noise held for
+#                 most of a second, a low thump; a deflection: a long bright sizzle, crackle and descending zings over the
+#                 hum; the ignition: a snap, the hum rising, overshooting and settling, hiss on the rise), each take's
+#                 numbers fitted to its own example of a reference recording the owner chose (LASERSWORD_FITS; the
+#                 recording itself is not in the kit and never was), then a final tilt and shelf. Round two's swing
+#                 measured too bright and too short at its peak, its clashes and deflections decayed in 0.2..0.4 s where
+#                 the reference holds about a second, and its clashes had too much above 2.5 kHz.
+#   Round four replaced the hit (short kinds, LASERSWORD_HIT_KINDS) and the deflection (LASERSWORD_PEWS); see there.
+# The game plays these layers pitched (the template containers' own Pitch, read from the bank: LASERSWORD_GAME_CENTS;
+# the swing's heavy, light and medium also at random +-100 / +-50 cents, which stays). So every sample is stored that
+# much lower: rendered at a sample rate that much higher, so that the game's playback gives back the sound as designed.
+# MeleeVelocity, the game's swing-speed parameter, crossfades the swing's heavy, light and medium layers (in the
+# template's blend container, which the copy keeps); the blade layer always plays. Three candidates of each event,
+# darker and older (B), the classic (A), brighter and more aggressive (C); LASERSWORD_SWING, _HIT, _IGNITE and _IMPACT
+# name the ones a build uses. NOT APPROVED BY EAR: candidate A of each until the owner has chosen.
+# And the containers' levels (Volume and MakeUpGain on the way, also read from the bank: LASERSWORD_GAME_DB): the swing's
+# heavy layer plays 9 dB above the others, so it is stored 9 dB lower; the swap plays its stereo sample 16 dB below its
+# mono one, so the whole ignition goes into the mono sample (played at 0 dB) and the stereo one carries the same
+# ignition as a quiet stereo halo.
+LASERSWORD_GAME_CENTS = {'blade': 230, 'heavy': 480, 'light': 680, 'medium': 680, 'hit': 480, 'ignite': 0, 'click': -830, 'impact': 460}
+LASERSWORD_GAME_DB = {'blade': -6, 'heavy': 3, 'light': -6, 'medium': -6, 'hit': -4, 'ignite': -16, 'click': 0, 'impact': -6}
+LASERSWORD_STORE_DB = {'heavy': -9.0}          # the heavy layer's 9 dB above the swing's other layers, taken back
+LASERSWORD_HUMS = {
+    'A': dict(seed=0x4A11, f0=92., voices=5, spread=11., tilt=.95, odd=.25, wander=.006, flutter=.13, mains=60., buzz=.45,
+              edge=.35, drive=1.7, lp=5800., presence=(520., 4.), room=(.16, .26)),
+    'B': dict(seed=0x4B22, f0=82., voices=6, spread=14., tilt=1.15, odd=.15, wander=.007, flutter=.15, mains=60., buzz=.30,
+              edge=.20, drive=1.4, lp=4300., presence=(400., 3.), room=(.22, .34)),
+    'C': dict(seed=0x4C33, f0=104., voices=4, spread=9., tilt=.80, odd=.45, wander=.005, flutter=.10, mains=60., buzz=.70,
+              edge=.55, drive=2.4, lp=6000., presence=(700., 5.), room=(.12, .20)),
+}
+# Round three (2026-12-01): every take is a parametric model fitted, one take to one or two examples, to a reference
+# recording of the films' effects the owner chose (used only to measure; none of it is in the kit): third-octave
+# spectra at the peak and in the tail and three band envelopes, matched by search (LASERSWORD_FITS). Each candidate
+# plays the same fitted takes on its own hum bed: A the classic (hum A, 92 Hz), B darker and older (hum B, 82 Hz, a
+# tenth less pitch movement), C brighter and buzzier (hum C, 104 Hz, a tenth more). A tilt per candidate was tried and
+# moved them away from the reference. The ignition's candidate B is round two's A, which the owner liked, as it was.
+LASERSWORD_CANDIDATES = {'A': dict(hum='A', tilt=0.0, pitch=1.0), 'B': dict(hum='B', tilt=0.0, pitch=.9), 'C': dict(hum='C', tilt=0.0, pitch=1.1)}
+LASERSWORD_SWINGS = LASERSWORD_IGNITES = LASERSWORD_CANDIDATES
+LASERSWORD_HITS = {'1': 'searing slash', '2': 'abrupt strike', '3': 'short spike', '4': 'burst over the hum'}   # round four: kinds
+LASERSWORD_IMPACTS = {'A': 'clean', 'B': 'lower', 'C': 'brighter'}       # round four: see LASERSWORD_PEW_CANDIDATES
+LASERSWORD_IGNITE_ROUND2 = dict(hum='A', seed=0x1A61, start=.42, rise=.11, over=(.20, .07, .09), hold=.78, length=1.15, hiss=.55, crackle=.25)
+# the swing's layers: the blade layer is takes 0..4 of the fits, the speed layers takes 5..10, each speed layer the
+# same swing quieter (dB) and with less (light) or more (heavy) air
+LASERSWORD_SPEED_LAYERS = {'light': (-10.0, .7), 'medium': (-6.0, 1.0), 'heavy': (-3.0, 1.3)}
+# FITS BEGIN (written by the fitting script from the reference measurements; numbers only)
+LASERSWORD_FITS = {
+    'swing': [   # each fitted to reference example(s): [0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [10]
+        dict(a=0.2537, s=0.5917, r=0.2363, floor=0.1543, cross=0.7992, up=5.63, down=2.498, k=2.785, lp0=1052, lp1=3003, air=0.3681, alo=514.2, ahi=3166, tilt=-1.739, low=4.721, hc=1.168e+04),
+        dict(a=0.05881, s=0.3332, r=0.2038, floor=0.072, cross=0.7655, up=2.132, down=1.463, k=2.691, lp0=617.2, lp1=5013, air=0.6, alo=1017, ahi=2962, tilt=-1.693, low=1.368, hc=1.485e+04),
+        dict(a=0.1229, s=0.4679, r=0.0827, floor=0.2859, cross=0.4994, up=5.611, down=3.646, k=2.385, lp0=955.6, lp1=4042, air=0.2434, alo=183, ahi=7090, tilt=-2.015, low=-9.344, hc=7785),
+        dict(a=0.07481, s=0.4296, r=0.3829, floor=0.03663, cross=0.4202, up=1.59, down=3.395, k=2.501, lp0=539.6, lp1=2456, air=0.4545, alo=580, ahi=8495, tilt=-1.557, low=-2.33, hc=5200),
+        dict(a=0.1425, s=0.5954, r=0.3911, floor=0.266, cross=0.4888, up=0.5849, down=2.068, k=1.138, lp0=1155, lp1=3116, air=0.263, alo=890.9, ahi=1.028e+04, tilt=-0.3908, low=3.874, hc=5238),
+        dict(a=0.05144, s=0.1663, r=0.4139, floor=0.3068, cross=0.6478, up=5.996, down=5.896, k=2.587, lp0=202.5, lp1=5385, air=0.5627, alo=150.2, ahi=2505, tilt=-2.072, low=0.9194, hc=1.225e+04),
+        dict(a=0.08647, s=0.1906, r=0.2409, floor=0.09887, cross=0.6792, up=3.39, down=3.294, k=1.215, lp0=948.9, lp1=7992, air=0.3778, alo=1424, ahi=1.123e+04, tilt=-0.4983, low=-2.363, hc=4006),
+        dict(a=0.1804, s=0.5795, r=0.4348, floor=0.2577, cross=0.5457, up=5.367, down=5.045, k=2.797, lp0=201.7, lp1=2327, air=0.5445, alo=279.4, ahi=5704, tilt=-1.604, low=-0.7165, hc=1.448e+04),
+        dict(a=0.1953, s=0.2577, r=0.2104, floor=0.1236, cross=0.2213, up=1.237, down=4.823, k=1.102, lp0=1089, lp1=3234, air=0.2806, alo=1430, ahi=2524, tilt=-0.9152, low=-3.195, hc=1.56e+04),
+        dict(a=0.15, s=0.3077, r=0.3307, floor=0.03289, cross=0.2004, up=1.57, down=6, k=1.301, lp0=828.2, lp1=6427, air=0.5684, alo=1500, ahi=1713, tilt=-1.086, low=3.602, hc=1.156e+04),
+        dict(a=0.1656, s=0.2395, r=0.2257, floor=0.05956, cross=0.2667, up=1.772, down=1.591, k=0.3165, lp0=1062, lp1=2728, air=0.238, alo=436.2, ahi=3131, tilt=0.3428, low=1.719, hc=1.304e+04),
+    ],
+    'ignite': [   # each fitted to reference example(s): [0, 1, 2, 3, 4, 5, 6, 7]
+        dict(len=1.12, start=0.307, rise=0.09379, over=0.1724, oa=0.3075, ow=0.1137, att=0.07351, steady=0.1226, settle=0.1676, hold=1.098, lp0=1488, lp1=5170, hiss=1.062, hlo=1926, hhi=7456, hdec=0.6685, snap=0.9604, tilt=0.3399, low=5.808, hc=7072),
+    ],
+}
+# FITS END
+LASERSWORD_SWING, LASERSWORD_IGNITE = 'A', 'A'          # the owner's choice, by ear on the files (round three)
+LASERSWORD_HIT, LASERSWORD_IMPACT = '2', 'A'           # round four: NOT APPROVED BY EAR (the hit's kind is the owner's to choose)
+_beds = {}
+
+
+def _smooth_noise(rng, n, fc, sr):
+    """noise with nothing above fc, scaled to an rms of 1"""
+    f = np.fft.rfftfreq(n, 1.0 / sr); X = np.fft.rfft(rng.standard_normal(n)) * (f < fc); X[0] = 0
+    y = np.fft.irfft(X, n); return y / np.sqrt((y * y).mean() + 1e-20)
+
+
+def _filter(y, sr, fn):
+    """y through a zero-phase filter whose gain at f is fn(f)"""
+    n = len(y); f = np.maximum(np.fft.rfftfreq(n, 1.0 / sr), 1e-3); return np.fft.irfft(np.fft.rfft(y) * fn(f), n)
+
+
+def _lp(fc, order=4): return lambda f: 1.0 / np.sqrt(1 + (f / fc) ** (2 * order))
+def _hp(fc, order=2): return lambda f: 1.0 / np.sqrt(1 + (fc / f) ** (2 * order))
+
+
+def _soft_clip(y, drive, asym=.12):
+    """a tube-like soft clip (a little asymmetric: some even harmonics) at twice the rate, filtered back down"""
+    n = len(y); Y = np.fft.rfft(y); Y2 = np.zeros(n + 1, complex); Y2[:len(Y)] = Y
+    y2 = np.fft.irfft(Y2, 2 * n) * 2; peak = max(np.abs(y2).max(), 1e-9); x = y2 / peak
+    z = (np.tanh(drive * (x + asym)) - np.tanh(drive * asym)) / np.tanh(drive)
+    Z = np.fft.rfft(z)[:len(Y)]; Z[-1] = 0
+    return np.fft.irfft(Z, n) / 2 * 2
+
+
+def _shape(y, sr, lp, presence):
+    pf, pdb = presence; g = 10 ** (pdb / 20.0)
+    bell = lambda f: 1 + (g - 1) * np.exp(-np.log2(f / pf) ** 2 / (2 * .7 ** 2))
+    top = min(lp, .45 * sr)
+    return _filter(y, sr, lambda f: _hp(60.)(f) * _lp(top)(f) * bell(f))
+
+
+def _room(y, sr, rng, wet, rt):
+    """a short small-room reverb: a few early reflections and a dense, darkening tail of length about rt (RT60)."""
+    L = int(rt * 1.2 * sr); t = np.arange(L) / sr; ir = np.zeros(L)
+    for d, g in ((.0031, .55), (.0053, .45), (.0079, .38), (.0113, .30), (.0147, .24), (.0193, .18)):
+        ir[int(d * sr * (1 + rng.uniform(-.08, .08)))] += g * rng.choice([-1, 1])
+    tail = rng.standard_normal(L) * np.exp(-6.9 * t / rt) * np.clip((t - .006) / .01, 0, 1) * .35
+    ir += _filter(tail, sr, lambda f: _lp(4500., 2)(f) * _hp(120.)(f))
+    ir /= np.sqrt((ir * ir).sum())
+    m = len(y) + L; wetv = np.fft.irfft(np.fft.rfft(y, m) * np.fft.rfft(ir, m), m)
+    return np.pad(y, (0, L)) * (1 - wet) + wetv * wet * 1.4
+
+
+def _hum_bed(hum, sr, ch=0):
+    """4 s of a candidate's hum bed at rate sr (any, also not whole), peak 1. Cached: the same bytes every time."""
+    key = (hum, round(sr, 6), ch)
+    if key in _beds: return _beds[key]
+    h = LASERSWORD_HUMS[hum]; rng = np.random.default_rng([h['seed'], ch, int(round(sr))])
+    n = int(4.0 * sr); t = np.arange(n) / sr; motor = np.zeros(n); top = min(h['lp'] * 1.25, .45 * sr)
+    for v in range(h['voices']):
+        f = h['f0'] * 2 ** (rng.uniform(-1, 1) * h['spread'] / 1200.0)
+        wander = 1 + h['wander'] * np.clip(_smooth_noise(rng, n, 2.5, sr), -3, 3)
+        ph = 2 * np.pi * np.cumsum(f * wander) / sr; K = int(top / (f * 1.01))
+        k = np.arange(1, K + 1); amp = (1.0 / k ** h['tilt']) * (1 + h['odd'] * (k % 2)) * rng.uniform(.7, 1.3, K); phs = rng.uniform(0, 2 * np.pi, K)
+        voice = np.zeros(n)
+        for kk, a, p0 in zip(k, amp, phs): voice += a * np.sin(kk * ph + p0)
+        motor += voice / np.abs(voice).max() * (1 + h['flutter'] * np.clip(_smooth_noise(rng, n, 7., sr), -3, 3))
+    mph = 2 * np.pi * h['mains'] * t * (1 + .0005 * np.clip(_smooth_noise(rng, n, .5, sr), -3, 3))
+    K = int(top / h['mains']); odd = sum(np.sin(k * mph) / k for k in range(1, K + 1, 2))
+    rect = sum(np.cos(2 * k * mph) / (4 * k * k - 1) for k in range(1, K // 2 + 1))      # a rectified sine's series
+    buzz = odd / np.abs(odd).max() * (1 - h['edge']) + rect / np.abs(rect).max() * h['edge']
+    buzz *= 1 + .25 * np.clip(_smooth_noise(rng, n, 3., sr), -3, 3)                 # the cable's pick-up comes and goes
+    y = motor / np.abs(motor).max() + h['buzz'] * buzz
+    y = _shape(_soft_clip(y, h['drive']), sr, h['lp'], h['presence'])
+    _beds[key] = y / np.abs(y).max(); return _beds[key]
+
+
+def _read(bed, pos):
+    """bed read at fractional sample positions"""
+    return np.interp(pos, np.arange(len(bed)), bed)
+
+
+def _crackle(rng, n, sr, rate, bands, q, broad=.35):
+    """electrical arcing: impulses at `rate` per second (an array: it bursts and sputters), sizes heavy-tailed, through
+    resonant band-passes (a spark gap's ring) and a little straight through, high-passed."""
+    ev = rng.random(n) < rate / sr
+    imp = np.where(ev, rng.standard_exponential(n) ** 1.7 * rng.choice([-1.0, 1.0], n), 0.0)
+    fs = [fc * (1 + rng.uniform(-.06, .06)) for fc in bands if fc < .42 * sr]
+    def H(f):
+        h = broad * _hp(900., 2)(f) * _lp(.4 * sr, 2)(f)
+        for i, fc in enumerate(fs): h = h + (1.0 / (1 + i * .25)) / np.abs(1 + 1j * q * (f / fc - fc / f))
+        return h
+    y = _filter(imp, sr, H); return y / max(np.abs(y).max(), 1e-9)
+
+
+def _gate(rng, n, sr, on_ms, off_ms):
+    """a random on/off gate (exponential lengths), slightly smoothed: the sputter of a dying arc"""
+    g = np.zeros(n); i = 0; on = True
+    while i < n:
+        d = max(1, int(rng.exponential((on_ms if on else off_ms) / 1000.0) * sr)); g[i:i + d] = 1.0 if on else 0.0; i += d; on = not on
+    k = np.hanning(max(3, int(.0015 * sr))); k /= k.sum(); return np.convolve(g, k, 'same')
+
+
+def _finish(y, sr, peak, fade_in=.0015, fade_out=.03):
+    """fades at both ends, the DC taken out with a smooth bump over the sound (so the ends stay silent), the peak set"""
+    n = len(y); i = np.arange(n)
+    y = y * np.minimum(1.0, i / max(1.0, fade_in * sr)) * np.clip((n - 1 - i) / (fade_out * sr), 0, 1) ** 1.5
+    on = np.nonzero(np.abs(y) > 1e-9)[0]
+    if len(on):
+        bump = np.zeros(n); bump[on[0]:on[-1] + 1] = np.sin(np.linspace(0, np.pi, on[-1] + 1 - on[0])) ** 2
+        y = y - bump * y.sum() / bump.sum()
+    y[-1] = 0.0
+    return y * peak / max(np.abs(y).max(), 1e-9)
+
+
+def _tail(y, sr, rng, hum):
+    """the candidate's room on a sound, with room for the tail"""
+    wet, rt = LASERSWORD_HUMS[hum]['room']; return _room(y, sr, rng, wet, rt)
+
+
+def _ignite_round2(ch=0, sr=48000):
+    """the weapon coming out, float, as heard: the snap-hiss (a snap, the hum rising, overshooting and settling, hiss
+    on the rise, then dying away). ch: 0 or 1, the two ears (a hair apart in the hum's part and the room)."""
+    p = LASERSWORD_IGNITE_ROUND2; rng = np.random.default_rng([p['seed'], 0, ch])
+    n = int(p['length'] * sr); t = np.arange(n) / sr
+    oa, ow, ol = p['over']
+    ratio = 1 + (p['start'] - 1) * np.exp(-t / p['rise']) + ol * np.exp(-((t - oa) / ow) ** 2)
+    bed = _hum_bed(p['hum'], sr, ch); hum = _read(bed, rng.uniform(.3, 1.5) * sr + np.cumsum(ratio))
+    opening = np.clip(t / (p['rise'] * 2.5), 0, 1)
+    hum = _filter(hum, sr, _lp(700.)) * (1 - opening) + hum * opening
+    env = np.clip(t / .035, 0, 1) ** 1.5 * (1 + .35 * np.exp(-((t - oa) / (ow * 1.4)) ** 2))
+    env *= np.cos(np.clip((t - p['hold']) / (p['length'] - p['hold']), 0, 1) * np.pi / 2) ** 2
+    rise = np.exp(-((t - p['rise'] * 1.2) / (p['rise'] * 1.3)) ** 2)
+    hiss = _filter(rng.standard_normal(n), sr, lambda f: _hp(2500.)(f) * _lp(min(9000., .42 * sr))(f))
+    hiss *= rise * (1 + .5 * np.clip(_smooth_noise(rng, n, 60., sr), -3, 3)) / max(np.abs(hiss).max(), 1e-9)
+    snap = _crackle(rng, n, sr, 30000. * np.exp(-t / .006) + 1500. * p['crackle'] * rise, (1900., 3300., 5100., 7600.), 7.)
+    thump = _filter(rng.standard_normal(n), sr, lambda f: _hp(40.)(f) * _lp(220.)(f)) * np.exp(-t / .03)
+    y = hum * env + p['hiss'] * .5 * hiss + .9 * snap * (np.exp(-t / .02) + p['crackle'] * rise) + .4 * thump / max(np.abs(thump).max(), 1e-9)
+    y = _tail(np.pad(y, (0, int(.02 * sr))), sr, rng, p['hum'])
+    return _finish(y, sr, .90, fade_in=.0005, fade_out=.06)
+
+
+
+def _smooth(x):
+    x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
+
+
+def _plateau(t, t0, a, s, r):
+    return _smooth((t - t0) / max(a, 1e-3)) * (1 - _smooth((t - t0 - a - s) / max(r, 1e-3)))
+
+
+def _eq(y, sr, tilt, low, hc, lc=40.):
+    """a final tilt (dB per octave about 500 Hz), a low shelf (dB below 150 Hz), a high cut and a low cut"""
+    def g(f):
+        db = tilt * np.log2(f / 500.) + low / (1 + (f / 150.) ** 2)
+        return 10 ** (db / 20.) * _lp(min(hc, .45 * sr), 3)(f) * _hp(lc, 2)(f)
+    return _filter(y, sr, g)
+
+
+def _bright_hum(hum, sr, gate, lo, hi):
+    """hum whose low-pass opens with gate (0..1): a blend of a dark and a bright version"""
+    dark, bright = _filter(hum, sr, _lp(lo, 2)), _filter(hum, sr, _lp(hi, 2))
+    return dark + (bright - dark) * gate
+
+
+def _noise(rng, n, sr, lo, hi):
+    y = _filter(rng.standard_normal(n), sr, lambda f: _hp(lo, 2)(f) * _lp(min(hi, .45 * sr), 2)(f)); return y / (np.abs(y).max() + 1e-12)
+
+
+def _m_swing(p, sr, rng, hum='A', start=None):
+    pre, post = .08, .30
+    dur = pre + p['a'] + p['s'] + p['r'] + post; n = int(dur * sr); t = np.arange(n) / sr; t0 = pre
+    pl = _plateau(t, t0, p['a'], p['s'], p['r'])
+    fl = p['floor'] * _smooth(t / pre) * (1 - _smooth((t - (dur - post * .8)) / (post * .8)))
+    g = np.maximum(pl, fl)
+    mid = t0 + p['a'] + p['s'] * p['cross']
+    st = p['up'] * (1 - _smooth((t - t0) / (mid - t0))) - p['down'] * _smooth((t - mid) / (p['s'] * (1 - p['cross']) + p['r'] + 1e-3))
+    ratio = 2 ** (st / 12.0)
+    bed = _hum_bed(hum, sr); s0 = (rng.uniform(.3, 2.0) if start is None else start) * sr
+    h = _read(bed, s0 + np.cumsum(ratio))
+    h = _bright_hum(h, sr, pl ** p['k'], p['lp0'], p['lp1']) * g
+    turb = 1 + .4 * np.clip(_smooth_noise(rng, n, 40., sr), -3, 3)
+    air = _noise(rng, n, sr, p['alo'], p['ahi']) * pl ** 2 * turb * p['air']
+    y = _eq(h + air, sr, p['tilt'], p['low'], p['hc'])
+    return _finish(y, sr, .89, fade_in=.004, fade_out=.06)
+
+
+def _m_hit(p, sr, rng, hum='A'):
+    n = int(p['len'] * sr); t = np.arange(n) / sr
+    env = np.exp(-t / p['d1']) * (1 - p['sus']) + p['sus'] * (1 - _smooth((t - p['hold']) / p['rel']))
+    env *= _smooth(t / .003)
+    ratio = 1 + (p['jump'] - 1) * np.exp(-t / p['jt'])
+    h = _read(_hum_bed(hum, sr), rng.uniform(.3, 2.0) * sr + np.cumsum(ratio)) * env * p['hum']
+    rate = p['rate'] * (np.exp(-t / p['d1']) * 2 + p['sus']) * (1 - _smooth((t - p['hold']) / p['rel']))
+    cr = _crackle(rng, n, sr, rate, tuple(p['band'] * k for k in (1., 1.6, 2.5, 3.9)), p['q']) * p['crk']
+    nz = _noise(rng, n, sr, p['nlo'], p['nhi']) * env * p['noise'] * (1 + .5 * np.clip(_smooth_noise(rng, n, 80., sr), -3, 3))
+    thump = _noise(rng, n, sr, 35., 160.) * np.exp(-t / .05) * p['thump']
+    y = _eq(h + cr * (env ** .5) + nz + thump, sr, p['tilt'], p['low'], p['hc'])
+    y = _soft_clip(y, p['drive'], .05)
+    return _finish(y, sr, .9, fade_in=.0005, fade_out=.06)
+
+
+def _m_ignite(p, sr, rng, hum='A', ch=0):
+    n = int(p['len'] * sr); t = np.arange(n) / sr
+    ratio = 1 + (p['start'] - 1) * np.exp(-t / p['rise']) + p['over'] * np.exp(-((t - p['oa']) / p['ow']) ** 2)
+    h = _read(_hum_bed(hum, sr, ch), rng.uniform(.3, 1.5) * sr + np.cumsum(ratio))
+    peak = _smooth(t / p['att'])
+    lvl = peak * (p['steady'] + (1 - p['steady']) * np.exp(-np.maximum(t - p['att'], 0) / p['settle']))
+    lvl *= 1 - _smooth((t - p['hold']) / (p['len'] - p['hold']))
+    h = _bright_hum(h, sr, np.clip(lvl * 1.2, 0, 1), p['lp0'], p['lp1']) * lvl
+    hs = _noise(rng, n, sr, p['hlo'], p['hhi']) * p['hiss'] * peak * np.exp(-np.maximum(t - p['att'], 0) / p['hdec']) * (1 - _smooth((t - p['hold']) / (p['len'] - p['hold'])))
+    hs *= 1 + .5 * np.clip(_smooth_noise(rng, n, 60., sr), -3, 3)
+    snap = _crackle(rng, n, sr, 30000. * np.exp(-t / .008), (1900., 3300., 5100., 7600.), 7.) * p['snap'] * np.exp(-t / .03)
+    y = _eq(h + hs + snap, sr, p['tilt'], p['low'], p['hc'])
+    return _finish(y, sr, .9, fade_in=.0005, fade_out=.08)
+
+
+
+
+def _cand(name, p):
+    """a fitted take's parameters for candidate `name`: its tilt added, its pitch moves scaled"""
+    c = LASERSWORD_CANDIDATES[name]; q = dict(p); q['tilt'] = q['tilt'] + c['tilt']
+    for k in ('up', 'down'):
+        if k in q: q[k] = q[k] * c['pitch']
+    if 'jump' in q: q['jump'] = 1 + (q['jump'] - 1) * c['pitch']
+    return q, c['hum']
+
+
+def lasersword_swing_take(name, layer, variant, sr=48000, ch=0):
+    """one take of a swing layer, float, as heard: 'blade' (takes 0..4 of the fits; always plays) or 'light' /
+    'medium' / 'heavy' (takes 5..10, quieter; the game crossfades them by swing speed)."""
+    fits = LASERSWORD_FITS['swing']
+    if layer == 'blade': p, db = fits[variant % 5], 0.0
+    else:
+        db, air = LASERSWORD_SPEED_LAYERS[layer]; p = dict(fits[5 + variant % 6]); p['air'] = min(1.0, p['air'] * air)
+    q, hum = _cand(name, p)
+    y = _m_swing(q, sr, np.random.default_rng([0x5A3, ord(name), ['blade', 'light', 'medium', 'heavy'].index(layer), variant, ch]), hum)
+    return y * 10 ** (db / 20.0)
+
+
+# Round four (2026-12-01), the hit: the owner on round three, "the wrong part of the video for the hit". A hit is the
+# blade striking an enemy, layered over the game's punch, in a strike run on the beat: it has to read in about a
+# quarter of a second. Four kinds of reference moment are offered to the owner (hit_reference_choices.txt, beside the
+# audition files); each kind's takes are the hit model held short (at most 0.45 s) and fitted to that kind's examples
+# over their first 0.3 s, with the hum running before the onset subtracted. LASERSWORD_HIT names the kind a build uses.
+# HITS BEGIN
+LASERSWORD_HIT_KINDS = {
+    '1': [   # fitted to the reference at 362.20, 360.19 s
+        dict(len=0.2765, d1=0.01, sus=0.2155, hold=0.1458, rel=0.15, jump=1.486, jt=0.2183, hum=0.4055, rate=6542, band=930.6, q=2.532, crk=1.115, noise=0.6161, nlo=941.2, nhi=8979, thump=0.3561, tilt=0.5264, low=2.786, hc=1.175e+04, drive=2.862),
+        dict(len=0.2957, d1=0.1187, sus=0.4, hold=0.1373, rel=0.1433, jump=1.094, jt=0.2927, hum=1.963, rate=1.128e+04, band=830.8, q=4.045, crk=1.043, noise=1.252, nlo=818.6, nhi=5124, thump=0.1386, tilt=1.79, low=4.459, hc=5137, drive=2.347),
+    ],
+    '2': [   # fitted to the reference at 345.00, 345.32, 330.50 s
+        dict(len=0.4016, d1=0.1186, sus=0.09931, hold=0.08052, rel=0.08219, jump=1.113, jt=0.1592, hum=1.257, rate=300, band=2835, q=12, crk=0.2708, noise=0.9612, nlo=289.2, nhi=1.056e+04, thump=0.06396, tilt=-3.63, low=-8.812, hc=1.45e+04, drive=3.052),
+        dict(len=0.3529, d1=0.1195, sus=0.4, hold=0.1421, rel=0.1428, jump=1.143, jt=0.05317, hum=0.2992, rate=3038, band=2094, q=8.03, crk=0.1659, noise=1.41, nlo=1300, nhi=1.2e+04, thump=0.2964, tilt=-2.435, low=6, hc=1.6e+04, drive=2.755),
+        dict(len=0.3872, d1=0.1178, sus=0.3422, hold=0.1455, rel=0.03384, jump=1.068, jt=0.267, hum=1.218, rate=1494, band=1241, q=8.408, crk=1.216, noise=1.445, nlo=1826, nhi=1.165e+04, thump=1.019, tilt=-0.8015, low=6, hc=1.591e+04, drive=3.5),
+    ],
+    '3': [   # fitted to the reference at 297.43, 293.69, 346.56 s
+        dict(len=0.3191, d1=0.1158, sus=0.01341, hold=0.1208, rel=0.1422, jump=1.316, jt=0.02, hum=0.9356, rate=1.129e+04, band=1290, q=6.956, crk=0.6046, noise=1.389, nlo=1939, nhi=9558, thump=1.354, tilt=-4.665, low=4.057, hc=4208, drive=2.09),
+        dict(len=0.3942, d1=0.1195, sus=0.03105, hold=0.09153, rel=0.1259, jump=1.26, jt=0.02, hum=1.331, rate=444.7, band=3000, q=2.758, crk=0.9237, noise=0.1162, nlo=1569, nhi=1727, thump=1.136, tilt=-1.003, low=-3.247, hc=1.314e+04, drive=3.482),
+        dict(len=0.3612, d1=0.1181, sus=0.007977, hold=0.03856, rel=0.1239, jump=1.174, jt=0.07485, hum=0.3748, rate=1.001e+04, band=2707, q=9.549, crk=0.644, noise=0.9615, nlo=999.7, nhi=9329, thump=0.08703, tilt=-4.693, low=4.651, hc=1.161e+04, drive=2.769),
+    ],
+    '4': [   # fitted to the reference at 341.13, 357.20, 357.75 s
+        dict(len=0.3465, d1=0.1112, sus=0.2742, hold=0.1136, rel=0.15, jump=1.593, jt=0.2627, hum=2.405, rate=3157, band=2968, q=3.182, crk=0.878, noise=0.686, nlo=1517, nhi=1.078e+04, thump=1.183, tilt=-0.2111, low=3.369, hc=8817, drive=3.5),
+        dict(len=0.3809, d1=0.12, sus=0.04464, hold=0.06567, rel=0.03328, jump=1.038, jt=0.3, hum=1.161, rate=2445, band=856.2, q=3.992, crk=1.357, noise=0.4338, nlo=2000, nhi=1.034e+04, thump=0.917, tilt=0.02763, low=3.603, hc=5392, drive=1.857),
+        dict(len=0.4375, d1=0.1197, sus=0.01636, hold=0.07705, rel=0.07659, jump=1, jt=0.2608, hum=2.268, rate=9257, band=1158, q=11.69, crk=1.5, noise=1.219, nlo=612.8, nhi=1.121e+04, thump=0.008356, tilt=-2.759, low=3.289, hc=7035, drive=2.806),
+    ],
+}
+# HITS END
+
+
+def lasersword_hit_take(name, variant, sr=48000):
+    """one hit, float, as heard: kind `name` ('1'..'4'), take `variant` (the three samples cycle through its takes)."""
+    fits = LASERSWORD_HIT_KINDS[name]
+    return _m_hit(dict(fits[variant % len(fits)]), sr, np.random.default_rng([0x417, ord(name), variant]), 'A')
+
+
+def lasersword_ignite_take(name, ch=0, sr=48000):
+    """the weapon coming out, float, as heard: the snap-hiss. Candidate B is round two's A, as the owner heard it."""
+    if name == 'B': return _ignite_round2(ch, sr)
+    q, hum = _cand(name, LASERSWORD_FITS['ignite'][0])
+    return _m_ignite(q, sr, np.random.default_rng([0x1A6, ord(name), ch]), hum, ch)
+
+
+# Round four (2026-12-01), the deflection: the owner on round three, "way too buzzy … the real effect is more like a pew,
+# a single deflection". So one clean, short shot turned back and nothing under it: a sharp transient and a single
+# pitched ricochet tone falling fast, with a brief tail; no sizzle, no hum, one tone. The four takes are four single
+# deflections of the reference, measured as ridges standing 15..30 dB over its bed (their start and end pitch and
+# length, the longest held to 0.24 s; the bed is the video's own, not part of a deflection): (start Hz, end Hz, length s).
+LASERSWORD_PEWS = [(4750., 2500., .16), (3200., 1600., .12), (5300., 3000., .24), (5400., 3500., .14)]
+# per candidate: pitch factor, length factor, transient level, harmonic richness, a little bolt-like wobble
+LASERSWORD_PEW_CANDIDATES = {'A': dict(pitch=1.0, length=1.0, snap=.55, rich=.25, wobble=0.0),
+                             'B': dict(pitch=.8, length=1.15, snap=.35, rich=.15, wobble=0.0),
+                             'C': dict(pitch=1.15, length=.9, snap=.8, rich=.4, wobble=.012)}
+
+
+def lasersword_impact_take(name, variant, sr=48000):
+    """a shot turned back, float, as heard: a click and one falling tone, under 0.4 s (round four)."""
+    c = LASERSWORD_PEW_CANDIDATES[name]; f0, f1, dur = LASERSWORD_PEWS[variant % len(LASERSWORD_PEWS)]
+    rng = np.random.default_rng([0x9E3, ord(name), variant])
+    f0, f1, dur = f0 * c['pitch'], f1 * c['pitch'], dur * c['length']
+    n = int((dur + .07) * sr); t = np.arange(n) / sr
+    u = np.clip(t / dur, 0, 1); f = f0 * (f1 / f0) ** (u ** .7)                       # falls fast, then slower
+    f *= 1 + c['wobble'] * np.sin(2 * np.pi * 70 * t)
+    ph = 2 * np.pi * np.cumsum(f) / sr
+    tone = np.sin(ph) + c['rich'] * np.sin(2 * ph + .4) + c['rich'] * .3 * np.sin(3 * ph + 1.1)
+    tone = np.where(3 * f < .45 * sr, tone, np.sin(ph))
+    env = _smooth(t / .002) * np.exp(-t / (dur * .8)) * (1 - _smooth((t - dur * .7) / (dur * .3 + .07)))
+    click = _filter(rng.standard_normal(n), sr, lambda fr: _hp(1500.)(fr) * _lp(min(12000., .42 * sr))(fr)) * np.exp(-t / .003)
+    click /= max(np.abs(click).max(), 1e-9)
+    y = tone * env + c['snap'] * click
+    y = _room(y, sr, rng, .08, .08)[:n]                 # a touch of room, cut at the tone's end
+    return _finish(y, sr, .88, fade_in=.0003, fade_out=.03)
+
+
+def _stored_rate(layer, sr):
+    """the rate a sample is rendered at so that the game's own pitch on its layer gives the designed sound back"""
+    return sr * 2 ** (LASERSWORD_GAME_CENTS[layer] / 1200.0)
+
+
+def make_lasersword(event, name):
+    """a synthesiser (pw_gun's sense) for one of the Laser Sword's events: 'swing', 'hit', 'swap' or 'impact'. Its
+    samples are the takes above rendered at _stored_rate: lower by the game's pitch on their layer."""
+    def synth(layer, variant, channels, sr=48000):
+        vr = _stored_rate(layer, sr)
+        if event == 'swing':
+            g = 10 ** (LASERSWORD_STORE_DB.get(layer, 0.0) / 20.0)
+            return _pcm([g * lasersword_swing_take(name, layer, variant, vr, ch) for ch in range(channels)])
+        if event == 'hit':
+            assert layer == 'hit'; x = lasersword_hit_take(name, variant, vr)
+        elif event == 'swap':          # the mono sample ('click', 0 dB) is the ignition; the stereo one ('ignite', -16 dB) its halo
+            assert layer in ('ignite', 'click')
+            if layer == 'ignite': return _pcm([lasersword_ignite_take(name, ch, vr) for ch in range(channels)])
+            x = lasersword_ignite_take(name, 0, vr)
+        else:
+            assert event == 'impact' and layer == 'impact'; x = lasersword_impact_take(name, variant, vr)
+        return _pcm([x] * channels)
+    return synth
+
+
+synth_lasersword_swing = make_lasersword('swing', LASERSWORD_SWING)
+synth_lasersword_hit = make_lasersword('hit', LASERSWORD_HIT)
+synth_lasersword_swap = make_lasersword('swap', LASERSWORD_IGNITE)
+synth_lasersword_impact = make_lasersword('impact', LASERSWORD_IMPACT)

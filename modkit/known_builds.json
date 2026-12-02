@@ -4,17 +4,17 @@
  "reference_builds": {
   "note": "What this kit's source builds from the original file, and the digest of kit/pinned_models/ they were built from. modkit/test_cli.py and modkit/test_guns.py check them. Since kit 0.9.0 the default is the gun case: the default pistol stock, the Boltgun and the Magnum (and since 0.10.0 the Blaster, the Flintlock and the Revolver, and the Laser Sword with the melee weapons) at the end of the pistols in the gun case.",
   "pinned_models_sha256": "1807ccdadc9bba68d39f65fe4b8aaa6fc632c1cc250b9037ed3284a221962e21",
-  "default": "b569578faa65a1f1df4d54ae265e3450334ef0efd46e58f52614026c00a25a1d",
+  "default": "dc798801040bd4eac6424822ea48bc1cd766e9b14f29992ba520ab297bb9e969",
   "default_status": "desktop-verified",
-  "default_note": "desktop-verified, not played: kit 0.10.0, built to the same bytes and passes verify with the deep check. The gun case, its icons and the five pistols' sounds have not been seen or heard in a headset (the Blaster's cable shot and cell reload are approved by ear on the files; the Flintlock's and the Revolver's recorded sounds are not approved yet); the Flintlock and the Revolver are the first guns whose shot branch hangs on a parameter entry the kit adds to the shot switch; the Laser Sword (a melee-only clone of the stock sword, with the stock sword's sounds) has not been seen, swung or tried against enemy shots; the Flintlock's cock and frizzen and the Revolver's hammer, cylinder and rounds (moving parts on bones the kit adds, driven by copies of the stock hammer script and the stock cylinder animation) have not been seen move.",
+  "default_note": "desktop-verified, not played: kit 0.10.0, built to the same bytes and passes verify with the deep check. The gun case, its icons and the five pistols' sounds have not been seen or heard in a headset (the Blaster's cable shot and cell reload are approved by ear on the files; the Flintlock's and the Revolver's recorded sounds are not approved yet); the Flintlock and the Revolver are the first guns whose shot branch hangs on a parameter entry the kit adds to the shot switch; the Laser Sword (a melee-only clone of the stock sword, with, since 2026-12-01, its own melee sound set on state SFX_16 (swing and ignition chosen by ear from round three; round four's short hit, kind 2, and clean deflection, not approved by ear), a green blade and its DeflectPivot mid-blade and scaled 2.3, which deflected along the whole blade in a headset (it kills only at the hilt): 0.10.0's first build with the pivot moved and the flag set did not deflect in a headset) has not been seen with this configuration; the Flintlock's cock and frizzen and the Revolver's hammer, cylinder and rounds (moving parts on bones the kit adds, driven by copies of the stock hammer script and the stock cylinder animation) have not been seen move.",
   "by_packs": {
    "note": "The default build (the gun case) for these sets of pack ids. \"\" is the base alone; the default is the two built-in packs. All desktop-verified, none played.",
-   "": "d5e1c8168c12b4132475a4ea13240f9d4c7eabee383c5026faf07d5761bcb020",
-   "gunkata.marines": "1c1b2ebd047877b6c523ca97273c2a90f2baab32eba5e6ccd0904246e593579c",
-   "gunkata.programs": "be9880f962612d575b1694a96e059f07f77253a8041a5124ece7603d56391c2c",
-   "gunkata.marines gunkata.programs": "b569578faa65a1f1df4d54ae265e3450334ef0efd46e58f52614026c00a25a1d",
-   "example.sentinels": "ae5fc290c82f41284617668e8d9e02b63d329489f54db05f357c2d2a95dee15b",
-   "gunkata.marines gunkata.programs example.sentinels": "5e6cdfcca0ac729ecc6f988f20e1cf648c308a77a7c0dda1bfb2eecd2ce19ef5",
+   "": "919ed8b708c0e0345bc631169bb707c03bc9c32f017f7b875eb9e35c39f59f8d",
+   "gunkata.marines": "4ed58333994a9b07b72f063b24a1e1996532b7a8786ec8417a98c4f1ba6d67ed",
+   "gunkata.programs": "cd3f7ec47ee30f51556b3f0874782af4e7c4e14ac3c8bae501c26fb4cfeb1052",
+   "gunkata.marines gunkata.programs": "dc798801040bd4eac6424822ea48bc1cd766e9b14f29992ba520ab297bb9e969",
+   "example.sentinels": "e1256f6586c41ec5777fd8cea49e45af7e8fb6743860d36dd2083d114ddc8887",
+   "gunkata.marines gunkata.programs example.sentinels": "893a654150f8dbc73c3eb2c5aa0658b0ef5dedeca7d999c178737e6622edc752",
    "gunkata.marines gunkata.programs ringassault.covenant": "b2dbc136e4d078eb1f836dfacfc7a1912050732ba0021f43416543eb13689254"
   },
   "legacy_pistol_swap": {
@@ -272,7 +272,7 @@
    ]
   },
   {
-   "sha256": "b569578faa65a1f1df4d54ae265e3450334ef0efd46e58f52614026c00a25a1d",
+   "sha256": "dc798801040bd4eac6424822ea48bc1cd766e9b14f29992ba520ab297bb9e969",
    "kind": "patched",
    "game_version": "1.6.0.2",
    "label": "Gunkata 0.10.0: complete enemy sets and effects, the stock pistol, and the Boltgun, Magnum, Blaster, Laser Sword, Flintlock and Revolver in the gun case (desktop-verified, not played)",

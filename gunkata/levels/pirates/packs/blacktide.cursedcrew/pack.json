@@ -2,20 +2,25 @@
  "format": 1,
  "id": "blacktide.cursedcrew",
  "name": "CursedCrew",
- "version": "1.0.0",
+ "version": "1.1.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "A cursed pirate crew told apart by outline: a bandanaed skeleton deckhand in a torn shirt (one hit), a crimson officer in a tricorn and long coat with a cutlass (two), a hunched sea-green brute with a shell on its back, a crab claw and a tentacle beard (four), a sailor behind a hatch grating, a skeleton riding a sea beast, and a lit powder bomb. They fire musket balls.",
+ "description": "A cursed pirate crew told apart by outline: a bandanaed skeleton deckhand in a torn shirt (one hit), a crimson officer in a tricorn and long coat with a cutlass (two), the tentacle-bearded sea captain in a horned hat with a crab claw (four), a sailor behind a hatch grating, a skeleton riding a sea beast, and a lit powder bomb. They fire musket balls.",
  "requires": {
   "game": "1.6.0.2",
   "kit": "0.8.0",
   "features": [
-   "enemy-set/1"
+   "enemy-set/1",
+   "prop-materials/1"
   ]
  },
  "provides": {
   "enemy_sets": [
    "CursedCrew"
+  ],
+  "prop_materials": [
+   "(DoNotEdit)LiveMat_Paint_BeachSand",
+   "(DoNotEdit)LiveMat_Paint_WetSand"
   ]
  },
  "files": {
@@ -36,8 +41,8 @@
    "sha256": "8a62fb223a6051b8fc0453ea03c5da28eed8b5bc5616c6962f62c3bcfea3cfa6"
   },
   "meshes/cursedcrew_4sh_body.mesh": {
-   "bytes": 93530,
-   "sha256": "e21276ed926c7bf3d7440f35ca6cc7198248550c0e32015f7764e49774d19a8b"
+   "bytes": 156910,
+   "sha256": "61cd1237cd43e8f8632ee1b0d36520865f9b3f01329479d0cc6b2fb7586d2ce4"
   },
   "meshes/cursedcrew_4sh_gun.mesh": {
    "bytes": 5328,
@@ -61,7 +66,7 @@
   },
   "meshes/cursedcrew_mounted_mount.mesh": {
    "bytes": 32624,
-   "sha256": "def9062f8a922e0413cba5434ead2d773a49636c5cafcbee45c5b41f132cdad6"
+   "sha256": "0290261788c4805cc5406ba2234839742a7c615719537e42acde3aa7a281a8a6"
   },
   "meshes/cursedcrew_shield_body.mesh": {
    "bytes": 24570,
@@ -109,13 +114,27 @@
      "name": "Kelp",
      "kind": "enemy_body",
      "colour": [
-      0.05,
-      0.36,
-      0.26
+      0.03,
+      0.15,
+      0.12
      ],
      "edge": [
-      0.5,
+      0.4,
       0.85,
+      0.7
+     ]
+    },
+    {
+     "name": "Squid",
+     "kind": "enemy_body",
+     "colour": [
+      0.7,
+      0.62,
+      0.38
+     ],
+     "edge": [
+      0.95,
+      0.9,
       0.7
      ]
     },
@@ -137,14 +156,14 @@
      "name": "Abyss",
      "kind": "enemy_body",
      "colour": [
-      0.07,
-      0.1,
-      0.45
+      0.15,
+      0.2,
+      0.66
      ],
      "edge": [
-      0.5,
       0.6,
-      0.95
+      0.7,
+      1.0
      ]
     },
     {
@@ -168,6 +187,24 @@
       1.0,
       0.55,
       0.1
+     ]
+    },
+    {
+     "name": "Drowned",
+     "kind": "enemy_glow",
+     "colour": [
+      0.72,
+      1.0,
+      0.9
+     ]
+    },
+    {
+     "name": "Lens",
+     "kind": "enemy_glow",
+     "colour": [
+      0.0,
+      0.0,
+      0.0
      ]
     }
    ],
@@ -272,8 +309,8 @@
     "CursedCrew_4SH_body": {
      "file": "meshes/cursedcrew_4sh_body.mesh",
      "float": "f4",
-     "vertices": 3326,
-     "triangles": 1730,
+     "vertices": 5614,
+     "triangles": 2760,
      "unity_name": "enm_CursedCrew_4SH_geo",
      "bones": [
       "Head",
@@ -283,8 +320,8 @@
       "LeftForeArm",
       "LeftHand",
       "LeftLeg",
-      "LeftShoulder",
       "LeftUpLeg",
+      "Neck",
       "RightArm",
       "RightFoot",
       "RightForeArm",
@@ -292,17 +329,32 @@
       "RightLeg",
       "RightUpLeg",
       "Spine",
-      "Spine1",
       "Spine2"
      ],
      "submeshes": [
       {
        "material": "Kelp",
-       "triangles": 1602
+       "triangles": 1800
       },
       {
        "material": "stock:glow",
-       "triangles": 128
+       "triangles": 104
+      },
+      {
+       "material": "Squid",
+       "triangles": 656
+      },
+      {
+       "material": "Lens",
+       "triangles": 24
+      },
+      {
+       "material": "Drowned",
+       "triangles": 164
+      },
+      {
+       "material": "Spark",
+       "triangles": 12
       }
      ]
     },
@@ -586,19 +638,19 @@
         "mass": 1.4
        },
        {
-        "bone": "Spine1",
-        "name": "CursedCrew_Shell_Detach",
+        "bone": "Neck",
+        "name": "CursedCrew_CaptainHat_Detach",
         "impulse": [
-         0.0,
-         2.8,
-         -2.2
+         0.4,
+         3.8,
+         -1.4
         ],
-        "spin": 5.0,
+        "spin": 8.0,
         "variance": 0.5,
-        "mass": 2.0
+        "mass": 0.6
        }
       ],
-      "mass_scale": 1.8
+      "mass_scale": 1.6
      }
     },
     {
@@ -702,6 +754,26 @@
      ]
     }
    }
+  }
+ ],
+ "prop_materials": [
+  {
+   "kind": "paint",
+   "name": "BeachSand",
+   "colour": [
+    0.74,
+    0.57,
+    0.24
+   ]
+  },
+  {
+   "kind": "paint",
+   "name": "WetSand",
+   "colour": [
+    0.4,
+    0.28,
+    0.12
+   ]
   }
  ]
 }

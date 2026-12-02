@@ -2,7 +2,7 @@
 chandelier and a service-corridor blast. Each is cued a moment before the beat
 it belongs to, and the two that block the lane are built round an obstacle
 that rises inside them."""
-from math import cos, pi, sin
+from math import asin, atan2, cos, degrees, pi, sin
 
 from .modelkit import BODY, GLOW, INVERT, Node, euler, prop
 
@@ -169,7 +169,8 @@ def _skylight(name, signal):
         pane = root.child(f'{name}Pane{index}', at=(x, 0, z))
         pane.shape(GLOW).box((0, 0, 0), (1.15, .03, 1.35))
         fall = (x * 1.5, -4.4, z * 1.4 - .6)
-        spin = (70 + 40 * index, 30 * index, 55 - 25 * index)
+        # They land flat and broken on the floor, not standing on edge where the guards run in (check_paths).
+        spin = (6 - 4 * (index % 3), 35 * index - 80, 5 * (index % 2) - 3)
         turn = root_spin = pane.child(f'{name}Turn{index}')
         pane.shapes, turn.shapes = {}, pane.shapes
         pane.tween(signal, [('T', (x, 0, z), fall, .5 + .05 * index)])
@@ -215,4 +216,138 @@ def setpieces(limo_at, chandelier_at, blast_at, lifts=(), skylights=(), modkit=F
         models += more_models
         active += more_active
         events += more_events
-    return models, active, events
+    return models, active, on_cue(models, events)
+
+
+# ------------------------------------------------------------------------------------------------ restarts
+# A restart part-way through the level leaves the last run's scripts ticking, and a step that comes after a wait inside
+# a script lands at the wrong time even on a fresh load (docs/worlds.md, "Set pieces must survive a restart"). So every
+# visible change of the hotel's set pieces is its own level event at its own song time: `on_cue` turns a script's
+# leading wait into an event of its own (the signal plus the wait in milliseconds, fired that much later), and a short
+# pause between two steps of one motion into a hold (a step from a value to the same value). Nothing is put back after
+# a wait: the morning's delayed put-backs were long scripts of exactly the kind that breaks.
+
+def turn_between(a, b):
+    """Euler degrees (Unity's order, as `euler` takes them) of the turn that takes a node turned `a` to `b`: what a
+    child node turns so that, under a parent left at `a`, the two together are turned `b`. A motion split across a
+    parent and a child this way blends along the same arc as one node turning from `a` to `b`."""
+    ma, mb = euler(*a), euler(*b)
+    m = tuple(tuple(sum(ma[k][i] * mb[k][j] for k in range(3)) for j in range(3)) for i in range(3))     # ma^T mb
+    return (round(degrees(asin(max(-1.0, min(1.0, -m[1][2])))), 4), round(degrees(atan2(m[0][2], m[2][2])), 4),
+            round(degrees(atan2(m[1][0], m[1][1])), 4))
+
+
+def _numbers(text):
+    return tuple(float(value) for value in str(text).split(','))
+
+
+def _steps(script):
+    """[(kind, node, start, end, seconds)] of a ScriptedTween script; a wait is ('W', None, None, None, seconds)."""
+    parts, steps, index = script.split(';'), [], 0
+    while index < len(parts):
+        token = parts[index]
+        if not token:
+            index += 1
+            continue
+        if token[0] == 'W':
+            try:
+                steps.append(('W', None, None, None, float(token[1:])))
+                index += 1
+                continue
+            except ValueError:
+                pass
+        steps.append((token[0], token[1:], parts[index + 1], parts[index + 2], float(parts[index + 3])))
+        index += 4
+    return steps
+
+
+def _tweens(node, found):
+    """[(node, ScriptedTween, LevelEventReceiver)] of a prop's JSON tree."""
+    components = node.get('components', ())
+    for index, component in enumerate(components):
+        if component.get('type') == 'ScriptedTween':
+            receiver = next((c for c in components[index + 1:] if c.get('type') == 'LevelEventReceiver'), None)
+            if receiver is not None:
+                found.append((node, component, receiver))
+    for child in node.get('children', ()):
+        _tweens(child, found)
+    return found
+
+
+def cue_signal(signal, wait):
+    """The event that fires `wait` seconds after `signal`, for a step that came after that wait."""
+    return f'{signal}At{round(wait * 1000)}'
+
+
+def on_cue(models, events):
+    """Rewrite every tween of `models` (props as JSON) so that no step waits inside its script: a leading wait becomes
+    an event of its own (`cue_signal`), fired that long after the node's signal, and a pause later in the script a hold;
+    an event none of whose nodes still listens to it is dropped.
+    Each node keeps one ScriptedTween and one receiver and moves only itself. `events` are (seconds, signal); returns
+    them with the new ones added (each signal fires once)."""
+    fired = {}
+    for time, signal in events:
+        fired.setdefault(signal, []).append(time)
+    for signal, times in fired.items():
+        if len(times) > 1:
+            raise ValueError(f'{signal} fires {len(times)} times; each set piece event fires once')
+    added, before, after = {}, set(), set()
+    for model in models:
+        found = _tweens(model['object'], [])
+        carriers = [id(node) for node, _, _ in found]
+        if len(carriers) != len(set(carriers)):
+            raise ValueError(f'{model["key"]}: a node carries more than one tween')
+        for node, component, receiver in found:
+            steps = _steps(component['Script'])
+            for kind, name, _, _, _ in steps:
+                if kind != 'W' and name != node['name']:
+                    raise ValueError(f'{model["key"]}: a script on {node["name"]} moves {name}')
+            lead = 0.0
+            while steps and steps[0][0] == 'W':
+                lead += steps.pop(0)[4]
+            out, last = [], None
+            for step in steps:
+                if step[0] == 'W':
+                    kind, name, _, end, _ = last
+                    step = (kind, name, end, end, step[4])          # a pause inside one motion: hold where it is
+                out.append(step)
+                last = step
+            component['Script'] = ''.join(f'{kind}{name};{start};{end};{seconds:.4g};'
+                                          for kind, name, start, end, seconds in out)
+            signal = receiver['EventId']
+            before.add(signal)
+            if lead > 1e-6 and signal in fired:
+                later = cue_signal(signal, lead)
+                added[later] = round(fired[signal][0] + lead, 4)
+                receiver['EventId'] = later
+                if component.get('Name', '').startswith(signal):
+                    component['Name'] = later + component['Name'][len(signal):]
+            after.add(receiver['EventId'])
+    # An event every one of whose steps waited now fires nothing itself: it is left out.
+    return [*((time, signal) for time, signal in events if signal not in before - after),
+            *((time, signal) for signal, time in added.items())]
+
+
+# tools/check_world.py `replay` reads a replay as a run that starts from the props as the last run left them. The
+# headset recording of round 3 did not support that reading (each run fades in looking the same whatever the last run
+# did), and the put-back it asks for is a wait inside a script, which the recording showed breaking. So the hotel's
+# one-shot set pieces end in their final pose and these findings are allowed (scenes.WORLD_ALLOW['genesis']).
+_ONE_SHOT = ('a one-shot set piece that ends in its final pose (open, thrown, fallen, driven off): nothing is put back '
+             'after a wait, the kind of step a restart breaks (docs/worlds.md, "Set pieces must survive a restart"); '
+             'were a replay to keep it so, it would stand so before its cue, as scenery outside the lane')
+REPLAY_ALLOW = (
+    ('replay', 'HotelFallingChandelier/*', 'it lands over its own pillar; were a replay to keep it so, it would stand '
+     'there before its fall, over the obstacle the player meets there anyway (nothing is put back after a wait: '
+     'docs/worlds.md, "Set pieces must survive a restart")'),
+    ('replay', 'HotelServiceBlast/*', 'the beam lands over its own duck bar; were a replay to keep it so, it would lie '
+     'there before the blast, over the obstacle the player meets there anyway (nothing is put back after a wait)'),
+    ('replay', 'HotelDanceRoom/*', 'the club room\'s beams and dancers are chains of one-beat turns, each on its own '
+     'event; the chain ends with each beam and dancer in its rest pose, though no single link does'),
+    *(('replay', pattern, _ONE_SHOT) for pattern in (
+        'HotelBikeJump/*', 'HotelMezzanine/*', 'HotelTrolleyShove/*', 'HotelLimo/*', 'HotelLift*/*',
+        'HotelChandelierLeft/*', 'HotelChandelierRight/*', 'HotelVan/*', 'HotelCorridorDoors/*', 'HotelRoomDoor*/*',
+        'HotelBreachWall/*', 'HotelSideBlast/*', 'HotelSkylight*/*', 'HotelBarCollapse/*', 'HotelAquarium/*',
+        'HotelMirrorball*/*', 'HotelStrafeGlass*/*', 'HotelHeliCrash/*', 'HotelLeftLiftDoor/*', 'HotelRightLiftDoor/*',
+        'HotelServiceDoor*/*', 'HotelCartCrash/*', 'HotelGarageCar/*', 'HotelGetawaySedan/*', 'HotelBreachInner*/*',
+        'HotelBreachOuter*/*', 'HotelBreachUpper*/*', 'HotelGateLeft/*', 'HotelGateRight/*')),
+)

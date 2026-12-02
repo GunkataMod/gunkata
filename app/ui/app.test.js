@@ -538,6 +538,22 @@ test('the level page shows the song link, the workout, what it needs, and the ra
   assert.equal(app.button('Install', app.overlay()), undefined);
 });
 
+test('a card shows the level\'s poster whole, the larger poster before the game cover; the level page names it for a screen reader', async () => {
+  const app = await boot({ levels: [level('tall', { poster: 'tall/poster.jpg' }), level('plain'), level('bare', { cover: null })] });
+  const root = app.page('library');
+  const cardOf = (slug) => root.querySelectorAll('.card').find((node) => node.dataset.slug === slug);
+  const asked = () => app.commands('library_image').map((call) => call.path);
+  assert.ok(asked().includes('tall/poster.jpg') && !asked().includes('tall/cover.png'), 'the poster, and no second request while it reads');
+  assert.ok(asked().includes('plain/cover.png'), 'an older level: its cover');
+  for (const slug of ['tall', 'plain']) assert.ok(cardOf(slug).querySelector('.poster').querySelector('img'), slug + ' in a 9:16 frame');
+  // No picture at all: the frame says the title instead.
+  assert.ok(cardOf('bare').querySelector('.poster').classList.contains('empty'));
+  assert.match(cardOf('bare').querySelector('.poster').textContent, /Song bare - Arena/);
+  await app.openLevel('tall');
+  const big = app.page('library').querySelector('.detail').querySelector('.poster').querySelector('img');
+  assert.equal(big.getAttribute('alt'), 'Poster for Song tall - Arena');
+});
+
 test('cards show the intensity and squats a minute; the level page says the whole workout; the list filters and sorts by it', async () => {
   const hard = level('hard', { title: 'Hard - Grid', duration_seconds: 105.048, counts: { enemies: { Normal: 96 } },
     workout: { squats_per_minute: 7.4, leans_per_minute: 20.6, strikes_per_minute: 17.1, intensity: 52.5 } });

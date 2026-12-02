@@ -84,19 +84,23 @@ def helmet(world, seal, start, z_face):
     body = root.child('FatesHelmetBody', at=AWAY)
     crown(body, p)
     settle = 3.6
-    body.tween('FatesHelmetComes', [('T', AWAY, rest, .01), ('T', rest, (0, centre_y + 1.2, z_centre), settle),
-                                    ('T', (0, centre_y + 1.2, z_centre), home, 1.0)])
+    # Replay-safe (docs/worlds.md, "Set pieces must survive a replay"): every part is put back at rest a second after the
+    # seal, inside the black lining with the picture black, where nobody sees it.
+    hidden = seal + 1.0 - start
+    comes = [('T', AWAY, rest, .01), ('T', rest, (0, centre_y + 1.2, z_centre), settle), ('T', (0, centre_y + 1.2, z_centre), home, 1.0)]
+    body.tween('FatesHelmetComes', comes, restore=hidden - sum(step[-1] for step in comes))
     for side in (-1, 1):
         hinge = body.child(f'FatesHelmetMask{"L" if side < 0 else "R"}', at=(side * R * .78, 0, -R * .7), rot=euler(y=-side * 75))
         mask_half(hinge, p, side)
         swing = seal - start - .01
-        hinge.tween('FatesHelmetComes', [('W', swing - 2.6), ('R', (0, -side * 75, 0), (0, -side * 30, 0), 2.2),
-                                         ('R', (0, -side * 30, 0), (0, 0, 0), .4)])
+        shuts = [('W', swing - 2.6), ('R', (0, -side * 75, 0), (0, -side * 30, 0), 2.2), ('R', (0, -side * 30, 0), (0, 0, 0), .4)]
+        hinge.tween('FatesHelmetComes', shuts, restore=hidden - sum(step[-1] for step in shuts))
     # The lenses flare as the mask shuts.
     flare = body.child('FatesHelmetFlare', at=(0, -R * .22, -R * 1.14), scale=.001)
     for side in (-1, 1):
         flare.shape(p.laser).box((side * R * .38, 0, 0), (R * .4, R * .18, .04))
-    flare.tween('FatesHelmetComes', [('W', seal - start - 1.6), ('S', TINY, FULL, .4), ('S', FULL, (1, 1.6, 1), 1.2)])
+    flares = [('W', seal - start - 1.6), ('S', TINY, FULL, .4), ('S', FULL, (1, 1.6, 1), 1.2)]
+    flare.tween('FatesHelmetComes', flares, restore=hidden - sum(step[-1] for step in flares))
     world.stage(root, 'FatesHelmetComes', start, 0, z_face, wake=2.0, until=seal + 4)
     # The lining: a black tunnel round the lane from just behind the eye to eight metres on, faced both ways.
     dark = Node('FatesHelmetDark')

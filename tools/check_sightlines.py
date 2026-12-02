@@ -257,7 +257,12 @@ def identity(target, at, tempo):
     elif letter == "m":
         token = "m-" if offset[0] < 0 else "m+"
     elif letter == "b":
-        token = f"b{column:+d}".replace("+0", "0")
+        # chartkit writes a bomb in column 0 and puts its lane (half a metre each) in the offset.
+        # A bomb in another grid column is the token's old meaning (3 m out): named by its column.
+        lane = (STEP_X * column + float(offset[0])) / .5
+        token = (f"b{column:+d} (grid column, x={STEP_X * column + float(offset[0]):g})" if column
+                 else f"b{round(lane):+d}".replace("+0", "0") if abs(lane - round(lane)) < 1e-6
+                 else f"b (x={float(offset[0]):g})")
     else:
         token = (letter + {"Near": "N", "Far": "F"}.get(target["distance"], "")
                  + f"{column:+d}".replace("+0", "0") + ("^" * row if row > 0 else "v" * -row))

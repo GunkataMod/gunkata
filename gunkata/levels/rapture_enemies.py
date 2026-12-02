@@ -11,7 +11,8 @@ paint over its whole body and glow parts that contrast with it.
     Gunman    Tough, two hits    upright and longer: a wide-brimmed fedora (the brim is the outline), a belted trench
                                  coat flaring to below the knees with its collar turned up, a drum-fed submachine gun.
                                  Dark olive; the hat band and eyes lit. The hat comes away.
-    Guardian  Heavy, four hits   the diving-suit guardian: a huge round riveted helmet sunk between massive shoulders,
+    Guardian  Heavy, four hits   the diving-suit guardian, fitted to the stock hit capsules (HIT FIT, below; pack 1.1.0):
+                                 a round riveted helmet sunk between round shoulders,
                                  a cluster of nine lit portholes on its face, a riveted barrel of a body, a backpack of
                                  air tanks and pipes, weighted boots, and a great drill in place of the right hand (its
                                  gun hand is the left: the stock four-hit robot carries its gun on the left only).
@@ -139,14 +140,16 @@ def rivet_gun():
 
 
 # ---------------------------------------------------------------- the masked citizens
-def citizen_body(enemy, paint, hunch=.07, hump=True):
+def citizen_body(enemy, paint, hunch=.07, hump=True, lean=None, face_back=0.0):
     """Ragged 1950s evening wear: trousers and shoes, a torn dinner jacket whose hem hangs in tatters with two long
     tails behind, a bow tie at the collar, the left sleeve whole, the right rolled to the elbow over a bare forearm.
-    `hunch` pushes the shoulders, neck and head forward and down (0 stands upright); `hump` adds a hump of
-    shoulders behind the collar that grows with the hunch. -> where the head goes"""
+    `hunch` pushes the shoulders, neck and head down (0 stands upright) and `lean` (default: the hunch) forward;
+    `hump` adds a hump of shoulders behind the collar that grows with the hunch. `face_back` sets the head back
+    from where the lean puts it, so that the mask's face sits on the stock head's hit capsule (HIT FIT, below).
+    -> where the head goes"""
     J = enemy.joints
     hips, chest, neck, head = J['Hips'], J['Spine2'], J['Neck'], J['Head']
-    middle = (chest + neck) / 2 + V(0, -.02, hunch)
+    lean = hunch if lean is None else lean
     for side, sign in (('Left', -1), ('Right', 1)):
         hip, knee, ankle, toe = (J[side + name] for name in ('UpLeg', 'Leg', 'Foot', 'ToeBase'))
         with part(enemy, side + 'UpLeg', paint) as shape:
@@ -169,20 +172,20 @@ def citizen_body(enemy, paint, hunch=.07, hump=True):
         with part(enemy, side + 'Hand', paint) as shape:
             shape.tube(t(wrist), t(wrist + along(elbow, wrist) * .1), .042, .032, sides=6)
     with part(enemy, 'Spine2', paint) as shape:                                                    # the jacket's chest, narrow at the waist, the shoulders rolled forward
-        shape.hull([octagon(chest + V(0, -.1, .0), .36, .22), octagon(chest + V(0, .06, hunch * .4), .42, .25),
-                    octagon(neck + V(0, -.04, hunch * .9), .46, .24), octagon(neck + V(0, .05, hunch * 1.2), .26, .18)])
+        shape.hull([octagon(chest + V(0, -.1, .0), .36, .22), octagon(chest + V(0, .06, lean * .4), .42, .25),
+                    octagon(neck + V(0, -.04, lean * .9), .46, .24), octagon(neck + V(0, .05, lean * 1.2), .26, .18)])
         if hump:                                                                                     # the hump of the shoulders, above the collar behind
             shape.dome(t(neck + V(0, -.02 + hunch * .3, -.05)), (.2 + hunch * .3, .14 + hunch * .5, .14 + hunch * .3), sides=8, bands=3, sweep=100)
-        top, low = neck + V(0, -.03, .135 + hunch * .9), chest + V(0, -.06, .125 + hunch * .3)
+        top, low = neck + V(0, -.03, .135 + lean * .9), chest + V(0, -.06, .125 + lean * .3)
         for sign in (-1, 1):                                                                         # the lapels, open in a deep V
             shape.plate([t(top + V(sign * .04, 0, .01)), t(top + V(sign * .19, -.02, -.04)), t(low + V(sign * .13, 0, -.01)),
                          t(low + V(sign * .02, 0, .01))], .03)
         shape.box(t(top + V(0, .0, .035)), (.05, .045, .035))                                      # the bow tie's knot
         for sign in (-1, 1):
             shape.box(t(top + V(sign * .06, .0, .03)), (.07, .08, .03), taper=(1, 1))               # its wings
-        shape.tube(t(neck + V(0, -.03, hunch * .3)), t(head + V(0, .02 - hunch * .5, hunch * 1.2 + .04)), .06, .055, sides=6)  # the neck, thrust forward
+        shape.tube(t(neck + V(0, -.03, lean * .3)), t(head + V(0, .02 - hunch * .5, lean * 1.2 + .04 - face_back)), .06, .055, sides=6)  # the neck, thrust forward
     with part(enemy, 'Spine', paint) as shape:
-        shape.tube(t(hips + V(0, .02, .02)), t(chest + V(0, -.02, hunch * .6)), .15, .16, sides=8, squash=1.2)
+        shape.tube(t(hips + V(0, .02, .02)), t(chest + V(0, -.02, lean * .6)), .15, .16, sides=8, squash=1.2)
     with part(enemy, 'Hips', paint) as shape:
         shape.lathe(t(hips + V(0, -.26, -.01)), t(hips + V(0, .05, 0)), ((0, .23), (.6, .2), (1, .18)), sides=10, squash=.78)  # the jacket's skirt
         for k, (x, low, z) in enumerate(((-.17, .66, .11), (-.06, .74, .17), (.08, .68, .16), (.19, .71, .07),
@@ -192,7 +195,7 @@ def citizen_body(enemy, paint, hunch=.07, hump=True):
         for sign in (-1, 1):                                                                       # the two long tails behind, ragged at the ends
             shape.plate([t(V(sign * .02, float(hips[1]) - .02, -.2)), t(V(sign * .19, float(hips[1]) - .02, -.17)),
                          t(V(sign * .2, .46, -.26)), t(V(sign * .13, .52, -.27)), t(V(sign * .07, .4, -.28))], .03)
-    return head + V(0, .08 - hunch * .55, hunch * 1.3 + .04)
+    return head + V(0, .08 - hunch * .55, lean * 1.3 + .04 - face_back)
 
 
 def scalp(enemy, paint, centre):
@@ -282,7 +285,7 @@ def thug(group):
     """Normal, one hit: the masked thug. The outline is the deep hunch with the head thrust low and forward under a
     hump of shoulders, the ragged jacket and tails, the pipe raised in the off hand and the rabbit ears."""
     enemy = group.enemy('Normal', 'robot_1sh', scale=.97)
-    centre = citizen_body(enemy, 'Plum', hunch=.2)
+    centre = citizen_body(enemy, 'Plum', hunch=.2, lean=.03, face_back=.12)   # low, the face on the head capsule (HIT FIT)
     thug_rags(enemy, 'Plum')
     lead_pipe(enemy, 'Plum')
     scalp(enemy, 'Plum', centre)
@@ -366,125 +369,139 @@ def gunman(group):
 
 
 # ---------------------------------------------------------------- the diving-suit guardian
+# HIT FIT. The game hits (and punches) an enemy on the stock prefab's capsules, not on its mesh, and a pack cannot
+# move or grow them except all together through `scale`. In the first headset run the guardian came to arm's length
+# and the player's punch went through it: its helmet was a ball 0.97 m across centred 0.24 m in front of the head
+# and its chest twice the width of the capsules, so its face stood 50 to 70 cm (at its 1.3 scale) in front of what
+# could be hit. Every part a player can reach from the front is now within a few centimetres of the robot_4sh
+# capsules (bind space: the head capsule r 0.13 m on the Head bone; the chest two capsules r 0.167 m at x +-0.05,
+# 0.43 m across and 0.33 deep; the hips the same at r 0.165; the upper legs r 0.12, the arms r 0.08 and 0.065).
+# It stays the big diver by its shapes and by the prefab's own 1.3 scale (2.5 m tall): the round helmet and its
+# portholes sunk between round shoulders, the collar flange, the drill, the tanks behind.
 PORTHOLES = [(0, 0, .085)] + [(.17 * cos(radians(a)), .17 * sin(radians(a)), .045) for a in range(0, 360, 45)]
+FIT = .55                      # the porthole cluster drawn at this fraction of its first size, to fit the fitted face
 
 
 def diving_helmet(enemy, paint, lit='Porthole'):
-    """A huge round riveted diving helmet, far bigger than a head and the dominant shape of the whole figure: a great
-    ball standing up out of the collar and thrust forward off the chest, with no neck; a bevelled face plate carrying
-    a cluster of nine portholes (one big in the middle, eight round it), rivets round the face, a cage of bars over
-    the top and round the face, and a valve on one side. -> its centre"""
-    K = 1.38
-    centre = enemy.joints['Head'] + V(0, .06, .24)
-    face = centre + V(0, -.02, .3 * K)
+    """A round riveted diving helmet standing up out of the collar between the shoulders, with no neck: as wide as a
+    big man's shoulders are half, its face on the stock head capsule (HIT FIT); a bevelled face plate carrying a
+    cluster of nine portholes (one big in the middle, eight round it), rivets round the face, a cage of bars over the
+    top and round the face, a hatch on top and a valve on one side. -> its centre"""
+    centre = enemy.joints['Head'] + V(0, .05, .0)
+    R = V(.2, .19, .15)                                                                            # wide, tall, deep
+    face = centre + V(0, -.01, .115)
     with part(enemy, 'Head', paint) as shape:
-        ball(shape, centre, (.36 * K, .35 * K, .35 * K), sides=12, bands=6)
-        shape.lathe(t(face + V(0, 0, -.08)), t(face + V(0, 0, .04)), ((0, .29 * K), (.6, .27 * K), (1, .235 * K)), sides=12)   # the face plate
-        disc(shape, face + V(0, 0, .04), .115 * K, .06, sides=8)                                   # the big porthole's rim
+        ball(shape, centre, t(R), sides=12, bands=6)
+        shape.lathe(t(face + V(0, 0, -.02)), t(face + V(0, 0, .045)), ((0, .13), (.6, .125), (1, .11)), sides=12)   # the face plate
+        disc(shape, face + V(0, 0, .05), .115 * FIT, .02, sides=8)                                  # the big porthole's rim
         for k in range(8):
             a = 2 * pi * (k + .5) / 8
-            shape.box(t(face + V(.255 * K * cos(a), .255 * K * sin(a), .02)), (.05, .05, .05))    # rivets round the face
-        for x in (-.2, .2):                                                                        # the cage: two bars over the dome, front to back
-            arc = [centre + V(x, .39 * K * sin(radians(a)) * (1 - (x / .7) ** 2), .39 * K * cos(radians(a))) for a in (-10, 30, 70, 110, 150)]
+            shape.box(t(face + V(.125 * cos(a), .125 * sin(a), .035)), (.025, .025, .025))         # rivets round the face
+        for x in (-.09, .09):                                                                       # the cage: two bars over the dome, front to back
+            arc = [centre + V(x, .195 * sin(radians(a)), .16 * cos(radians(a))) for a in (-10, 30, 70, 110, 150)]
             for p, q in zip(arc, arc[1:]):
-                shape.tube(t(p), t(q), .035, sides=4)
-        arc = [centre + V(.4 * K * sin(radians(a)), .4 * K * cos(radians(a)) * .95, .12) for a in range(-110, 111, 44)]
-        for p, q in zip(arc, arc[1:]):                                                             # and one across, side to side
-            shape.tube(t(p), t(q), .035, sides=4)
-        shape.lathe(t(centre + V(0, .33 * K, 0)), t(centre + V(0, .43 * K, 0)), ((0, .12), (1, .09)), sides=8)   # the top hatch
-        shape.tube(t(centre + V(.33 * K, -.06, .02)), t(centre + V(.47 * K, -.06, .02)), .08, sides=6)    # the valve
+                shape.tube(t(p), t(q), .018, sides=4)
+        arc = [centre + V(.205 * sin(radians(a)), .19 * cos(radians(a)), .05) for a in range(-110, 111, 44)]
+        for p, q in zip(arc, arc[1:]):                                                              # and one across, side to side
+            shape.tube(t(p), t(q), .018, sides=4)
+        shape.lathe(t(centre + V(0, .17, 0)), t(centre + V(0, .23, 0)), ((0, .07), (1, .055)), sides=8)   # the top hatch
+        shape.tube(t(centre + V(.17, -.03, .0)), t(centre + V(.25, -.03, .0)), .045, sides=6)       # the valve
     with part(enemy, 'Head', lit) as shape:
         for x, y, r in PORTHOLES:
             big = x == y == 0
-            disc(shape, face + V(x * K, y * K, .08 if big else .055), r * K, .012 if big else .07, sides=8 if big else 6)   # the glass
+            disc(shape, face + V(x * FIT, y * FIT, .06 if big else .05), r * FIT, .012 if big else .03, sides=8 if big else 6)   # the glass
     return centre
 
 
 def guardian_body(enemy, paint, lit='Porthole'):
-    """The diving suit, enormously broad and hunched: a riveted barrel of a body pushed forward, a collar flange the
-    helmet sinks into, massive round shoulders, two squat air tanks on the back, thick short legs in heavy weighted
-    boots, a heavy glove on the left, and on the right forearm a motor housing and an oversized conical drill with
-    spiral flutes, as wide at its base as the chest. -> the chest's middle"""
+    """The diving suit: a riveted barrel of a body, a collar flange the helmet sinks into, round shoulders, two squat
+    air tanks on the back, thick short legs in heavy weighted boots, a heavy glove on the left, and on the right
+    forearm a motor housing and a conical drill with spiral flutes. Fitted to the stock capsules (HIT FIT): the
+    width is in the shoulders, the boots and the drill, not in the chest. -> the chest's middle"""
     J = enemy.joints
     hips, chest, neck = J['Hips'], J['Spine2'], J['Neck']
     for side, sign in (('Left', -1), ('Right', 1)):
         hip, knee, ankle, toe = (J[side + name] for name in ('UpLeg', 'Leg', 'Foot', 'ToeBase'))
         with part(enemy, side + 'UpLeg', paint) as shape:
-            shape.tube(t(hip + V(sign * .05, .06, 0)), t(knee + V(sign * .02, 0, 0)), .18, .16, sides=8)
+            shape.tube(t(hip + V(sign * .01, .04, 0)), t(knee), .14, .12, sides=8)
         with part(enemy, side + 'Leg', paint) as shape:
-            shape.tube(t(knee), t(ankle + V(0, .1, 0)), .17, .16, sides=8)
-            shape.lathe(t(knee + V(0, -.07, 0)), t(knee + V(0, .07, 0)), ((0, .18), (.5, .2), (1, .18)), sides=8)   # the knee ring
-        with part(enemy, side + 'Foot', paint) as shape:                                         # the weighted boot
+            shape.tube(t(knee), t(ankle + V(0, .1, 0)), .12, .12, sides=8)
+            shape.lathe(t(knee + V(0, -.06, 0)), t(knee + V(0, .06, 0)), ((0, .13), (.5, .15), (1, .13)), sides=8)   # the knee ring
+        with part(enemy, side + 'Foot', paint) as shape:                                          # the weighted boot
             z = float(ankle[2] + toe[2]) / 2 + .05
-            shape.box((float(ankle[0]) + sign * .02, .14, z), (.3, .26, .5), taper=(.9, .8))
-            shape.box((float(ankle[0]) + sign * .02, .035, z), (.34, .07, .58))                    # the lead sole
+            shape.box((float(ankle[0]) + sign * .02, .13, z), (.26, .24, .46), taper=(.9, .8))
+            shape.box((float(ankle[0]) + sign * .02, .035, z), (.3, .07, .52))                     # the lead sole
         shoulder, elbow, wrist = (J[side + name] for name in ('Arm', 'ForeArm', 'Hand'))
         with part(enemy, side + 'Arm', paint) as shape:
-            shape.tube(t(shoulder), t(elbow), .16, .15, sides=8)
-        with part(enemy, side + 'Shoulder', paint) as shape:                                      # the massive round shoulder
-            ball(shape, shoulder + V(sign * .12, -.06, -.04), (.26, .23, .26), sides=10, bands=5)
-            shape.lathe(t(shoulder + V(sign * .2, -.2, .02)), t(shoulder + V(sign * .26, -.12, .02)), ((0, .22), (1, .25)), sides=10)   # its rim
+            shape.tube(t(shoulder), t(elbow), .1, .09, sides=8)
+        with part(enemy, side + 'Shoulder', paint) as shape:                                       # the round shoulder
+            ball(shape, shoulder + V(sign * .05, -.02, -.01), (.16, .15, .15), sides=10, bands=5)
+            shape.lathe(t(shoulder + V(sign * .12, -.12, -.01)), t(shoulder + V(sign * .16, -.06, -.01)), ((0, .13), (1, .15)), sides=10)   # its rim
     # the left arm: a thick forearm and a heavy glove
     elbow, wrist = J['LeftForeArm'], J['LeftHand']
     with part(enemy, 'LeftForeArm', paint) as shape:
-        shape.tube(t(elbow), t(wrist), .15, .17, sides=8)
+        shape.tube(t(elbow), t(wrist), .085, .1, sides=8)
     with part(enemy, 'LeftForeArm', packkit.GLOW) as shape:
-        shape.lathe(t(wrist - along(elbow, wrist) * .09), t(wrist - along(elbow, wrist) * .03), ((0, .177), (1, .177)), sides=8)   # the wrist light
+        shape.lathe(t(wrist - along(elbow, wrist) * .08), t(wrist - along(elbow, wrist) * .03), ((0, .107), (1, .107)), sides=8)   # the wrist light
     with part(enemy, 'LeftHand', paint) as shape:
-        shape.box(t(wrist + along(elbow, wrist) * .08), (.16, .16, .18))
+        shape.box(t(wrist + along(elbow, wrist) * .07), (.12, .12, .14))
     # the right arm: a motor housing and the drill
     elbow, wrist = J['RightForeArm'], J['RightHand']
     d = along(elbow, wrist)
     u = np.cross(d, V(0, 0, 1)); u /= np.linalg.norm(u)
     w = np.cross(d, u)
-    base, length = .32, 1.05
+    base, length = .18, .7
     with part(enemy, 'RightForeArm', paint) as shape:
-        shape.tube(t(elbow), t(wrist - d * .04), .18, .25, sides=10)                               # the motor housing
-        shape.lathe(t(wrist - d * .1), t(wrist), ((0, .27), (1, .3)), sides=10)                    # its flange
-    with part(enemy, 'RightHand', paint) as shape:                                                # the drill: a great cone with spiral ridges
+        shape.tube(t(elbow), t(wrist - d * .04), .1, .13, sides=10)                                # the motor housing
+        shape.lathe(t(wrist - d * .08), t(wrist), ((0, .15), (1, .17)), sides=10)                  # its flange
+    with part(enemy, 'RightHand', paint) as shape:                                                 # the drill: a cone with spiral ridges
         prof = [(0, base * .7), (.03, base)]
         for k in range(6):
             f = .05 + .9 * (k + .5) / 6
-            prof += [(f - .05, base * (1 - f) + .01), (f, base * (1 - f) + .05 * (1 - f) + .01)]
-        prof.append((1, .008))
+            prof += [(f - .05, base * (1 - f) + .01), (f, base * (1 - f) + .035 * (1 - f) + .01)]
+        prof.append((1, .006))
         shape.lathe(t(wrist), t(wrist + d * length), prof, sides=10)
-        for k in range(4):                                                                       # the spiral flutes
+        for k in range(4):                                                                        # the spiral flutes
             a0 = 2 * pi * k / 4
             points = []
             for s in range(4):
                 f = .06 + .27 * s
                 a = a0 + 1.3 * s
-                points.append(wrist + d * (length * f) + (u * cos(a) + w * sin(a)) * (base * (1 - f) + .025))
+                points.append(wrist + d * (length * f) + (u * cos(a) + w * sin(a)) * (base * (1 - f) + .015))
             for s in range(3):
-                shape.tube(t(points[s]), t(points[s + 1]), .03 * (1 - .27 * s) + .008, .03 * (1 - .27 * (s + 1)) + .008, sides=4)
+                shape.tube(t(points[s]), t(points[s + 1]), .02 * (1 - .27 * s) + .006, .02 * (1 - .27 * (s + 1)) + .006, sides=4)
     middle = (chest + neck) / 2
-    with part(enemy, 'Spine2', paint) as shape:                                                   # the chest, broad and pushed forward
-        shape.hull([octagon(chest + V(0, -.12, .02), .74, .5), octagon(chest + V(0, .06, .06), .86, .56),
-                    octagon(neck + V(0, -.02, .08), .8, .52), octagon(neck + V(0, .07, .08), .6, .44)])
-        shape.lathe(t(neck + V(0, -.03, .1)), t(neck + V(0, .06, .12)), ((0, .46), (1, .43)), sides=12, squash=.78)        # the collar flange
+    with part(enemy, 'Spine2', paint) as shape:                                                    # the chest: a riveted barrel on the capsules
+        shape.hull([octagon(chest + V(0, -.12, .01), .5, .38), octagon(chest + V(0, .03, .01), .54, .4),
+                    octagon(neck + V(0, -.09, .01), .5, .38), octagon(neck + V(0, -.05, .0), .38, .3)])
+        shape.lathe(t(neck + V(0, -.13, .0)), t(neck + V(0, -.06, .0)), ((0, .26), (1, .24)), sides=12, squash=.8)         # the collar flange, under the helmet
         for k in range(6):
             a = pi * (k + .5) / 6
-            shape.box(t(neck + V(.44 * cos(a), .07, .12 + .32 * sin(a))), (.04, .035, .04))       # its rivets, round the front
-        shape.box(t(middle + V(0, -.02, -.32)), (.62, .6, .22), taper=(.95, .9))                  # the backpack
+            shape.box(t(neck + V(.24 * cos(a), -.07, .19 * sin(a))), (.03, .03, .03))            # its rivets, round the front
+        for y in (-.1, .02):                                                                       # rivet rows across the chest
+            for x in (-.15, -.05, .05, .15):
+                shape.box(t(chest + V(x, y, .19)), (.025, .025, .02))
+        shape.box(t(middle + V(0, -.02, -.25)), (.46, .5, .16), taper=(.95, .9))                  # the backpack
         for sign in (-1, 1):
-            shape.tube(t(middle + V(sign * .19, -.34, -.48)), t(middle + V(sign * .19, .2, -.48)), .15, sides=8)   # the squat air tanks
-            shape.dome(t(middle + V(sign * .19, .2, -.48)), (.15, .08, .15), sides=8, bands=2, sweep=90)
-            shape.tube(t(middle + V(sign * .19, .27, -.5)), t(middle + V(sign * .2, .26, -.18)), .035, sides=5)   # pipes over to the helmet
+            shape.tube(t(middle + V(sign * .14, -.3, -.36)), t(middle + V(sign * .14, .18, -.36)), .11, sides=8)   # the squat air tanks
+            shape.dome(t(middle + V(sign * .14, .18, -.36)), (.11, .06, .11), sides=8, bands=2, sweep=90)
+            shape.tube(t(middle + V(sign * .14, .24, -.38)), t(middle + V(sign * .12, .2, -.12)), .025, sides=5)   # pipes over to the helmet
     with part(enemy, 'Spine2', packkit.GLOW) as shape:
-        shape.box(t(middle + V(0, .1, -.435)), (.14, .09, .02))                                    # the lamp on the pack
-    with part(enemy, 'Spine', paint) as shape:                                                    # the belly barrel
-        shape.hull([octagon(hips + V(0, -.02, 0), .66, .46), octagon((hips + chest) / 2 + V(0, 0, .02), .74, .5),
-                    octagon(chest + V(0, -.1, .02), .74, .5)])
+        shape.box(t(middle + V(0, .1, -.335)), (.12, .08, .02))                                    # the lamp on the pack
+    with part(enemy, 'Spine', paint) as shape:                                                     # the belly barrel
+        shape.hull([octagon(hips + V(0, -.02, .01), .48, .36), octagon((hips + chest) / 2 + V(0, 0, .01), .52, .38),
+                    octagon(chest + V(0, -.1, .01), .5, .38)])
     with part(enemy, 'Hips', paint) as shape:
-        shape.lathe(t(hips + V(0, -.18, 0)), t(hips + V(0, .0, 0)), ((0, .33), (1, .36)), sides=12, squash=.72)   # the weight belt
-        for x in (-.22, -.08, .08, .22):
-            shape.box(t(hips + V(x, -.09, .26)), (.11, .14, .06))                                   # its lead weights
+        shape.lathe(t(hips + V(0, -.16, 0)), t(hips + V(0, .0, 0)), ((0, .25), (1, .27)), sides=12, squash=.72)   # the weight belt
+        for x in (-.16, -.055, .055, .16):
+            shape.box(t(hips + V(x, -.08, .18)), (.08, .12, .04))                                    # its lead weights
     return middle
 
 
 def guardian(group):
-    """Heavy, four hits: the diving-suit guardian, the prefab at 1.3. By far the broadest outline: the huge helmet
-    sunk between massive shoulders with its cage and portholes, the squat tanks, the boots and the great drill."""
+    """Heavy, four hits: the diving-suit guardian, the prefab at 1.3 (about 2.5 m tall). Told by its shapes, not its
+    bulk (HIT FIT): the round helmet with its lit porthole cluster sunk between round shoulders, the squat tanks, the
+    boots and the drill."""
     enemy = group.enemy('Heavy', 'robot_4sh', scale=1.3)
     guardian_body(enemy, 'Brass')
     diving_helmet(enemy, 'Brass')
@@ -523,7 +540,7 @@ def shield_guard(group):
     """Shield: a bird-masked citizen in navy, upright and slim (unlike the hunched thug), behind a round bulkhead
     hatch with a lit porthole."""
     enemy = group.enemy('Shield', 'robot_shield', scale=1.0)
-    centre = citizen_body(enemy, 'Navy', hunch=0, hump=False)                                   # upright and slim
+    centre = citizen_body(enemy, 'Navy', hunch=0, hump=False, face_back=.06)                                   # upright and slim
     scalp(enemy, 'Navy', centre)
     bird_mask(enemy, 'Mask', centre)
     enemy.shield(*hatch())
@@ -576,7 +593,7 @@ def turret_carriage(enemy, paint, lamp='Alarm'):
 def rider(group):
     """Mounted: a cat-masked citizen riding a hacked security turret on a wheeled carriage."""
     enemy = group.enemy('Mounted', 'robot_mounted', scale=1.05)
-    centre = citizen_body(enemy, 'Plum', hunch=.05)
+    centre = citizen_body(enemy, 'Plum', hunch=.05, face_back=.145)
     scalp(enemy, 'Plum', centre)
     cat_mask(enemy, 'Mask', centre)
     turret_carriage(enemy, 'Steel')
@@ -626,7 +643,7 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.0.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.1.0', author='Gunkata', license='MIT',
                              description='The masked citizens of a sunken art-deco city and the machines that guard it: a '
                                          'hunched thug in a rabbit mask and ragged evening wear (one hit), a gunman in a fedora '
                                          'and trench coat with a drum-fed gun (two), a diving-suit guardian with a porthole '

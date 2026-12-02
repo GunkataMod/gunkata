@@ -16,6 +16,9 @@ from .matrix_palette import ROAD
 LOBBY_HALF = 9.6                     # the lobby's walls
 BALCONY_EDGE, BALCONY_Y = 5.6, 4.0   # the mezzanine: its edge over the floor, its floor (an enemy 4 m up stands on it)
 ARCADE_X = 7.8                       # the square marble columns that hold the mezzanine
+GALLERY_EDGE = 2.6                   # the gallery's edge over the column hall and the lifts: raised enemies at x +/-3
+HALL_COLUMN_X = 4.2                  # the column hall's free-standing columns, beside the floor enemies at x +/-3
+LIFT_WALL_X = 4.6                    # the elevator lobby's ground-floor wall of lifts
 CEILING = 9.0
 PARAPET = 8.6                        # the roof's parapet walls
 DECK_HALF, DECK_FRONT, DECK_BACK = 1.15, 15.0, -3.0    # the flatbed trailer under the player, relative to the eye
@@ -63,10 +66,12 @@ def lobby_floor(node, p):
     node.shape(p.marble).box((0, .003, 0), (2.9, .004, 16.0))
 
 
-def lobby_bay(node, p, windows=True, damage=0):
+def lobby_bay(node, p, windows=True, damage=0, edge=BALCONY_EDGE):
     """Eight metres of one side of the lobby, its face on +x (placed left as it is, right turned round): the wall of
     marble panels, the mezzanine floor at 4 m on a square marble column, its brass edge, the coffered ceiling with
-    a light panel, a tall window of green-lit glass above the mezzanine."""
+    a light panel, a tall window of green-lit glass above the mezzanine. `edge`: how far from the lane's middle
+    the mezzanine's edge is (BALCONY_EDGE in the entrance hall; GALLERY_EDGE where the gallery comes out over the
+    column hall and the lifts, its edge carried on a marble beam)."""
     wall = node.shape(p.marble)
     vein = node.shape(p.vein)
     brass = node.shape(p.gold)
@@ -79,11 +84,18 @@ def lobby_bay(node, p, windows=True, damage=0):
         vein.box((x + .01, .5, z + .9), (.02, .05, 1.9))
     vein.box((x + .05, .15, 0), (.1, .3, 8.0))                              # skirting
     # The mezzanine: a slab from the wall out to its edge, a brass lip, the soffit lit underneath.
-    deep = LOBBY_HALF - BALCONY_EDGE
-    wall.box((-(LOBBY_HALF + BALCONY_EDGE) / 2, BALCONY_Y - .15, 0), (deep, .3, 8.0))
-    brass.box((-BALCONY_EDGE - .02, BALCONY_Y - .2, 0), (.06, .2, 8.0))
-    node.shape(p.pale).box((-(LOBBY_HALF + BALCONY_EDGE) / 2, BALCONY_Y - .31, 0), (deep - 1.0, .02, .4))
-    brass.box((-BALCONY_EDGE + .05, BALCONY_Y + .05, 0), (.05, .1, 8.0))   # a low brass kerb, nothing that hides a figure
+    deep = LOBBY_HALF - edge
+    wall.box((-(LOBBY_HALF + edge) / 2, BALCONY_Y - .15, 0), (deep, .3, 8.0))
+    brass.box((-edge - .02, BALCONY_Y - .2, 0), (.06, .2, 8.0))
+    node.shape(p.pale).box((-(LOBBY_HALF + edge) / 2, BALCONY_Y - .31, 0), (deep - 1.0, .02, .4))
+    brass.box((-edge + .05, BALCONY_Y + .05, 0), (.05, .1, 8.0))           # a low brass kerb, nothing that hides a figure
+    if edge < BALCONY_EDGE:
+        # The gallery's edge beam (under the slab, so it hides nothing the slab does not), a lit strip under its lip,
+        # and the soffit's light panels in a row along it.
+        wall.box((-edge - .25, BALCONY_Y - .55, 0), (.5, .5, 8.0))
+        node.shape(p.pale).box((-edge - .03, BALCONY_Y - .36, 0), (.02, .04, 8.0))
+        for z in (-2.0, 2.0):
+            node.shape(p.pale).box((-edge - 1.6, BALCONY_Y - .31, z), (1.2, .02, 2.4))
     # The column under it; shot at, the further down the hall the more: bullet holes and gouges on its faces toward
     # the lane, chunks gone from its corners, the broken marble at its foot.
     square_column(wall, vein, -ARCADE_X, 0, 0, BALCONY_Y - .3, .55)
@@ -117,6 +129,146 @@ def lobby_bay(node, p, windows=True, damage=0):
 def lobby_column(node, p):
     """One of the lobby's square columns standing alone: plinth, shaft, capital, floor to ceiling."""
     square_column(node.shape(p.marble), node.shape(p.vein), 0, 0, 0, CEILING, .55)
+
+
+def hall_column(node, p, ground=True, damage=0):
+    """One of the column hall's square marble columns (the film's lobby shootout is fought among them), on the
+    gallery's line at HALL_COLUMN_X: through the gallery from the floor to the coffered ceiling, a plinth at the
+    floor and a band where the gallery's slab passes; `ground` False leaves out the part below the gallery (in the
+    elevator lobby the wall of lifts stands there). With `damage`, the faces toward the lane are shot up."""
+    marble, vein = node.shape(p.marble), node.shape(p.vein)
+    if ground:
+        square_column(marble, vein, 0, 0, 0, BALCONY_Y - .3, .55)
+    square_column(marble, vein, 0, 0, BALCONY_Y, CEILING, .55, cap=False)
+    node.shape(p.gold).box((0, BALCONY_Y + .3, 0), (1.16, .06, 1.16))
+    if damage and ground:
+        dark = node.shape(p.black)
+        for k in range(4 * damage):
+            y = .6 + (k * .37) % 2.6
+            u = -.4 + (k * .29) % .8
+            dark.box((.556, y, u), (.006, .07 + .03 * (k % 3), .07))
+            dark.box((u, y + .15, -.556), (.07, .06 + .03 * (k % 2), .006))
+        for k in range(damage):
+            dark.box((.5, 1.1 + .9 * k, .3 - .6 * (k % 2)), (.12, .3, .26))
+            node.shape(p.vein).box((0, 0, 0), (.2, .1, .16), rot=euler(y=40 * k, x=15), at=(.8 + .25 * k, .05, -.3 + .4 * k))
+
+
+def gallery_end(node, p, near=BALCONY_EDGE, far=None):
+    """Where the gallery comes out over the column hall: the slab's end face across the step from the entrance
+    hall's mezzanine edge (`near`) to the gallery's (`far`), facing the approaching player (-z), with its brass lip."""
+    far = GALLERY_EDGE if far is None else far
+    marble = node.shape(p.marble)
+    marble.box((-(near + far) / 2, BALCONY_Y - .4, 0), (near - far, .8, .3))
+    node.shape(p.gold).box((-(near + far) / 2, BALCONY_Y - .2, -.16), (near - far, .2, .02))
+    node.shape(p.pale).box((-(near + far) / 2, BALCONY_Y - .62, -.16), (near - far - .2, .04, .02))
+
+
+def lift_wall(node, p, length=4.0, dial=True):
+    """A length of the elevator lobby's ground-floor wall, face on +x at x = 0 (placed left as it is, right turned
+    round), up to the gallery's soffit: dark marble panels, a pair of closed brass lift doors in a brass frame in
+    the middle, a floor-indicator dial over them, the skirting."""
+    marble, vein, brass = node.shape(p.marble), node.shape(p.vein), node.shape(p.gold)
+    high = BALCONY_Y - .3
+    marble.box((-.15, high / 2, 0), (.3, high, length))
+    vein.box((.01, .12, 0), (.02, .24, length))
+    for z in (-length / 2 + .35, length / 2 - .35):
+        vein.box((.01, 1.8, z), (.02, 2.6, .04))
+    brass.box((.03, 1.3, 0), (.04, 2.6, 1.6))                               # the doors
+    node.shape(p.black).box((.055, 1.3, 0), (.01, 2.6, .02))                # their meeting line
+    for side in (-1, 1):
+        brass.box((.05, 1.35, side * .86), (.1, 2.7, .12))                  # the frame
+    brass.box((.05, 2.75, 0), (.1, .12, 1.84))
+    if dial:
+        brass.lathe((.02, 3.25, 0), (.08, 3.25, 0), ((0, .26), (1, .26)), sides=10)
+        node.shape(p.black).lathe((.081, 3.25, 0), (.09, 3.25, 0), ((0, .22), (1, .22)), sides=10)
+        node.shape(p.amber).box((.095, 3.3, .08), (.01, .16, .03), rot=euler(x=35))
+    node.shape(p.pale).box((.02, 3.6, 0), (.02, .04, length))               # a lit cove at the soffit
+
+
+def lift_bay(node, p):
+    """A lift's lobby opening in the elevator lobby's wall, face on +x at x = 0 (placed left as it is, right turned
+    round): the wall either side of a 2.6 m opening, a brass portal round it, and the lift's car behind (to x -4.4,
+    lit from its ceiling), whose own doors (matrix_stage.lift_doors) stand at x -2.9. Somebody inside it is hidden
+    from the lane until he runs out."""
+    marble, vein, brass = node.shape(p.marble), node.shape(p.vein), node.shape(p.gold)
+    high = BALCONY_Y - .3
+    for side in (-1, 1):
+        marble.box((-.15, high / 2, side * 1.65), (.3, high, .7))            # the wall stubs either side of the opening
+        brass.box((.04, 1.45, side * 1.3), (.1, 2.9, .12))
+        marble.box((-1.6, high / 2, side * 1.4), (3.2, high, .2))            # the vestibule's side walls
+        marble.box((-3.7, 1.4, side * 1.1), (1.5, 2.8, .1))                  # the car's sides
+    marble.box((-.15, 2.95 + (high - 2.95) / 2, 0), (.3, high - 2.95, 2.6))  # over the opening
+    brass.box((.04, 2.95, 0), (.1, .12, 2.72))
+    node.shape(p.black).box((-1.6, .01, 0), (3.2, .02, 2.6))                  # the vestibule's dark floor
+    marble.box((-1.6, high, 0), (3.2, .1, 3.0))                               # its ceiling
+    node.shape(p.pale).box((-1.6, high - .06, 0), (1.6, .02, 1.2))
+    marble.box((-4.45, 1.4, 0), (.1, 2.8, 2.3))                                # the car's back
+    node.shape(p.gold).box((-3.7, 2.85, 0), (1.5, .1, 2.3))                    # the car's ceiling, lit
+    node.shape(p.pale).box((-3.7, 2.79, 0), (1.0, .02, 1.6))
+    node.shape(p.gold).box((-4.38, 1.0, 0), (.04, .06, 2.0))                   # the car's handrail
+    brass.box((-2.9, 2.95, 0), (.12, .2, 1.9))                                 # the car doors' head
+    brass.lathe((.02, 3.3, 0), (.08, 3.3, 0), ((0, .26), (1, .26)), sides=10)
+    node.shape(p.amber).box((.095, 3.35, .08), (.01, .16, .03), rot=euler(x=-35))
+
+
+def bridge(node, p, span=2 * 2.6, deep=2.0):
+    """A marble footbridge across the hall between the galleries, its top at BALCONY_Y: a slab with a brass edge
+    strip and a lit soffit, no parapet in front of the feet (a figure on it is seen whole from below), thin brass
+    posts and a glass rail at its far side."""
+    marble = node.shape(p.marble)
+    marble.box((0, BALCONY_Y - .2, 0), (span + .4, .4, deep))
+    node.shape(p.gold).box((0, BALCONY_Y - .3, -deep / 2 - .01), (span + .4, .14, .02))
+    node.shape(p.pale).box((0, BALCONY_Y - .42, 0), (span - .4, .02, deep - .8))
+    for x in (-span / 2 + .2, -span / 4, 0, span / 4, span / 2 - .2):
+        node.shape(p.gold).box((x, BALCONY_Y + .5, deep / 2 - .08), (.05, 1.0, .05))
+    node.shape(p.gold).box((0, BALCONY_Y + 1.0, deep / 2 - .08), (span, .05, .06))
+    node.shape(p.glass).box((0, BALCONY_Y + .5, deep / 2 - .08), (span, .9, .02))
+
+
+def planter_box(node, p, wide=1.25, long=1.25):
+    """A marble planter with a clipped shrub: the lobby's furniture, 1.25 m to the top of the leaves, `wide` across
+    the lane and `long` along it (somebody can crouch behind it)."""
+    marble, vein = node.shape(p.marble), node.shape(p.vein)
+    marble.box((0, .45, 0), (wide, .9, long))
+    vein.box((0, .91, 0), (wide + .06, .04, long + .06))
+    vein.box((0, .1, 0), (wide + .04, .2, long + .04))
+    g = node.shape(p.green)
+    g.box((0, 1.08, 0), (wide - .2, .36, long - .2), taper=(.85, .85))
+    g.dome((0, 1.22, 0), (wide * .38, .2, long * .38), sides=6, bands=1, sweep=90)
+
+
+def stanchions(node, p, length=6.0, posts=4):
+    """A line of chrome stanchions with a red velvet rope along x (the queue at the checkpoint): waist high, thin,
+    hides nobody."""
+    for k in range(posts):
+        x = -length / 2 + length * k / (posts - 1)
+        node.shape(p.steel).tube((x, 0, 0), (x, .95, 0), .03, sides=4)
+        node.shape(p.steel).lathe((x, 0, 0), (x, .04, 0), ((0, .16), (1, .16)), sides=6)
+        node.shape(p.steel).lathe((x, .95, 0), (x, 1.0, 0), ((0, .045), (1, .045)), sides=6)
+    for k in range(posts - 1):
+        a = -length / 2 + length * k / (posts - 1)
+        b = a + length / (posts - 1)
+        node.shape(p.red).tube((a, .9, 0), ((a + b) / 2, .78, 0), .025, sides=4)
+        node.shape(p.red).tube(((a + b) / 2, .78, 0), (b, .9, 0), .025, sides=4)
+
+
+def reception_desk(node, p, length=5.0):
+    """The security desk, its long side along the lane (face on +x at x = 0, centred on z = 0; placed on the right
+    turned round, so its face looks at the lane): a dark marble counter 1.15 m high with a brass top and a pale
+    band, two monitors on it lit toward the guards behind it, a cabinet of screens and a chair behind. The guard on
+    duty crouches behind it and steps out round its near end (matrix_stage.desk_guard)."""
+    marble, brass = node.shape(p.marble), node.shape(p.gold)
+    marble.box((-.4, .575, 0), (.8, 1.15, length))
+    brass.box((-.4, 1.17, 0), (.94, .05, length + .1))
+    node.shape(p.vein).box((.01, .575, 0), (.02, .9, length - .3))
+    node.shape(p.vein).box((.012, .95, 0), (.02, .06, length - .3))
+    for dz in (-.9, 1.1):
+        node.shape(p.steel).box((0, 0, 0), (.08, .44, .56), rot=euler(y=-12), at=(-.75, 1.45, dz))
+        node.shape(p.glow).box((0, 0, 0), (.01, .36, .48), rot=euler(y=-12), at=(-.705, 1.45, dz))
+    marble.box((-2.3, .7, 0), (.6, 1.4, length - 1.0))                     # the cabinet of screens behind
+    for dz in (-1.2, 0.0, 1.2):
+        node.shape(p.cyan).box((-1.99, 1.05, dz), (.01, .5, .8))
+    node.shape(p.black).box((-1.3, .5, -.2), (.5, 1.0, .5))
 
 
 def entrance(node, p):

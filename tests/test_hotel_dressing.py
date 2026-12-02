@@ -103,15 +103,19 @@ class HotelDressingTests(unittest.TestCase):
         self.assertAlmostEqual(stops * 3 + 12 + offset[2], z + BIKE_STOP[1], places=3)
         _, stage, _ = song_scene('genesis', HOTEL)
         cue, = [at for at, name in stage.events if name == 'GunkataHotelBike']
+        stopped, = [at for at, name in stage.events if name == 'GunkataHotelBikeStops']
         bike, = [m for m in stage.art['propsDictionary'] if m['key'] == 'HotelBikeJump']
         scripts = {c['Name']: c['Script'].rstrip(';').split(';') for c in _components(bike['object'])
                    if c.get('type') == 'ScriptedTween'}
-        # The bike is at its stop, and the prop rider gone, on the second the enemy appears.
+        # The bike is at its stop, and the prop rider gone, on the second the enemy appears: the flight ends there,
+        # and the stop is an event of its own, on which the rider goes in one constant step.
         fly = scripts['GunkataHotelBikeHotelBikeJumpFly']
-        self.assertAlmostEqual(cue + sum(float(v) for v in fly[3::4][:5]), stops, places=3)
-        self.assertEqual([round(float(v), 3) for v in fly[18].split(',')], [side * BIKE_STOP[0], 0, BIKE_STOP[1]])
-        gone = scripts['GunkataHotelBikeHotelBikeJumpRider']
-        self.assertAlmostEqual(cue + float(gone[0][1:]) + float(gone[4]), stops, places=3)
+        self.assertAlmostEqual(cue + sum(float(v) for v in fly[3::4]), stops, places=3)
+        self.assertEqual([round(float(v), 3) for v in fly[-2].split(',')], [side * BIKE_STOP[0], 0, BIKE_STOP[1]])
+        self.assertAlmostEqual(stopped, stops, places=4)
+        gone = scripts['GunkataHotelBikeStopsHotelBikeJumpRider']
+        self.assertEqual(gone[1], gone[2])
+        self.assertLessEqual(float(gone[3]), .02)
         self.assertGreater(BIKE_HIT + BIKE_SWAP, .9)                            # a second on stage with its rider
 
     def test_stock_builds_use_only_stock_materials_and_mod_kit_builds_have_two_sides(self):

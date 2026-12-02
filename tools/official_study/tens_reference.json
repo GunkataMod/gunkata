@@ -1,0 +1,256 @@
+{
+ "charts": 43,
+ "tens": [
+  "Shred",
+  "Majesty",
+  "Work",
+  "Religion",
+  "Revelations"
+ ],
+ "rated": [
+  "Shred",
+  "Majesty",
+  "Work",
+  "Religion",
+  "Revelations",
+  "BlackMagic_Edit",
+  "Replicants",
+  "NobodyWantsYou",
+  "RUAfraid",
+  "TheGrave",
+  "Lilith",
+  "NotDeadYet"
+ ],
+ "numbers": {
+  "body moves/min": {
+   "charts": 43,
+   "p10": 4.46,
+   "median": 15.39,
+   "p90": 32.55,
+   "tens_min": 13.15,
+   "tens_median": 26.21,
+   "tens_max": 32.7,
+   "rated_median": 24.3
+  },
+  "dodges/min": {
+   "charts": 43,
+   "p10": 3.2,
+   "median": 12.4,
+   "p90": 29.48,
+   "tens_min": 13.15,
+   "tens_median": 20.0,
+   "tens_max": 24.52,
+   "rated_median": 20.8
+  },
+  "shots/min": {
+   "charts": 43,
+   "p10": 55.41,
+   "median": 68.06,
+   "p90": 79.8,
+   "tens_min": 27.17,
+   "tens_median": 56.27,
+   "tens_max": 71.69,
+   "rated_median": 56.9
+  },
+  "dodges carrying an enemy %": {
+   "charts": 42,
+   "p10": 0.24,
+   "median": 20.28,
+   "p90": 53.32,
+   "tens_min": 17.54,
+   "tens_median": 27.87,
+   "tens_max": 44.62,
+   "rated_median": 31.6
+  },
+  "compound dodges %": {
+   "charts": 42,
+   "p10": 0.0,
+   "median": 0.78,
+   "p90": 22.16,
+   "tens_min": 1.56,
+   "tens_median": 9.86,
+   "tens_max": 27.72,
+   "rated_median": 5.6
+  },
+  "dodges in chains %": {
+   "charts": 42,
+   "p10": 0.0,
+   "median": 46.68,
+   "p90": 94.19,
+   "tens_min": 32.39,
+   "tens_median": 45.31,
+   "tens_max": 100.0,
+   "rated_median": 33.7
+  },
+  "lean-shots on the body side %": {
+   "charts": 37,
+   "p10": 6.32,
+   "median": 40.54,
+   "p90": 67.29,
+   "tens_min": 16.67,
+   "tens_median": 35.29,
+   "tens_max": 40.54,
+   "rated_median": 38.5
+  },
+  "lean-shots across the body %": {
+   "charts": 37,
+   "p10": 0.0,
+   "median": 32.35,
+   "p90": 58.29,
+   "tens_min": 22.22,
+   "tens_median": 32.35,
+   "tens_max": 54.0,
+   "rated_median": 33.3
+  },
+  "sides alternate %": {
+   "charts": 43,
+   "p10": 36.67,
+   "median": 54.04,
+   "p90": 64.81,
+   "tens_min": 50.77,
+   "tens_median": 63.59,
+   "tens_max": 65.71,
+   "rated_median": 56.6
+  },
+  "Near enemies %": {
+   "charts": 43,
+   "p10": 1.17,
+   "median": 8.93,
+   "p90": 42.21,
+   "tens_min": 2.11,
+   "tens_median": 25.49,
+   "tens_max": 49.46,
+   "rated_median": 31.1
+  },
+  "Toughs and heavies %": {
+   "charts": 43,
+   "p10": 14.86,
+   "median": 27.14,
+   "p90": 50.18,
+   "tens_min": 14.67,
+   "tens_median": 35.4,
+   "tens_max": 84.11,
+   "rated_median": 26.6
+  },
+  "bars in a repeated cell %": {
+   "charts": 43,
+   "p10": 3.55,
+   "median": 22.4,
+   "p90": 58.82,
+   "tens_min": 0.0,
+   "tens_median": 22.4,
+   "tens_max": 47.62,
+   "rated_median": 16.9
+  },
+  "rhythm repeats with the music %": {
+   "charts": 34,
+   "p10": 13.5,
+   "median": 37.5,
+   "p90": 65.42,
+   "tens_min": 14.29,
+   "tens_median": 47.32,
+   "tens_max": 87.5,
+   "rated_median": 40.2
+  },
+  "two verbs on one moment %": {
+   "charts": 43,
+   "p10": 0.81,
+   "median": 4.09,
+   "p90": 12.87,
+   "tens_min": 4.41,
+   "tens_median": 8.54,
+   "tens_max": 14.01,
+   "rated_median": 8.0
+  },
+  "body moves per loud bar": {
+   "charts": 43,
+   "p10": 0.03,
+   "median": 0.44,
+   "p90": 1.3,
+   "tens_min": 0.54,
+   "tens_median": 1.26,
+   "tens_max": 2.18,
+   "rated_median": 0.8
+  },
+  "body moves per quiet bar": {
+   "charts": 41,
+   "p10": 0.0,
+   "median": 0.31,
+   "p90": 1.88,
+   "tens_min": 0.17,
+   "tens_median": 0.32,
+   "tens_max": 2.57,
+   "rated_median": 0.2
+  },
+  "gaps of 2 s or more %": {
+   "charts": 43,
+   "p10": 4.38,
+   "median": 9.88,
+   "p90": 21.97,
+   "tens_min": 6.19,
+   "tens_median": 9.26,
+   "tens_max": 19.7,
+   "rated_median": 9.2
+  },
+  "bar density spread": {
+   "charts": 43,
+   "p10": 0.5,
+   "median": 0.71,
+   "p90": 0.91,
+   "tens_min": 0.54,
+   "tens_median": 0.64,
+   "tens_max": 0.73,
+   "rated_median": 0.6
+  },
+  "verb changes bar to bar %": {
+   "charts": 43,
+   "p10": 2.44,
+   "median": 19.12,
+   "p90": 37.52,
+   "tens_min": 8.39,
+   "tens_median": 24.36,
+   "tens_max": 52.88,
+   "rated_median": 18.8
+  },
+  "runners %": {
+   "charts": 43,
+   "p10": 15.38,
+   "median": 46.84,
+   "p90": 83.62,
+   "tens_min": 21.5,
+   "tens_median": 54.01,
+   "tens_max": 63.04,
+   "rated_median": 56.0
+  },
+  "centre pillars %": {
+   "charts": 42,
+   "p10": 0.0,
+   "median": 13.34,
+   "p90": 57.69,
+   "tens_min": 0.0,
+   "tens_median": 10.17,
+   "tens_max": 55.84,
+   "rated_median": 9.6
+  },
+  "moves on a drum hit %": {
+   "charts": 42,
+   "p10": 38.79,
+   "median": 58.91,
+   "p90": 99.8,
+   "tens_min": 54.74,
+   "tens_median": 73.85,
+   "tens_max": 98.03,
+   "rated_median": 73.8
+  },
+  "dodges on a drum hit, lift": {
+   "charts": 40,
+   "p10": 0.6,
+   "median": 1.11,
+   "p90": 1.39,
+   "tens_min": 0.88,
+   "tens_median": 1.14,
+   "tens_max": 1.33,
+   "rated_median": 1.1
+  }
+ }
+}

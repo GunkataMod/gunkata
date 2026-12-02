@@ -2,16 +2,17 @@
  "format": 1,
  "id": "maintheme.imperials",
  "name": "Imperials",
- "version": "2.1.0",
+ "version": "2.3.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "An empire's soldiers, sculpted from the films' costumes and told apart by outline: a white armoured trooper with the domed, frowning helmet and shoulder bells (one hit), a shorter scout in black with a brimmed, long-snouted helmet and a pack (two), a tall crimson guard in a floor-length robe and cape with a pointed face plate and a pike (four), a snow trooper with a brimmed helmet, cowl and skirt behind a blast shield, a scout on a speeder bike and a floating probe droid. They fire red bolts.",
+ "description": "An empire's soldiers, sculpted from the films' costumes and told apart by outline: a white armoured trooper with the domed, frowning helmet and shoulder bells (one hit), a taller fighter pilot in black with breather hoses and a lit chest box (two), a tall crimson guard in a floor-length robe and cape with a pointed face plate and a pike (four), a snow trooper with a brimmed helmet, cowl and skirt behind a blast shield, a scout on a speeder bike and a floating probe droid. They fire red bolts.",
  "requires": {
   "game": "1.6.0.2",
-  "kit": "0.8.0",
+  "kit": "0.10.0",
   "features": [
    "enemy-set/1",
-   "prop-materials/1"
+   "prop-materials/1",
+   "prop-materials/2"
   ]
  },
  "provides": {
@@ -26,21 +27,24 @@
    "(DoNotEdit)LiveMat_Paint_Sandstone",
    "(DoNotEdit)LiveMat_Flat_SunPale",
    "(DoNotEdit)LiveMat_Flat_SkyBlue",
-   "(DoNotEdit)LiveMat_Flat_SkyHaze"
+   "(DoNotEdit)LiveMat_Flat_SkyHaze",
+   "(DoNotEdit)LiveMat_Additive_BlastGlow",
+   "(DoNotEdit)LiveMat_Additive_RingFire",
+   "(DoNotEdit)LiveMat_Additive_CoreWhite"
   ]
  },
  "files": {
   "meshes/imperials_1sh_body.mesh": {
    "bytes": 136126,
-   "sha256": "bc86b09a2ab291b497bb3f38d93aa80c0fff6bf24da130bd80bb31a7f0ce1f45"
+   "sha256": "513e67e91a3ec118a4645f02089d1593327a55a7b59bcfb8903a270c33d5c1e3"
   },
   "meshes/imperials_1sh_gun.mesh": {
    "bytes": 10416,
    "sha256": "9af09a55adbdc176385eff6e30f3e94204d529320b245149b766a4b42976f9be"
   },
   "meshes/imperials_2sh_body.mesh": {
-   "bytes": 88006,
-   "sha256": "c6d183c902ba2f6a7df384040e57ff1fff844e9c3be6d65129ad43754b1d41ae"
+   "bytes": 110854,
+   "sha256": "3e64034a33cd28e16c96f3951c8f939680e25bb6c6d7a60068407985d086a003"
   },
   "meshes/imperials_2sh_gun.mesh": {
    "bytes": 2616,
@@ -192,6 +196,33 @@
       1.0,
       0.35
      ]
+    },
+    {
+     "name": "Smoke",
+     "kind": "enemy_glow",
+     "colour": [
+      0.16,
+      0.18,
+      0.22
+     ]
+    },
+    {
+     "name": "PanelBlue",
+     "kind": "enemy_glow",
+     "colour": [
+      0.1,
+      0.45,
+      1.0
+     ]
+    },
+    {
+     "name": "PanelRed",
+     "kind": "enemy_glow",
+     "colour": [
+      1.0,
+      0.08,
+      0.05
+     ]
     }
    ],
    "meshes": {
@@ -258,8 +289,8 @@
     "Imperials_2SH_body": {
      "file": "meshes/imperials_2sh_body.mesh",
      "float": "f4",
-     "vertices": 3130,
-     "triangles": 1626,
+     "vertices": 3934,
+     "triangles": 2084,
      "unity_name": "enm_Imperials_2SH_geo",
      "bones": [
       "Head",
@@ -281,24 +312,36 @@
      ],
      "submeshes": [
       {
-       "material": "White",
-       "triangles": 974
+       "material": "Night",
+       "triangles": 1484
       },
       {
        "material": "stock:glow",
-       "triangles": 24
-      },
-      {
-       "material": "Glove",
-       "triangles": 536
+       "triangles": 36
       },
       {
        "material": "EyeWhite",
-       "triangles": 40
+       "triangles": 36
       },
       {
-       "material": "Lens",
-       "triangles": 52
+       "material": "PanelBlue",
+       "triangles": 24
+      },
+      {
+       "material": "PanelRed",
+       "triangles": 36
+      },
+      {
+       "material": "Glove",
+       "triangles": 368
+      },
+      {
+       "material": "Steel",
+       "triangles": 12
+      },
+      {
+       "material": "Smoke",
+       "triangles": 88
       }
      ]
     },
@@ -596,7 +639,7 @@
      "base": "robot_2sh",
      "prefab_name": "Enemy_Imperials_2SH",
      "ragdoll_name": "Ragdoll_Enemy_Imperials_2SH",
-     "scale": 0.92,
+     "scale": 1.14,
      "mesh": "Imperials_2SH_body",
      "gun": {
       "mode": "swap",
@@ -606,7 +649,7 @@
       "detach": [
        {
         "bone": "Head",
-        "name": "Imperials_Scout_Helmet_Detach",
+        "name": "Imperials_Pilot_Helmet_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -614,7 +657,7 @@
         ],
         "spin": 7.0,
         "variance": 0.5,
-        "mass": 1.0
+        "mass": 1.2
        }
       ]
      }
@@ -855,6 +898,33 @@
     0.7,
     0.78,
     0.84
+   ]
+  },
+  {
+   "kind": "additive",
+   "name": "BlastGlow",
+   "colour": [
+    1.0,
+    0.62,
+    0.3
+   ]
+  },
+  {
+   "kind": "additive",
+   "name": "RingFire",
+   "colour": [
+    1.0,
+    0.74,
+    0.4
+   ]
+  },
+  {
+   "kind": "additive",
+   "name": "CoreWhite",
+   "colour": [
+    1.0,
+    0.97,
+    0.9
    ]
   }
  ]

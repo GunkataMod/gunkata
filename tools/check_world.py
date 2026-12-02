@@ -18,6 +18,19 @@ Every line names the object, the time and the number it failed on. The checks, a
             materials (glass, additive) hide none of it.
   ending    Seconds from the last thing that happens (a chart row, an event, a tween step, a colour cue) to
             the end of the level.
+  replay    A desk model: a second run of the level that starts from the state the first run left its props
+            in. A headset probe (docs/worlds.md, "Set pieces must survive a restart") saw props in their culling
+            range put back at rest on every kind of restart, so this is not what happens to them; it is the shape
+            the unexplained fates curtain fault would take if a prop already culled out at an in-level restart is
+            not reset (a hypothesis, untested). `replay` MUST FIX: a part whose transform at the end of the run
+            differs from its authored one, in view before its tween's first step comes round again; WARN: a tween
+            still running when the level ends (in the headset no script carried into the next run).
+  restart   A desk model of a mechanism the headset probe refuted: a restart part-way through with the first run's
+            tweens STILL RUNNING on their old clock (no script carried over, and waits were exact, in the probe).
+            At every RESTART_STEP seconds of the first run, each step of a script still to come lands on the
+            second run RESTART_GAP seconds later than it would have; MUST FIX where such a stale step sets a part,
+            in view, to anything other than what the clean run shows at that moment. WARN: a script (waits
+            included) longer than SCRIPT_LIMIT seconds. Read its lines as prompts for a restart test.
   cover     (mod-kit builds only: their obstacles are invisible) Rays straight down the lane at a grid on each
             collider's near face, below COVER_TOP: the share that meets scenery within COVER_FRONT in front of the
             face or inside the collider, with the scene posed for the moment of contact and COVER_LEAD seconds
@@ -48,7 +61,7 @@ else:
     from target_pose import WORLD_SPEED
 
 MUST_FIX, WARN, NOTE, ALLOWED = "MUST FIX", "WARN", "note", "allowed"
-CHECKS = ("depth", "rides", "detached", "menu", "ending", "cover")
+CHECKS = ("depth", "rides", "detached", "menu", "ending", "cover", "replay", "restart")
 COVER_FINDINGS = ("bare", "late", "oversize")    # the lines the `cover` check writes
 ORDER = CHECKS + COVER_FINDINGS
 EYE_Y = 1.65
@@ -628,6 +641,114 @@ def ray_hits(rays, z0, z1, triangles):
     return out
 
 
+# ================================================================================================ replay
+# A level is played again without the game being relaunched (restart after a death, or after the end). In the headset
+# (round 3, 2026-12-01) the fates laser panes and curtains were sometimes wrong after an in-level restart and right after
+# a reload. That was first read as the game not putting props back, and the second run is simulated from the state the
+# first left every prop in: a tween's part keeps its last values until its step comes. A later headset probe refuted
+# that for props in their culling range (all were put back on every kind of restart); a prop already culled out at an
+# in-level restart was not tested, and this is the fault such a prop would show if it is not reset (docs/worlds.md,
+# "Set pieces must survive a restart").
+REPLAY_TOLERANCE = .01          # position (m), scale or rotation-matrix entries closer than this are the same
+REPLAY_SAMPLE = .5              # seconds between the moments of the second run looked at
+REPLAY_RUNNING = .05            # seconds a tween may run past the end of the level before it is reported
+
+
+def _tweened_nodes(root):
+    return {node.name: node for node, _, _ in frames(root, np.eye(4), {})}
+
+
+def _replay_differs(op, rest_node, value):
+    """Whether a tween's value for one property differs from the node's authored (rest) transform."""
+    properties = rest_node.transform
+    if op == "T":
+        return bool(np.abs(np.asarray(value) - properties[:3]).max() > REPLAY_TOLERANCE)
+    if op == "S":
+        return bool(np.abs(np.asarray(value) - properties[7:]).max() > REPLAY_TOLERANCE)
+    rest = matrix((0, 0, 0), properties[3:7], (1, 1, 1))[:3, :3]
+    return bool(np.abs(euler_rotation(value) - rest).max() > REPLAY_TOLERANCE)
+
+
+def replay_plan(scene, placement, end):
+    """For one placed prop: [(op, node, rest value, value the first run leaves, first moment the second run sets it)]
+    for every property a tween drives whose value at the end of the first run differs from its authored one, and
+    [(signal, node, fired, finishes)] for every tween still running at `end`."""
+    _, _, _, root, scripts, _ = placement
+    nodes = _tweened_nodes(root)
+    left = tween_values(scripts, scene.events, end)
+    first, running = {}, []
+    for signal, script in set(scripts):
+        steps = parse_steps(script)
+        if not steps:
+            continue
+        finishes = steps[-1][4] + steps[-1][5]
+        for fired, _ in firings(scene.events.get(signal, ())):
+            if fired > end:
+                continue
+            for op, name, _, _, begins, _ in steps:
+                if op != "W":
+                    key = (op, name)
+                    first[key] = min(first.get(key, math.inf), fired + begins)
+            if fired + finishes > end + REPLAY_RUNNING:
+                node = next((step[1] for step in steps if step[0] != "W"), "?")
+                running.append((signal, node, fired, fired + finishes))
+    differs = []
+    for (op, name), value in left.items():
+        node = nodes.get(name)
+        if node is None or (op, name) not in first:
+            continue
+        if _replay_differs(op, node, value):
+            rest = {"T": node.transform[:3], "S": node.transform[7:]}.get(op)
+            differs.append((op, name, rest, np.asarray(value), first[(op, name)]))
+    return differs, running
+
+
+def _hidden(value):
+    """Whether a scale collapses a part to nothing (flat along any axis)."""
+    return value is not None and float(np.min(np.abs(value))) < .05
+
+
+def _fmt3(value):
+    return "(" + ", ".join(f"{v:.3g}" for v in value) + ")"
+
+
+# ================================================================================================ restart
+# The headset recording of round 3 (2026-12-01, Duel of the Fates) was first read as waits landing at the wrong time
+# after a restart, and this simulates the worst that fits: the first run's scripts keep running on their own clock
+# through the restart. A later headset probe refuted it for props in their culling range: no script carried over a
+# restart, and waits of 0.5-4 s landed within about 0.1 s on every kind of run (docs/worlds.md, "Set pieces must
+# survive a restart"). The check is kept as a prompt for a restart test, not as a model of the game.
+RESTART_STEP = 1.0              # s between the moments of the first run a restart is tried at
+RESTART_GAP = 1.0               # s from the restart to the second run's song time 0 (the recording shows 1.5-4 s)
+RESTART_SAMPLES = 4             # moments looked at in each stretch a stale step writes
+SCRIPT_LIMIT = 2.5              # s: a script longer than this (waits included) is a WARN
+
+
+def script_seconds(script):
+    """Total length of a serialized tween script, waits included."""
+    return sum(step[5] for step in parse_steps(script))
+
+
+def stale_writes(steps, fired, restart, gap=RESTART_GAP):
+    """For one firing of a script at `fired` in a run restarted at `restart`: [(op, node, t0, t1, value at t)] for every
+    step that, still running on the old clock, writes during the second run's seconds t0..t1 (>= 0)."""
+    if fired > restart:
+        return []
+    progress = restart - fired + gap            # where the old script is when the second run's song time is 0
+    out = []
+    for op, name, start, end, begins, seconds in steps:
+        if op == "W":
+            continue
+        t0, t1 = begins - progress, begins + seconds - progress
+        if t1 < 0:
+            continue
+        span = max(seconds, 1e-9)
+        value = (lambda t, start=start, end=end, begins=begins, span=span:
+                 start + min(1.0, max(0.0, (t + progress - begins) / span)) * (end - start))
+        out.append((op, name, max(0.0, t0), t1, value))
+    return out
+
+
 # ================================================================================================ the checks
 class WorldCheck:
     def __init__(self, package, *, difficulty=None, allow=(), animated_detached=False):
@@ -1009,6 +1130,132 @@ class WorldCheck:
                      f"where the player passes: {listing}. The player dodges further than the collider asks",
                      other=max(worst, key=worst.get), outside=round(max(worst.values()), 3))
 
+    # -------------------------------------------------------------------------------- replay
+    def replay(self):
+        """A second run starting from the state the first left: every part whose look differs, at any moment it is
+        on stage, from the first run's (MUST FIX), and every tween still running when the level ends (WARN)."""
+        scene = self.scene
+        end = float(scene.level["songLength"])
+        for placement in scene.placements:
+            name, _, transform, root, scripts, windows = placement
+            if not scripts:
+                continue
+            differs, running = replay_plan(scene, placement, end)
+            moved = moved_nodes(root)
+            found = []
+            for op, node, rest, left, until in differs:
+                # The moments before the second run's first step on it, while the prop exists, where either look is
+                # drawn (some triangle within the draw depth of the eye) and the two looks differ.
+                seen = []
+                for at in np.arange(0.0, max(0.0, until), REPLAY_SAMPLE):
+                    if not present(windows, at):
+                        continue
+                    eye = (0, EYE_Y, WORLD_SPEED * at)
+                    looks = [subtree(root, transform, overrides, node, moved) for overrides in ({}, {(op, node): left})]
+                    near = [len(t) and np.ptp(t.reshape(-1, 3), axis=0).max() > .02 and
+                            float(np.linalg.norm(t.reshape(-1, 3) - eye, axis=1).min()) < DRAW_DEPTH for t in looks]
+                    if any(near):
+                        seen.append(at)
+                if op == "R":
+                    change = f"turned {_fmt3(left)} (Euler) instead of its authored rotation"
+                else:
+                    change = f"{'at' if op == 'T' else 'scale'} {_fmt3(left)} instead of its authored {_fmt3(rest)}"
+                if op == "S" and _hidden(left) != _hidden(rest):
+                    change += (" (hidden on a replay where the first run shows it)" if _hidden(left)
+                               else " (shown on a replay where the first run hides it)")
+                found.append((seen, node, change, until))
+            shown = [item for item in found if item[0]]
+            if shown:
+                seen, node, change, until = min(shown, key=lambda item: item[0][0])
+                others = sorted({item[1] for item in shown} - {node})
+                more = f" (and {len(others)} more of its parts: {', '.join(others[:4])}{'...' if len(others) > 4 else ''})" if others else ""
+                self.add("replay", MUST_FIX, seen[0], f"{name}/{node}",
+                         f"ends the run {change}{more}; on a replay it stands so from the start until its tween's first "
+                         f"step at {until:.2f}s, in view {seen[0]:.1f}-{seen[-1] + REPLAY_SAMPLE:.1f}s, if the game does not put it "
+                         f"back. In the headset props in their culling range were put back on every restart; one "
+                         f"culled out at an in-level restart is untested. Rest it in the state that is true if its "
+                         f"event never comes; a step back to rest silences this (docs/worlds.md, \"Set pieces must "
+                         f"survive a replay\")", parts=[item[1] for item in shown], until=round(until, 2))
+            for seen, node, change, until in found:
+                if not seen:
+                    self.add("replay", NOTE, None, f"{name}/{node}",
+                             f"ends the run {change}, but is nowhere in view before its first step ({until:.2f}s)")
+            for signal, node, fired, finishes in running:
+                self.add("replay", WARN, end, f"{name}/{node}",
+                         f"a tween fired by {signal} at {fired:.2f}s runs to {finishes:.2f}s, {finishes - end:.1f} s past "
+                         f"the end of the level ({end:.2f}s): its last step never plays (in the headset no script carried "
+                         f"into the next run). Shorten it to end inside the level if the end should show it finished", finishes=round(finishes, 2))
+
+    # -------------------------------------------------------------------------------- restart
+    def restart(self):
+        """A restart at every RESTART_STEP seconds with the first run's scripts still running (MUST FIX where a stale
+        step shows a part, in view, otherwise than the clean run), and every script longer than SCRIPT_LIMIT (WARN)."""
+        scene = self.scene
+        end = float(scene.level["songLength"])
+        long = []
+        for placement in scene.placements:
+            name, _, transform, root, scripts, windows = placement
+            if not scripts:
+                continue
+            nodes = _tweened_nodes(root)
+            moved = moved_nodes(root)
+            parsed = [(signal, parse_steps(script)) for signal, script in sorted(set(scripts))]
+            for signal, steps in parsed:
+                seconds = sum(step[5] for step in steps)
+                if seconds > SCRIPT_LIMIT and scene.events.get(signal):
+                    node = next((step[1] for step in steps if step[0] != "W"), "?")
+                    long.append((seconds, f"{name}/{node}", signal, min(scene.events[signal])))
+            worst = {}
+            for restart in np.arange(RESTART_STEP, end, RESTART_STEP):
+                for signal, steps in parsed:
+                    for fired, _ in firings(scene.events.get(signal, ())):
+                        for op, node, t0, t1, value in stale_writes(steps, fired, restart):
+                            rest = nodes.get(node)
+                            if rest is None:
+                                continue
+                            for t in np.linspace(t0, t1, RESTART_SAMPLES):
+                                if not present(windows, t):
+                                    continue
+                                clean = tween_values(scripts, scene.events, t)
+                                stale = value(t)
+                                now = clean.get((op, node))
+                                if now is not None:
+                                    same = (np.abs(np.asarray(stale) - np.asarray(now)).max() <= REPLAY_TOLERANCE if op != "R"
+                                            else np.abs(euler_rotation(stale) - euler_rotation(now)).max() <= REPLAY_TOLERANCE)
+                                else:
+                                    same = not _replay_differs(op, rest, stale)
+                                if same:
+                                    continue
+                                eye = (0, EYE_Y, WORLD_SPEED * t)
+                                looks = [subtree(root, transform, overrides, node, moved)
+                                         for overrides in (clean, {**clean, (op, node): np.asarray(stale)})]
+                                if not any(len(look) and np.ptp(look.reshape(-1, 3), axis=0).max() > .02 and
+                                           float(np.linalg.norm(look.reshape(-1, 3) - eye, axis=1).min()) < DRAW_DEPTH
+                                           for look in looks):
+                                    continue
+                                key = node
+                                if key not in worst or (t1 - t0) > worst[key][3] - worst[key][2]:
+                                    worst[key] = (restart, signal, t, t1, op, stale, now)
+                                break
+            for node, (restart, signal, t, t1, op, stale, now) in sorted(worst.items(), key=lambda item: item[1][0]):
+                what = {"T": "at", "S": "scale", "R": "turned"}[op]
+                clean = _fmt3(now) if now is not None else "its authored transform"
+                self.add("restart", MUST_FIX, t, f"{name}/{node}",
+                         f"restarted at {restart:.1f}s with the first run's script ({signal}) still running, it is {what} "
+                         f"{_fmt3(np.atleast_1d(stale))} in view at {t:.2f}s of the second run (until {t1:.2f}s) where a "
+                         f"clean run shows {clean}, if scripts carried over a restart. The headset probe saw none carry "
+                         f"over (props in their culling range); read this as a prompt for a restart test "
+                         f"(docs/worlds.md, \"Set pieces must survive a restart\")", restart=round(float(restart), 1))
+        if long:
+            long.sort(reverse=True)
+            listed = ", ".join(f"{subject} {seconds:.1f} s" for seconds, subject, _, _ in long[:5])
+            self.add("restart", WARN, None, f"{len(long)} scripts",
+                     f"{len(long)} tween scripts run longer than {SCRIPT_LIMIT:g} s, waits included (the longest: {listed}"
+                     f"{', ...' if len(long) > 5 else ''}). The headset probe saw waits land on time and no script carry "
+                     f"over a restart, so a long script is not known to be a fault "
+                     f"(docs/worlds.md, \"Set pieces must survive a restart\")", count=len(long),
+                     longest=[[subject, round(seconds, 2)] for seconds, subject, _, _ in long[:20]])
+
     def run(self, only=CHECKS):
         for check in CHECKS:
             if check in only:
@@ -1035,10 +1282,18 @@ def allowances(scene_name, track=None):
 LEGEND = """\
 Desktop estimate from the ZIP's own geometry. It has not been checked against a headset.
   MUST FIX  depth     a part that rides with the player reaches past the draw depth (about 47 m).
+            replay    a tweened part ends the run away from its authored transform and is in view before its
+                      first step on the next run: if the game did not put it back, it would show the first run's
+                      end state. In the headset props in range were put back; culled-out ones are untested.
+            restart   if scripts ran on through a restart (refuted in the headset for props in range), a stale
+                      step would show a part, in view, otherwise than a clean run would. A prompt, not a fault.
             bare      (mod-kit builds: their obstacles are invisible) under 85% of an obstacle's near face below
                       2.2 m has scenery over it at the moment of contact: the player meets a bare collider.
   WARN      rides     scenery passes through a part that keeps pace with the player: the player sees it cut through.
             ending    more than 3 s between the last thing that happens and the end of the level: set `ends`.
+            replay    a tween still runs when the level ends: its last steps never play.
+            restart   how many scripts run longer than 2.5 s, waits included (in the headset waits were exact and
+                      no script carried over a restart).
             late      an obstacle covered at contact but under 85% covered 1 s before: it is not seen coming.
   note      depth     a moving part never inside the draw depth while it moves, a still prop (or part of one, or of
                       the ground) never inside it while it exists: probably never drawn.

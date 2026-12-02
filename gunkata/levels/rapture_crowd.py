@@ -115,6 +115,19 @@ def plaster(node, p, kind, pose):
     return node
 
 
+def splicer(node, p, kind='thug'):
+    """Fill `node` with one citizen as the enemies look in the game (a dark silhouette, the mask a little lighter),
+    feet at the origin, facing +z, arms down: the figure that steps out of cover and becomes the enemy there
+    (rapture_stage.steps_out). Scenery: it is gone on the second the enemy appears."""
+    scale, J, parts = figure_parts(kind)
+    body, mask = node.shape(p.black), node.shape(p.steel)
+    for bone, material, triangles in parts:
+        target = mask if material in ('Mask',) else body
+        for triangle in triangles:
+            target.triangles.append(tuple(tuple(float(v) * scale for v in point) for point in triangle))
+    return node
+
+
 def view_plaster(modkit=True):
     from .rapture_palette import Palette
     p = Palette(True)

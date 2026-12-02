@@ -62,7 +62,9 @@ def _fin(side):
             status.child("Louver fault lamps", FAULT_MATERIAL))
 
 
-def _spark(side, signal, lead):
+def _spark(side, signal):
+    """The fault arcs on the louver's rail: collapsed to nothing at rest, a flash on its own event as the louver
+    reaches the player (no wait in a script)."""
     mesh = SolidMesh()
     for x, y, z, width, height in ((.32, .18, -.12, .30, .065),
                                     (.47, .39, -.22, .48, .084),
@@ -70,7 +72,7 @@ def _spark(side, signal, lead):
                                     (.27, .87, -.37, .27, .056)):
         mesh.box((x * side, y, z), (width, height, .043))
     tiny = (.003, .003, .003)
-    script = f"W{lead - .06:g};" + _path("S", "FaultFlash", tiny, (
+    script = _path("S", "FaultFlash", tiny, (
         ((1, 1, 1), .12), ((1.45, .82, .72), .15), (tiny, .25),
     ))
     return _motion("FaultFlash", signal, [mesh.child("Rail fault arcs", FAULT_MATERIAL)], script,
@@ -78,25 +80,29 @@ def _spark(side, signal, lead):
 
 
 def _hazard(name, signal, side, lead):
+    """A louver torn off its rail that swings in round the stock sidestep and away again, in three events
+    (docs/worlds.md, "Set pieces must survive a restart"): on `signal` it swings in and settles over `lead`
+    seconds (one motion), its rail flashes on its own event as it settles, and .14 s after that it swings away on
+    nodes of its own inside the first, and stays away, beside the road behind the player. -> (model, events
+    after the cue as (seconds after it, event id))."""
     initial = (side * 3.95, 2.22, 7.60)
     settled = (0, 0, 0)
     travel = _path("T", "Louver", initial, (
         ((side * 1.81, .98, 3.67), lead * .55),
         (settled, lead * .45),
-        ((side * .06, .09, -.04), .14),
-        ((side * 3.52, 1.18, -2.6), .67),
     ))
     initial_roll = -side * 18
     bank = _path("R", "LouverBank", (0, 0, initial_roll), (
         ((0, 0, -side * 9), lead * .55),
         (settled, lead * .45),
-        (settled, .14),
-        ((0, 0, -side * 36), .67),
     ))
-    panel = _motion("LouverBank", signal, list(_fin(side)), bank, roll=initial_roll)
-    return _prop(name, *_track(side),
-                 _motion("Louver", signal, [panel], travel, point=initial),
-                 _spark(side, signal, lead))
+    away, flash = signal + "Away", signal + "Flash"
+    swing = _motion("LouverSwing", away, list(_fin(side)),
+                    _path("R", "LouverSwing", settled, (((0, 0, -side * 36), .67),)))
+    panel = _motion("LouverBank", signal, [swing], bank, roll=initial_roll)
+    out = _motion("LouverOut", away, [panel], _path("T", "LouverOut", settled, (((side * 3.52, 1.18, -2.6), .67),)))
+    return (_prop(name, *_track(side), _motion("Louver", signal, [out], travel, point=initial), _spark(side, flash)),
+            [(round(lead - .06, 4), flash), (round(lead + .14, 4), away)])
 
 
 def finale_hazards():
@@ -104,7 +110,10 @@ def finale_hazards():
     models, placements, events = [], [], []
     for start, contact, blocked_side, name in HAZARDS:
         signal = "Gunkata" + name + "Drops"
-        models.append(_hazard(name, signal, blocked_side, round(contact - start, 6)))
+        lead = round(contact - start, 6)
+        model, later = _hazard(name, signal, blocked_side, lead)
+        models.append(model)
+        events.extend((round(start + t, 4), event) for t, event in later)
         # The stock sidestep stays responsible for contact and damage.
         z = contact * WORLD_UNITS_PER_SECOND + .50
         placements.append(_placement(name, blocked_side * .85, ROAD_Y, z))

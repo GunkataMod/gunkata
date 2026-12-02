@@ -383,14 +383,20 @@ def bike_stop(at, drop_beat, stop):
     return middle, BIKE_SIDE * BIKE_STOP[0], middle + BIKE_STOP[1]
 
 
-def _bike(signal, side, p):
+def _bike(signal, stop_signal, side, p):
     """A motorbike and its rider jump in through the middle lights of a lobby window and skid to a stop.
 
     The rider gets off there: the prop rider goes in one step on the second the chart's enemy
     appears on the same spot (see bike_stop), and the bike slides on and goes over without him.
     The bay itself (gunkata.hotel_dressing 'HotelLobbyBreak') is built without those lights.
     This prop is their glass and glazing bars, which go with the bike.
+
+    Two events, each a script of about a second on its own node: `signal` flies it in through the glass to its stop;
+    `stop_signal`, on the second it stops, takes the rider off (a constant switch) and slides the bike on and over onto
+    its side (a node under the flight for the slide, one under the turn for the fall). It rests out of sight.
     """
+    from .hotel_setpieces import turn_between
+
     name = 'HotelBikeJump'
     root = Node(name)
     hit = BIKE_HIT
@@ -409,21 +415,28 @@ def _bike(signal, side, p):
     crest, land = (side * 6.9, 2.2, .3), (side * 5.5, 0, .7)
     stop, rest = (side * BIKE_STOP[0], 0, BIKE_STOP[1]), (side * 5.0, 0, 3.4)
     fly = root.child(name + 'Fly', at=away)
-    turn = fly.child(name + 'Turn', rot=euler(14, side * 90, 0))
-    motorbike(turn, p)
+    slide = fly.child(name + 'Slide')
+    turn = slide.child(name + 'Turn', rot=euler(14, side * 90, 0))
+    tip = turn.child(name + 'Tip')
+    motorbike(tip, p)
     skid = BIKE_SWAP - .34
     fly.tween(signal, [('T', away, start, .01), ('T', start, glass, hit), ('T', glass, crest, .12),
-                       ('T', crest, land, .22), ('T', land, stop, skid), ('T', stop, rest, .5)])
+                       ('T', crest, land, .22), ('T', land, stop, skid)])
+    slide.tween(stop_signal, [('T', (0, 0, 0), tuple(b - a for a, b in zip(stop, rest)), .5)])
     # Nose up through the glass, down onto the front wheel, upright through the skid; then it slides
     # on without its rider and goes over onto its side, away from the lane.
-    turn.tween(signal, [('W', .01), ('R', (14, side * 90, 0), (8, side * 90, 0), hit),
+    upright = (0, side * 66, -side * 6)
+    turn.tween(signal, [('R', (14, side * 90, 0), (14, side * 90, 0), .01),
+                        ('R', (14, side * 90, 0), (8, side * 90, 0), hit),
                         ('R', (8, side * 90, 0), (-10, side * 84, 0), .34),
-                        ('R', (-10, side * 84, 0), (0, side * 66, -side * 6), skid),
-                        ('R', (0, side * 66, -side * 6), (0, side * 40, -side * 44), .22),
-                        ('R', (0, side * 40, -side * 44), (0, side * 24, -side * 70), .28)])
-    rider = turn.child(name + 'Rider')
+                        ('R', (-10, side * 84, 0), upright, skid)])
+    over = turn_between(upright, (0, side * 40, -side * 44))
+    tip.tween(stop_signal, [('R', (0, 0, 0), over, .22),
+                            ('R', over, turn_between(upright, (0, side * 24, -side * 70)), .28)])
+    rider = tip.child(name + 'Rider')
     bike_rider(rider, p)
-    rider.tween(signal, [('W', .01 + hit + BIKE_SWAP - .02), ('S', (1, 1, 1), (.001, .001, .001), .02)])
+    gone = (.001, .001, .001)
+    rider.tween(stop_signal, [('S', gone, gone, .01)])
     return prop(name, root), hit
 
 
@@ -433,28 +446,29 @@ def _mezzanine(signal, side, p):
     root = Node(name)
     edge = side * (WALL - .05)
     for index, z in enumerate((-1.85, 1.85)):
-        hinge = root.child(f'{name}Deck{index}', at=(edge, 3.45, z))
+        # One bay of the lobby's gallery (gunkata/hotel_galleries.py): the same 4 m deck height and lane edge.
+        hinge = root.child(f'{name}Deck{index}', at=(edge, 4.0, z))
         deck, brass = hinge.shape(BODY), hinge.shape(p.gold)
-        deck.box((-side * 1.15, -.1, 0), (2.3, .2, 3.6))
-        brass.box((-side * 2.3, -.1, 0), (.06, .26, 3.6))
-        hinge.shape(GLOW).box((-side * 2.2, -.22, 0), (.05, .04, 3.4))
-        brass.box((-side * 2.25, 1.0, 0), (.06, .06, 3.6))
+        deck.box((-side * 1.475, -.2, 0), (2.95, .4, 3.6))
+        brass.box((-side * 2.95, -.2, 0), (.06, .4, 3.6))
+        hinge.shape(GLOW).box((-side * 2.85, -.43, 0), (.05, .04, 3.4))
+        brass.box((-side * 2.9, 1.0, 0), (.06, .06, 3.6))
         for post in (-1.6, -.53, .53, 1.6):
-            brass.box((-side * 2.25, .5, post), (.05, 1.0, .05))
-        hinge.shape(p.red).box((-side * 1.1, .02, 0), (1.3, .03, 3.4))          # carpet
+            brass.box((-side * 2.9, .5, post), (.05, 1.0, .05))
+        hinge.shape(p.red).box((-side * 1.45, .02, 0), (1.7, .03, 3.4))          # carpet
         wait = .28 * index
         sag, down, hang = (0, 0, side * 22), (0, 0, side * 84), (0, 0, side * 76)
         hinge.tween(signal, ([('W', wait)] if wait else []) +
                     [('R', (0, 0, 0), sag, .22), ('W', .12), ('R', sag, down, .34), ('R', down, hang, .25)])
         # The post under it buckles and falls along the wall.
         zp = z + (index * 2 - 1) * 1.6
-        _tumble(root, f'{name}Post{index}', signal, (side * 6.3, 1.65, zp), (side * 7.3, .08, zp + 1.5),
+        _tumble(root, f'{name}Post{index}', signal, (side * 6.0, 1.8, zp), (side * 7.3, .08, zp + 1.5),
                 (86, 12, 0), wait + .1, .7,
-                lambda piece: piece.shape(p.gold).box((0, 0, 0), (.12, 3.3, .12)))
+                lambda piece: piece.shape(p.gold).box((0, 0, 0), (.12, 3.6, .12)))
         # A brass urn comes off the balustrade.
         def urn(piece):
             piece.shape(p.gold).lathe((0, -.3, 0), (0, .3, 0), ((0, .1), (.35, .24), (.8, .12), (1, .2)), sides=6)
-        _tumble(root, f'{name}Urn{index}', signal, (side * 6.25, 4.8, z), (side * (6.9 + .5 * index), .3, z - 1.2),
+        _tumble(root, f'{name}Urn{index}', signal, (side * 5.75, 5.35, z), (side * (6.9 + .5 * index), .3, z - 1.2),
                 (140, 60, 90), wait + .22, .75, urn)
     _flash(root, name + 'Dust', signal, (side * 7.4, .4, 0), 1.5, .62)
     return prop(name, root)
@@ -474,7 +488,14 @@ def _trolley(signal, side, p):
     roll = root.child(name + 'Roll', at=park)
     rock = roll.child(name + 'Rock')
     if p.modkit:
+        # The collider is invisible: the load must cover its whole face below head height (check_world `bare`).
+        # A steamer trunk stood on end behind a kick plate, as wide as the collider, with a hatbox on top.
         luggage_trolley(rock, p, wide=.75)
+        rock.shape(p.gold).box((0, .14, -.58), (.76, .26, .05))
+        trunk = rock.shape(p.blue)
+        trunk.box((0, 1.24, -.3), (.76, 1.98, .55))
+        for y in (.6, 1.24, 1.88):
+            rock.shape(p.gold).box((0, y, -.585), (.77, .05, .02))
     else:
         luggage_trolley(rock, p, wide=.9)
         rock.shape(BODY).box((0, 2.2, 0), (.9, 3.9, .9))
@@ -536,25 +557,39 @@ def _tank(signal, side, p):
     return prop(name, root)
 
 
-def _alarm(signal, lamps, unit, flashes, p):
+ALARM_SEEN = (-2.0, 30.0)     # metres ahead of the player that a lamp's flashes are built for: behind it, or in the fog
+
+
+def _alarm(signal, cue, z0, lamps, unit, flashes, p):
     """The fire alarm: red lamps flash in turn along the service corridor.
 
     `lamps` are (x, z, beats after the cue). Each lamp flashes every second beat, `flashes` times.
     (There were sprinklers too. The water did not read as water in the headset, so it is gone.)
+
+    Every flash is its own node and its own event (`signal` plus the beat it comes on): on, held 0.3 s, off, in one
+    0.4 s script with no wait, so a restart part-way leaves nothing flashing on the old clock (docs/worlds.md, "Set
+    pieces must survive a restart"). A lamp's flashes are built only while the player is within ALARM_SEEN of it.
+    Returns the model and [(seconds, event)].
     """
     name = 'HotelFireAlarm'
     root = Node(name)
     tiny, full = (.01, .01, .01), (1, 1, 1)
+    events = {}
     for index, (x, z, beats) in enumerate(lamps):
         way = 1 if x > 0 else -1
         root.shape(p.gunmetal).box((x + way * .05, 2.9, z), (.1, .3, .3))
-        lamp = root.child(f'{name}Lamp{index}', at=(x, 2.9, z), scale=.01)
-        lamp.shape(p.fred).dome((0, 0, 0), (.15, .17, .17), sides=6, bands=3, sweep=180)
-        lamp.shape(p.fred).box((way * .04, 0, 0), (.02, .9, .9), rot=euler(x=45))        # its glare on the wall
-        script = [('W', beats * unit)] if beats else []
-        script += [('S', tiny, full, .05), ('W', .3), ('S', full, tiny, .05), ('W', 2 * unit - .4)] * flashes
-        lamp.tween(signal, script)
-    return prop(name, root)
+        for flash in range(flashes):
+            beat = beats + 2 * flash
+            at = cue + beat * unit
+            if not ALARM_SEEN[0] < z0 + z - at * SPEED < ALARM_SEEN[1]:
+                continue
+            lamp = root.child(f'{name}Lamp{index}Flash{flash}', at=(x, 2.9, z), scale=.01)
+            lamp.shape(p.fred).dome((0, 0, 0), (.15, .17, .17), sides=6, bands=3, sweep=180)
+            lamp.shape(p.fred).box((way * .04, 0, 0), (.02, .9, .9), rot=euler(x=45))        # its glare on the wall
+            event = f'{signal}Beat{beat}'
+            lamp.tween(event, [('S', tiny, full, .05), ('S', full, full, .3), ('S', full, tiny, .05)])
+            events[event] = round(at, 4)
+    return prop(name, root), sorted((at, event) for event, at in events.items())
 
 
 def stunt_pieces(stunts, modkit=False):
@@ -607,8 +642,9 @@ def stunt_pieces(stunts, modkit=False):
         add(_car('GunkataHotelCar', p), 'GunkataHotelCar', at, 0, z, wake=4.0)
     if 'bike' in stunts:
         at, z, side = stunts['bike']        # `at` is the second it stops
-        model, hit = _bike('GunkataHotelBike', side, p)
+        model, hit = _bike('GunkataHotelBike', 'GunkataHotelBikeStops', side, p)
         add(model, 'GunkataHotelBike', at - BIKE_SWAP - hit - .01, 0, z, wake=4.0)
+        events.append((at, 'GunkataHotelBikeStops'))
     if 'mezzanine' in stunts:
         at, z, side = stunts['mezzanine']
         add(_mezzanine('GunkataHotelMezzanine', side, p), 'GunkataHotelMezzanine', at - .22, 0, z, wake=8.0)
@@ -620,19 +656,23 @@ def stunt_pieces(stunts, modkit=False):
         add(_tank('GunkataHotelTank', side, p), 'GunkataHotelTank', at - .1, 0, z, wake=8.0)
     if 'alarm' in stunts:
         at, z, lamps, unit, flashes = stunts['alarm']
-        add(_alarm('GunkataHotelAlarm', lamps, unit, flashes, p), 'GunkataHotelAlarm', at, 0, z, wake=6.0)
+        model, flashes = _alarm('GunkataHotelAlarm', at, z, lamps, unit, flashes, p)
+        models.append(model)
+        active.append((_placement(model['key'], 0, 0, z), at - 6.0))
+        events.extend(flashes)
     for index, (at, side, z) in enumerate(stunts.get('room_doors', ()), 1):
         name, signal = f'HotelRoomDoor{index}', f'GunkataHotelRoomDoor{index}'
         models.append(_room_door(name, signal, side, p))
         active.append((_placement(name, side * NARROW, 0, z), at - DOOR_LEAD - 3))
         events.append((at - DOOR_LEAD, signal))
     if 'heli_boss' in stunts:
-        from .hotel_boss import heli_strafe, strafe_glass
+        from .hotel_boss import heli_strafe, shot_events, strafe_glass
 
         boss = stunts['heli_boss']
         cue = boss['keys'][0][0] - .01
         add(heli_strafe('GunkataHotelHeliStrafe', cue, boss['origin'], boss['keys'], boss['bursts'], p),
             'GunkataHotelHeliStrafe', cue, 0, boss['origin'] * SPEED, wake=2.0)
+        events.extend((round(at, 4), event) for event, (at, _, _) in shot_events('GunkataHotelHeliStrafe', boss['bursts']))
         for index, (shots, (lo, hi)) in enumerate(zip(boss['bursts'], boss['glass']), 1):
             name, signal = f'HotelStrafeGlass{index}', f'GunkataHotelStrafeGlass{index}'
             middle, start = (lo + hi) / 2, shots[0][0] - .05
@@ -751,7 +791,7 @@ def hotel_plan(chart, drop_beat, blast_beat, duration):
         keep_out.append((-26, -6.6, lo - .5, hi + .5))                    # where the shot-out sashes land
     keep_out.append((6.6, 26, dance_bay[0], dance_bay[1]))                # the club room's doorway
     plan = {
-        'drop': drop, 'corridor': (hall, hall_end), 'middle': middle, 'bar_end': bar_end,
+        'drop': drop, 'corridor': (hall, hall_end), 'middle': middle, 'bar_end': bar_end, 'mezzanine_z': mezz_z,
         'gallery_end': gallery_end, 'service': (gallery_end, service_end), 'finish': duration * SPEED,
         'open': [(-1, limo_z - 4.5, limo_z + 4.0), (-1, van_wall[0] + .1, van_wall[1] - .1),
                  (-1, glass[0] + .1, glass[1] - .1), (1, blast_z - 3.5, blast_z + .5),

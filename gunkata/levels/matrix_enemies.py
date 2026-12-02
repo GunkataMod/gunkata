@@ -7,10 +7,12 @@ whole body and a glow element that contrasts with it.
     Guard     Normal, one hit    a building's security guard: a peaked cap with a stiff brim, a short-sleeved
                                  shirt (bare forearms, so the arms are thin below the elbow), a tie, a duty belt with
                                  a holster and a radio on the shoulder; a revolver. Pale blue-grey. The cap comes off.
-    Trooper   Tough, two hits    an armoured tactical policeman, the bulkiest: a round helmet with goggles strapped
-                                 on its front, a thick vest with magazine pouches across the chest and a collar,
-                                 padded sleeves, knee pads, heavy boots; a compact submachine gun. Dark navy. The
-                                 helmet comes off.
+    Soldier   Tough, two hits    a soldier of the lobby shootout, on a man's proportions: the PASGT helmet with its
+                                 skirt flared over the ears and nape, black fatigues bloused into tall boots, the web
+                                 gear's suspenders from the shoulders to a pistol belt (lit: they draw the harness, and
+                                 two lit magazine pouches on the belt count the two hits), a canteen, a bayonet; the
+                                 long M16 with its carrying handle, tall front sight and slack sling. Dark navy. The
+                                 helmet comes off. (It replaced a bulky armoured trooper that read as a robot.)
     Agent     Heavy, four hits   the tallest and slimmest: a dark two-piece suit (the jacket's skirt flares over the
                                  hips, lapels down to one button), a white shirt and a narrow dark tie (the shirt is
                                  the glow, so the V at the neck is what lights), short slicked hair, narrow rimless
@@ -180,45 +182,120 @@ def guard(group):
     return enemy
 
 
-# ---------------------------------------------------------------- 2. the trooper
-def trooper(group):
-    """Tough: the armoured tactical policeman, bulky (prefab 1.08): round helmet with goggles, a thick vest."""
-    enemy = group.enemy('Tough', 'henchman_2sh', scale=1.04)
+# ---------------------------------------------------------------- 2. the soldier
+def m16():
+    """The soldiers' rifle in the lobby: an M16A1, about a metre long. Carrying handle on top, the tall triangular
+    front sight, a round handguard, a thin barrel with a flash hider, a curved magazine, a fixed stock, and the sling
+    hanging slack beneath it, as it swings in the film."""
+    gun = Shape()
+    gun.box((0, .055, .06), (.05, .07, .3))                                                # the receiver
+    gun.box((0, .115, .03), (.024, .05, .18), taper=(1, .8))                               # the carrying handle
+    gun.box((0, .145, -.05), (.03, .03, .03))                                              # its rear sight
+    gun.tube((0, .06, .2), (0, .06, .47), .034, .03, sides=6)                              # the handguard
+    gun.tube((0, .06, .47), (0, .06, .7), .011, sides=5)                                   # the barrel
+    gun.tube((0, .06, .7), (0, .06, .76), .016, sides=5)                                   # the flash hider
+    gun.box((0, .1, .5), (.014, .09, .022), taper=(1, .6), top_shift=(0, -.006))           # the front sight, tall
+    gun.box((0, 0, 0), (.032, .17, .065), rot=euler(x=16), at=(0, -.05, .14))              # the curved magazine
+    gun.box((0, 0, 0), (.035, .11, .045), rot=euler(x=-20), at=(0, .0, -.05))             # the pistol grip
+    gun.box((0, .045, -.27), (.04, .07, .3), taper=(1, 1.3), top_shift=(0, .0))           # the stock
+    gun.box((0, .035, -.43), (.045, .12, .025))                                            # its butt plate
+    sling = [(0, .02, .45), (0, -.1, .3), (0, -.16, .05), (0, -.12, -.2), (0, -.02, -.4)]
+    for a, b in zip(sling, sling[1:]):
+        gun.tube(a, b, .008, sides=3)                                                     # the slack sling
+    return gun, (0, .06, .77)
+
+
+def pasgt(shape, head, hx=.142, hz=.158):
+    """The soldiers' helmet, a PASGT under a cloth cover: a deep dome, well inside the shoulders, whose skirt flares
+    out over the ears and the nape and rises to a short brim at the brow."""
+    top = head + V(0, .155, -.005)
+    shape.dome(t(top), (hx, .135, hz), sides=12, bands=4, sweep=90)                        # the crown
+    rings = []
+    for k, drop in enumerate((0.0, .055, .1)):                                             # the skirt, 0 at the crown's rim
+        flare = 1 + .1 * k
+        ring = []
+        for i in range(12):
+            a = 2 * pi * i / 12
+            front = max(0.0, cos(a))                                                         # 1 straight ahead (+z)
+            back = max(0.0, -cos(a))                                                         # 1 straight behind
+            rise = front ** 2 * drop * .75                                                   # cut up to a brim at the brow
+            lip = 1 + .04 * k * front                                                        # the brim's lip, out over the brow
+            ring.append(t(top + V(hx * flare * sin(a), -drop * (1 + .3 * back) + rise, hz * flare * lip * cos(a))))
+        rings.append(ring)
+    shape.hull(rings, caps=False)
+    shape.hull([rings[-1], [t(V(*p) + V(0, .012, 0)) for p in rings[-1]]], caps=True)      # the rolled rim
+
+
+def soldier(group):
+    """Tough: a soldier of the lobby shootout, on a man's proportions (prefab 1.0). Black fatigues with the trousers
+    bloused into tall boots, the web gear of a soldier over the jacket (suspenders from the shoulders to a pistol
+    belt with magazine pouches, a canteen, a bayonet), the PASGT helmet with its flared skirt, and the long M16."""
+    enemy = group.enemy('Tough', 'henchman_2sh', scale=1.0)
     J = enemy.joints
     paint = 'Tactical'
     hips, chest, neck, head = J['Hips'], J['Spine2'], J['Neck'], J['Head']
-    legs(enemy, paint, thigh=(.125, .1), shin=(.095, .078), boot=(.15, .33, .2), knee=.085)
-    arms(enemy, paint, upper=(.105, .09), fore=(.085, .07), cuff=.09, hand=.055)
+    legs(enemy, paint, thigh=(.095, .078), shin=(.072, .06), boot=(.11, .29, .22))
+    for side in ('Left', 'Right'):                                                         # trousers bloused over the boots
+        kn, ankle = J[side + 'Leg'], J[side + 'Foot']
+        with part(enemy, side + 'Leg', paint) as shape:
+            shape.tube(t(ankle + V(0, .14, 0)), t(ankle + V(0, .2, 0)), .066, .07, sides=7)
+    arms(enemy, paint, upper=(.078, .068), fore=(.066, .055), hand=.044)
+    for side in ('Left', 'Right'):
+        wrist, elbow = J[side + 'Hand'], J[side + 'ForeArm']
+        along = unit(wrist - elbow)
+        with part(enemy, side + 'Hand', 'Skin') as shape:
+            shape.tube(t(wrist + along * .1), t(wrist + along * .15), .038, .03, sides=6)    # bare hands
     with part(enemy, 'Hips', paint) as shape:
-        shape.box(t(hips + V(0, -.01, 0)), (.38, .22, .25))
+        shape.box(t(hips + V(0, -.03, 0)), (.35, .2, .23), taper=(.95, 1))                 # trousers and the jacket's skirt
+        shape.box(t(hips + V(0, .065, 0)), (.36, .05, .24))                                # the pistol belt
         for sign in (-1, 1):
-            shape.box(t(hips + V(sign * .19, -.06, .02)), (.08, .2, .14))                          # thigh rig and holster
+            shape.box(t(hips + V(sign * .19, .0, -.07)), (.06, .12, .1))                   # buttpacks and canteen at the back
+        shape.box((0, 0, 0), (.03, .26, .04), rot=euler(z=-8), at=t(hips + V(-.2, -.1, .02)))   # the bayonet's scabbard
+        shape.box(t(hips + V(.205, -.06, .03)), (.05, .17, .09))                           # the holster
+    with part(enemy, 'Hips', packkit.GLOW) as shape:
+        for sign in (-1, 1):
+            shape.box(t(hips + V(sign * .1, .045, .135)), (.08, .1, .05))                  # two magazine pouches on the belt: two hits
     with part(enemy, 'Spine', paint) as shape:
-        shape.box(t((hips + chest) / 2 + V(0, .02, 0)), (.38, float(chest[1] - hips[1]) + .05, .27))
+        shape.tube(t(hips + V(0, .05, 0)), t(chest - V(0, .02, 0)), .15, .17, sides=8, squash=1.4)    # the jacket, loose
     middle = (chest + neck) / 2
     with part(enemy, 'Spine2', paint) as shape:
-        shape.box(t(middle + V(0, -.04, 0)), (.62, float(neck[1] - chest[1]) + .3, .42), taper=(1.02, .95))    # the vest, thick
-        for k in range(3):
-            shape.box(t(middle + V(-.13 + k * .13, -.1, .19)), (.11, .15, .06))                    # magazine pouches
-        shape.box(t(middle + V(0, .12, .17)), (.4, .05, .04))
-        shape.tube(t(neck + V(0, -.04, 0)), t(neck + V(0, .07, 0)), .13, .11, sides=10)            # the high collar
+        # Chest and shoulders on a man's width, the shoulders sloping down from the neck: rounded rings, no corners.
+        ring = lambda y, w, d, z=0.0: [t(V(w / 2 * sin(2 * pi * i / 10), y, z + d / 2 * cos(2 * pi * i / 10))) for i in range(10)]
+        c, n = float(chest[1]), float(neck[1])
+        shape.hull([ring(c - .1, .36, .21), ring(c + .06, .44, .23), ring(n - .07, .48, .21, -.01), ring(n - .02, .34, .17, -.01), ring(n + .01, .15, .12, -.01)])
+        for side in ('Left', 'Right'):
+            ball(shape, J[side + 'Arm'], (.08, .075, .08), sides=8, bands=3)   # the deltoids under the sleeve
         for sign in (-1, 1):
-            shape.dome(t(J[('Left' if sign < 0 else 'Right') + 'Arm'] + V(sign * .02, .02, 0)), (.12, .1, .12), sides=8, bands=2, sweep=90)
-        shape.box(t(middle + V(0, .0, -.22)), (.3, .3, .1))                                        # a pack on the back
+            shape.box(t(middle + V(sign * .045, .03, .113)), (.065, .1, .02))              # the jacket's breast pockets, inside the straps
+            shape.box((0, 0, 0), (.08, .05, .02), rot=euler(z=sign * 25), at=t(neck + V(sign * .06, -.04, .07)))   # its collar points
+        shape.tube(t(neck + V(0, -.03, 0)), t(neck + V(0, .05, 0)), .068, .064, sides=8)
     with part(enemy, 'Spine2', packkit.GLOW) as shape:
-        shape.box(t(middle + V(0, .16, .195)), (.2, .04, .012))                                    # the lit stripe across the vest
-    helmet = head + V(0, .12, .0)
-    with part(enemy, 'Head', paint) as shape:
-        ball(shape, helmet + V(0, .02, -.01), (.185, .17, .195), sides=12, bands=4)                 # the round helmet, big
-        shape.lathe(t(helmet + V(0, -.07, -.01)), t(helmet + V(0, .0, -.01)), ((0, .17), (1, .162)), sides=12)
-        shape.box(t(helmet + V(0, -.1, .07)), (.17, .13, .14))                                      # the face mask under it
-        shape.box(t(helmet + V(0, .03, .14)), (.3, .035, .06))                                      # the goggles' strap and rim
+        # The web gear's suspenders, standing proud of the jacket: from the belt up the chest, over each shoulder and
+        # down the back, crossing between the shoulder blades. Lit, they draw the soldier's harness at any distance.
+        c, n = float(chest[1]), float(neck[1])
+        for sign in (-1, 1):
+            path = [V(sign * .1, c - .26, .14), V(sign * .1, c - .1, .142), V(sign * .105, c + .08, .132), V(sign * .11, n - .03, .1),
+                    V(sign * .115, n + .005, .0), V(sign * .11, n - .03, -.1), V(sign * .09, c + .08, -.13), V(sign * .02, c - .1, -.136),
+                    V(-sign * .06, c - .26, -.136)]
+            for a, b in zip(path, path[1:]):
+                shape.tube(t(a), t(b), .019, sides=4, squash=.5)                           # up the chest, over the shoulder, crossing down the back
+    with part(enemy, 'Head', 'Skin') as shape:
+        ball(shape, head + V(0, .1, .02), (.09, .115, .105), sides=9, bands=4)              # the face under the helmet
+        shape.box(t(head + V(0, .03, .07)), (.1, .06, .07))                                 # jaw
+        shape.box((0, 0, 0), (.028, .045, .02), rot=euler(x=-15), at=t(head + V(0, .09, .123)))   # the nose
     with part(enemy, 'Head', 'Lens') as shape:
         for sign in (-1, 1):
-            shape.box(t(helmet + V(sign * .065, .03, .172)), (.1, .06, .02))                        # the goggles
-    enemy.gun(*smg())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=6, variance=.5, mass=1.6, name='Agents_Trooper_Helmet_Detach')
+            shape.box(t(head + V(sign * .035, .125, .115)), (.03, .014, .01))               # the eyes, in the brim's shadow
+    with part(enemy, 'Head', paint) as shape:
+        pasgt(shape, head)
+        for sign in (-1, 1):
+            shape.tube(t(head + V(sign * .13, .1, .0)), t(head + V(sign * .05, .0, .09)), .007, sides=3)   # the chin strap
+    enemy.gun(*m16())
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=6, variance=.5, mass=1.4, name='Agents_Soldier_Helmet_Detach')
     return enemy
+
+
+trooper = soldier           # the name matrix_crowd builds its running squad with
 
 
 # ---------------------------------------------------------------- 3. the agent
@@ -470,10 +547,10 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.0.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.1.0', author='Gunkata', license='MIT',
                              description='The people of a simulated city turned against the player, told apart by outline: a '
-                                         'security guard in a peaked cap (one hit), a bulky tactical policeman in helmet and '
-                                         'goggles (two), a tall agent in a dark suit and dark glasses (four), a riot policeman '
+                                         'security guard in a peaked cap (one hit), a soldier in a flared helmet and web gear '
+                                         'with a long rifle (two), a tall agent in a dark suit and dark glasses (four), a riot policeman '
                                          'behind a tall shield, a motorcycle policeman and a squid-like hunting machine. '
                                          'They fire bullets.')
     group = pack.enemy_set(SET, based_on='Normal')
@@ -496,7 +573,7 @@ def enemy_pack():
     group.glow('Alarm', (1.0, .08, .05))
     group.glow('Eye', (1.0, .06, .03))
     guard(group)
-    trooper(group)
+    soldier(group)
     agent(group)
     riot(group)
     rider(group)

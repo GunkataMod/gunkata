@@ -20,6 +20,13 @@ from ..obstacle_shells import UNDERSIDE
 from .pirates_palette import AWAY, FULL, SPEED, TINY
 from .pirates_places import DECK, SEA
 
+
+def past(script, fired, z, margin=4.0, least=.3):
+    """Seconds to wait after `script` (fired at `fired` s) before its node jumps back to rest (Node.tween's `restore`):
+    once the player is `margin` metres past `z`, out of view behind them. A level played again without relaunching
+    the game starts from the state the last run left (docs/worlds.md, "Set pieces must survive a replay")."""
+    return max(least, (z + margin) / SPEED - fired - sum(step[-1] for step in script))
+
 EYE = 1.65
 LEAD = 4.2                           # a loop of tentacle across the deck is down this long before its bar: seen from 13 m off
 PILLAR_LEAD = 2.6                    # one bursting up through the deck, this long before its pillar (it hides what is behind it)
@@ -178,8 +185,9 @@ def _splinters(root, p, name, signal, at, wait=0.0):
         piece.shape(p.wood).box((0, 0, 0), (.12, .1, .9), rot=euler(y=k * 40))
         out = (at[0] + cos(a) * 2.0, 2.4 + (k % 2), at[2] + sin(a) * 2.0)
         land = (at[0] + cos(a) * 3.0, .05, at[2] + sin(a) * 3.0)
-        piece.tween(signal, [('W', max(.01, wait)), ('T', AWAY, (at[0], .2, at[2]), .01), ('T', (at[0], .2, at[2]), out, .35), ('T', out, land, .45),
-                             ('W', 1.5), ('T', land, AWAY, .01)])
+        # Thrown on the event and gone as they land: no wait inside the script (a restart breaks waits).
+        piece.tween(signal, [('T', AWAY, (at[0], .2, at[2]), .01), ('T', (at[0], .2, at[2]), out, .35), ('T', out, land, .45),
+                             ('T', land, AWAY, .01)])
 
 
 # ---------------------------------------------------------------- the beast beside the ship
@@ -204,7 +212,7 @@ def rears(world, name, at, side, z, slam=1.6, high=15.0):
     world.stage(root, name + 'Rears', at, side * 11.0, z, wake=3.0, until=at + slam + 4, y=SEA)
 
 
-def grips(world, name, at, side, z):
+def grips(world, name, at, side, z, dark_at=None):
     """A tentacle comes up out of the sea beside the ship and over the bulwark on `at`, and stays: it hooks over the
     cap rail, runs down the inside of the bulwark and coils on the deck's edge, its tip curled, well clear of the
     lane (no nearer than 4.6 m)."""
@@ -215,9 +223,13 @@ def grips(world, name, at, side, z):
            (side * 5.8, 1.0, .4), (side * 5.4, .35, 1.0), (side * 4.9, .3, 1.9), (side * 4.75, .55, 2.5), (side * 5.0, .8, 2.7)]
     limb(body.shape(p.iron), body.shape(p.bone), pts, .55, .09, lambda k: (0, -1, 0) if k > 3 else (-side, 0, 0), shine=body.shape(p.moon))
     low = (0, -7.0, -2.0)
-    body.tween(name + 'Grips', [('T', AWAY, low, .01), ('T', low, (0, 0, 0), .6), ('T', (0, 0, 0), (0, -.15, 0), .15), ('T', (0, -.15, 0), (0, 0, 0), .2)])
+    script = [('T', AWAY, low, .01), ('T', low, (0, 0, 0), .6), ('T', (0, 0, 0), (0, -.15, 0), .15), ('T', (0, -.15, 0), (0, 0, 0), .2)]
+    wait = past(script, at, z + 3.0)
+    if dark_at is not None:                             # the last ones are passed only after the picture is black
+        wait = min(wait, dark_at + .3 - at - .96)
+    body.tween(name + 'Grips', script, restore=wait)
     _splinters(root, p, name, name + 'Grips', (side * 6.2, 0, 0), wait=.5)
-    world.stage(root, name + 'Grips', at, 0, z, wake=3.0, until=at + 30)
+    world.stage(root, name + 'Grips', at, 0, z, wake=3.0, until=(z + 10.0) / SPEED)
 
 
 def eruption(world, name, at, z, count=6):
@@ -236,13 +248,13 @@ def eruption(world, name, at, z, count=6):
         limb(body.shape(p.iron), body.shape(p.bone), pts, 1.3, .12, (-side, 0, 0), shine=body.shape(p.moon))
         deep = (0, -high - 2.0, 0)
         steps = [('W', k * .08), ('T', AWAY, deep, .01), ('T', deep, (0, 0, 0), .8)]
-        body.tween(n + 'Rears', steps)
+        body.tween(n + 'Rears', steps, restore=max(past(steps, at, z + dz, margin=8.0), 15.0 - .9))
         sway.tween(n + 'Rears', [('W', 1.0)] + [('R', (0, 0, 0), (4, 0, side * 6), 1.6), ('R', (4, 0, side * 6), (-3, 0, -side * 4), 1.8),
                                                  ('R', (-3, 0, -side * 4), (0, 0, 0), 1.4)] * 3)
         spray = root.child(n + 'Spray', scale=.001)
         spray.shape(p.moon).lathe((0, 0, 0), (0, 7.0, 0), ((0, 3.0), (.6, 2.0), (1, .2)), sides=7)
         spray.tween(n + 'Rears', [('W', k * .08), ('S', TINY, FULL, .25), ('S', FULL, (1.3, .1, 1.3), 1.2), ('S', (1.3, .1, 1.3), TINY, .05)])
-        world.stage(root, n + 'Rears', at, side * (13.0 + 2.0 * (k % 2)), z + dz, wake=3.0, until=at + 16, y=SEA)
+        world.stage(root, n + 'Rears', at, side * (13.0 + 2.0 * (k % 2)), z + dz, wake=3.0, until=max(at + 16.5, (z + dz + 12.0) / SPEED), y=SEA)
 
 
 # ---------------------------------------------------------------- the beast takes the ship, bar by bar
@@ -256,12 +268,13 @@ def through_grating(world, name, at, side, z, high=7.0):
     pts = curl((0, 0, 0), None, (side * .5, .3), high, turns=1.0, steps=9)
     limb(body.shape(p.iron), body.shape(p.bone), pts, .5, .08, (-side, 0, 0), shine=body.shape(p.moon))
     deep = (0, -high - 1.0, 0)
-    body.tween(name + 'Bursts', [('T', AWAY, deep, .01), ('T', deep, (0, 0, 0), .45)])
+    script = [('T', AWAY, deep, .01), ('T', deep, (0, 0, 0), .45)]
+    body.tween(name + 'Bursts', script, restore=past(script, at, z))
     sway.tween(name + 'Bursts', [('W', .5)] + [('R', (0, 0, 0), (6, 0, side * 8), 1.1), ('R', (6, 0, side * 8), (-5, 0, -side * 5), 1.2),
-                                               ('R', (-5, 0, -side * 5), (0, 0, 0), 1.0)] * 6)
+                                               ('R', (-5, 0, -side * 5), (0, 0, 0), 1.0)] * 2)
     world.put(world.model('PiratesBrokenGrating', _broken_grating), side * 4.7, z)
     _splinters(root, p, name, name + 'Bursts', (0, 0, 0))
-    world.stage(root, name + 'Bursts', at, side * 4.7, z, wake=3.0, until=at + 24)
+    world.stage(root, name + 'Bursts', at, side * 4.7, z, wake=3.0, until=max(at + 8.0, (z + 8.0) / SPEED))
 
 
 def _broken_grating(node, p):
@@ -286,8 +299,8 @@ def mast_wrapped(world, name, at, snaps, side, z, high=16.0):
         for j in range(4):
             a, b = -span + .2 + j * (2 * span - .4) / 4, -span + .2 + (j + 1) * (2 * span - .4) / 4
             top.shape(p.white).plate([(a, y - .1, .1), (b, y - .1, .1), (b, y - 3.4, .5), (a, y - 3.4, .5)], .04)
-    top.tween(name + 'Snaps', [('R', (0, 0, 0), (0, 0, -side * 15), .25), ('R', (0, 0, -side * 15), (0, 0, -side * 95), .9),
-                               ('T', (0, 7.0, 0), (side * 2.0, 1.0, 0), .4)])
+    script = [('R', (0, 0, 0), (0, 0, -side * 15), .25), ('R', (0, 0, -side * 15), (0, 0, -side * 95), .9), ('T', (0, 7.0, 0), (side * 2.0, 1.0, 0), .4)]
+    top.tween(name + 'Snaps', script, restore=past(script, snaps, z))
     coil = root.child(name + 'Coil', at=(0, -9.0, 0))
     pts = []
     for k in range(26):                                                             # a spiral up the mast to the break
@@ -296,9 +309,10 @@ def mast_wrapped(world, name, at, snaps, side, z, high=16.0):
         pts.append((cos(u) * .75, .2 + f * 8.0, sin(u) * .75 + (.0 if cos(u) > -2 else 0)))
     pts = [(side * 3.0, -2.0, 0)] + pts
     limb(coil.shape(p.iron), coil.shape(p.bone), pts, .4, .12, lambda k: (0, 0, 0) if k == 0 else (-cos(k * 5.5 * pi / 25) * .0, 0, 0), every=3, shine=coil.shape(p.moon))
-    coil.tween(name + 'Climbs', [('T', (0, -9.0, 0), (0, 0, 0), 2.4)])
+    climb = [('T', (0, -9.0, 0), (0, 0, 0), 2.4)]
+    coil.tween(name + 'Climbs', climb, restore=past(climb, at, z))
     world.events.append((round(snaps, 4), name + 'Snaps'))
-    world.stage(root, name + 'Climbs', at, x, z, wake=8.0, until=snaps + 12)
+    world.stage(root, name + 'Climbs', at, x, z, wake=8.0, until=max(snaps + 12, (z + 8.0) / SPEED))
 
 
 def lifts(world, name, at, side, z, cargo='gun'):
@@ -321,10 +335,12 @@ def lifts(world, name, at, side, z, cargo='gun'):
         K.figure(f, p, 'sailor', arms_up=True, body=p.wood)
     # It rises out of the sea with its prize already wrapped (taken off the deck in the dark of the smoke), lifts it
     # high over the rail, holds it a moment, and throws it out over the side.
-    swing.tween(name + 'Lifts', [('T', (side * 9.0, -12.0, 0), (side * 9.0, -1.0, 0), .8), ('T', (side * 9.0, -1.0, 0), (side * 9.0, 2.5, 0), .9),
-                                 ('W', .8), ('T', (side * 9.0, 2.5, 0), (side * 14.0, -10.0, 0), 1.1)])
-    arm.tween(name + 'Lifts', [('W', 2.5), ('R', (0, 0, 0), (0, 0, side * 50), .9)])
-    world.stage(root, name + 'Lifts', at, 0, z, wake=3.0, until=at + 5)
+    script = [('T', (side * 9.0, -12.0, 0), (side * 9.0, -1.0, 0), .8), ('T', (side * 9.0, -1.0, 0), (side * 9.0, 2.5, 0), .9),
+              ('W', .8), ('T', (side * 9.0, 2.5, 0), (side * 14.0, -10.0, 0), 1.1)]
+    swing.tween(name + 'Lifts', script, restore=past(script, at, z))
+    throw = [('W', 2.5), ('R', (0, 0, 0), (0, 0, side * 50), .9)]
+    arm.tween(name + 'Lifts', throw, restore=past(throw, at, z))
+    world.stage(root, name + 'Lifts', at, 0, z, wake=3.0, until=max(at + 5, (z + 8.0) / SPEED))
 
 
 def water_sheets(world, name, start, end, every=1.1):
@@ -401,7 +417,7 @@ def view_maw(modkit=True):
     return root
 
 
-def bow_breaks(world, name, at, z, length=16.0, heaves=None):
+def bow_breaks(world, name, at, z, length=16.0, heaves=None, dark_at=None):
     """The bow, from `z` on, breaks from the ship at `at` and tips down toward the sea: a section of deck, its
     bulwarks and its bowsprit, hinged at its near edge."""
     p = world.p
@@ -415,9 +431,14 @@ def bow_breaks(world, name, at, z, length=16.0, heaves=None):
         wood.box((sign * (DECK + .15), .7, length / 2), (.3, 1.4, length))
         wood.box((sign * (DECK + .45), (1.4 + SEA) / 2, length / 2), (.2, 1.4 - SEA, length))
     wood.tube((0, 2.0, length), (0, 6.0, length + 10.0), .4, .2, sides=6)
-    hinge.tween(name + 'Breaks', [('R', (-14, 0, -2), (8, 0, -3), .35), ('R', (8, 0, -3), (30, 0, 4), 1.3)])
-    # Before it breaks, the deck ahead heaves up into a slope: the stern is going down, the bow rising (heave).
-    hinge.tween(name + 'Heaves', [('R', (0, 0, 0), (-9, 0, 2), 1.6), ('R', (-9, 0, 2), (-14, 0, -2), 1.2)])
+    breaks = [('R', (-14, 0, -2), (8, 0, -3), .35), ('R', (8, 0, -3), (30, 0, 4), 1.3)]
+    if heaves is None:
+        hinge.tween(name + 'Breaks', breaks, restore=(dark_at - at - 1.65 + .4) if dark_at else None)
+    else:
+        # Before it breaks, the deck ahead heaves up into a slope: the stern is going down, the bow rising. One script
+        # on one event for the hinge (heave, hold, break), put back at rest once the picture is black.
+        script = [('R', (0, 0, 0), (-9, 0, 2), 1.6), ('R', (-9, 0, 2), (-14, 0, -2), 1.2), ('W', max(.01, at - heaves - 2.8))] + breaks
+        hinge.tween(name + 'Heaves', script, restore=max(.3, dark_at + .4 - heaves - sum(step[-1] for step in script)) if dark_at else None)
     world.stage(root, name + 'Breaks', at, 0, z, wake=6.0 + (at - heaves if heaves else 0), until=at + 8)
     if heaves is not None:
         world.events.append((round(heaves, 4), name + 'Heaves'))
@@ -430,9 +451,10 @@ def the_end(world, name, rises, under, black, z_under):
     p = world.p
     root = Node(name)
     ride = root.child(name + 'Ride', at=AWAY)
-    end = black + 3.0
+    end = black + 1.0                                   # the level ends 1.2 s into the black: everything stops inside it
     travel = (end - rises) * SPEED
-    ride.tween(name + 'Comes', [('T', AWAY, (0, 0, 0), .01), ('T', (0, 0, 0), (0, 0, travel), end - rises - .02)])
+    ride.tween(name + 'Comes', [('T', AWAY, (0, 0, 0), .01), ('T', (0, 0, 0), (0, 0, travel), end - rises - .06),
+                                ('T', (0, 0, travel), AWAY, .01)])
     # The maw, rising ahead and coming on.
     # The maw rises ahead, then closes over the player: on the last blow it comes on at the eye, the rings of
     # teeth sweep past the edges of the view, and the throat's dark rings rush by after them.

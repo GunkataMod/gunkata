@@ -26,6 +26,7 @@ from math import atan2, cos, degrees, radians, sin, sqrt
 
 from ..modelkit import Node, euler
 from . import halo_covenant as C, halo_unsc as U
+from .halo_cues import legs
 from .halo_palette import AWAY, FULL, SPEED, TINY
 
 EYE = 1.65
@@ -151,6 +152,7 @@ def ring(world, name, start, end, breaks=()):
     travel = (end - start) * SPEED
     ride.tween(name + 'Rides', [('T', AWAY, (0, 0, -travel), .01), ('T', (0, 0, -travel), (0, 0, 0), end - start - .02),
                                 ('T', (0, 0, 0), AWAY, .01)])
+    legs(ride)                          # a sky ride in legs under a second, each its own event (halo_cues): restart-safe
     _, _, n = ring_frame()
     for index, at in enumerate(breaks):
         angle, centre, half = min(line, key=lambda item: abs(item[0] - (50 + 8 * index)))

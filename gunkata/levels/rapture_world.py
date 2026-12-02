@@ -12,6 +12,7 @@ from .rapture_places import HALL, TUBE
 LIGHTHOUSE_HALF = 7.5
 CORES = (52.0, 132.0)               # the core columns, metres into the chamber, right of the lane
 CORE_X = 14.5
+OPENS = 39.7                        # metres into the chamber: the switch room ends, the bank begins (rapture_corefit)
 STAGES = ((1, 30.0), (-1, 58.0))      # the theatre's two stages: side, metres into the theatre
 OFFICE_HALF = 6.8
 
@@ -120,6 +121,9 @@ def _machine(node, p):
     node.shape(p.amber).dome((.16, 2.0, -.9), (.03, .18, .18), sides=6, bands=2, sweep=180)
 
 
+HATCH_X = 5.2                       # the dock bulkhead's two side hatches, either side of the sphere's opening
+
+
 def _bulkhead(node, p, radius=3.4, out=12.0, high=14.0):
     """The bathysphere station's bulkhead across the lane (facing -z): a riveted wall with a round opening the docked
     sphere sits in, a brass collar round it, a stepped deco sign board over it with neon bars."""
@@ -141,6 +145,21 @@ def _bulkhead(node, p, radius=3.4, out=12.0, high=14.0):
     brass.box((0, 8.9, -.45), (4.0, .3, .2))
     for k in range(6):
         node.shape(p.neon_teal).box((-2.5 + k * 1.0, 8.0, -.52), (.6, .9, .04))
+    # A round hatch either side of the sphere's opening, its riveted door swung open toward the lane: the station's
+    # crew come out of them (rapture_galleryfit places a figure in each).
+    for sx in (-1, 1):
+        x = sx * HATCH_X
+        M.disc(node.shape(p.black), (x, 1.3, -.42), 'z', 1.0, .04, sides=14)
+        M.ring(brass, (x, 1.3, -.5), 'z', 1.18, .2, .25, sides=14, hollow=True)
+        for k in range(10):
+            a = 2 * pi * k / 10
+            steel.box((x + cos(a) * 1.06, 1.3 + sin(a) * 1.06, -.62), (.1, .1, .06))
+        leaf = node.child(f'{node.name}Hatch{sx + 1}', at=(x + sx * 1.15, 1.3, -.55), rot=euler(y=-sx * 75))
+        M.disc(leaf.shape(p.teal), (-sx * 1.0, 0, 0), 'z', .98, .14, sides=14)
+        M.ring(leaf.shape(p.brass), (-sx * 1.0, 0, -.08), 'z', .98, .06, .12, sides=14)
+        leaf.shape(p.brass).box((-sx * 1.0, 0, -.12), (.9, .1, .06))
+        leaf.shape(p.amber).dome((-sx * 1.0, .45, -.1), (.12, .12, .05), sides=6, bands=2, sweep=180)
+        brass.box((x, 2.55, -.55), (1.4, .1, .1))
 
 
 # ---------------------------------------------------------------- 1. the lighthouse
@@ -293,6 +312,11 @@ def halls(world, where, keep=()):
         elif not in_tunnel:
             world.put(floor, 0, z)
             world.put(ceil, 0, z)
+            # The welcome hall's and the promenade's walls are built by rapture_hallfit, round their doorways.
+            if where['welcome'][0] <= z < where['welcome'][1] or where['guardian'][0] <= z < where['flood'][0]:
+                index += 1
+                z += 8.0
+                continue
             for side in (-1, 1):
                 if not any(a <= z <= b and s == side for a, b, s in keep):
                     world.side(door_bay if (index + (side > 0)) % 3 == 0 else bay, side, HALL + .3, z)
@@ -319,7 +343,7 @@ def arcade(world, where, doors=()):
         for side in (-1, 1):
             # A shop whose door is behind a citizen who steps out there, else alternate shops and machines.
             near = [dz for x, dz in door_spots if x * side > 0 and abs(dz - z) < 4.5]
-            zz = near[0] - 2.5 if near else z
+            zz = (near[0] - 2.5 * (-side)) if near else z         # the shop's door (2.5 m along its face) behind the citizen
             world.side(world.model(f'RaptureShop{(index + side) % 3}', I.shopfront, sign=signs[(index + side) % 3], variant=index % 3), side, HALL - .02, zz)
             if not near and (index + (side > 0)) % 2 == 0:
                 world.dress(world.model('RaptureVending', I.vending_clown), side * (HALL - 1.1), z + 3.6, yaw=0 if side < 0 else 180, radius=1.2)
@@ -338,8 +362,8 @@ def theatre(world, where):
     a, b = where['theatre']
     for side, dz in STAGES:
         world.side(world.model('RaptureStage', I.proscenium, wide=11.0, high=7.5), side, HALL + 1.4, a + dz, turn=28)
-    world.side(world.model('RaptureStair', I.staircase, high=4.0), -1, HALL - 1.7, a + 26.0)
-    world.side(world.model('RaptureStair', I.staircase, high=4.0), 1, HALL - 1.7, a + 50.0)
+    world.side(world.model('RaptureStair', I.staircase, high=4.0), -1, HALL - 1.7, a + 22.9)     # its landing carries the first bridge (rapture_hallfit)
+    world.side(world.model('RaptureStair', I.staircase, high=4.0), 1, HALL - 1.7, a + 56.7)      # and the second
     plinth = world.model('RapturePlinth', I.plinth)
     poses = (('thug', 'cower'), ('gunman', 'reach'), ('bird', 'dance'), ('thug', 'pray'), ('gunman', 'cower'), ('bird', 'reach'))
     for k, (dz, side) in enumerate(((4.0, -1), (4.0, 1), (12.0, -1), (14.0, 1), (38.0, -1), (40.0, 1), (64.0, 1), (68.0, -1))):
@@ -391,11 +415,11 @@ def office(world, where):
     world.put(world.model('RaptureOfficeDoor', _arch_wall, half_open=4.4, top=6.6, out=OFFICE_HALF + .6, high=7.2), 0, b + .5)
     world.put(world.model('RaptureRug', I.rug), -3.2, a + 12.0)
     world.side(world.model('RaptureCabinet', I.cabinet), -1, OFFICE_HALF - .1, a + 7.0)
-    world.side(world.model('RaptureArmchair', I.armchair), 1, 5.0, a + 20.0, turn=40)
+    world.side(world.model('RaptureArmchair', I.armchair), 1, 4.8, a + 7.0, turn=40)
     world.side(world.model('RaptureCabinet', I.cabinet), 1, OFFICE_HALF - .1, a + 23.5)
     world.side(world.model('RaptureSeaWindow', I.sea_window, high=6.5, wide=16.0), 1, OFFICE_HALF + .2, a + 11.8)
     world.side(world.model('RaptureDesk', I.desk), -1, 4.6, a + 12.0)
-    world.side(world.model('RapturePhotoWall', I.photo_wall), -1, OFFICE_HALF, a + 20.0)
+    world.side(world.model('RapturePhotoWall', I.photo_wall), -1, OFFICE_HALF, a + 14.0)
     world.side(world.model('RaptureGolfBag', I.golf_bag), -1, 4.4, a + 16.5)
     world.put(world.model('RaptureBustOffice', M.founder_bust), -5.0, a + 5.0, yaw=110, scale=.55)
 
@@ -414,7 +438,7 @@ def chamber(world, where, keep_left=()):
         world.put(floor, 0, z + 2.0)
         world.put(rail, -7.0, z + 2.0)
         world.put(rib, 0, z)
-        if all(abs(z + 4.0 - (a + dz)) > 9.0 for dz in CORES):
+        if all(abs(z + 4.0 - (a + dz)) > 9.0 for dz in CORES) and z + 4.0 < a + OPENS:     # beyond: the bank
             world.side(machine, 1, 8.6, z + 4.0)
         index += 1
         z += 8.0
@@ -430,10 +454,15 @@ def chamber(world, where, keep_left=()):
         world.side(pylon, -1, 9.2 + (index % 2) * 1.2, z, y=0.0)
         world.side(pipes, -1, 7.9, z)
         if all(abs(z - (a + dz)) > 10.0 for dz in CORES):
-            world.side(pipes, 1, 8.0, z + 4.0)
+            if z < a + OPENS:
+                world.side(pipes, 1, 8.0, z + 4.0)
             if index % 2:
-                world.side(coil, 1, 10.6, z)
-                world.coils.append((10.6, z))
+                if z < a + OPENS:
+                    world.side(coil, 1, 10.6, z)
+                    world.coils.append((10.6, z))
+                else:                                   # on the transformer bank's roof (rapture_corefit)
+                    world.side(coil, 1, 8.6, z, y=6.5)
+                    world.coils.append((8.6, z, 6.5))
         index += 1
         z += 8.0
     # The ring of four machines where the giant comes to rest.
@@ -462,14 +491,16 @@ def fittings(world, where):
     on_wall = lambda name, side, out, z: world.free(side * 8.0, z, radius=2.2) and (world.side(name, side, out, z) or True)
     for side, z in ((1, a + 12.0), (-1, a + 44.0), (1, where['arcade'][0] + 28.0), (-1, where['guardian'][0] + 22.0), (-1, where['guardian'][0] + 40.0)):
         on_wall(health, side, HALL - .55, z)
-    for side, z in ((-1, where['arcade'][0] + 10.0), (1, where['guardian'][0] + 12.0), (-1, where['welcome'][0] + 36.0)):
+    for side, z in ((-1, where['arcade'][0] + 10.0), (1, where['guardian'][0] + 12.0)):
         on_wall(kiosk, side, HALL - .45, z)
     for k, z in enumerate(range(int(a) + 6, int(where['flood'][0]) - 4, 16)):
         if where['theatre'][0] - 2 < z < where['theatre'][1] + 2 or where['tunnel'][0] - 2 < z < where['tunnel'][1] + 2:
             continue
+        if z < b or where['guardian'][0] <= z:              # the galleries' walls carry their own (rapture_hallfit)
+            continue
         world.side(world.model(f'RapturePropaganda{k % 3}', I.propaganda, kind=k), -1 if k % 2 else 1, HALL - .3, z)
     o = where['office'][0]
     world.side(world.model('RaptureVita', I.vita_chamber), -1, OFFICE_HALF - 1.0, o + 24.5)
-    world.put(world.model('RapturePutting', I.putting_strip), 4.7, o + 16.0)
-    world.put(world.model('RaptureBustOfficePlinth', _bust_plinth), 5.4, o + 25.0, yaw=215, scale=.7)
-    world.put(world.model('RaptureBustOfficeBig', M.founder_bust), 5.4, o + 25.0, y=1.8, yaw=215, scale=.7)
+    world.put(world.model('RapturePutting', I.putting_strip), 3.6, o + 16.0)
+    world.put(world.model('RaptureBustOfficePlinth', _bust_plinth), 4.6, o + 25.4, yaw=215, scale=.7)
+    world.put(world.model('RaptureBustOfficeBig', M.founder_bust), 4.6, o + 25.4, y=1.8, yaw=215, scale=.7)

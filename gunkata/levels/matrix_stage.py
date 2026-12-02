@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from ..modelkit import Node, euler
 from ..obstacle_shells import UNDERSIDE
 from . import matrix_crowd as K, matrix_models as M, matrix_vehicles as H
+from .halo_cues import moments
 from .halo_stage import aim, burst, flame, fly
 from .matrix_palette import AWAY, FULL, ROAD, SPEED, TINY
 
@@ -42,6 +43,22 @@ def rel(at, seconds, ahead=0.0):
     return SPEED * (seconds - at) + ahead
 
 
+def thrown(node, signal, points, times, wait=0.0, rest=None):
+    """halo_stage.fly with stay=True: the part stays where it lands. `rest` is accepted and ignored: the delayed
+    put-back it once made was a wait inside a script, which a restart breaks (docs/worlds.md, "Set pieces must
+    survive a restart"); `wait` becomes an event of its own (halo_cues, run by World.art)."""
+    steps = [('W', wait)] if wait > 0 else []
+    steps.append(('T', AWAY, points[0], .01))
+    steps += [('T', a, b, max(.01, s)) for a, b, s in zip(points, points[1:], times)]
+    node.tween(signal, steps)
+    return node
+
+
+def passed(z, at, script, margin=4.0):
+    """Seconds to wait after a script of `script` seconds fired at `at` until the player is `margin` metres past z."""
+    return max(.3, (z + margin) / SPEED - at - script)
+
+
 def lamp(parent, name, signal, p, material, centre, size, flashes, period=.3, wait=0.0):
     """A lamp that rests switched off and flashes `flashes` times, `wait` seconds after the signal."""
     node = parent.child(name, at=centre, scale=TINY)
@@ -55,19 +72,63 @@ def lamp(parent, name, signal, p, material, centre, size, flashes, period=.3, wa
 def later_flame(parent, name, signal, p, at, size, seconds, wait):
     """A fire (halo_stage.flame) that is lit `wait` seconds after the signal: it grows from nothing then."""
     hold = parent.child(name + 'Lit', at=at, scale=TINY)
-    hold.tween(signal, [('W', wait), ('S', TINY, FULL, .25)])
-    flame(hold, name, signal, fire_of(p), (0, 0, 0), size, seconds + wait)
+    hold.tween(signal, [('W', wait), ('S', TINY, FULL, .25), ('W', max(.1, seconds - .5)), ('S', FULL, TINY, .25)])   # out again: replay-safe
+    flame(hold, name, signal, fire_of(p), (0, 0, 0), size, seconds + wait - .7)
     return hold
 
 
 # ================================================================ 1. the lobby
-def detector_alarm(world, at, z):
-    """The metal detector goes off as the player walks through it: the red lamp over it flashes."""
+ALARM_X = (-3.4, 0.0, 3.4)                           # the checkpoint's three detectors abreast (matrix_places.lobby)
+
+
+def alarm_beacons(z, hall, ahead=(5.0, 33.0), every=4.0):
+    """(x, y, z) of the red alarm beacons down the lobby ahead of the checkpoint at `z`: hung under the mezzanine's
+    edge on both sides (BALCONY_EDGE in the entrance hall, under the gallery's edge beam past `hall`)."""
+    spots = []
+    dz = ahead[0]
+    while dz <= ahead[1] + 1e-6:
+        at = z + dz
+        x, y = (M.BALCONY_EDGE - .1, M.BALCONY_Y - .42) if at < hall - .5 else (M.GALLERY_EDGE + .1, M.BALCONY_Y - .92)
+        spots.extend(((-x, y, at), (x, y, at)))
+        dz += every
+    return spots
+
+
+def beacon_housing(node, p):
+    """An alarm beacon's housing: a dark steel box under the mezzanine's edge, its dark red lens toward the lane
+    (the model's +x faces the lane: placed with World.side)."""
+    node.shape(p.steel).box((0, .2, 0), (.2, .08, .4))
+    node.shape(p.black).box((0, 0, 0), (.16, .34, .36))
+    node.shape(p.vein).box((.085, 0, 0), (.01, .26, .28))
+
+
+def detector_alarm(world, beats, z, hall):
+    """The metal detector trips as the player comes up to it, and the lobby goes on alert where he is looking: on
+    each of `beats` (from two beats before he steps through), the red lamps on the checkpoint's three detectors
+    flash, and so does a row of red beacons under the mezzanine's edge down the hall ahead of him. Each flash is its
+    own short event (a lamp shown and hidden within a quarter second: halo_cues keeps a flash in one script), so a
+    restart cannot leave the alarm lit or running on the old clock."""
     p = world.p
-    root = Node('MatrixDetectorAlarm')
-    lamp(root, 'MatrixDetectorAlarmLamp', 'MatrixDetectorAlarms', p, p.ember, (-.12, 2.27, -.36), (.14, .1, .04), 6, .34)
-    lamp(root, 'MatrixDetectorAlarmGlow', 'MatrixDetectorAlarms', p, p.ember, (0, 1.1, -.31), (1.0, .05, .02), 6, .34)
-    world.stage(root, 'MatrixDetectorAlarms', at - .15, 0, z, wake=3.0)
+    beacons = alarm_beacons(z, hall)
+    housing = world.model('MatrixAlarmBeacon', beacon_housing)
+    for x, y, at in beacons:
+        world.side(housing, -1 if x < 0 else 1, abs(x), at, y=y)
+    for index, at in enumerate(beats):
+        name = f'MatrixDetectorAlarm{index}'
+        root = Node(name)
+        lit = root.child(name + 'Lit', at=(0, 0, 0), scale=TINY)
+        red = lit.shape(p.ember)
+        for x in ALARM_X:
+            red.box((x - .12, 2.27, -.36), (.16, .12, .05))              # the header's red lamp, toward the player
+            red.box((x, 1.1, -.33), (1.0, .06, .03))                      # the red band across the frame
+            for side in (-1, 1):
+                red.box((x + side * .66, 1.1, -.33), (.04, 1.4, .03))     # the side panels' strips go red
+        for bx, by, bz in beacons:
+            out = -1 if bx < 0 else 1
+            red.box((bx - out * .1, by, bz - z), (.05, .4, .42))                 # the lens lit, toward the lane
+            red.box((bx - out * .04, by + .3, bz - z), (.02, .05, 1.8))          # its glare along the edge
+        lit.tween(name + 'Flash', [('S', TINY, FULL, .01), ('W', .2), ('S', FULL, TINY, .01)])
+        world.stage(root, name + 'Flash', at, 0, z, wake=2.0, until=at + 1.0)
 
 
 def chips(world, name, at, x, y, z, size=.5):
@@ -82,8 +143,8 @@ def chips(world, name, at, x, y, z, size=.5):
         a = (0, 0, 0)
         b = (-side * (.6 + .3 * k), .3 + .2 * k, -.4 + .4 * k)
         c = (-side * (1.0 + .4 * k), -y + .06, -.6 + .6 * k)
-        fly(chunk, name + 'Hit', [a, b, c], [.18, .3], stay=True)
-    world.stage(root, name + 'Hit', at, x, z, wake=2.0, y=y, until=at + 3)
+        thrown(chunk, name + 'Hit', [a, b, c], [.18, .3], rest=passed(z, at, .49))
+    world.stage(root, name + 'Hit', at, x, z, wake=2.0, y=y, until=max(at + 3, (z + 4) / SPEED + 1.0))
 
 
 def column_fire(world, times, columns):
@@ -122,8 +183,8 @@ def casings(world, name, at, x, z, count=10):
         case.shape(p.gold).tube((0, 0, -.03), (0, 0, .03), .012, sides=4, rot=euler(x=40 * k, y=25 * k))
         a = (rng.uniform(-.2, .2), M.BALCONY_Y + .2, rng.uniform(-.6, .6))
         b = (a[0] + rng.uniform(-.4, .4), .02, a[2] + rng.uniform(-.4, .4))
-        fly(case, name + 'Falls', [a, b], [.75], wait=.12 * k, stay=True)
-    world.stage(root, name + 'Falls', at, x, z, wake=2.0, until=at + 6)
+        thrown(case, name + 'Falls', [a, b], [.75], wait=.12 * k, rest=passed(z, at, .12 * k + .76))
+    world.stage(root, name + 'Falls', at, x, z, wake=2.0, until=max(at + 6, (z + 4) / SPEED + 1.0))
 
 
 def elevator_blast(world, at, z):
@@ -135,18 +196,71 @@ def elevator_blast(world, at, z):
     signal = name + 'Goes'
     for side in (-1, 1):
         leaf = root.child(f'{name}Leaf{side}', at=(side * .6, 1.4, -.02))
-        leaf.shape(p.gold).box((0, 0, 0), (1.18, 2.78, .05))
-        leaf.shape(p.black).box((-side * .58, 0, -.03), (.02, 2.78, .01))
+        spin = leaf.child(f'{name}Spin{side}')               # the leaf itself, so that it spins as it flies
+        spin.shape(p.gold).box((0, 0, 0), (1.18, 2.78, .05))
+        spin.shape(p.black).box((-side * .58, 0, -.03), (.02, 2.78, .01))
         a = (side * .6, 1.4, -.02)
         b = (side * 2.6, 2.6, -4.5)
         c = (side * 3.8, .1, -7.5)
-        leaf.tween(signal, [('T', a, b, .35), ('T', b, c, .4)])
-        spin = leaf.child(f'{name}Spin{side}')
+        leaf.tween(signal, [('T', a, b, .35), ('T', b, c, .4)])          # they lie where they land
         spin.tween(signal, [('R', (0, 0, 0), (-80, side * 40, side * 20), .35), ('R', (-80, side * 40, side * 20), (-90, side * 70, 0), .4)])
     burst(root, name + 'Fire', signal, fire_of(p), (0, 1.4, -1.0), .02, size=2.4, debris=3, tongues=4)
     burst(root, name + 'Fire2', signal, fire_of(p), (0, 1.6, -3.0), .2, size=1.6, glow=False, tongues=3)
     burst(root, name + 'Smoke', signal, p, (0, 2.6, -4.5), .45, size=1.8, glow=False, tongues=0, dirt=p.steel)
-    world.stage(root, signal, at, 0, z, wake=4.0, until=at + 6)
+    world.stage(root, signal, at, 0, z, wake=4.0, until=max(at + 6, (z + 6) / SPEED + 1.0))
+
+
+def lift_doors(world, name, cue, side, z):
+    """The doors of a lift in the elevator lobby's wall part as the soldier inside it is about to run out (his run
+    starts in the car, 1.25 s before his cue, five metres out to his side) and close again behind him: they end
+    the run shut, as they began. Placed like matrix_models.lift_bay (face on +x, the right side turned round)."""
+    p = world.p
+    root = Node(name)
+    signal = name + 'Opens'
+    spawn = cue - 1.25
+    opens = spawn - .45
+    for k in (-1, 1):
+        leaf = root.child(f'{name}Leaf{k}', at=(-2.9, 1.35, k * .41))
+        leaf.shape(p.gold).box((0, 0, 0), (.05, 2.7, .8))
+        leaf.shape(p.black).box((.03, 0, -k * .39), (.01, 2.7, .02))
+        shut, open_ = (-2.9, 1.35, k * .41), (-2.9, 1.35, k * 1.18)
+        leaf.tween(signal, [('T', shut, open_, .35), ('W', 1.6), ('T', open_, shut, .6)])
+    world.stage(root, signal, opens, side * M.LIFT_WALL_X, z, wake=3.0, yaw=0 if side < 0 else 180, until=opens + 3.5)
+
+
+def steps_out(world, name, appears, x, z, column, kind='trooper'):
+    """A soldier bursts out from behind a column of the hall (`column`: its centre (x, z)) onto his spot and becomes
+    the enemy there on the second he appears: hidden behind its far side, two strides out, gone into the enemy."""
+    p = world.p
+    root = Node(name)
+    signal = name + 'Bursts'
+    side = 1 if column[0] > 0 else -1
+    body = root.child(name + 'Body', at=AWAY, rot=euler(y=180 + side * 35))
+    K.figure(body.child(name + 'Figure'), p, kind, 'aim')
+    hide = (column[0] - x + side * .15, 0, column[1] - z + .95)          # tucked in behind the column's far face
+    start = appears - .75
+    out = (0, 0, hide[2])                                               # out past the column's far face, then on
+    body.tween(signal, [('T', AWAY, hide, .01), ('W', .12), ('T', hide, out, .3), ('T', out, (0, 0, 0), .3), ('S', FULL, TINY, .02),
+                        ('T', (0, 0, 0), AWAY, .01), ('S', TINY, FULL, .01)])
+    world.stage(root, signal, start, x, z, wake=2.5, until=appears + 1.5)
+
+
+def desk_guard(world, appears, x, z):
+    """The guard on duty rises from his crouch behind the security desk and steps out round its near end onto his
+    spot, and becomes the enemy there on the second he appears (docs/charting.md: a prop figure becomes an enemy on
+    the pop-in's own second)."""
+    p = world.p
+    name = 'MatrixDeskGuard'
+    root = Node(name)
+    signal = name + 'Rises'
+    body = root.child(name + 'Body', at=AWAY, rot=euler(y=180))
+    K.figure(body.child(name + 'Figure'), p, 'guard', 'aim')
+    down, up = (1.6, -1.0, 1.0), (1.6, 0, 1.0)
+    out = (1.6, 0, -1.05)
+    start = appears - 1.15
+    body.tween(signal, [('T', AWAY, down, .01), ('T', down, up, .35), ('T', up, out, .4), ('T', out, (0, 0, 0), .38),
+                        ('S', FULL, TINY, .02), ('T', (0, 0, 0), AWAY, .01), ('S', TINY, FULL, .01)])
+    world.stage(root, signal, start, x, z, wake=2.5, until=appears + 1.5)
 
 
 def shaft(world, start, end, z0, z1):
@@ -206,9 +320,11 @@ def helicopter(world, rise, fire, crash, out_of_sight):
     impact = (TOWER_FACE - 1.8, HELI_Y + 3.5, rel(rise, crash + .75, IMPACT_AHEAD))
     fly_node.tween(signal, [('T', AWAY, a, .01), ('T', a, b, 2.6), ('T', b, c, crash - .3 - rise - 2.6), ('T', c, impact, 1.05),
                             ('T', impact, AWAY, .01)])
+    moments(fly_node, crash - .3 - rise)                 # the lurch into the tower on its own event (halo_cues)
     rock = [('R', (0, 0, 0), (3, 0, -4), 1.2), ('R', (3, 0, -4), (-2, 0, 3), 1.4), ('R', (-2, 0, 3), (0, 0, 0), 1.2)]
     loops = int((crash - .3 - rise) / 3.8)
     sway.tween(signal, rock * loops + [('R', (0, 0, 0), (0, -30, 40), 1.0)])
+    moments(sway, loops * 3.8)                           # ... and its roll as it goes in
     spin_steps = [('R', (0, 0, 0), (0, 120, 0), .1), ('R', (0, 120, 0), (0, 240, 0), .1), ('R', (0, 240, 0), (0, 359, 0), .1)]
     name_rotor = craft.name + 'Rotor'
     for child in craft.children:
@@ -354,7 +470,7 @@ def code_column(parent, name, signal, p, x, y, z, high, seconds, phase=0.0, glyp
             shape.box((0, gy - .1 * q, 0), (w, .05 * q, .02))
             shape.box((.07 * q, gy, 0), (.05 * q, .25 * q, .02))
     cycle = 1.6 + rng.random() * .8
-    loops = int(seconds / cycle) + 1
+    loops = max(1, int((seconds - phase) / (cycle + .01)))   # every fall done inside `seconds`: nothing runs on
     top, low = (x, y, z), (x, y - high, z)
     steps = [('W', phase)] if phase > 0 else []
     steps += [('T', top, low, cycle), ('T', low, top, .01)] * loops
@@ -449,15 +565,15 @@ def overtaker(world, name, at, lane, ahead=30.0, behind=-12.0, speed=8.0, paint=
     world.stage(root, name + 'Comes', t0, 0, t0 * SPEED, wake=.6, until=t1 + .5)
 
 
-def agent_leap(world, name, lands, x, z):
+def agent_leap(world, name, lands, x, z, side=None, kind='agent'):
     """An agent leaps from a car further out onto the roof of the car at (x, z), landing on `lands` and becoming the
     chart's enemy there (the figure is gone on the second the pop-in appears)."""
     p = world.p
     root = Node(name)
     signal = name + 'Leaps'
-    side = 1 if x > 0 else -1
+    side = side or (1 if x > 0 else -1)
     man = root.child(name + 'Man', at=AWAY)
-    K.figure(man.child(name + 'Body', rot=euler(y=180 - side * 50)), p, 'agent', 'leap')
+    K.figure(man.child(name + 'Body', rot=euler(y=180 - side * 50)), p, kind, 'leap')
     a = (x + side * 4.0, 0.0, z + 5.0)
     top = (x + side * 2.0, 3.0, z + 2.6)
     b = (x, 0.0, z)
@@ -536,7 +652,7 @@ def twins(world, name, start, phase, leave, lane=TWINS_LANE, ahead=5.5):
     world.stage(root, signal, start, 0, start * SPEED, wake=1.5, until=leave + 4)
 
 
-def head_on(world, name, at, ahead=22.0):
+def head_on(world, name, at, ahead=22.0, end=None):
     """Two big rigs meet head-on well ahead of the player, cab to cab over the median. For more than a bar before,
     both are in view ahead-left closing on each other: one comes down the oncoming lanes; the other runs ahead of
     the player in the next lane and swerves across the median into it. The cabs rear up and both trailers
@@ -548,6 +664,8 @@ def head_on(world, name, at, ahead=22.0):
     signal = name + 'Meet'
     lead = 3.2
     meet = (-8.6, ROAD, rel(at - lead, at, ahead))
+    back = passed(meet[2], 0.0, lead + 1.5, margin=6.0)      # in the prop's frame: once the player is past the wreck
+    burn = 12.0 if end is None else min(12.0, end - (at - lead) - 1.2)   # every fire out before the level ends
     # A, coming down the oncoming lanes (13 m/s), swerving right across the median in its last second.
     a = root.child(name + 'A', at=AWAY)
     a_turn = a.child(name + 'ATurn', rot=euler(y=180))
@@ -583,22 +701,22 @@ def head_on(world, name, at, ahead=22.0):
         panel.shape(p.white).box((0, 0, 0), (2.2, 1.6, .08), rot=euler(x=30 * k, y=40 * k))
         top = (meet[0] + dx * .6, ROAD + dy, meet[2] + dz * .6)
         end = (meet[0] + dx * 1.3, ROAD + .2, meet[2] + dz * 1.3)
-        fly(panel, signal, [(meet[0], ROAD + 3, meet[2]), top, end], [.6, .8], wait=lead + .05, stay=True)
+        thrown(panel, signal, [(meet[0], ROAD + 3, meet[2]), top, end], [.6, .8], wait=lead + .05, rest=back)
     wheel = root.child(name + 'Wheel', at=AWAY)                                                         # a wheel bounds across the lane's sky
     spin = wheel.child(name + 'WheelSpin')
     spin.shape(p.black).lathe((-.16, 0, 0), (.16, 0, 0), ((0, .5), (1, .5)), sides=10)
     spin.shape(p.steel).lathe((-.17, 0, 0), (.17, 0, 0), ((0, .22), (1, .22)), sides=8)
     w0, w1, w2, w3 = (meet[0] + 1, ROAD + 2.0, meet[2] - 2), (-2.0, 6.5, meet[2] - 7.0), (4.6, .5, meet[2] - 10.0), (9.0, 2.5, meet[2] - 13.0)
-    fly(wheel, signal, [w0, w1, w2, w3], [.7, .6, .5], wait=lead + .1, stay=True)
+    thrown(wheel, signal, [w0, w1, w2, w3], [.7, .6, .5], wait=lead + .1, rest=back - .4)
     spin.tween(signal, [('W', lead + .1)] + [('R', (0, 0, 0), (170, 0, 0), .2), ('R', (170, 0, 0), (340, 0, 0), .2)] * 5)
     roll = root.child(name + 'Roll', at=AWAY)                                                           # the fireball rolls toward the player
     roll.shape(p.amber).dome((0, 0, 0), (2.6, 2.0, 2.6), sides=8, bands=3, sweep=180)
     roll.shape(p.pale).dome((0, .2, .6), (1.3, 1.1, 1.3), sides=6, bands=2, sweep=180)
     r0, r1 = (meet[0] + 1.0, ROAD + 2.0, meet[2] - 2.0), (-5.2, ROAD + 2.2, meet[2] - 11.0)
     roll.tween(signal, [('W', lead + .15), ('T', AWAY, r0, .01), ('T', r0, r1, 1.3), ('T', r1, AWAY, .01)])
-    later_flame(root, name + 'Burning', signal, p, (meet[0], ROAD + 2.8, meet[2]), 2.8, 12.0, lead + .3)
-    later_flame(root, name + 'Burning2', signal, p, (meet[0] - 2.0, ROAD + 1.5, meet[2] + 3.0), 2.0, 12.0, lead + .6)
-    later_flame(root, name + 'Burning3', signal, p, (meet[0] + 2.4, ROAD + 1.2, meet[2] - 4.0), 1.6, 12.0, lead + 1.0)
+    later_flame(root, name + 'Burning', signal, p, (meet[0], ROAD + 2.8, meet[2]), 2.8, burn - lead - .3 - .4, lead + .3)
+    later_flame(root, name + 'Burning2', signal, p, (meet[0] - 2.0, ROAD + 1.5, meet[2] + 3.0), 2.0, burn - lead - .6 - .4, lead + .6)
+    later_flame(root, name + 'Burning3', signal, p, (meet[0] + 2.4, ROAD + 1.2, meet[2] - 4.0), 1.6, burn - lead - 1.0 - .4, lead + 1.0)
     world.stage(root, signal, at - lead, 0, (at - lead) * SPEED, wake=1.5, until=at + 10)
 
 
@@ -627,7 +745,8 @@ def code_rain(world, name, start, end, inner=3.2, outer=11.0, count=36):
     root = Node(name)
     signal = name + 'Falls'
     ride = root.child(name + 'Ride', at=AWAY)
-    fly(ride, signal, [(0, 0, 0), (0, 0, SPEED * (end - start + 1))], [end - start + 1], stay=True)
+    last = end - start - .3                      # back at rest just before the level ends (replay-safe)
+    fly(ride, signal, [(0, 0, 0), (0, 0, SPEED * last)], [last])
     rng = random.Random(name)
     for k in range(count):
         a = rng.uniform(0, 360)
@@ -635,7 +754,7 @@ def code_rain(world, name, start, end, inner=3.2, outer=11.0, count=36):
         x, z = sin(radians(a)) * r, cos(radians(a)) * r + 4.0
         if abs(x) < inner and z > -1:
             x = inner * (1 if x >= 0 else -1) + x * .3
-        code_column(ride, f'{name}C{k}', signal, p, x, rng.uniform(4.0, 9.0), z, 8.0, end - start + 1, phase=rng.random() * 1.5)
+        code_column(ride, f'{name}C{k}', signal, p, x, rng.uniform(4.0, 9.0), z, 8.0, last - .1, phase=rng.random() * 1.5)
     grow = ride.child(name + 'Floor', scale=TINY)
     grow.shape(p.code).box((0, -.02, 4.0), (8.0, .01, 18.0))
     world.stage(root, signal, start, 0, start * SPEED, wake=1.0, until=end + 1)
@@ -671,7 +790,8 @@ def blackout(world, at, end, start=None):
     start = at - 1.0 if start is None else start
     root = Node(name)
     ride = root.child(name + 'Ride', at=AWAY)
-    fly(ride, name + 'Rides', [(0, 0, 0), (0, 0, SPEED * (end + 1 - start))], [end + 1 - start], stay=True)
+    last = end - .05 - start                     # back at rest a breath before the level ends (replay-safe)
+    fly(ride, name + 'Rides', [(0, 0, 0), (0, 0, SPEED * last)], [last])
     box = ride.child(name + 'Box', at=(0, 1.6, 0), scale=TINY)
     w, lo, hi, z0, z1 = .45, -1.7, 1.2, -.45, .45
     dark = box.shape(p.black)
@@ -679,5 +799,5 @@ def blackout(world, at, end, start=None):
                     ((-w, lo, z0), (-w, hi, z0), (-w, hi, z1), (-w, lo, z1)), ((w, lo, z0), (w, hi, z0), (w, hi, z1), (w, lo, z1)),
                     ((-w, lo, z0), (w, lo, z0), (w, hi, z0), (-w, hi, z0)), ((-w, lo, z1), (w, lo, z1), (w, hi, z1), (-w, hi, z1))):
         dark.plate(corners, .03)
-    box.tween(name + 'Rides', [('W', at - start), ('S', TINY, FULL, .25)])
+    box.tween(name + 'Rides', [('W', at - start), ('S', TINY, FULL, .25), ('W', max(.05, last - (at - start) - .25)), ('S', FULL, TINY, .01)])
     world.stage(root, name + 'Rides', start, 0, start * SPEED, wake=1.0, until=end + 1)

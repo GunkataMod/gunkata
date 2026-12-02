@@ -20,29 +20,34 @@ UNDERSIDE = {'LimboShort': 1.375, 'LimboTall': 1.525}
 
 
 def _basilica_pillar(wide):
-    """A bone pier with gold bands and a death's head at eye height. No part is wider than the collider."""
+    """A crimson-lacquered pier with gold bands and a bone death's head on a black plaque at eye height. No part
+    is wider than the collider.
+
+    Crimson, not bone: the first headset footage showed bone piers as white on the pale stone, and an enemy beside
+    one hard to read. The level's stone is never red (FAMILIES['emperor']), so the pier stands off every wall."""
     from .imperium import skull
-    from .modelkit import PAINT_BLACK, PAINT_BONE, PAINT_GOLD
+    from .modelkit import PAINT_BLACK, PAINT_BONE, PAINT_GOLD, PAINT_RED
 
     root = Node('ShellBasilicaPillar')
-    stone, gold, dark = root.shape(PAINT_BONE), root.shape(PAINT_GOLD), root.shape(PAINT_BLACK)
+    stone, gold, dark = root.shape(PAINT_RED), root.shape(PAINT_GOLD), root.shape(PAINT_BLACK)
+    bone = root.shape(PAINT_BONE)
     stone.box((0, 2.0, 0), (wide, 4.0, wide))
     gold.box((0, 4.07, 0), (wide, .14, wide))
     front = -wide / 2
     for y in (.45, 2.95):
         gold.box((0, y, front - .012), (wide, .12, .024))
     dark.box((0, 1.72, front - .008), (wide - .16, .9, .016))
-    skull(stone, dark, at=(0, 1.55, front - .016), scale=.62, depth=.03)
+    skull(bone, dark, at=(0, 1.55, front - .016), scale=.62, depth=.03)
     return prop(root.name, root)
 
 
 def _basilica_bar(kind):
-    """A bone lintel on two piers, exactly over the bar's colliders, with a gold edge to get under."""
+    """A crimson lintel on two piers, exactly over the bar's colliders, with a gold edge to get under."""
     from .imperium import aquila
-    from .modelkit import FLAT_GOLD, PAINT_BONE, PAINT_GOLD
+    from .modelkit import FLAT_GOLD, PAINT_GOLD, PAINT_RED
 
     root = Node(f'ShellBasilica{kind}')
-    stone, gold, icon = root.shape(PAINT_BONE), root.shape(PAINT_GOLD), root.shape(FLAT_GOLD)
+    stone, gold, icon = root.shape(PAINT_RED), root.shape(PAINT_GOLD), root.shape(FLAT_GOLD)
     low = UNDERSIDE[kind]
     stone.box((0, low + .40, 0), (4.0, .80, .76))
     for x in (-1.625, 1.625):
@@ -60,10 +65,10 @@ def basilica_piers(kind='LimboShort'):
     The prop comes down across them as the lintel. Without them the bar's end posts, which
     collide like the rest of it, would have nothing to show where they are.
     """
-    from .modelkit import PAINT_BONE, PAINT_GOLD
+    from .modelkit import PAINT_GOLD, PAINT_RED
 
     root = Node(f'ShellBasilicaPiers{kind}')
-    stone, gold = root.shape(PAINT_BONE), root.shape(PAINT_GOLD)
+    stone, gold = root.shape(PAINT_RED), root.shape(PAINT_GOLD)
     low = UNDERSIDE[kind]
     for x in (-1.625, 1.625):
         stone.box((x, low / 2, 0), (.75, low, .76))

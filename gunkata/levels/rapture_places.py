@@ -30,6 +30,9 @@ class World:
         self.p, self.chart = p, chart
         self.models, self.static, self.active, self.events = {}, [], [], []
         self.dressed = []
+        # Architecture a raised enemy can stand on (a gallery, a bridge, a box, a catwalk): (x0, x1, z0, z1, y) of each
+        # walkable top. pads() puts no pad under an enemy standing inside one; `padded` lists those that still get one.
+        self.decks, self.padded = [], []
         # Where enemies stand on the floor, and where the ones who run in start: tall dressing keeps clear of both.
         self.spots = []
         reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
@@ -43,6 +46,18 @@ class World:
                 self.spots.append((x, z))
                 if level == 0 and col and not target['enemySequence'].startswith(('BeatSpawn', '__RobotLand')):
                     self.spots.extend((x + (1 if col > 0 else -1) * step, z) for step in (1.5, 3.0, 5.0))
+
+    def deck(self, x0, x1, z0, z1, y=4.0):
+        """Say that the top of something built is walkable here (the model itself is placed by the caller)."""
+        self.decks.append((min(x0, x1), max(x0, x1), min(z0, z1), max(z0, z1), y))
+
+    def on_deck(self, x, y, z, margin=.35):
+        """The deck under (x, y, z), or None: the figure (0.35 m round) stands wholly on it."""
+        for deck in self.decks:
+            x0, x1, z0, z1, top = deck
+            if abs(y - top) < .2 and x0 + margin <= x <= x1 - margin and z0 + margin <= z <= z1 - margin:
+                return deck
+        return None
 
     def model(self, name, fill, *args, **more):
         if name not in self.models:
@@ -325,13 +340,17 @@ def _hanging_pad(node, p, up=5.0):
 
 
 def pads(world, where):
-    """Something under every raised enemy, in the style of its place."""
+    """Something under every raised enemy the architecture does not carry (World.decks), in the style of its place.
+    Those are listed in `world.padded` (the tests hold how many may remain)."""
     seen = set()
     for x, y, z in world.chart.raised:
         key = (round(x, 1), round(y, 1), round(z, 1))
         if key in seen:
             continue
         seen.add(key)
+        if world.on_deck(x, y, z):
+            continue
+        world.padded.append((x, y, z))
         style = shell_style(where, z)
         if abs(x) < 2.4:                                   # over the lane: hung from the roof, nothing in the lane
             roof = TUBE_TOP if style == 'Glass' else 12.0 if style == 'Iron' else 9.0

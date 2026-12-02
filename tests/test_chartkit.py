@@ -94,7 +94,20 @@ class SceneTests(unittest.TestCase):
                 self.assertGreaterEqual(sum(len(row["targets"]) >= 3 for row in draft["beat_data"]), 1)
                 perch_count = sum(member["name"].startswith(("Perch", "Span")) for group in stage.art["staticCullingRanges"]
                                   for member in group["members"])
-                self.assertGreaterEqual(perch_count, raised * .6)
+                if track == "emperor":
+                    # The Basilica stands its raised enemies on built works (gunkata/basilica_works.py): the
+                    # build refuses a floating enemy, and only a few keep a perch, where a set piece moves.
+                    self.assertLessEqual(perch_count, raised * .15)
+                elif track == "derezzed":
+                    # The Grid builds a deck under every raised enemy in its places (gunkata/grid_places.py,
+                    # tests/test_grid_places.py): no hex pad is left.
+                    self.assertEqual(perch_count, 0)
+                elif track == "genesis":
+                    # The hotel stands its raised enemies on galleries, opera boxes and bridges built from the
+                    # chart's spots (gunkata/hotel_galleries.py, tests/test_hotel_galleries.py): no pole perch.
+                    self.assertEqual(perch_count, 0)
+                else:
+                    self.assertGreaterEqual(perch_count, raised * .6)
                 self.assertNotIn("BeatSpawn_Stationary_Early", {t["enemySequence"] for t in targets})
                 self.assertTrue(all(group["members"] for key in ("staticCullingRanges", "dynamicCullingRanges")
                                     for group in stage.art[key]))
@@ -214,13 +227,24 @@ class SceneTests(unittest.TestCase):
         self.assertIn("ImperiumBanner", names)
 
     def test_warhound_guns_show_a_flash_and_a_tracer_with_each_recoil(self):
-        from gunkata.imperium_stage import GATE_TITAN_SIGNAL, MUZZLES, STRIDER_SIGNAL, gate_titan_prop
+        from gunkata.imperium_stage import (BOSS_FIRE, GATE_SHOTS, GATE_TITAN_SIGNAL, HIDE, MUZZLES, PLASMA_LAG,
+                                            SHOT_GAP, STRIDER_SHOTS, STRIDER_SIGNAL, STRIDER_WALKS, gate_titan_prop,
+                                            shot_signal)
 
         _, stage, _ = song_scene("emperor", DURATIONS["emperor"])
         counts = _receiver_counts(stage.art)
-        # Torso, head, two arms, and a flash and a tracer for each arm.
-        self.assertEqual(counts[GATE_TITAN_SIGNAL], 8)
-        self.assertEqual(counts[STRIDER_SIGNAL], 12)
+        events = dict((name, at) for at, name in stage.events)
+        # Torso and head turn on the first event; each shot of each arm is its own event, heard by three joints:
+        # the arm's recoil, its flash and its tracer (docs/worlds.md, "Set pieces must survive a restart").
+        self.assertEqual(counts[GATE_TITAN_SIGNAL], 2)
+        self.assertEqual(counts[STRIDER_SIGNAL], 6)               # the walk: walker, torso, both legs and shins
+        for signal, fired, shots in ((GATE_TITAN_SIGNAL, BOSS_FIRE, GATE_SHOTS),
+                                     (STRIDER_SIGNAL, STRIDER_WALKS, STRIDER_SHOTS)):
+            for label, lag in (("R", 0.0), ("L", PLASMA_LAG)):
+                for shot in range(shots):
+                    name = shot_signal(signal, label, shot)
+                    self.assertEqual(counts[name], 3, name)
+                    self.assertAlmostEqual(events[name], fired + lag + shot * SHOT_GAP, places=3)
 
         def scripts(node, found):
             for part in node.get("components", ()):
@@ -231,27 +255,24 @@ class SceneTests(unittest.TestCase):
             return found
 
         found = scripts(gate_titan_prop()["object"], {})
-        for label, wait in (("R", 0), ("L", .8)):
-            recoil, flash, tracer = (found[f"Titan{part}{label}"].rstrip(";").split(";") for part in ("Arm", "Flash", "Tracer"))
-            if wait:
-                self.assertEqual((recoil[0], flash[0], tracer[0]), ("W0.8",) * 3)
-            start = 1 if wait else 0
-            # The tracer leaves from the muzzle and flies straight along the barrel.
-            muzzle = [float(v) for v in tracer[start + 5].split(",")]
-            far = [float(v) for v in tracer[start + 6].split(",")]
-            self.assertEqual(muzzle, list(MUZZLES[label][0]))
-            self.assertEqual(far[:2], muzzle[:2])
-            self.assertGreaterEqual(muzzle[2] - far[2], 40 / 1.3)
-            # Every part's cycle is the same length, so shot seven is still in step.
-            def cycle(fields):
-                total, i = 0.0, start
-                while i < len(fields) and total < 1.6 - 1e-6:
-                    if fields[i][0] == "W":
-                        total += float(fields[i][1:]); i += 1
-                    else:
-                        total += float(fields[i + 3]); i += 4
-                return round(total, 4)
-            self.assertEqual((cycle(recoil), cycle(flash), cycle(tracer)), (1.6, 1.6, 1.6))
+        for label in ("R", "L"):
+            for shot in range(GATE_SHOTS):
+                parts = [f"TitanArm{label}" + (f"Shot{shot}" if shot else ""), f"TitanFlash{label}Shot{shot}",
+                         f"TitanTracer{label}Shot{shot}"]
+                for part in parts:
+                    self.assertNotIn(";W", ";" + found[part])
+                recoil, flash, tracer = (found[part].rstrip(";").split(";") for part in parts)
+                # Each a fraction of a second, and over before the next shot.
+                for fields in (recoil, flash, tracer):
+                    self.assertLess(sum(float(v) for v in fields[3::4]), SHOT_GAP)
+                # The tracer comes up from where it waits to the muzzle and flies straight along the barrel.
+                up = [float(v) for v in tracer[2].split(",")]
+                far = [float(v) for v in tracer[6].split(",")]
+                self.assertEqual(up, [-v for v in HIDE])
+                self.assertEqual(far[:2], up[:2])
+                self.assertGreaterEqual(up[2] - far[2], 40 / 1.3)
+                self.assertEqual(tracer[-2], "0,0,0")                    # and back down: ends where it began
+        self.assertTrue(all(m in MUZZLES for m in ("L", "R")))
 
     def test_emperor_stages_the_imperial_models(self):
         _, stage, _ = song_scene("emperor", DURATIONS["emperor"])

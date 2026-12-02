@@ -25,6 +25,10 @@ class Palette:
         self.red = pick(PAINT_RED)              # roof tiles, the beast's throat, flags
         self.navy = pick(PAINT_BLUE)            # the sea
         self.green = pick(PAINT_GREEN)          # weed, copper gone green, palms
+        # The beach's sand, paints the level's own pack adds (pirates_enemies.enemy_pack: prop materials): the bone
+        # paint read as white in the headset. The stock build leaves them on the palette.
+        self.sand = pick('(DoNotEdit)LiveMat_Paint_BeachSand')       # dry sand: golden tan
+        self.wet_sand = pick('(DoNotEdit)LiveMat_Paint_WetSand')     # wet sand by the surf, the ripples
         self.wood = BODY                        # timber takes the palette
         self.rock = BODY                        # and so does rock
         # Light.

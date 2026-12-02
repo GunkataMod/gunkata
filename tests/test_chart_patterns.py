@@ -144,6 +144,44 @@ class SignatureTest(unittest.TestCase):
         self.assertNotIn('beats', json.dumps(ref))
 
 
+class FeelTest(unittest.TestCase):
+    def test_a_run_handed_to_shots_against_a_bare_run(self):
+        # shot, three strikes a beat apart, shot: the first and last strikes are handed to a shot
+        handed = [(16, [enemy(-1)], []), (17, [guard()], []), (18, [guard(-.5)], []), (19, [guard(.5)], []),
+                  (20, [enemy(1)], [])]
+        sig = analyse_official(official(handed))['signature']
+        self.assertAlmostEqual(sig['strikes handed to a shot %'], 200 / 3)
+        self.assertEqual(sig['one-beat steps %'], 100)
+        bare = [(16 + 2 * i, [guard()], []) for i in range(6)]
+        sig = analyse_official(official(bare))['signature']
+        self.assertEqual(sig['strikes handed to a shot %'], 0)
+        self.assertEqual(sig['two-beat steps %'], 100)
+        self.assertEqual(sig['trigger pulls/min'], 0)
+
+    def test_a_strike_beside_a_lean_and_off_the_beat(self):
+        rows = [(16, [], [{'type': 'Sidestep', 'placement': 'Left'}]), (16.5, [guard(.8)], []), (24, [guard()], [])]
+        sig = analyse_official(official(rows))['signature']
+        self.assertEqual(sig['strikes beside a lean %'], 50)
+        self.assertEqual(sig['strikes off the beat %'], 50)
+
+    def test_aim_path_and_placement(self):
+        rows = [(16, [enemy(-1)], []), (17, [enemy(-1)], []), (18, [enemy(1, dz=2.0)], []), (19, [enemy(1, kind='Tough')], [])]
+        sig = analyse_official(official(rows))['signature']
+        self.assertAlmostEqual(sig['aim stays %'], 200 / 3)
+        self.assertAlmostEqual(sig['aim crosses centre %'], 100 / 3)
+        self.assertEqual(sig['enemies off the grid %'], 25)
+        self.assertEqual(sig['spots used'], 2)
+        self.assertGreater(sig['trigger pulls/min'], 0)
+
+    def test_the_feel_reference_is_merged_and_holds_aggregates_only(self):
+        ref = cp.load_reference()
+        for key in cp.FEEL_LEGEND:
+            self.assertEqual(len(ref['signature'][key]), 3, key)
+            self.assertEqual(len(ref['signature_melee'][key]), 3, key)
+        raw = json.loads(cp.FEEL_REFERENCE.read_text())
+        self.assertEqual(set(raw), {'about', 'charts', 'signature', 'signature_melee'})
+
+
 def features(n_bars=24, bpm=120.0):
     """A synthetic features file: loud groove, a drumless break, the groove again."""
     unit = 60 / bpm

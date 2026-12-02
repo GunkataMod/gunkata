@@ -58,26 +58,52 @@ def dance_room(signal, unit, p):
                     (WALL + 1.1 + row * 1.3, .03, -2.6 + column * 1.3), (1.2, .04, 1.2))
     root.shape(GLOW).dome((WALL + 3.0, 4.35, 0), (.36, .36, .36), sides=6, bands=3, sweep=180)
     root.shape(p.gunmetal).tube((WALL + 3.0, 4.7, 0), (WALL + 3.0, 5.0, 0), .03, sides=4)
-    # Beams from the ceiling, each on its own pivot.
-    steps = max(2, round(DANCE_SECONDS / (2 * unit)))
+    # Beams from the ceiling, each on its own pivot. Every swing and every rock is its own event (dance_events) on its
+    # own node: a chain of nodes, each turning its parent's pose on to the next one in one script of a beat or two,
+    # so a restart part-way leaves no loop running on the old clock (docs/worlds.md, "Set pieces must survive a restart").
+    swings, beats = dance_beats(unit)
     for index, (z, paint) in enumerate(((-1.7, p.fred), (0, p.fblue), (1.7, p.fgold))):
         a = (26, -22, 18)[index]
-        beam = root.child(f'{name}Beam{index}', at=(WALL + 3.0, 4.9, z), rot=euler(x=a, z=-a * .6))
-        beam.shape(paint).lathe((0, 0, 0), (0, -4.8, 0), ((0, .05), (1, .42)), sides=5)
-        beam.tween(signal, [('R', (a if turn % 2 == 0 else -a, 0, (-a if turn % 2 == 0 else a) * .6),
-                             (-a if turn % 2 == 0 else a, 0, (a if turn % 2 == 0 else -a) * .6), 2 * unit)
-                            for turn in range(steps)])
+        poses = [(a, 0, -a * .6) if turn % 2 == 0 else (-a, 0, a * .6) for turn in range(swings + 1)]
+        beam = root.child(f'{name}Beam{index}', at=(WALL + 3.0, 4.9, z), rot=euler(*poses[0]))
+        tip = _chain(beam, f'{name}Beam{index}Swing', signal, poses, 2 * unit, 2)
+        tip.shape(paint).lathe((0, 0, 0), (0, -4.8, 0), ((0, .05), (1, .42)), sides=5)
     spots = ((1.6, -1.5, (150, 40)), (2.9, .9, (30, 160)), (4.2, -.6, (150, 150)), (1.9, 2.1, (20, 60)),
              (4.6, 1.9, (160, 30)))
     for index, (x, z, arms) in enumerate(spots):
-        dancer = root.child(f'{name}Dancer{index}', at=(WALL + x, .05, z), rot=euler(y=40 * index))
+        yaw, lean = 40 * index, 9
+        rocks = index < 2
+        poses = [(0, yaw, lean if beat % 2 == 0 else -lean) for beat in range(beats + 1)] if rocks else [(0, yaw, 0)]
+        dancer = root.child(f'{name}Dancer{index}', at=(WALL + x, .05, z), rot=euler(*poses[0]))
+        if rocks:
+            dancer = _chain(dancer, f'{name}Dancer{index}Rock', signal, poses, unit, 1)
         _dancer(dancer, p, arms)
-        if index < 2:
-            yaw, lean = 40 * index, 9
-            dancer.tween(signal, [('R', (0, yaw, lean if beat % 2 == 0 else -lean),
-                                   (0, yaw, -lean if beat % 2 == 0 else lean), unit)
-                                  for beat in range(round(DANCE_SECONDS / unit))])
     return prop(name, root)
+
+
+def dance_beats(unit):
+    """(swings of the beams, rocks of the dancers) in DANCE_SECONDS: a swing every two beats, a rock every beat."""
+    return max(2, round(DANCE_SECONDS / (2 * unit))), round(DANCE_SECONDS / unit)
+
+
+def dance_events(signal, cue, unit):
+    """[(seconds, event)]: the club room's beats after its cue (the cue itself is `signal`)."""
+    swings, beats = dance_beats(unit)
+    used = sorted({2 * swing for swing in range(1, swings)} | set(range(1, beats)))
+    return [(round(cue + beat * unit, 4), f'{signal}Beat{beat}') for beat in used]
+
+
+def _chain(node, name, signal, poses, seconds, every):
+    """Turn `node` (resting at poses[0]) through `poses`, one step of `seconds` each, every `every` beats: the first
+    step on `node` itself on `signal`, each later one on a child of the last, which turns its parent's pose on to the
+    next on its own beat's event. Returns the innermost node, which carries the shapes."""
+    from .hotel_setpieces import turn_between
+
+    node.tween(signal, [('R', poses[0], poses[1], seconds)])
+    for step in range(1, len(poses) - 1):
+        node = node.child(f'{name}{step}')
+        node.tween(f'{signal}Beat{step * every}', [('R', (0, 0, 0), turn_between(poses[step], poses[step + 1]), seconds)])
+    return node
 
 
 def _night_bus(node, p, paint, side):
@@ -143,6 +169,7 @@ def life_pieces(stunts, p, add, models, active, events, placement):
     if 'dance' in stunts:
         at, z, unit = stunts['dance']
         add(dance_room('GunkataHotelDance', unit, p), 'GunkataHotelDance', at - DANCE_LEAD, 0, z, wake=4.0)
+        events.extend(dance_events('GunkataHotelDance', at - DANCE_LEAD, unit))
     paints = (p.black, p.red, p.white, p.blue)
     for index, (at, side, forward) in enumerate(stunts.get('traffic', ()), 1):
         name, signal = f'HotelTraffic{index}', f'GunkataHotelTraffic{index}'

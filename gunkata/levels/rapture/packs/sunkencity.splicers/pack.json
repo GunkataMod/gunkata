@@ -2,7 +2,7 @@
  "format": 1,
  "id": "sunkencity.splicers",
  "name": "Splicers",
- "version": "1.0.0",
+ "version": "1.1.0",
  "author": "Gunkata",
  "license": "MIT",
  "description": "The masked citizens of a sunken art-deco city and the machines that guard it: a hunched thug in a rabbit mask and ragged evening wear (one hit), a gunman in a fedora and trench coat with a drum-fed gun (two), a diving-suit guardian with a porthole helmet and a great drill (four), a bird-masked citizen behind a bulkhead hatch, a rider on a security turret on wheels and a flying security bot. They fire orange-gold bolts.",
@@ -32,7 +32,7 @@
  "files": {
   "meshes/splicers_1sh_body.mesh": {
    "bytes": 72274,
-   "sha256": "49ec45f92482b92506093f4ca2b99e9817dce208391b345829ba6ebf8e4b1ec6"
+   "sha256": "45010f7db4356c5237b9843316788f4525a92e44658069aa41a6fcea36df1558"
   },
   "meshes/splicers_1sh_gun.mesh": {
    "bytes": 6192,
@@ -47,8 +47,8 @@
    "sha256": "d5f6eb3d6583090250fb2246ac26107cb7b0c467e8e75146e0663bcc3fea61f3"
   },
   "meshes/splicers_4sh_body.mesh": {
-   "bytes": 129388,
-   "sha256": "c3ad95cc598c6baadbf56a857db63b064e5b508285e4bc99897a172bc542ca53"
+   "bytes": 134964,
+   "sha256": "6bd6a664ca9d07c8c5ca9459764941b498ec587bb8d3290bc4db6abf704702ac"
   },
   "meshes/splicers_4sh_gun.mesh": {
    "bytes": 4752,
@@ -64,7 +64,7 @@
   },
   "meshes/splicers_mounted_body.mesh": {
    "bytes": 57122,
-   "sha256": "78572d7f531dbdd16bcc72ec928e728d0036107705ac2b243616b5121938fda7"
+   "sha256": "20d829161a1d70850317f85e8de8c3b70244af0e24ab6ebcf4459fbdd0fac1f4"
   },
   "meshes/splicers_mounted_gun.mesh": {
    "bytes": 6192,
@@ -76,7 +76,7 @@
   },
   "meshes/splicers_shield_body.mesh": {
    "bytes": 57068,
-   "sha256": "4e04506896aefc77d612056d0df8b84c943ca8fe9b8d4cbb8f5a251652ac636b"
+   "sha256": "bff2e69e633af7efc7bd4eb43c02b84274bf2aef30a92a6c4df8c3c2990f5e32"
   },
   "meshes/splicers_shield_gun.mesh": {
    "bytes": 6192,
@@ -297,8 +297,8 @@
     "Splicers_4SH_body": {
      "file": "meshes/splicers_4sh_body.mesh",
      "float": "f4",
-     "vertices": 4588,
-     "triangles": 2448,
+     "vertices": 4788,
+     "triangles": 2544,
      "unity_name": "enm_Splicers_4SH_geo",
      "bones": [
       "Head",
@@ -323,7 +323,7 @@
      "submeshes": [
       {
        "material": "Brass",
-       "triangles": 2220
+       "triangles": 2316
       },
       {
        "material": "stock:glow",

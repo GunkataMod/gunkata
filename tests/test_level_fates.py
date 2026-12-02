@@ -146,6 +146,14 @@ def script(node, signal):
     return steps
 
 
+def played(steps):
+    """The steps without the closing put-back (Node.tween's `restore`: a wait, then 0.01 s jumps back to rest)."""
+    end = len(steps)
+    while end and steps[end - 1][0] != 'W' and steps[end - 1][3] <= .011:
+        end -= 1
+    return steps[:end - 1] if end < len(steps) and end and steps[end - 1][0] == 'W' else steps
+
+
 class FatesLevelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -239,11 +247,123 @@ class FatesLevelTests(unittest.TestCase):
                 runs.append(run)
                 run = 0
         runs.append(run)
-        self.assertGreaterEqual(sum(r for r in runs if r >= 4) / strikes, .6)      # duels, not lone strikes
+        # Round 4: the clash's strikes are lone by design (one on each half-time snare, carried by a lean), so the
+        # duels hold a little over half of them, and at least eight strikes are carried by a lean on the same beat.
+        self.assertGreaterEqual(sum(r for r in runs if r >= 4) / strikes, .55)     # duels, not lone strikes
         self.assertLessEqual(max(runs), 20)
         self.assertGreaterEqual(sum(r >= 6 for r in runs), 4, runs)                # a duel in each act's drops
+        self.assertGreaterEqual(len(self.carried_strikes()), 8)
         _, flags = self.chart.workout()
         self.assertEqual(flags, [])
+
+    def leans(self):
+        """(seconds, side the body goes: -1 left, +1 right, 0 a duck, 'C' a squeeze) of every dodge row."""
+        out = []
+        for seconds, row in sorted(self.chart.rows.items()):
+            sides = [o['placement'] for o in row['obstacles'] if o['type'] == 'Sidestep']
+            ducks = [o for o in row['obstacles'] if o['type'] != 'Sidestep']
+            if 'Center' in sides:
+                out.append((seconds, 1 if any('Left' in s for s in sides if s != 'Center') else -1, 'squeeze'))
+            elif sides:
+                out.append((seconds, 1 if 'Left' in sides[0] else -1, 'lean'))
+            elif ducks:
+                out.append((seconds, 0, 'duck'))
+        return out
+
+    def carried_strikes(self):
+        """Strikes on a lean's beat, the guard on the side the body goes to (`|L&s++`, `|R&s--`)."""
+        guards = [(hit[0], hit[2]) for hit in self.chart.hits if hit[1] == 's']
+        return [(at, x) for at, x in guards for seconds, side, what in self.leans()
+                if what == 'lean' and abs(seconds - at) < .02 and x * side > 0]
+
+    def test_the_half_time_clash(self):
+        # Round 4, the level's special thing: on the half-time snare (beat 3) a lean INTO a guard, answered next bar
+        # by a squeeze between a centre and an outer pillar that sends the body the same way, then mirrored; the gun
+        # answers on the next downbeat. Taught in the weave (37-40), mirrored in the sea city (49-52), on the second
+        # hit's four-on-the-floor (98-100) and the last drop (114-115).
+        carried = self.carried_strikes()
+        squeezes = [(seconds, side) for seconds, side, what in self.leans() if what == 'squeeze']
+        for bar in (37, 39, 49, 51, 98, 100, 114):
+            at = self.t(bar, 3)
+            cut = [x for t, x in carried if abs(t - at) < .02]
+            self.assertTrue(cut, f'bar {bar}: no lean into a guard on the snare')
+            side = 1 if cut[0] > 0 else -1
+            # The squeeze a bar later goes the same way, its outer pillar on the far half from the guard's path.
+            follow = [s for t, s in squeezes if abs(t - self.t(bar + 1, 3)) < .02]
+            # 50 b3 is the lift's (it rises there); 100's cut is the last of its act; 115 b3 is an outer pillar alone,
+            # so that the guards of 116 b1 are seen running in.
+            if bar not in (49, 100, 114):
+                self.assertEqual(follow, [side], f'bar {bar}')
+            # The next downbeat holds a shot, and nothing is shot in the quarter second before the cut.
+            shots = [h for h in self.chart.hits if h[1] != 's' and abs(h[0] - self.t(bar + 1)) < .02]
+            if bar not in (49, 98):                        # the lifts and the crane answer there
+                self.assertTrue(shots, f'bar {bar}: no answer on the next downbeat')
+        # Squeezes on centre and outer pillars, at least one in each act.
+        self.assertGreaterEqual(len(squeezes), 8)
+        for start, end in ((29, 48), (49, 84), (85, 117)):
+            self.assertTrue(any(self.t(start) <= t < self.t(end) for t, _ in squeezes), (start, end))
+        # The gun answers across the body: of the shots on or two beats after a lean (the cross shot comes when the
+        # pillar has passed), at least 30 % are on the pillar's side.
+        beat = 60 / self.chart.bpm
+        across = near = 0
+        for seconds, side, what in self.leans():
+            if what == 'duck':
+                continue
+            for hit in self.chart.hits:
+                if hit[1] in 'sm' or not -.02 < hit[0] - seconds < 2 * beat + .02 or abs(hit[2]) < .3:
+                    continue
+                near += 1
+                across += hit[2] * side < 0
+        self.assertGreaterEqual(across / near, .3, (across, near))
+
+    def test_the_clash_answers_across_and_the_drums_repeat_lock_a_cell(self):
+        # Round 4 polish (outside review): outside the weave the answer on the downbeat after a lean into a guard went
+        # to the body's side; it goes across in 52 and 99, on b2, a beat after the downbeat (a pop-in on b1 appears
+        # behind the lean's pillar as it passes; in 101 and 115 every place across stands behind the next rock or
+        # comes out of nothing).
+        # And where the drums
+        # repeat one bar, one strike cell repeats: the one-two on 1 and 3 in 86-88, a guard on every beat in 110-112.
+        for bar, beat, side in ((52, 2, -1), (99, 2, 1)):
+            xs = [hit[2] for hit in self.chart.hits if hit[1] not in 'sm' and abs(hit[0] - self.t(bar, beat)) < .02]
+            self.assertTrue(any(x * side > 0 for x in xs), (bar, xs))
+        strikes = lambda bar: sorted(round(self.chart.beat_at(hit[0]) - (bar - 1) * 4, 2) for hit in self.chart.hits
+                                     if hit[1] == 's' and int(self.chart.beat_at(hit[0] + 1e-3) // 4) + 1 == bar)
+        for bar in (86, 87, 88):
+            self.assertEqual(strikes(bar), [0.0, 2.0], bar)
+        for bar in (110, 111, 112):
+            self.assertEqual(strikes(bar), [0.0, 1.0, 2.0, 3.0], bar)
+
+    def test_the_body_is_on_the_drums(self):
+        # Round 4: the body works on the drummer's hits and rests where there are none. The hush (62-64) has one
+        # dodge; the drumless climb (73-76) and drift (57-61) fewer dodges a bar than the drum bars of the drops (29-56,
+        # 85-116); and every dodge after bar 8 is on a whole beat. The corridor (bars 1-16) keeps round 3's obstacles
+        # exactly: its laser gates stand where its obstacles are, and the round-3 opening (gates 0 and 1 standing open
+        # from the start) is the one the owner saw load correctly every time.
+        dodges = self.leans()
+        in_bars = lambda a, b: [s for s, _, _ in dodges if self.t(a) - .01 <= s < self.t(b + 1) - .01]
+        from gunkata.levels import fates_chart
+        old = fates_chart.fates_chart_r3(self.fates.LEVEL.ends)
+        corridor = lambda chart: sorted((round(t, 4), json.dumps(r['obstacles'], sort_keys=True))
+                                        for t, r in chart.rows.items() if r['obstacles'] and t < self.t(17))
+        self.assertEqual(corridor(self.chart), corridor(old))
+        self.assertLessEqual(len(in_bars(62, 64)), 1)
+        quiet = (len(in_bars(57, 61)) + len(in_bars(73, 76))) / 9
+        loud = (len(in_bars(29, 56)) + len(in_bars(85, 116))) / 60
+        self.assertLess(quiet, loud + .25)
+        for seconds in in_bars(9, 121):
+            beat = self.chart.beat_at(seconds)
+            self.assertAlmostEqual(beat, round(beat), delta=.02, msg=f'{seconds:.2f}s')
+        # The level's chain: a lean, a duck and a lean a beat apart on the kicks of bar 103.
+        chain = [s for s in in_bars(103, 103)]
+        self.assertGreaterEqual(len(chain), 3)
+
+    def test_the_round_3_chart_still_builds(self):
+        # CHART in fates_chart.py selects the chart; the round-3 one stays one line away.
+        from gunkata.levels import fates_chart
+        old = fates_chart.fates_chart_r3(self.fates.LEVEL.ends)
+        _, problems = old.report()
+        self.assertEqual(problems, [])
+        self.assertEqual(fates_chart.CHART, 'r4')
 
     def test_nobody_is_bunched_on_top_of_anybody_else(self):
         found = bunches(self.chart)
@@ -252,22 +372,84 @@ class FatesLevelTests(unittest.TestCase):
         self.assertEqual(found['shooters'], [])
         self.assertEqual(found['crowd'], [])
         self.assertEqual(found['same spot'], [])
-        self.assertLessEqual(len(found['guards']) / minutes, 2.05, found['guards'])
+        # Round 3: where the drums play every beat (the builds of bars 47 and 107, the roll of bar 81, the last drop's
+        # solo, bars 110-112) a duel strikes on every beat, sweeping s--, s0, s++ so that each hand comes round every
+        # three beats; the centre guard there overlaps its neighbours on the view. Anywhere else no two guards do.
+        beat_cells = lambda seconds: int(self.chart.beat_at(seconds) // 4) + 1 in (47, 81, 107, 110, 111, 112)
+        self.assertEqual([pair for pair in found['guards'] if not (beat_cells(pair[0]) and beat_cells(pair[1]))], [])
+        # (Round 4 polish: the sweep of the last drop runs through bar 112, the loudest of the song, as a third
+        # statement of its cell: its pairs are all inside the bars above.)
+        self.assertLessEqual(len(found['guards']) / minutes, 4.0, found['guards'])
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
     # ---- where enemies stand and come from
-    def test_every_raised_enemy_stands_on_a_platform_of_its_place(self):
+    def test_every_raised_enemy_stands_on_the_architecture_of_its_place(self):
+        # Round 3 (2026-12-01), the owner in the headset: "a lot of stick, line up, and then a platform where they're
+        # standing ... it doesn't feel like a real level". Raised droids stand on the structures of each place (the
+        # generator's catwalks, Otoh Gunga's terraces, the Mustafar facility), which record what they carry in
+        # world.footings; a bare pad (fates_places.pads) is only the fallback, so that nobody ever floats.
         pads = [(member['name'], tuple(float(v) for v in member['point'].split(',')[:3])) for member in self.world.static
                 if member['name'] in ('FatesReactorPad', 'FatesSeaPad', 'FatesLavaPad')]
         asked = [(x, y, z) for _, x, y, z, target in self.enemies()
                  if abs(y) > .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy', 'Shield')]
-        self.assertGreater(len(asked), 25)
+        self.assertGreater(len(asked), 40)
         for x, y, z in asked:
-            near = [name for name, (a, b, c) in pads if abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6]
-            self.assertTrue(near, (x, y, z))
-            self.assertEqual(near[0], {'Laser': 'FatesReactorPad', 'Glass': 'FatesSeaPad', 'Slag': 'FatesLavaPad'}[
-                self.places.shell_style(self.where, z)])
+            padded = any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for _, (a, b, c) in pads)
+            self.assertTrue(self.world.carried(x, y, z) or padded, (x, y, z))
+        self.assertEqual(pads, [])
         self.assertEqual(self.chart.perches, [])
+
+    def test_the_lava_works_is_a_facility_the_droids_stand_on_and_come_out_of(self):
+        # The owner: Mustafar "is very barren. And most enemies are just coming out of nothing." The droids of the lava
+        # works stand on its blocks' balconies, its walkways, its towers; whoever runs in from beyond the causeway
+        # starts inside one of its doorways (a block or a hut); the guards of its duels charge down between pipe runs.
+        from gunkata.levels import fates_facility as M
+        start, end = self.where['lava']
+        names = ('FatesControlCentre', 'FatesPumpStation', 'FatesCollector', 'FatesWorkshop', 'FatesWalkway',
+                 'FatesCollectorTower', 'FatesKerbTower')
+        lava = [(x, y, z) for x, y, z in self.chart.raised if start < z < end]
+        self.assertGreaterEqual(len(lava), 12)
+        for x, y, z in lava:
+            self.assertTrue(str(self.world.carried(x, y, z)).startswith(names), (x, y, z))
+        self.assertGreaterEqual(len({str(self.world.carried(*spot)).rstrip('0123456789') for spot in lava}), 5)
+        _, floors, runs = M._spots(self.chart)
+        for x, z, sx, sz in runs:
+            if start < z < end and abs(sx) > M.APRON + 1.5:
+                side = 1 if sx > 0 else -1
+                self.assertTrue(any(a < sz < b and s == side and inner <= abs(sx) for a, b, s, inner, outer in self.world.aprons),
+                                f'a runner starting at ({sx:.1f}, {sz:.1f}) comes out of no doorway')
+        pipes = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'FatesPipeRun']
+        guards = [(gx, gz) for gx, gz in M.guard_spawns(self.chart) if start + 4 < gz < end]
+        framed = sum(any(abs(gz - c) < 2.5 and gx * a > 0 for a, _, c in pipes) for gx, gz in guards)
+        self.assertGreaterEqual(framed / len(guards), .8)
+        # Decks are thin and their near edge stands at most 0.4 m in front of the feet.
+        self.assertLessEqual(M.THIN, .25)
+        self.assertLessEqual(M.LIP, .4)
+        self.assertLessEqual(abs(M.FACE - 1.6 - (6.0 - .4)), 1e-6)            # a balcony's lip, for a droid at x 6
+
+    def test_every_duel_is_a_rhythmic_cell_on_the_drums_and_hands_over_to_the_gun(self):
+        # Round 3: the punching "felt a little bit uninspired" and drifted off the beat: runs at 1.5-beat spacing put
+        # every other strike on an off-beat eighth. Every strike is on a whole beat, or on the off-beat snares of the
+        # second hit (bars 93-96); no two strikes of a run are 1.5 beats apart; and 25-65 % of the strikes have a shot
+        # as the moment just before or after them, within two beats (the hand-off; round 4: the clash's strikes are
+        # all handed, so the band is wider than round 3's 25-55 %).
+        beats = sorted({round(self.chart.beat_at(hit[0]), 3) for hit in self.chart.hits if hit[1] == 's'})
+        for beat in beats:
+            bar = int(beat // 4) + 1
+            if not 93 <= bar <= 96:
+                self.assertAlmostEqual(beat, round(beat), delta=.02, msg=f'bar {bar}')
+        for a, b in zip(beats, beats[1:]):
+            self.assertFalse(abs(b - a - 1.5) < .05, f'strikes 1.5 beats apart at bar {int(a // 4) + 1}')
+        moments = sorted({(round(self.chart.beat_at(hit[0]), 3), hit[1] == 's') for hit in self.chart.hits})
+        handed = 0
+        for index, (beat, strike) in enumerate(moments):
+            if not strike:
+                continue
+            near = [m for m in (moments[index - 1] if index else None, moments[index + 1] if index + 1 < len(moments) else None)
+                    if m and abs(m[0] - beat) <= 2.01 and m[0] != beat]
+            handed += any(not m[1] for m in near)
+        share = handed / sum(strike for _, strike in moments)
+        self.assertTrue(.25 <= share <= .65, share)
 
     def test_nobody_runs_in_over_the_shaft(self):
         # Between the corridor and the blast door the only floor is the catwalk, four metres either side of the lane.
@@ -278,6 +460,74 @@ class FatesLevelTests(unittest.TestCase):
                 if abs(x) > self.places.CATWALK - .3:                     # off the catwalk: a platform over the pit
                     ledges = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'FatesLedgePad']
                     self.assertTrue(any(abs(a - x) < .3 and abs(c - z - .25) < .6 for a, _, c in ledges), f'{seconds:.2f}s')
+
+    def test_the_laser_walls_are_the_same_on_every_run(self):
+        # Round 3 (2026-12-01), the headset recording: right on a fresh load; on every restart a curtain's step that came
+        # after a wait inside its script landed late (a gate stood shut while the player went under the bar behind it),
+        # and a flash at the end of a long wait showed ~2 s early even on a fresh load. So every change of a pane or a
+        # curtain is its own event on its own node, each script is a constant value or a flicker back within a beat or a
+        # second, each node has one event, and everything rests in the state that tells the truth: a pane lit on its
+        # obstacle, a curtain open. Nothing fires before FIRST_SIGNAL.
+        from gunkata.modelkit import script_seconds
+        P = self.places
+        self.assertGreaterEqual(min(seconds for seconds, _ in self.stage.events), P.FIRST_SIGNAL - 1e-6)
+        panes = [root for name, root in self.world.models.items() if name.startswith('ShellFatesLaserPane')]
+        gates = [root for name, root in self.world.models.items() if name.startswith('FatesGate')]
+        self.assertGreater(len(panes), 20)
+        self.assertGreater(len(gates), 10)
+        fired = {}
+        for seconds, name in self.world.events:
+            fired.setdefault(name, []).append(seconds)
+
+        def nodes(node):
+            yield node
+            for child in node.children:
+                yield from nodes(child)
+
+        for root in panes + gates:
+            receivers = []
+            for node in nodes(root):
+                tweens = [c for c in node.components if c['type'] == 'ScriptedTween']
+                listens = [c['EventId'] for c in node.components if c['type'] == 'LevelEventReceiver']
+                self.assertLessEqual(len(tweens), 1, node.name)                   # one script, one event per node
+                if tweens:
+                    (signal,) = listens
+                    receivers.append(signal)
+                    self.assertEqual(len(fired.get(signal, ())), 1, signal)      # fired once a run
+                    self.assertLessEqual(script_seconds(tweens[0]['Script']), P.FLICKER_LONGEST, node.name)
+            self.assertTrue(receivers, root.name)
+        for root in panes:
+            switched = [node for node in nodes(root) if node.components and node is not root]
+            self.assertTrue(all(node.scale == 1.0 for node in nodes(root)), root.name)      # rests lit
+            for node in switched:
+                steps = script(node, next(c['EventId'] for c in node.components if c['type'] == 'LevelEventReceiver'))
+                self.assertEqual(steps[0][1], steps[0][2])                        # a constant value, not a slide
+                self.assertEqual(steps[-1][2], (1.0, 1.0, 1.0), node.name)        # and lit again at its end
+            out = script(next(n for n in switched if n.name.endswith('Out')), root.name + 'Out')
+            self.assertTrue(.9 <= sum(step[-1] for step in out) <= 1.1)           # a second out, behind the player
+        for root in gates:
+            for curtain in [c for c in root.children if 'Curtain' in c.name]:
+                self.assertEqual(curtain.scale, (.001, 1, 1))                     # rests open
+                (sheet,) = curtain.children
+                self.assertEqual(sheet.scale, 1.0)
+                if root.name + 'Shuts' in fired:
+                    self.assertEqual(script(curtain, root.name + 'Shuts'), [('S', (1.0, 1.0, 1.0), (1.0, 1.0, 1.0), .01)])
+                    self.assertEqual(script(sheet, root.name + 'Opens'), [('S', (.001, 1.0, 1.0), (.001, 1.0, 1.0), .01)])
+                    self.assertLess(fired[root.name + 'Shuts'][0], fired[root.name + 'Opens'][0])
+                else:
+                    self.assertNotIn(root.name + 'Opens', fired)                  # stands open from the start
+
+    def test_no_script_of_the_corridor_or_its_first_part_runs_longer_than_a_flicker(self):
+        # Every script that fires in the corridor (the first part, where a restart lands the player) is short enough
+        # that a restart can leave at most a sub-second tail of it running (docs/worlds.md, "Set pieces must survive
+        # a restart"). modelkit.long_scripts reads the same limit off any level's art.
+        from gunkata.modelkit import long_scripts, script_seconds
+        self.assertAlmostEqual(script_seconds([('S', (1, 1, 1), (1, 1, 1), .01), ('W', 1.0), ('T', (0, 0, 0), (0, 1, 0), .5)]), 1.51)
+        self.assertAlmostEqual(script_seconds('W1;SA;1,1,1;0,0,0;0.25;'), 1.25)
+        corridor_end = self.where['corridor'][1] / 3.0
+        first = {name for seconds, name in self.stage.events if seconds < corridor_end}
+        long = [item for item in long_scripts(self.stage.art, self.places.FLICKER_LONGEST) if item[3] in first]
+        self.assertEqual(long, [])
 
     def test_the_laser_walls_are_see_through_and_one_switch_brings_back_the_solid_panes(self):
         from unittest import mock
@@ -360,7 +610,7 @@ class FatesLevelTests(unittest.TestCase):
         fired = self.fired()
         # The places change on section changes: the blast door in the build before the drums stop (bar 48), the
         # hatch in the empty bar before the loudest drop (bar 85).
-        self.assertAlmostEqual(fired['FatesBlastDoorOpens'], self.t(46, 3), delta=.02)
+        self.assertAlmostEqual(fired['FatesBlastDoorOpens'], self.t(45, 3), delta=.02)   # open before the build's last guards appear
         self.assertAlmostEqual(fired['FatesDockHatchOpens'], self.t(83), delta=.02)
         self.assertAlmostEqual(fired['FatesHuntGoes'], self.t(62), delta=.02)            # the fish comes in the hush
         self.assertAlmostEqual(fired['FatesGantryFallsFalls'], self.t(85), delta=.02)   # the gantry goes on the drop
@@ -380,7 +630,7 @@ class FatesLevelTests(unittest.TestCase):
         self.assertGreater(at_bite[0], S.ARCH_X + 1.0)                 # outside the gallery's glass
         ahead = at_bite[2] - SPEED * (bite - enters)
         self.assertTrue(8.0 < ahead < 16.0, ahead)                     # ahead of the player, inside the view
-        self.assertLess((at_bite[0] ** 2 + ahead ** 2) ** .5, 18.0)    # and near
+        self.assertLess((at_bite[0] ** 2 + ahead ** 2) ** .5, 20.5)    # and near (round 3: the fish swims 14 m out, clear of the ribs)
         strike = [step for step in script(beast, 'FatesHuntGoes') if step[0] == 'T'][1][2]
         self.assertGreater(strike[0], S.ARCH_X + 4.0)                  # the monster's head stays beyond the glass
 
@@ -393,7 +643,7 @@ class FatesLevelTests(unittest.TestCase):
             x, z = body.at[0], body.at[2]
             self.assertTrue(K.LANE <= abs(x) <= K.OUTER, x)
             fold = body.children[0]
-            steps = script(fold, 'FatesRankFolds')
+            steps = played(script(fold, 'FatesRankFolds'))
             self.assertEqual(steps[-1][2], (.001, .001, .001))
             self.assertLessEqual(sum(step[3] for step in steps[1:]), .5)
         member = next(m for g in self.stage.art['dynamicCullingRanges'] for m in g['members'] if m['name'] == 'FatesRank')
@@ -414,7 +664,7 @@ class FatesLevelTests(unittest.TestCase):
         # The mask halves swing shut exactly on the seal.
         body = self.world.models['FatesHelmet'].children[0]
         for hinge in [c for c in body.children if c.name.startswith('FatesHelmetMask')]:
-            steps = script(hinge, 'FatesHelmetComes')
+            steps = played(script(hinge, 'FatesHelmetComes'))
             shut = start + steps[0][1] + steps[1][3] + steps[2][3]
             self.assertAlmostEqual(shut, seal, delta=.03)
             self.assertEqual(steps[-1][2], (0.0, 0.0, 0.0))
@@ -424,8 +674,9 @@ class FatesLevelTests(unittest.TestCase):
         self.assertLess(max(self.chart.rows), self.t(118))
 
     def test_no_stretch_of_the_song_goes_long_without_something_happening_in_the_world(self):
+        # A corridor gate's signal shuts it far down the hall; what the player sees is it dropping open.
         happen = sorted({seconds for seconds, name in self.stage.events if name.startswith('Fates')
-                         and not name.startswith(('FatesBubbles', 'FatesEmbers'))})
+                         and not name.startswith(('FatesBubbles', 'FatesEmbers')) and not name.endswith('Shuts')})
         gaps = [(b - a, a) for a, b in zip([0.0, *happen], [*happen, self.t(121)])]
         self.assertLess(max(gaps)[0], 12.0, f'{max(gaps)[1]:.1f}s')
 

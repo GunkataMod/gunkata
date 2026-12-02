@@ -18,6 +18,9 @@ The preview frames show the mod kit's own enemy models at the level's best momen
 enemies and each set piece's peak, chosen from the chart); ``previews`` renders them again for a packed folder
 and changes nothing else. ``--preview-times`` names the moments by hand and ``--stand-ins`` keeps the
 simulator's plain figures.
+A folder may also carry ``poster.jpg``, a 576 x 1024 copy of the cover's picture: ``pack --poster FILE`` writes
+it, and without that option ``pack`` uses a poster beside the level that matches the cover (``--no-poster``:
+none). Posters need Pillow; without it ``pack`` writes none.
 ``validate`` checks packed folders before they are published: schema, hashes, sizes, images,
 and that no audio, no sequence definition and nothing else unexpected is inside.
 
@@ -1098,12 +1101,133 @@ def clean_tags(tags):
     return cleaned
 
 
+# The optional larger poster: the same picture as the 180 x 320 cover, as a 576 x 1024 JPEG (docs/sharing.md).
+POSTER_NAME = 'poster.jpg'
+POSTER_SIZE = (576, 1024)
+POSTER_QUALITY = 88                 # lowered in steps only when a picture would pass MAX_POSTER_BYTES
+POSTER_RATIO_TOLERANCE = 0.02       # pack crops nothing: it refuses a picture further than this from 9:16
+COVER_SIZE = (180, 320)             # gunkata/cover.py SIZE, the cover tools/make_cover.py reduces a poster to
+# Mean absolute difference per channel (0 to 255) between a poster found beside the ZIP, reduced as
+# tools/make_cover.py reduces it, and the ZIP's cover.png. Measured: 0.0 for each of the nine posters against its
+# own cover from its 1152 x 2048 master, 1.4 to 2.2 from the 576 x 1024 poster.jpg pack writes; 32.8 for the closest two
+# different levels.
+POSTER_MATCH = 6.0
+
+
+def _pillow():
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    return Image
+
+
+def _as_cover(image):
+    """A picture reduced to a cover as tools/make_cover.py image_cover reduces it: centre-cropped to 9:16,
+    reduced to 180 x 320 with LANCZOS, lightly sharpened when the crop is more than twice as wide."""
+    from PIL import Image, ImageFilter
+
+    image = image.convert('RGB')
+    width, height = image.size
+    if width * COVER_SIZE[1] > height * COVER_SIZE[0]:          # too wide: trim the sides
+        keep = round(height * COVER_SIZE[0] / COVER_SIZE[1])
+        image = image.crop(((width - keep) // 2, 0, (width - keep) // 2 + keep, height))
+    else:                                                        # too tall: trim top and bottom
+        keep = round(width * COVER_SIZE[1] / COVER_SIZE[0])
+        image = image.crop((0, (height - keep) // 2, width, (height - keep) // 2 + keep))
+    cover = image.resize(COVER_SIZE, Image.LANCZOS)
+    if image.width > 2 * COVER_SIZE[0]:
+        cover = cover.filter(ImageFilter.UnsharpMask(radius=1.0, percent=60, threshold=1))
+    return cover
+
+
+def poster_difference(candidate, cover):
+    """How far a poster, reduced to a cover, is from the cover (PNG bytes): mean absolute difference per channel."""
+    from PIL import Image, ImageChops, ImageStat
+
+    with Image.open(candidate) as source:
+        reduced = _as_cover(source)
+    with Image.open(io.BytesIO(cover)) as source:
+        target = source.convert('RGB')
+    if target.size != COVER_SIZE:
+        target = target.resize(COVER_SIZE, Image.LANCZOS)
+    return sum(ImageStat.Stat(ImageChops.difference(reduced, target)).mean) / 3
+
+
+def poster_candidates(level_zip):
+    """Where pack looks for a poster: Name.poster.png and Name.poster.jpg beside Name.zip, then every PNG in
+    posters/ beside it (where tools/make_poster.py writes the masters)."""
+    level_zip = Path(level_zip)
+    found = [level_zip.with_name(level_zip.stem + '.poster' + suffix) for suffix in ('.png', '.jpg')]
+    shelf = level_zip.parent / 'posters'
+    if shelf.is_dir():
+        found += sorted(path for path in shelf.iterdir() if path.suffix.lower() == '.png')
+    return [path for path in found if path.is_file() and not path.is_symlink()]
+
+
+def find_poster(level_zip, cover):
+    """The poster beside a built level that is the same picture as its cover.
+
+    Returns (path, difference), or (None, a sentence saying why none was used)."""
+    if not cover:
+        return None, 'the level has no cover to compare a poster with'
+    if _pillow() is None:
+        return None, 'not looked for: Pillow is not installed (python3 -m pip install Pillow)'
+    scored = []
+    for path in poster_candidates(level_zip):
+        try:
+            scored.append((poster_difference(path, cover), path.name, path))
+        except (OSError, ValueError):
+            continue                    # not an image Pillow reads: not a poster
+    if not scored:
+        return None, 'none found beside the level'
+    difference, name, path = min(scored)
+    if difference >= POSTER_MATCH:
+        return None, (f'none of {len(scored)} found is the picture on the cover (closest: {name}, '
+                      f'difference {difference:.1f}; a match is under {POSTER_MATCH:g})')
+    return path, difference
+
+
+def make_poster(path):
+    """poster.jpg's bytes from a PNG or JPEG near 9:16: resized to 576 x 1024, baseline JPEG, no metadata."""
+    Image = _pillow()
+    if Image is None:
+        raise ShareError('no_pillow', '--poster needs Pillow to resize the picture: python3 -m pip install Pillow')
+    path = Path(path)
+    try:
+        with Image.open(path) as source:
+            kind = source.format
+            image = source.convert('RGB')
+    except (OSError, ValueError) as error:
+        raise ShareError('bad_poster', f'{path.name} is not a picture that can be read ({error}).') from None
+    if kind not in ('PNG', 'JPEG'):
+        raise ShareError('bad_poster', f'{path.name} is {kind}; the poster must be a PNG or a JPEG.')
+    width, height = image.size
+    if abs(height * 9 / (width * 16) - 1) > POSTER_RATIO_TOLERANCE:
+        raise ShareError('bad_poster', f'{path.name} is {width} x {height} pixels, not portrait 9:16 (within '
+                                       f'{POSTER_RATIO_TOLERANCE:.0%}). pack crops nothing: give it a 9:16 picture, '
+                                       'such as 1152 x 2048.')
+    image = image.resize(POSTER_SIZE, Image.LANCZOS)
+    for quality in (POSTER_QUALITY, 80, 72, 64):
+        out = io.BytesIO()
+        image.save(out, 'JPEG', quality=quality, optimize=True, progressive=False)
+        if out.tell() <= MAX_POSTER_BYTES:
+            return out.getvalue()
+    raise ShareError('bad_poster', f'{path.name} does not fit in {MAX_POSTER_BYTES} bytes as a {POSTER_SIZE[0]} x '
+                                   f'{POSTER_SIZE[1]} JPEG.')
+
+
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
          preview_times=None, preview_models=True,
          ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
          description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
-         licence_note=None, fingerprint_data=None, level_version=None, for_index=False, packs_dir=None):
+         licence_note=None, fingerprint_data=None, level_version=None, for_index=False, packs_dir=None,
+         poster=None, no_poster=False):
     """Write OUTDIR/<slug>/ for one level. Returns the folder.
+
+    ``poster`` is a PNG or JPEG near 9:16 written as poster.jpg (576 x 1024). Without it, and without
+    ``no_poster``, a poster beside the ZIP that is the same picture as the level's cover is used
+    (``find_poster``). One line on stderr says which poster was used, or why none was.
 
     A level that brings asset packs of its own (its ``gunkata.pw_meta`` names them) has them read from
     ``packs_dir`` (default: beside the ZIP, ``Name.packs/``), checked with the mod kit's reader and copied to
@@ -1135,6 +1259,9 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
             raise ShareError('bad_audio_licence', f'{problem}. Audio is only hosted with that declaration.')
     elif audio_file or licence or licence_note:
         raise ShareError('bad_audio_licence', '--licence, --licence-note and --audio-file only go with --include-audio.')
+    if poster is not None and no_poster:
+        raise ShareError('bad_poster', 'Choose --poster FILE or --no-poster, not both.')
+    poster_data = make_poster(poster) if poster is not None else None
     if fingerprint_data is None:
         ffmpeg = ffmpeg_path(ffmpeg)
     level_zip = Path(level_zip)
@@ -1172,6 +1299,20 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                                  + ' Nothing was written.')
         cover_name = level.get('art') or 'cover.png'
         cover = archive.read(cover_name) if cover_name in archive.namelist() else None
+        if poster is not None:
+            poster_note = f'Poster: {Path(poster).name}, as {POSTER_NAME}.'
+        elif no_poster:
+            poster_note = 'Poster: none (--no-poster).'
+        else:
+            found_poster, why = find_poster(level_zip, cover)
+            poster_note = f'Poster: none ({why}).'
+            if found_poster is not None:
+                try:
+                    poster_data = make_poster(found_poster)
+                    poster_note = (f'Poster: {found_poster.name}, the picture on the cover (difference {why:.2f}), '
+                                   f'as {POSTER_NAME}.')
+                except ShareError as error:
+                    poster_note = f'Poster: none ({found_poster.name} matches the cover but: {error})'
         title = str(level.get('sceneDisplayName') or level_zip.stem)
         folder = Path(outdir) / (slug or slugify(title))
         if folder.exists():
@@ -1198,6 +1339,9 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                     output.writestr(entry, stubs.get(item.filename) or archive.read(item.filename))
     if cover:
         (folder / 'cover.png').write_bytes(cover)
+    if poster_data:
+        (folder / POSTER_NAME).write_bytes(poster_data)
+    print(poster_note, file=sys.stderr)
     if hosted:
         (folder / hosted_name).write_bytes(hosted)
     # The level's own packs: exactly pack.json and the files it lists, as the kit's reader read them.
@@ -1246,6 +1390,8 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
                   'audio': hosted_name, 'audio_sha256': hashlib.sha256(hosted).hexdigest() if hosted else None,
                   'audio_bytes': len(hosted) if hosted else None},
     }
+    if poster_data:
+        manifest['files']['poster'] = POSTER_NAME     # optional: absent in a folder without one
     if own_packs:
         manifest['packs'] = packs       # every pack the level needs, the kit's own included; format 4 only
     write_manifest(folder, manifest)
@@ -1596,8 +1742,14 @@ INDEX_PAGE = '''<!doctype html>
 body{{font:16px/1.5 system-ui,sans-serif;margin:0;background:#14171c;color:#e6e9ee}}
 main{{max-width:980px;margin:0 auto;padding:24px}}
 h1{{font-size:28px;margin:0 0 4px}} p.lead{{color:#9aa6b5;margin:0 0 24px}}
-article{{display:grid;grid-template-columns:160px 1fr;gap:16px;padding:16px 0;border-top:1px solid #2a303a}}
-article img.cover{{width:160px;height:160px;object-fit:cover;border-radius:6px;background:#222}}
+article{{display:grid;grid-template-columns:200px 1fr;gap:20px;padding:20px 0;border-top:1px solid #2a303a;scroll-margin-top:12px}}
+.poster{{display:block;box-sizing:border-box;aspect-ratio:9/16;width:100%;object-fit:contain;border-radius:6px;background:#0d1014}}
+div.poster{{display:grid;place-items:center;padding:12px;text-align:center;color:#9aa6b5;font-weight:600}}
+.wall{{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;margin:0 0 28px}}
+.wall a{{display:block;border-radius:6px;color:#9aa6b5;text-decoration:none;font-size:13px;line-height:1.3}}
+.wall a:hover .poster,.wall a:focus-visible .poster{{outline:2px solid #78d6c4;outline-offset:2px}} .wall a:focus-visible{{outline:none}}
+.wall span{{display:block;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.wall a[hidden]{{display:none}}
 h2{{font-size:20px;margin:0}} .meta{{color:#9aa6b5}} .tag{{display:inline-block;padding:1px 8px;border-radius:10px;
 font-size:13px;margin-right:6px;background:#22303d;color:#9fd3ff}} .tag.kit{{background:#3d2f22;color:#ffcf9f}}
 .frames img{{height:90px;border-radius:4px;margin:8px 8px 0 0}} a{{color:#9fd3ff}}
@@ -1606,7 +1758,12 @@ form{{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;margin:0 0 8px}} 
 label{{display:flex;flex-direction:column;font-size:14px;color:#9aa6b5}}
 select{{font:inherit;font-size:15px;padding:5px 8px;border-radius:6px;border:1px solid #2a303a;background:#1c2128;color:#e6e9ee}}
 select:focus-visible{{outline:2px solid #78d6c4}} #shown{{color:#9aa6b5;font-size:14px;padding-bottom:6px}}
-@media(max-width:600px){{article{{grid-template-columns:1fr}} label{{flex:1 1 40%}}}}
+@media(max-width:600px){{article{{grid-template-columns:1fr}} article .poster{{width:min(200px,100%)}} label{{flex:1 1 40%}} .wall{{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}}}}
+/* A reader whose system is set light gets the page light; the posters are the same either way. */
+@media(prefers-color-scheme:light){{body{{background:#f4f5f7;color:#1b1f24}} p.lead,.meta,.note,#shown,label,.wall a{{color:#566170}}
+article{{border-top-color:#d9dde3}} .poster{{background:#e3e6ea}} a{{color:#0a5bb5}} .tag{{background:#dde9f5;color:#164a7a}}
+.tag.kit{{background:#f6e6d3;color:#7a4510}} select{{background:#fff;color:#1b1f24;border-color:#c9ced6}}
+.high{{color:#a4520c}} .moderate{{color:#0b7564}} .light{{color:#2a7a35}} select:focus-visible,.wall a:hover .poster,.wall a:focus-visible .poster{{outline-color:#0b7564}}}}
 </style>
 <main><h1>{title}</h1>
 <p class="lead">Levels for Pistol Whip, shared without any of the game's data and, unless a level says its audio is
@@ -1630,6 +1787,9 @@ recording, lines it up, and adds the enemy movements from your own copy of the g
 <span id="shown" role="status" aria-live="polite"></span>
 </form>
 <p class="note">{rule}</p>
+<nav class="wall" id="wall" aria-label="The levels">
+{wall}
+</nav>
 <div id="levels">
 {items}
 </div>
@@ -1644,7 +1804,7 @@ recording, lines it up, and adds the enemy movements from your own copy of the g
 # and the page is the plain list in library order. A level without workout figures is shown unless a workout
 # filter is chosen, and sorts last by them.
 INDEX_SCRIPT = '''(function () {
-  var form = document.getElementById('choose'), box = document.getElementById('levels');
+  var form = document.getElementById('choose'), box = document.getElementById('levels'), wall = document.getElementById('wall');
   if (!form || !box || !box.querySelectorAll) return;
   var cards = Array.prototype.slice.call(box.querySelectorAll('article'));
   var split = Number(form.getAttribute('data-split'));
@@ -1679,6 +1839,8 @@ INDEX_SCRIPT = '''(function () {
       c.hidden = !ok;
       if (ok) shown += 1;
       box.appendChild(c);
+      var tile = wall && wall.querySelector('a[href="#' + c.id + '"]');
+      if (tile) { tile.hidden = !ok; wall.appendChild(tile); }
     });
     document.getElementById('shown').textContent = shown === cards.length ? cards.length + ' levels' : shown + ' of ' + cards.length + ' levels';
     document.getElementById('none').hidden = shown > 0;
@@ -1769,6 +1931,9 @@ def build_index(directory, title='Gunkata levels'):
             'level': f"{path.name}/{files['level']}", 'level_sha256': files['level_sha256'],
             'level_bytes': files.get('level_bytes'),
             'cover': f"{path.name}/{files['cover']}" if files.get('cover') else None,
+            # Added with the optional poster (576 x 1024 JPEG of the cover's picture); null without one. Older
+            # apps ignore it: no field was renamed or removed.
+            'poster': f"{path.name}/{files['poster']}" if files.get('poster') else None,
             'previews': [f'{path.name}/{name}' for name in files.get('previews', [])],
         })
         # Added in 0.3.1, derived from the fields above by the rule beside HARD_LEVELS; null when the level lacks them.
@@ -1786,12 +1951,20 @@ def build_index(directory, title='Gunkata levels'):
     if newest == FORMAT_PACKS:
         index['packs'] = sorted(held.values(), key=lambda entry: (entry['id'], entry['version'], entry['sha256']))
     (directory / 'index.json').write_bytes((json.dumps(index, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))
-    items = []
+    items, walls = [], []
     for entry in levels:
         e = html.escape
         tags = ''.join(f'<span class="tag kit">{e(name)}</span>' for name in entry['requires']) \
             or '<span class="tag">stock game</span>'
-        cover = f'<img class="cover" src="{e(entry["cover"])}" alt="">' if entry['cover'] else '<div></div>'
+        # The poster whole at 9:16: the larger poster.jpg when the folder carries one, else the game's cover.
+        picture = entry.get('poster') or entry['cover']
+        alt = e(f'Poster for {entry["title"]}')
+        cover = (f'<img class="poster" src="{e(picture)}" alt="{alt}" loading="lazy">' if picture
+                 else f'<div class="poster" aria-hidden="true">{e(entry["title"])}</div>')
+        walls.append(f'<a href="#{e(entry["slug"])}">'
+                     + (f'<img class="poster" src="{e(picture)}" alt="" loading="lazy">' if picture
+                        else '<div class="poster"></div>')
+                     + f'<span>{e(entry["title"])}</span></a>')
         frames = ''.join(f'<img src="{e(name)}" alt="" loading="lazy">' for name in entry['previews'])
         song = ' - '.join(part for part in (entry['song'].get('artist'), entry['song'].get('title')) if part)
         if entry['audio_included']:
@@ -1810,7 +1983,7 @@ def build_index(directory, title='Gunkata levels'):
             f'<div class="frames">{frames}</div>'
             f'<p><a href="{e(entry["level"])}">{e(entry["level"].rsplit("/", 1)[-1])}</a> (no game data) &middot; '
             f'<a href="{e(entry["manifest"])}">manifest</a></p></div></article>')
-    page = INDEX_PAGE.format(title=html.escape(title), items='\n'.join(items), rule=html.escape(INTENSITY_RULE),
+    page = INDEX_PAGE.format(title=html.escape(title), items='\n'.join(items), wall='\n'.join(walls), rule=html.escape(INTENSITY_RULE),
                              split=f"{HARD_LEVELS['moves'][1]:.1f}", split_exact=HARD_LEVELS['moves'][1],
                              script=INDEX_SCRIPT)
     (directory / 'index.html').write_bytes(page.encode('utf-8'))     # bytes: the same line ends on every system
@@ -1826,6 +1999,9 @@ MAX_ZIP_ENTRIES = 500
 MAX_COVER_BYTES = 2 * 1024 * 1024
 MAX_PREVIEW_BYTES = 2 * 1024 * 1024         # each
 MAX_PREVIEWS = 6
+MAX_POSTER_BYTES = 512 * 1024               # poster.jpg, optional
+POSTER_WIDTHS = (288, 1152)                 # pixels; pack writes 576 x 1024
+POSTER_RATIOS = (1.76, 1.795)               # height over width: 9:16 within 1%
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_FOLDER_BYTES = 24 * 1024 * 1024         # everything in the folder
 MIN_IMAGE_SIDE, MAX_IMAGE_SIDE = 64, 4096   # pixels, cover and previews
@@ -2010,6 +2186,9 @@ def _check_manifest(manifest, folder_name, bad, strict=False, skip=None):
     if len(previews) > MAX_PREVIEWS or len(set(previews)) != len(previews) \
             or not all(PREVIEW_NAME.fullmatch(name) for name in previews):
         bad('bad_file_name', f'files.previews must be up to {MAX_PREVIEWS} different names like preview-1.png.')
+    poster = files.get('poster')
+    if poster is not None and poster != POSTER_NAME:
+        bad('bad_file_name', f'files.poster is {poster!r}; it must be {POSTER_NAME}, or null.')
 
     if 'version' in manifest and not (isinstance(manifest['version'], str)
                                       and LEVEL_VERSION.fullmatch(manifest['version'])):
@@ -2048,6 +2227,89 @@ def png_size(data):
     if offset != len(data):
         raise ValueError(f'{len(data) - offset} bytes follow the end of the image')
     return size
+
+
+JPEG_FRAMES = (0xC0, 0xC1, 0xC2)            # baseline, extended sequential, progressive (Huffman coded)
+JPEG_OTHER_FRAMES = frozenset((0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF))
+
+
+def jpeg_size(data):
+    """(width, height) of a complete JPEG, read from its frame header. Raises ValueError saying what is wrong.
+
+    The marker segments are walked from the start-of-image marker to the end-of-image marker, through the
+    compressed data of each scan; nothing may follow the end. Nothing is decoded."""
+    if data[:2] != b'\xff\xd8':
+        raise ValueError('it does not start as a JPEG file')
+    offset, size = 2, None
+    while True:
+        if offset >= len(data):
+            raise ValueError('it ends before the end of the image')
+        if data[offset] != 0xFF:
+            raise ValueError(f'there is no segment marker at byte {offset}')
+        while offset < len(data) and data[offset] == 0xFF:
+            offset += 1                 # fill bytes before a marker
+        if offset >= len(data):
+            raise ValueError('it ends before the end of the image')
+        marker = data[offset]
+        offset += 1
+        if marker == 0xD9:
+            break
+        if 0xD0 <= marker <= 0xD7 or marker == 0x01:
+            continue                    # markers without a segment
+        if marker in (0x00, 0xD8):
+            raise ValueError(f'it has a misplaced marker at byte {offset - 2}')
+        if offset + 2 > len(data):
+            raise ValueError('it ends before the end of the image')
+        length = struct.unpack_from('>H', data, offset)[0]
+        if length < 2 or offset + length > len(data):
+            raise ValueError('it ends before the end of the image')
+        if marker in JPEG_FRAMES:
+            if size is not None:
+                raise ValueError('it has more than one frame header')
+            if length < 8:
+                raise ValueError('its frame header is too short')
+            height, width = struct.unpack_from('>HH', data, offset + 3)
+            if not width or not height:
+                raise ValueError('its frame header gives no size')
+            size = (width, height)
+        elif marker in JPEG_OTHER_FRAMES:
+            raise ValueError('it is not a baseline or progressive JPEG')
+        offset += length
+        if marker == 0xDA:
+            if size is None:
+                raise ValueError('its image data comes before the frame header')
+            while True:                 # the scan's data runs to the next marker that is not a stuffed byte
+                at = data.find(b'\xff', offset)
+                if at < 0 or at + 1 >= len(data):
+                    raise ValueError('it ends before the end of the image')
+                following = data[at + 1]
+                if following == 0x00 or 0xD0 <= following <= 0xD7:
+                    offset = at + 2
+                elif following == 0xFF:
+                    offset = at + 1
+                else:
+                    offset = at
+                    break
+    if size is None:
+        raise ValueError('it has no frame header')
+    if offset != len(data):
+        raise ValueError(f'{len(data) - offset} bytes follow the end of the image')
+    return size
+
+
+def _check_poster(path, bad):
+    """poster.jpg: a complete JPEG, portrait 9:16 within 1%, a sensible width, under the size limit."""
+    size = path.stat().st_size
+    if size > MAX_POSTER_BYTES:
+        bad('file_too_large', f'{path.name} is {size} bytes; the limit is {MAX_POSTER_BYTES}.')
+        return
+    try:
+        width, height = jpeg_size(path.read_bytes())
+        if not (POSTER_WIDTHS[0] <= width <= POSTER_WIDTHS[1] and POSTER_RATIOS[0] <= height / width <= POSTER_RATIOS[1]):
+            raise ValueError(f'it is {width} x {height} pixels; it must be portrait 9:16 (height over width '
+                             f'{POSTER_RATIOS[0]} to {POSTER_RATIOS[1]}), {POSTER_WIDTHS[0]} to {POSTER_WIDTHS[1]} wide')
+    except ValueError as error:
+        bad('bad_jpeg', f'{path.name} is not a usable JPEG: {error}.')
 
 
 def sniff_audio(head):
@@ -2512,7 +2774,10 @@ def validate_folder(folder, *, strict=False, held=None):
     # The level's own asset packs (format 4): packs/<id>/ and one preview sheet for each.
     pack_previews = _check_packs(folder, manifest, bad, skip, strict, held) if manifest else set()
     brings = bool(manifest) and manifest['format'] == FORMAT_PACKS
-    expected = {MANIFEST, level_name, 'cover.png', *listed, *([hosted] if hosted else []), *pack_previews}
+    # The optional poster: expected only when files.poster names it, so an unlisted poster.jpg is a stray file.
+    poster = POSTER_NAME if manifest and manifest['files'].get('poster') == POSTER_NAME else None
+    expected = {MANIFEST, level_name, 'cover.png', *listed, *([hosted] if hosted else []), *pack_previews,
+                *([poster] if poster else [])}
     total = 0
     present = set()
     for entry in sorted(folder.iterdir(), key=lambda item: item.name):
@@ -2527,7 +2792,8 @@ def validate_folder(folder, *, strict=False, held=None):
                                                      or entry.name in HOSTED_AUDIO_NAMES):
             bad('undeclared_audio', f'{entry.name!r} is audio the manifest does not declare. A level hosts audio only '
                                     'as files.audio, with audio.included, a licence and a statement.')
-        elif not plain or entry.name not in expected and not (manifest is None and PREVIEW_NAME.fullmatch(entry.name)):
+        elif not plain or entry.name not in expected and not (manifest is None and (PREVIEW_NAME.fullmatch(entry.name)
+                                                                                    or entry.name == POSTER_NAME)):
             bad('unexpected_file', f'{entry.name!r} is not a file "pack" writes or the manifest lists.')
         else:
             present.add(entry.name)
@@ -2557,6 +2823,11 @@ def validate_folder(folder, *, strict=False, held=None):
     for name in listed:
         if name not in present:
             bad('missing_file', f'{name} is listed in files.previews and is missing.')
+    if poster:
+        if poster in present:
+            _check_poster(folder / poster, bad)
+        else:
+            bad('missing_file', f'{poster} is listed in files.poster and is missing.')
     if manifest is None and not any(PREVIEW_NAME.fullmatch(name) for name in present):
         bad('no_preview', 'The folder has no preview image.')
 
@@ -2686,6 +2957,11 @@ def main(argv=None):
     p.add_argument('--packs-dir', type=Path,
                    help='Where the level\'s own asset packs are, one folder per pack id. Default: beside the level, '
                         '"Name.packs" for "Name.zip", where the level builder writes them.')
+    p.add_argument('--poster', type=Path, metavar='FILE',
+                   help='A larger copy of the cover (PNG or JPEG, portrait 9:16 within 2%%; nothing is cropped), written '
+                        'as poster.jpg, 576 x 1024. Without it pack uses "Name.poster.png", "Name.poster.jpg" or a PNG '
+                        'in posters/ beside the level, when it is the same picture as the cover. Needs Pillow.')
+    p.add_argument('--no-poster', action='store_true', help='Write no poster, and look for none.')
     p.add_argument('--json', action='store_true', help='Print one JSON line instead of sentences.')
     p = commands.add_parser('previews', help='Render a packed level\'s preview frames again; nothing else changes.')
     p.add_argument('level', type=Path, help='The built level the folder was packed from.')
@@ -2750,7 +3026,7 @@ def main(argv=None):
                           no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
                           include_audio=args.include_audio, audio_file=args.audio_file, licence=args.licence,
                           licence_note=args.licence_note, level_version=args.level_version, for_index=args.index,
-                          packs_dir=args.packs_dir,
+                          packs_dir=args.packs_dir, poster=args.poster, no_poster=args.no_poster,
                           fingerprint_data=json.loads(precomputed.read_text(encoding='utf-8')) if precomputed else None)
             manifest = json.loads((folder / MANIFEST).read_text(encoding='utf-8'))
             if as_json:
@@ -2758,7 +3034,8 @@ def main(argv=None):
                                   'title': manifest['title'], 'version': manifest['version'],
                                   'requires': manifest['requires'], 'previews': len(manifest['files']['previews']),
                                   'source': manifest['source'], 'audio_included': manifest['audio']['included'],
-                                  'format': manifest['format'], 'packs': manifest.get('packs', [])}))
+                                  'format': manifest['format'], 'packs': manifest.get('packs', []),
+                                  'poster': manifest['files'].get('poster')}))
                 return 0
             print(f'Packed {folder}')
             print(f"  source: {manifest['source']['url'] if manifest['source'] else 'none (TODO: set-source before it is published)'}")
@@ -2767,6 +3044,7 @@ def main(argv=None):
             print(f"  version: {manifest['version']}")
             print(f"  requires: {', '.join(manifest['requires']) or 'nothing (a stock-game level: not for the public index)'}")
             print(f"  previews: {len(manifest['files']['previews'])}")
+            print(f"  poster: {manifest['files'].get('poster') or 'none'}")
             print(f"  sequences: {len(manifest['sequences'])} named, none carried")
             for entry in manifest.get('packs', []):
                 print(f"  pack: {entry['id']} {entry['version']}" + (' (the kit\'s own)' if entry['builtin'] else

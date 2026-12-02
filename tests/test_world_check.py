@@ -201,6 +201,96 @@ class WorldCheckTests(unittest.TestCase):
         self.assertEqual((finding.check, finding.verdict), ("cover", W.NOTE))
         self.assertIn("stock", finding.text)
 
+    # ---- a second run from the state the first left (the fates laser panes, round 3)
+    def pane(self, script, rest=1.0, z=30.0, windows=((-1, 3),)):
+        """A pane on an obstacle 30 m down the lane, lit at rest (`rest`), switched by `script` on 'PaneCycles' at 5 s."""
+        root = Node("Pane")
+        field = root.child("PaneField", scale=rest)
+        field.shape(BODY).box((0, 2.0, 0), (.75, 3.2, .03))
+        field.tween("PaneCycles", script)
+        return checker(FakeScene([placed(root, z=z, windows=windows)], {"PaneCycles": [5.0]}, duration=40.0))
+
+    def replay(self, world):
+        world.replay()
+        return [f for f in world.findings if f.verdict != W.NOTE]
+
+    def test_a_pane_that_ends_the_run_out_is_missing_on_a_replay(self):
+        lit, off = (1, 1, 1), (1, .001, 1)
+        (finding,) = self.replay(self.pane([("W", 2.0), ("S", lit, off, .04)]))
+        self.assertEqual((finding.check, finding.verdict, finding.subject), ("replay", W.MUST_FIX, "Pane/PaneField"))
+        self.assertIn("hidden on a replay", finding.text)
+        self.assertAlmostEqual(finding.data["until"], 7.0)       # the second run shows it out until its step comes
+        self.assertEqual(finding.at, 0.0)
+
+    def test_a_pane_put_back_at_the_end_is_the_same_on_every_run(self):
+        lit, off = (1, 1, 1), (1, .001, 1)
+        self.assertEqual(self.replay(self.pane([("W", 2.0), ("S", lit, off, .04), ("W", 1.0), ("S", off, lit, .01)])), [])
+        # Node.tween's `restore` writes the same put-back.
+        self.assertEqual(self.replay(self.pane([("W", 2.0), ("S", lit, off, .04)] + W_restore(lit, off))), [])
+
+    def test_a_part_that_ends_away_from_rest_out_of_view_is_a_note(self):
+        # A part that leaves the run 90 m under the ground and rests there too is not a finding; one that only
+        # differs where nobody can see it before its step comes round again is a note.
+        root = Node("Deep")
+        part = root.child("DeepPart", at=(0, -90, 0))
+        part.shape(BODY).box((0, 0, 0), (1, 1, 1))
+        part.tween("DeepGoes", [("T", (0, -90, 0), (0, -80, 0), 1.0)])
+        world = checker(FakeScene([placed(root, z=300.0, windows=((15, 20),))], {"DeepGoes": [90.0]}, duration=120.0))
+        world.replay()
+        self.assertEqual([(f.check, f.verdict) for f in world.findings], [("replay", W.NOTE)])
+
+    def test_a_tween_still_running_at_the_end_warns(self):
+        lit, off = (1, 1, 1), (1, .001, 1)
+        world = self.pane([("W", 30.0), ("S", lit, off, .04), ("W", 10.0), ("S", off, lit, .01)])
+        findings = self.replay(world)
+        # Cut off by the end it never plays its put-back: it is out on a replay too.
+        self.assertEqual(sorted((f.check, f.verdict) for f in findings), [("replay", W.MUST_FIX), ("replay", W.WARN)])
+        (running,) = [f for f in findings if f.verdict == W.WARN]
+        self.assertAlmostEqual(running.data["finishes"], 45.05)
+        self.assertIn("past the end of the level", running.text)
+
+
+    # ---- a restart part-way with the first run's scripts still running (the fates corridor, round 3 recording)
+    def restart(self, world):
+        world.restart()
+        return [f for f in world.findings if f.verdict == W.MUST_FIX]
+
+    def test_a_switch_after_a_long_wait_lands_in_view_after_a_restart(self):
+        # Fired at 1 s, out at 4 s and lit again a second later: restarted at 2 s, the old script's switch lands
+        # (4 - 2) - 1 = 1 s into the second run, when the pane 10 m ahead is in view and should be lit.
+        lit, off = (1, 1, 1), (1, .001, 1)
+        root = Node("Pane")
+        field = root.child("PaneField")
+        field.shape(BODY).box((0, 2.0, 0), (.75, 3.2, .03))
+        field.tween("PaneCycles", [("W", 3.0), ("S", lit, off, .04), ("W", 1.0), ("S", off, lit, .01)])
+        world = checker(FakeScene([placed(root, z=10.0)], {"PaneCycles": [1.0]}, duration=40.0))
+        (finding,) = self.restart(world)
+        self.assertEqual((finding.check, finding.subject), ("restart", "Pane/PaneField"))
+        self.assertIn("still running", finding.text)
+
+    def test_the_same_switch_as_its_own_event_survives_a_restart(self):
+        lit, off = (1, 1, 1), (1, .001, 1)
+        root = Node("Pane")
+        out = root.child("PaneOut")
+        out.tween("PaneOut", [("S", off, off, .01), ("W", .99), ("S", lit, lit, .01)])
+        out.child("PaneField").shape(BODY).box((0, 2.0, 0), (.75, 3.2, .03))
+        world = checker(FakeScene([placed(root, z=10.0)], {"PaneOut": [4.0]}, duration=40.0))
+        self.assertEqual(self.restart(world), [])
+        self.assertEqual([f.verdict for f in world.findings], [])          # and no script over the limit
+
+    def test_a_long_script_is_counted(self):
+        world = self.pane([("W", 3.0), ("S", (1, 1, 1), (1, .001, 1), .04)])
+        world.restart()
+        (warn,) = [f for f in world.findings if f.verdict == W.WARN]
+        self.assertEqual(warn.data["count"], 1)
+        self.assertAlmostEqual(W.script_seconds("W3;SPaneField;1,1,1;1,0.001,1;0.04;"), 3.04)
+
+def W_restore(rest, end):
+    """The steps `Node.tween(..., restore=1.0)` appends to a script that ends at `end` (scale)."""
+    from gunkata.modelkit import restore_steps
+    node = Node("PaneField")
+    return restore_steps(node, [("S", rest, end, .04)], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

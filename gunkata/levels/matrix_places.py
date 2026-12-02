@@ -17,6 +17,8 @@ from . import matrix_models as M
 from .halo_places import World, _octagon            # noqa: F401  (World is the level's container too)
 from .matrix_palette import ROAD, SPEED
 
+LOBBY_WALL = M.LOBBY_HALF          # the lobby's side walls: the galleries reach back to them
+
 
 # ---------------------------------------------------------------- ground
 def ground(duration, where):
@@ -149,8 +151,13 @@ def _bar_shell(node, p, style, kind, modkit):
         node.shape(p.amber).box((0, low + .07, front - .001), (1.6, .06, proud))
         for end in (-1, 1):
             _octagon(steel, 'y', 0, low, post_wide / 2, half_z, centre=(end * posts, 0))
-            steel.box((end * (beam / 2 + .45), middle, 0), (.9, half_y * 2, deep))      # the duct turns down into the roof
-            steel.box((end * (beam / 2 + .7), middle / 2, 0), (.4, middle, deep))
+            # The duct turns up at each end, inside the beam's own width, into a cowled riser no higher than 3.05 m:
+            # nothing of the shell is beyond the collider's x 2.0, so runners in columns +/-1 pass it clear, and
+            # nothing stands in the line to a shooter 4 m up in those columns.
+            _octagon(steel, 'y', top, 2.8, .22, half_z * .8, centre=(end * 1.76, 0))
+            dark.box((end * 1.76, top + .3, 0), (.46, .05, half_z * 1.6 + .04))                 # its flanges
+            steel.box((end * 1.76, 2.92, 0), (.5, .25, half_z * 1.6 + .1), taper=(.8, .8))      # the cowl
+            node.shape(p.amber).box((end * 1.76, top + .5, front * .8 - .001), (.12, .14, proud))
     else:                                                  # the gantry's sign over our lane: duck under its edge
         green, white, steel = node.shape(p.green), node.shape(p.white), node.shape(p.steel)
         _octagon(green, 'x', -beam / 2, beam / 2, half_z, half_y, centre=(0, middle))
@@ -202,21 +209,34 @@ def _pad(node, p, style, high, x):
         node.shape(p.steel).box((reach, -foot + .1, .5), (.6, .2, .6))
 
 
+def on_deck(world, x, y, z, margin=.35):
+    """The deck (World.decks: (x0, x1, z0, z1, y) of every floor the architecture offers above the ground) that the
+    feet at (x, y, z) stand on, with `margin` metres of it all round them; None if none."""
+    for x0, x1, z0, z1, top in getattr(world, 'decks', ()):
+        if abs(y - top) < .05 and x0 + margin <= x <= x1 - margin and z0 + margin <= z <= z1 - margin:
+            return (x0, x1, z0, z1, top)
+    return None
+
+
 def pads(world, where):
-    """A platform under every raised enemy, except on the lobby's mezzanine, which is its own floor."""
-    seen = set()
+    """A platform under every raised enemy the architecture does not carry: the fallback. A raised enemy whose feet
+    are on a deck of the world (World.decks: the lobby's gallery and bridge, the roof's plant decks and catwalks,
+    the freeway's sign-bridge walkways and overpass) gets none. Returns the spots that still needed one."""
+    seen, bare = set(), []
     for x, y, z in world.chart.raised:
         key = (round(x, 1), round(y, 1), round(z, 1))
         if key in seen:
             continue
         seen.add(key)
         style = place_of(where, z)
-        if style == 'Lobby' and abs(x) >= M.BALCONY_EDGE + .3 and abs(y - M.BALCONY_Y) < .05:
+        if on_deck(world, x, y, z):
             continue
         if style == 'Freeway' and abs(z - where['overpass']) < 4.8 and abs(y - 4.0) < .05:
             continue                                       # on the overpass's deck
+        bare.append((x, y, z))
         name = world.model(f'MatrixPad{style}{round(y)}{"M" if abs(x) <= 2.4 else "S"}{"L" if x < 0 else "R"}', _pad, style, y, x)
         world.put(name, x, z + .25, y)
+    return bare
 
 
 # ---------------------------------------------------------------- 1. the lobby
@@ -230,41 +250,175 @@ def bays(where):
     return found
 
 
-def lobby(world, where):
-    """The hall: floor, bays of wall and mezzanine either side every eight metres, the street front behind, the
-    metal detector, the x-ray belt and the security desk, benches, planters and directory boards in the strips the
-    chart leaves free, and the elevator wall at the end."""
+def lobby_targets(world, start, end):
+    """Every enemy who stands in the lobby between z `start` and `end`: (appears or cue seconds, x, y, z, target)."""
+    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+    for seconds, row in sorted(world.chart.rows.items()):
+        for target in row['targets']:
+            col, level = (int(v) for v in target['placement'].split(','))
+            dx, dy, dz = (float(v) for v in target['enemyOffset'].split(',')[:3])
+            z = seconds * SPEED + reach[target['distance']] + dz
+            if start <= z < end:
+                yield seconds, col * 3.0 + dx, level * 4.0 + dy, z, target
+
+
+def lifts(world, where):
+    """The soldiers who burst out of a lift (matrix_chart's lift(): a runner turned to come in from his own side):
+    (cue seconds, side, z of his spot)."""
+    found = []
+    for seconds, x, y, z, target in lobby_targets(world, where['lobby'][0], where['doors']):
+        qy = float(target['enemyOffset'].split(',')[4])
+        if y < .5 and target['enemySequence'] == '__DefaultEnemySequence' and abs(qy) < .99 and abs(x) > 1.5:
+            found.append((seconds, 1 if x > 0 else -1, z))
+    return found
+
+
+def lobby(world, where, keep=()):
+    """The government building's lobby in three rooms. Returns {'columns': [(x, z) of column faces toward the lane
+    for the chips], 'lifts': lifts(world, where), 'desk': (x, z) of the desk guard's spot or None}.
+
+    1. The entrance hall (to STEP): in through the revolving door, a checkpoint of three walk-through detectors
+       abreast with rope lines either side and the x-ray belt, the security desk beside the guard who rises from
+       behind it, marble planters beside every guard who pops up in the hall; the mezzanine high at BALCONY_EDGE.
+    2. The column hall (STEP to LIFTS): the gallery comes out over the hall to GALLERY_EDGE (raised enemies stand at
+       its edge with the upper hall behind them) on a forest of square marble columns at HALL_COLUMN_X, floor to
+       ceiling, shot up more and more down the hall; the floor enemies at x +/-3 stand beside them.
+    3. The elevator lobby (LIFTS to the elevator wall): under the gallery a wall of brass lift doors at LIFT_WALL_X;
+       a lift opens for every soldier who bursts out of one; a footbridge across the hall carries the centre
+       shooter; the columns carry on above the gallery. `keep`: (z0, z1) stretches kept free of columns."""
     start, end = where['lobby']
     doors = where['doors']
+    step = where['hall']
+    lifts_at = where['lifts']
     tiles(world, 'MatrixLobbyFloor', M.lobby_floor, start, doors)
-    bays_by_damage = [world.model(f'MatrixLobbyBay{k}', M.lobby_bay, True, k) for k in range(4)]
+    deep = [world.model(f'MatrixLobbyBay{k}', M.lobby_bay, True, k) for k in range(4)]
+    gallery = [world.model(f'MatrixGalleryBay{k}', M.lobby_bay, True, k, M.GALLERY_EDGE) for k in range(4)]
     z = start + 4.0
     first_shot = where['shootout']
     while z < doors:
         damage = 0 if z < first_shot else min(3, 1 + int((z - first_shot) / (doors - first_shot) * 3))
-        world.side(bays_by_damage[damage], -1, 0.0, z)
-        world.side(bays_by_damage[max(0, damage - (int(z) % 2))], 1, 0.0, z)
+        kind = deep if z < step else gallery
+        world.side(kind[damage], -1, 0.0, z)
+        world.side(kind[max(0, damage - (int(z) % 2))], 1, 0.0, z)
         z += 8.0
+    end_face = world.model('MatrixGalleryEnd', M.gallery_end)
+    world.side(end_face, -1, 0.0, step)
+    world.side(end_face, 1, 0.0, step)
+    for side in (-1, 1):
+        x0, x1 = sorted((side * LOBBY_WALL, side * M.BALCONY_EDGE))
+        world.decks.append((x0, x1, start, step, M.BALCONY_Y))
+        x0, x1 = sorted((side * LOBBY_WALL, side * M.GALLERY_EDGE))
+        world.decks.append((x0, x1, step, doors - .6, M.BALCONY_Y))
     world.put(world.model('MatrixEntrance', M.entrance), 0, -2.6)
-    world.put(world.model('MatrixDetector', M.metal_detector), 0, where['detector'])
-    world.put(world.model('MatrixXray', M.xray), -2.2, where['detector'] - 2.4)
-    world.side(world.model('MatrixDesk', M.security_desk), 1, 5.6, where['desk'] - .5)
     world.put(world.model('MatrixElevators', M.elevator_wall), 0, doors)
-    bench, plant, board = world.model('MatrixBench', M.bench), world.model('MatrixPlanter', M.planter), world.model('MatrixDirectory', M.directory)
-    index = 0
-    z = start + 18.0
-    while z < doors - 6:
+    found = list(lobby_targets(world, start, doors))
+
+    # 1. The entrance hall: the checkpoint, the desk, the planters.
+    detector = world.model('MatrixDetector', M.metal_detector)
+    for x in (-3.4, 0.0, 3.4):
+        world.put(detector, x, where['detector'])
+    world.put(world.model('MatrixXray', M.xray), -5.4, where['detector'] - 2.2)
+    rope = world.model('MatrixRopeLine', M.stanchions, 4.2, 4)
+    for side in (-1, 1):
+        world.put(rope, side * 6.6, where['detector'])
+        world.put(rope, side * 2.0, where['detector'] - 5.0, yaw=90)
+    desk = None
+    if world.chart.desk:
+        _, x, z = world.chart.desk[0]
+        desk = (x, z)
+        world.side(world.model('MatrixDesk', M.reception_desk, 5.0), 1, x + .65, z + 2.2)
+    planter = world.model('MatrixPlanterBox', M.planter_box)
+    for seconds, x, y, z, target in found:
+        if z >= step - 2 or y > .5 or abs(x) < 1.5 or (desk and abs(z - desk[1]) < 6.0 and x > 0):
+            continue
+        side = 1 if x > 0 else -1
+        at = (side * 4.45, z + 1.3)
+        if all(abs(at[0] - a) > 1.0 or abs(at[1] - b) > 1.6 for a, b in world.dressed):
+            world.put(planter, *at)
+            world.dressed.append(at)
+    # The riot police charge down the nave between two lines of the same marble planters: each guard comes out from
+    # between them (a pair within two metres of where his run starts), clear of the floor shooters' spots and runs.
+    guards = sorted(seconds * SPEED + 6.0 for seconds, x, y, z, target in found if target['enemyType'] == 'Shield')
+    narrow = world.model('MatrixPlanterLong', M.planter_box, .8, 2.0)
+    lined = []
+    for z in guards:
+        if any(abs(z - a) < 2.0 for a in lined):
+            continue
+        at = z + .4
+        clear = all(abs(abs(x) - 2.2) > 1.0 or not (fz - 1.6 < at < fz + (6.6 if target['enemySequence'][:2] != 'Be' else 1.6))
+                    for seconds, x, y, fz, target in found if y < .5 and target['enemyType'] != 'Shield')
+        # ... and never between the eye and a floor shooter beyond it (a planter at 2.2 m hides the legs of one at 3).
+        clear = clear and not any(fz - 14.0 < at < fz for seconds, x, y, fz, target in found
+                                  if y < .5 and abs(x) > 1.5 and target['enemyType'] != 'Shield')
+        if clear:
+            for side in (-1, 1):
+                world.put(narrow, side * 2.2, at)
+            lined.append(at)
+    bench, board = world.model('MatrixBench', M.bench), world.model('MatrixDirectory', M.directory)
+    index, z = 0, start + 18.0
+    while z < lifts_at - 6:
         for side in (-1, 1):
-            pick = (index + (side > 0)) % 3
-            if pick == 0:
+            if (index + (side > 0)) % 2:
                 world.dress(bench, side * 6.6, z + 2.0, 0, radius=1.2)
-            elif pick == 1:
-                world.dress(plant, side * 4.6, z + 4.0, 0, radius=1.0)
             else:
-                world.dress(board, side * 6.4, z + 1.0, 0 if side < 0 else 0, radius=1.0)
+                world.dress(board, side * 6.4, z + 1.0, 0, radius=1.0)
             world.dressed.append((side * M.ARCADE_X, z))
         index += 1
         z += 8.0
+
+    # 2. The column hall, and the columns above the gallery in the elevator lobby.
+    columns, standing = [], []
+    full = [world.model(f'MatrixHallColumn{k}', M.hall_column, True, k) for k in range(4)]
+    upper = world.model('MatrixHallColumnUpper', M.hall_column, False)
+    z = step + 2.0
+    while z < doors - 1.0:
+        damage = min(3, int((z - step) / (lifts_at - step) * 4))
+        for side in (-1, 1):
+            if any(a - .8 <= z <= b + .8 for a, b in keep):
+                continue                                     # a crossing kept open (the squad runs across here)
+            if z < lifts_at - .6:
+                world.put(full[damage if (int(z) + side) % 3 else max(0, damage - 1)], side * M.HALL_COLUMN_X, z)
+                columns.append((side * (M.HALL_COLUMN_X - .56), z))
+                standing.append((side * M.HALL_COLUMN_X, z))
+            else:
+                world.put(upper, side * M.HALL_COLUMN_X, z)
+        z += 4.0
+
+    # 3. The elevator lobby: the wall of lifts, a lift for every soldier who bursts out of one, the bridge.
+    opened = lifts(world, where)
+    for side in (-1, 1):
+        mine = sorted(z for _, s, z in opened if s == side)
+        z = lifts_at
+        while z < doors - .3:
+            near = [m for m in mine if m - 2.0 < z + 4.0 and m + 2.0 > z]
+            if near:
+                bay = near[0]
+                world.side(world.model('MatrixLiftBay', M.lift_bay), side, M.LIFT_WALL_X, bay)
+                left = bay - 2.0 - z                                 # wall from z to the bay's near edge
+                if left > .4:
+                    length = round(left * 2) / 2
+                    world.side(world.model(f'MatrixLiftWall{length:g}', M.lift_wall, length, length >= 2.0), side, M.LIFT_WALL_X, z + length / 2)
+                z = bay + 2.0
+                mine.remove(bay)
+                continue
+            length = min(4.0, round((doors - .3 - z) * 2) / 2)
+            if length < .5:
+                break
+            world.side(world.model(f'MatrixLiftWall{length:g}', M.lift_wall, length, length >= 2.0), side, M.LIFT_WALL_X, z + length / 2)
+            columns.append((side * M.LIFT_WALL_X, z + length / 2))
+            z += length
+    for seconds, x, y, z, target in found:
+        if y > 3.5 and abs(x) < 1.5 and step <= z < doors:
+            world.put(world.model('MatrixBridge', M.bridge), 0, z)
+            world.decks.append((-M.GALLERY_EDGE - .2, M.GALLERY_EDGE + .2, z - 1.0, z + 1.0, M.BALCONY_Y))
+    # Soldiers (the Toughs) who pop up beside a column of the hall burst out from behind it.
+    bursts = []
+    for seconds, x, y, z, target in found:
+        if target['enemyType'] == 'Tough' and y < .5 and abs(x) > 1.5 and target['enemySequence'].startswith('BeatSpawn'):
+            near = [c for c in standing if c[0] * x > 0 and 0 < c[1] - z < 4.5]
+            if near:
+                bursts.append((seconds, x, z, min(near, key=lambda c: c[1] - z)))
+    return {'columns': columns, 'lifts': opened, 'desk': desk, 'bursts': bursts}
 
 
 # ---------------------------------------------------------------- 2. the roof
@@ -277,7 +431,7 @@ def roof(world, where, clear=(), tower=None):
     if tower:
         face, z = tower
         world.put(world.model('MatrixGlassTower', M.glass_tower), face, z, yaw=180)
-    world.put(world.model('MatrixStairHouse', M.stair_house), -5.4, start + 1.0)
+    # The stair bulkhead and the roof's plant (decks, screens, the gate at the edge) are matrix_roof.plant's.
     world.put(world.model('MatrixHelipad', M.helipad), 0, start + 12.0)
     ac, vent, sky = world.model('MatrixAC', M.ac_unit), world.model('MatrixVent', M.vent_stack), world.model('MatrixSkylight', M.skylight)
     tank, mast = world.model('MatrixWaterTower', M.water_tower), world.model('MatrixMast', M.antenna)
@@ -324,7 +478,8 @@ def roof(world, where, clear=(), tower=None):
 
 # ---------------------------------------------------------------- 3. the freeway
 def freeway(world, where, cars=(), clear=()):
-    """The elevated freeway: the road, lamps on the median every 32 m, a gantry every 40 m, the overpass, low city
+    """The elevated freeway: the road, lamps on the median every 16 m, a gantry every 40 m (none within 12 m of a
+    sign bridge of matrix_freeway), the overpass, low city
     blocks beyond and below the barriers, stalled cars in the lanes beside the trailer, and a car under every
     enemy who stands beside it (`cars`: (x, z)). `clear`: (x0, x1, z0, z1) boxes kept free of stalled cars for the
     traffic that moves."""
@@ -335,12 +490,13 @@ def freeway(world, where, cars=(), clear=()):
     lamp = world.model('MatrixLamp', M.lamp_post)
     truss = world.model('MatrixGantry', M.gantry)
     z = start + 10.0
-    while z < dissolve:
+    while z < dissolve - 2.0:                              # every 16 m on the median
         world.put(lamp, M.MEDIAN, z)
-        z += 32.0
+        z += 16.0
     z = start + 30.0
+    bridges = getattr(world, 'freeway_bridges', ())        # matrix_freeway's sign bridges: no stock gantry beside one
     while z < dissolve:
-        if abs(z - where['overpass']) > 20:
+        if abs(z - where['overpass']) > 20 and all(abs(z - b) > 12.0 for b in bridges):
             world.put(truss, 0, z)
         z += 40.0
     world.put(world.model('MatrixOverpass', M.overpass), 0, where['overpass'])

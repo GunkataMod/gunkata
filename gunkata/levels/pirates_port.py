@@ -16,20 +16,34 @@ from ..modelkit import Node, euler
 from . import pirates_crowd as K
 from . import pirates_ships as B
 from .pirates_palette import AWAY, FULL, SPEED, TINY
+from . import pirates_town as T
 
-STREET = 8.2                         # the house fronts stand this far from the lane
+STREET = 4.6                         # the house fronts stand this far from the lane (pirates_town.FRONT)
 QUAY = 6.6                           # the quay's edge on the right
 SHIP_X, SHIP_SCALE, SHIP_Y, SHIP_AHEAD = 18.5, .72, -.5, 19.0      # the black ship out in the bay, riding with the player
 
 
+def ground_at(world, x, z):
+    """The height of the ground at (x, z): the town's terrace above the beach is 4 m up."""
+    return max([y for x0, x1, z0, z1, y in getattr(world, 'port_ground', ()) if x0 <= x <= x1 and z0 <= z <= z1] or [0.0])
+
+
+def put_back(script, fired, z, margin=6.0):
+    """Seconds to wait after `script` (fired at `fired`) before its part is put back at rest (Node.tween's restore):
+    once the player is `margin` metres past z, out of view behind them (docs/worlds.md, "Set pieces must survive a
+    replay")."""
+    length = sum(step[-1] for step in script)
+    return max(.5, (z + margin) / SPEED - fired - length)
+
+
 # ---------------------------------------------------------------- the beach
 def _sand(node, p):
-    """Sixteen metres of beach: pale sand from the town's wall to the surf, ripples, the wet sand's dark edge."""
-    bone, rock, navy, moon = node.shape(p.bone), node.shape(p.rock), node.shape(p.navy), node.shape(p.moon)
-    bone.box((-6.0, -.1, 0), (24.0, .16, 16.0))                                        # sand, pale under the moon (a little under the street, which runs on over it)
-    navy.box((5.2, -.07, 0), (1.6, .14, 16.0))                                          # wet sand
+    """Sixteen metres of beach: golden sand from the town's wall to the surf, ripples, the wet sand's dark edge."""
+    sand, wet, rock, navy, moon = node.shape(p.sand), node.shape(p.wet_sand), node.shape(p.rock), node.shape(p.navy), node.shape(p.moon)
+    sand.box((-6.0, -.1, 0), (24.0, .16, 16.0))                                        # sand, golden tan (a little under the street, which runs on over it)
+    wet.box((5.2, -.07, 0), (1.6, .14, 16.0))                                           # wet sand
     for z in (-6.0, -1.0, 4.0):
-        bone.box((0, 0, 0), (10.0, .02, .2), rot=euler(y=8), at=(-3.0, .01, z))
+        wet.box((0, 0, 0), (10.0, .02, .2), rot=euler(y=8), at=(-3.0, .01, z))
     navy.box((24.0, -.25, 0), (36.0, .2, 16.0))                                        # the sea
     for x, z, w in ((9.0, -5.0, 3.0), (13.0, 3.0, 4.0), (18.0, -2.0, 5.0), (11.5, 6.5, 2.0)):
         moon.box((x, -.14, z), (.15, .02, w))                                           # moonlight on the water
@@ -147,7 +161,7 @@ def house(node, p, variant=0, width=7.0, storeys=2):
     flame.box((.7, 2.65, door + .9), (.18, .28, .18))
 
 
-def _stall(node, p, name=None, blown_at=None):
+def _stall(node, p, name=None, blown_at=None, back=None):
     """A market stall (face on +x): four posts, an awning striped red and white sloping toward the street, a
     counter piled with fruit and a barrel beside it. If `name` is given, the awning and the counter are children
     that are thrown apart when the stall is hit."""
@@ -165,8 +179,10 @@ def _stall(node, p, name=None, blown_at=None):
         counter.shape((p.gold, p.red, p.green, p.gold)[k]).dome((.5, 1.0, z), (.3, .2, .25), sides=6, bands=2, sweep=90)
     bone.lathe((1.0, 0, 1.8), (1.0, .9, 1.8), ((0, .32), (.5, .37), (1, .32)), sides=7)
     if name and blown_at is not None:
-        top.tween(name + 'Blown', [('T', (0, 0, 0), (-1.6, 4.0, 1.0), .5), ('T', (-1.6, 4.0, 1.0), (-3.4, -.4, 2.6), .6)])     # back, away from the street
-        counter.tween(name + 'Blown', [('T', (0, 0, 0), (-1.0, 1.4, -.6), .3), ('T', (-1.0, 1.4, -.6), (-1.6, -.2, -1.0), .4)])
+        flung = [('T', (0, 0, 0), (-1.0, 4.0, 1.0), .5), ('T', (-1.0, 4.0, 1.0), (-.9, -.4, 2.6), .6)]       # up and over, along the street
+        knocked = [('T', (0, 0, 0), (-.6, 1.4, -.6), .3), ('T', (-.6, 1.4, -.6), (-.8, -.2, -1.0), .4)]
+        top.tween(name + 'Blown', flung, restore=back)
+        counter.tween(name + 'Blown', knocked, restore=back)
 
 
 def _barrels(node, p):
@@ -338,12 +354,8 @@ def ship_in_the_bay(world, name, start, end, volleys, aims=()):
                                 ('T', (0, 0, travel), AWAY, .01)])
     ship = ride.child(name + 'Ship', at=(SHIP_X, SHIP_Y, SHIP_AHEAD), scale=SHIP_SCALE)
     B.black_ship(ship, p)
-    rock = ship
-    sway = []
-    for _ in range(int((end - start) / 6.0)):
-        sway += [('R', (0, 0, 0), (1.2, 0, 2.0), 3.0), ('R', (1.2, 0, 2.0), (0, 0, 0), 3.0)]
-    rock.tween(name + 'Rides', sway)
-    B.broadside(ship, p, name + 'Fires', -1, [at - start for at in volleys], size=1.6)
+    # (Her rocking was a 93 s loop: a restart left it running into the next run, so she rides level.)
+    B.broadside(ship, p, name + 'Fires', -1, [at - start for at in volleys], size=1.6, world=world, start=start)
     world.events.append((round(start, 4), name + 'Fires'))
     world.stage(root, name + 'Rides', start, 0, start * SPEED, wake=1.0, until=end + 1)
 
@@ -353,11 +365,13 @@ def gun_on_bay_ship(at):
     return (SHIP_X - 6.8 * SHIP_SCALE, SHIP_Y + B.PORT_Y * SHIP_SCALE, at * SPEED + SHIP_AHEAD)
 
 
-def impact(world, name, at, x, z, y=0.0, debris=None, size=1.0):
+def impact(world, name, at, x, z, y=0.0, debris=None, size=1.0, rise=5.0):
     """A cannonball strikes: it arcs in from the ship, and where it lands a flash, a spray of earth or water and
     pieces thrown up. `debris` is the paint of what is broken."""
     p = world.p
-    B.ball_arc(world, name + 'Ball', at - 1.0, gun_on_bay_ship(at - 1.0), (x, y + .3, z), seconds=1.0, rise=5.0)
+    if y > -.2:
+        y = max(y, ground_at(world, x, z))
+    B.ball_arc(world, name + 'Ball', at - 1.0, gun_on_bay_ship(at - 1.0), (x, y + .3, z), seconds=1.0, rise=rise)
     root = Node(name)
     blast = root.child(name + 'Flash', scale=.001)
     blast.shape(p.flame).dome((0, 0, 0), (1.0 * size, 1.1 * size, 1.0 * size), sides=7, bands=3, sweep=180)
@@ -382,10 +396,19 @@ def blown_stall(world, name, at, side, z):
     """A market stall beside the street that a ball hits on `at`: the awning thrown up and over, the counter
     knocked back, fruit and a flash."""
     p = world.p
+    kit = getattr(world, 'port_kit', None)
+    x = side * 3.65
+    if kit is not None:                                               # the nearest place along the street that is free
+        for dz in (0, -1.5, 1.5, -3, 3, -4.5, 4.5, -6, 6):
+            box = (min(x - .95, x + .95), max(x - .95, x + .95), 0, 2.8, z + dz - 1.6, z + dz + 1.6)
+            if kit.ok(box):
+                z += dz
+                break
     root = Node(name)
-    _stall(root, p, name, at)
-    world.stage(root, name + 'Blown', at, side * 6.2, z, wake=8.0, until=at + 4, yaw=0 if side < 0 else 180)
-    impact(world, name + 'Hit', at, side * 6.2, z, debris=p.red, size=.8)
+    back = put_back([(0, 1.1)], at, z)
+    _stall(root, p, name, at, back)
+    world.stage(root, name + 'Blown', at, x, z, wake=8.0, until=at + 1.1 + back + 1.0, yaw=0 if side < 0 else 180)
+    impact(world, name + 'Hit', at, x, z, debris=p.red, size=.8)
 
 
 def bell_tower(world, name, at, side, z):
@@ -400,9 +423,11 @@ def bell_tower(world, name, at, side, z):
     spin = top.child(name + 'Tumble')
     _belfry(spin, p)
     away = (side * 6.0, 2.0, 5.0)
-    top.tween(name + 'Goes', [('W', .05), ('T', base, (side * 2.0, 16.0, 2.0), .5), ('T', (side * 2.0, 16.0, 2.0), (side * 7.0, -3.0, 7.0), 1.1),
-                              ('T', (side * 7.0, -3.0, 7.0), AWAY, .01)])
-    spin.tween(name + 'Goes', [('R', (0, 0, 0), (70, 40, -side * 110), 1.6)])
+    goes = [('W', .05), ('T', base, (side * 2.0, 16.0, 2.0), .5), ('T', (side * 2.0, 16.0, 2.0), (side * 7.0, -3.0, 7.0), 1.1),
+            ('T', (side * 7.0, -3.0, 7.0), AWAY, .01)]
+    back = put_back(goes, at, z, 8.0)
+    top.tween(name + 'Goes', goes, restore=back)
+    spin.tween(name + 'Goes', [('R', (0, 0, 0), (70, 40, -side * 110), 1.6)], restore=put_back([(0, 1.6)], at, z, 8.0))
     burst = root.child(name + 'Burst', at=(0, 8.5, 0), scale=.001)
     burst.shape(p.flame).dome((0, 0, 0), (4.5, 4.0, 4.5), sides=10, bands=4, sweep=180)
     for k in range(10):                                                                 # tongues of fire thrown out all round
@@ -411,8 +436,8 @@ def bell_tower(world, name, at, side, z):
     burst.tween(name + 'Goes', [('S', TINY, FULL, .12), ('S', FULL, (1.3, 1.3, 1.3), .45), ('S', (1.3, 1.3, 1.3), TINY, .5)])
     bell = root.child(name + 'Bell', at=AWAY)                                           # the bell, flung out and falling
     bell.shape(p.gold).lathe((0, -.8, 0), (0, .8, 0), ((0, 1.0), (.3, .75), (1, .3)), sides=8)
-    fall = [('W', .08), ('T', AWAY, (0, 8.5, 0), .01), ('T', (0, 8.5, 0), (-side * 3.0, 12.5, 3.0), .5), ('T', (-side * 3.0, 12.5, 3.0), (-side * 5.0, .8, 6.0), .9),
-            ('W', 3.0), ('T', (-side * 5.0, .8, 6.0), AWAY, .01)]
+    fall = [('W', .08), ('T', AWAY, (0, 8.5, 0), .01), ('T', (0, 8.5, 0), (-side * 3.0, 12.5, 2.0), .5), ('T', (-side * 3.0, 12.5, 2.0), (-side * 5.0, 4.8, 3.0), .9),
+            ('W', 3.0), ('T', (-side * 5.0, 4.8, 3.0), AWAY, .01)]
     bell.tween(name + 'Goes', fall)
     for k in range(6):                                                                  # stones of the arches
         u = radians(k * 60 + 20)
@@ -427,8 +452,8 @@ def bell_tower(world, name, at, side, z):
         fire.shape(p.fire).lathe((cos(u) * 1.2, 0, sin(u) * 1.2), (cos(u) * .8, 3.5 + k % 2, sin(u) * .8), ((0, 1.0), (1, .05)), sides=5)
     fire.shape(p.flame).lathe((0, 0, 0), (0, 4.5, 0), ((0, 1.6), (1, .05)), sides=6)
     fire.shape(p.iron).lathe((0, 4.0, 0), (0, 12.0, 0), ((0, 1.4), (.5, 2.4), (1, 1.2)), sides=6)        # the smoke going up
-    fire.tween(name + 'Goes', [('W', .1), ('S', TINY, FULL, .3)])
-    world.stage(root, name + 'Goes', at, side * 11.0, z, wake=10.0, until=at + 12, yaw=0 if side < 0 else 180)
+    fire.tween(name + 'Goes', [('W', .1), ('S', TINY, FULL, .3)], restore=put_back([(0, .4)], at, z, 8.0))
+    world.stage(root, name + 'Goes', at, side * 11.0, z, wake=10.0, until=max(at + 12, (z + 8.0) / SPEED + 1.5), yaw=0 if side < 0 else 180)
     B.ball_arc(world, name + 'Ball', at - 1.1, gun_on_bay_ship(at - 1.1), (side * 11.0, 8.5, z), seconds=1.1, rise=4.0)
 
 
@@ -439,12 +464,14 @@ def crane(world, name, at, z):
     root = Node(name)
     jib = root.child(name + 'Jib', at=(0, 6.5, 0))
     _crane_jib(jib, p)
-    jib.tween(name + 'Breaks', [('W', .05), ('R', (0, 0, 0), (0, 0, -70), .9), ('T', (0, 6.5, 0), (2.5, -3.0, 0), .5), ('T', (2.5, -3.0, 0), AWAY, .01)])
+    breaks = [('W', .05), ('R', (0, 0, 0), (0, 0, -70), .9), ('T', (0, 6.5, 0), (2.5, -3.0, 0), .5), ('T', (2.5, -3.0, 0), AWAY, .01)]
+    jib.tween(name + 'Breaks', breaks, restore=put_back(breaks, at, z))
     splash = root.child(name + 'Splash', at=(7.0, -1.8, 0), scale=.001)
     splash.shape(p.moon).lathe((0, 0, 0), (0, 4.0, 0), ((0, 1.6), (.5, 1.0), (1, .1)), sides=7)
     splash.shape(p.white).lathe((0, 0, 0), (0, 1.5, 0), ((0, 2.6), (1, 1.6)), sides=7)
-    splash.tween(name + 'Breaks', [('W', 1.4), ('S', TINY, FULL, .2), ('S', FULL, (1.2, .1, 1.2), .8)])
-    world.stage(root, name + 'Breaks', at, QUAY + 1.6, z, wake=10.0, until=at + 4)
+    rises = [('W', 1.4), ('S', TINY, FULL, .2), ('S', FULL, (1.2, .1, 1.2), .8)]
+    splash.tween(name + 'Breaks', rises, restore=put_back(rises, at, z))
+    world.stage(root, name + 'Breaks', at, QUAY + 1.6, z, wake=10.0, until=max(at + 4, (z + 6.0) / SPEED + 1.5))
     impact(world, name + 'Hit', at, QUAY + 1.6, z, y=6.5, debris=p.wood, size=.9)
 
 
@@ -454,9 +481,11 @@ def palm_falls(world, name, at, side, z):
     root = Node(name)
     trunk = root.child(name + 'Trunk')
     _palm(trunk, p, lean=side * 10)
-    trunk.tween(name + 'Falls', [('W', .1), ('R', (0, 0, 0), (0, 0, -side * 80), 1.1)])           # away from the lane
-    world.stage(root, name + 'Falls', at, side * 9.0, z, wake=8.0, until=at + 6)
-    impact(world, name + 'Hit', at, side * 9.0, z, debris=p.wood, size=.7)
+    falls = [('W', .1), ('R', (0, 0, 0), (0, 0, -side * 80), 1.1)]
+    trunk.tween(name + 'Falls', falls, restore=put_back(falls, at, z, 8.0))                       # away from the lane
+    y = ground_at(world, side * 9.0, z)
+    world.stage(root, name + 'Falls', at, side * 9.0, z, wake=8.0, until=max(at + 6, (z + 8.0) / SPEED + 1.5), y=y)
+    impact(world, name + 'Hit', at, side * 9.0, z, y=y, debris=p.wood, size=.7, rise=9.0)
 
 
 def longboat_lands(world, name, at, z, x_from=21.0, x_to=8.6, seconds=4.0):
@@ -486,6 +515,11 @@ def rises_from_surf(world, index, appears, x, z, kind='deckhand'):
     """A skeleton climbs up out of the surf (or the sand) onto its spot and becomes the enemy on its second: it comes
     up from under the water in a second, streaming foam, and is scaled away as the enemy appears."""
     p = world.p
+    quay = getattr(world, 'port_quay', None)
+    if quay and quay[0] <= z < quay[1]:
+        if (round(x, 1), round(z, 1)) in getattr(world, 'port_doors', {}):
+            return runs_out(world, index, appears, x, z, kind)
+        return climbs_out(world, index, appears, x, z, kind)
     name = f'PiratesSurfRise{index}'
     root = Node(name)
     body = root.child(name + 'Body', at=AWAY)
@@ -494,88 +528,198 @@ def rises_from_surf(world, index, appears, x, z, kind='deckhand'):
     body.tween(name + 'Rises', [('T', AWAY, deep, .01), ('T', deep, up, .95), ('S', FULL, TINY, .02), ('T', up, AWAY, .01)])
     foam = root.child(name + 'Foam', at=(0, -.05, .5), scale=.001)
     foam.shape(p.moon).lathe((0, 0, 0), (0, .6, 0), ((0, .9), (1, .4)), sides=6)
-    foam.tween(name + 'Rises', [('W', .2), ('S', TINY, FULL, .2), ('S', FULL, (1.5, .2, 1.5), .9), ('S', (1.5, .2, 1.5), TINY, .1)])
+    foam.tween(name + 'Rises', [('W', .2), ('S', TINY, FULL, .2), ('S', FULL, (1.5, .2, 1.5), .5), ('S', (1.5, .2, 1.5), TINY, .1)])   # under a second: a restart's stale tail ends in the loading gap
     world.stage(root, name + 'Rises', appears - 1.1, x, z, wake=2.0, until=appears + 2)
 
 
+def climbs_out(world, index, appears, x, z, kind='deckhand'):
+    """A skeleton climbs up the ladder out of the harbour over the quay's edge and steps onto its spot: it is
+    scaled away as the enemy appears there."""
+    p = world.p
+    name = f'PiratesRunOut{index}'
+    root = Node(name)
+    body = root.child(name + 'Body', at=AWAY, rot=euler(y=-90))
+    K.figure(body, p, kind, arms_up=True)
+    deep, edge, spot = (QUAY + .3 - x, -2.2, .8), (QUAY - .3 - x, 0, .8), (0, 0, 0)
+    body.tween(name + 'Runs', [('T', AWAY, deep, .01), ('T', deep, edge, .55), ('T', edge, spot, .4), ('S', FULL, TINY, .02),
+                               ('T', spot, AWAY, .01)])
+    world.stage(root, name + 'Runs', appears - 1.1, x, z, wake=2.0, until=appears + 2)
+
+
 def runs_out(world, index, appears, x, z, kind='deckhand'):
-    """A pirate runs out of a doorway or an alley beside the street onto its spot and becomes the enemy there on
-    its second: three strides in a second, from the house fronts to the spot."""
+    """A pirate runs out of a doorway (pirates_town records the door of each spot it builds one for) onto its spot
+    and becomes the enemy there on its second: three strides in a second."""
     p = world.p
     name = f'PiratesRunOut{index}'
     root = Node(name)
     side = -1 if x < 0 else 1
-    start = (side * (STREET - .4) - x, 0, 2.0) if abs(x) > .5 else (0, 0, 6.0)
-    body = root.child(name + 'Body', at=AWAY, rot=euler(y=-side * 70 if abs(x) > .5 else 180))
+    door = getattr(world, 'port_doors', {}).get((round(x, 1), round(z, 1)))
+    if door is not None:
+        start = (door[0] - x, 0, door[1] - z)
+    elif z > getattr(world, 'port_quay', (0, 1e9))[1]:                  # beyond the port (the deck): from the rail
+        start = (side * 7.8 - x, 0, 2.0) if abs(x) > .5 else (0, 0, 6.0)
+    else:
+        start = (side * (STREET - .4) - x, 0, -1.0) if abs(x) > .5 else (0, 0, 6.0)
+    turn = 180 if abs(start[0]) < .3 and start[2] > 0 else (-90 if start[0] > 0 else 90)
+    body = root.child(name + 'Body', at=AWAY, rot=euler(y=turn))
     K.figure(body, p, kind)
     body.tween(name + 'Runs', [('T', AWAY, start, .01), ('T', start, (0, 0, 0), .95), ('S', FULL, TINY, .02), ('T', (0, 0, 0), AWAY, .01)])
     world.stage(root, name + 'Runs', appears - 1.1, x, z, wake=2.0, until=appears + 2)
 
 
-def places(world, where, keep=()):
-    """The beach, the town and the harbour front. `keep`: (z from, z to) stretches of the harbour front left open
-    on the left for a set piece (the church)."""
+def _battery(node, p, length, guns, face=4.5):
+    """Sixteen metres (or `length`) of the sea battery on the left of the beach (world-aligned, the lane's side
+    face at x -4.5): a sloping stone wall retaining the town's terrace, its walk 4 m up, a coping along the edge,
+    and well back from the edge (behind anybody standing on the walk) a low parapet with guns in its embrasures."""
+    stone, bone, iron, dark = node.shape(p.stone), node.shape(p.bone), node.shape(p.iron), node.shape(p.black)
+    stone.box((-(14.0 + face) / 2, 2.0, 0), (14.0 - face, 4.0, length))
+    stone.box((-face + .15, .7, 0), (.4, 1.4, length))                                  # the batter at its foot
+    bone.box((-face - .15, 3.97, 0), (.5, .08, length))                                 # the coping
+    for k in range(int(length / 2.0)):
+        dark.box((-face + .02, 1.0 + (k % 3) * .9, -length / 2 + 1.0 + k * 2.0), (.04, .06, 1.2))   # courses of masonry
+    z = -length / 2 + .8
+    k = 0
+    while z < length / 2 - 1.0:
+        stone.box((-8.0, 4.55, z + .7), (1.2, 1.1, 1.4))                                 # merlon
+        if guns and k % 2:
+            iron.tube((-9.4, 4.55, z + 2.1), (-7.2, 4.6, z + 2.1), .2, .16, sides=6)     # a gun in the embrasure
+            node.shape(p.wood).box((-8.9, 4.25, z + 2.1), (1.4, .5, .9))
+        z += 2.8
+        k += 1
+
+
+def _careened(node, p):
+    """A ship hove down on the beach to be careened (face on +x): heeled right over away from the lane so that her
+    bottom, weed and copper at the waterline, faces the player; her masts lie out over the water, tackle runs from
+    her mastheads to posts in the sand on the lane's side."""
+    wood, green, bone, black = node.shape(p.wood), node.shape(p.green), node.shape(p.bone), node.shape(p.black)
+    hull = node.child('Hull', at=(0, .6, 0), rot=euler(z=68))
+    h, g = hull.shape(p.wood), hull.shape(p.green)
+    rings = []
+    for z, w in ((-10.0, .05), (-8.0, .55), (-4.0, .95), (0.0, 1.0), (4.0, .95), (7.5, .7), (9.5, .15)):
+        rings.append([(x * w, y, z) for x, y in ((0, 0), (1.4, .5), (2.4, 1.8), (2.6, 3.6), (-2.6, 3.6), (-2.4, 1.8), (-1.4, .5))])
+    h.hull(rings)
+    g.box((0, .25, 0), (.4, .5, 19.0))                                                   # the keel, green with weed
+    for z in (-6.0, -2.0, 2.0, 6.0):
+        g.box((0, 1.1, z), (3.6, .12, 1.6))                                              # copper and weed at the waterline
+    hull.shape(p.black).box((1.9, 1.6, 3.0), (.6, .9, 1.8), rot=euler(z=40))              # a breach being mended
+    for z in (-3.0, 3.5):                                                                # the masts, lying out over the water
+        hull.shape(p.wood).tube((0, 3.6, z), (0, 14.0, z * 1.1), .22, .12, sides=5)
+    for z in (-3.0, 3.5):
+        bone.tube((-.5, 2.2, z), (2.6, .4, z * 1.2), .04, sides=3)                       # the tackle, to posts in the sand
+        wood.box((2.7, .5, z * 1.2), (.3, 1.0, .3))
+    for z in (-7.0, 0.0, 6.5):
+        wood.tube((-3.6, 0, z), (-1.6, 2.0, z), .12, sides=4)                             # shores propping her
+
+def _gibbet(node, p):
+    """A gibbet at the water's edge: a post, an arm, an iron cage with what is left of a hanged pirate."""
+    from . import pirates_crowd as K
+    wood, iron = node.shape(p.wood), node.shape(p.iron)
+    wood.box((0, 2.6, 0), (.25, 5.2, .25))
+    wood.box((-.6, 5.0, 0), (1.5, .2, .2))
+    wood.box((0, 0, 0), (.1, 1.0, .1), rot=euler(z=45), at=(-.35, 4.6, 0))
+    iron.tube((-1.2, 4.9, 0), (-1.2, 4.3, 0), .02, sides=3)
+    for k in range(6):
+        a = 2 * pi * k / 6
+        iron.tube((-1.2 + .35 * cos(a), 4.3, .35 * sin(a)), (-1.2 + .35 * cos(a), 2.4, .35 * sin(a)), .02, sides=3)
+    iron.lathe((-1.2, 2.35, 0), (-1.2, 2.45, 0), ((0, .37), (1, .37)), sides=6)
+    iron.lathe((-1.2, 4.25, 0), (-1.2, 4.35, 0), ((0, .37), (1, .37)), sides=6)
+    bones = node.child('Bones', at=(-1.2, 2.45, 0), scale=.85)
+    K.figure(bones, p, 'deckhand')
+
+
+def beach_works(world, kit, z0, z1):
+    """The beach under the town (z0 to z1, the town's gate): the sea battery retaining the town's terrace on the
+    left, a wharf on piles over the beach and out over the surf to each group of raised enemies on the right (its
+    landward end on the battery's walk), stone gun platforms on corbels out from the battery for the raised enemies
+    nearer the lane on the left; a careened ship on the right of the first stretch; gibbets at the water's edge."""
     p = world.p
+    world.port_ground.append((-40.0, -4.5, z0, z1, 4.0))
+    # The wall's face steps back (an embrasure in the walk's edge) where a figure stands deep on the walk: the
+    # edge in front of it would hide it.
+    deep = [z for x, y, z in kit.raised_in(z0, z1 + 6, -1) if x < -5.2]
+    cuts = sorted(set([z0, z1] + [c for d in deep for c in (d - 5.5, d + 1.0) if z0 < c < z1]))
+    for a, b in zip(cuts, cuts[1:]):
+        face = 5.7 if any(d - 5.5 <= (a + b) / 2 <= d + 1.0 for d in deep) else 4.5
+        z = a
+        while z < b - .2:
+            length = min(16.0, b - z)
+            name = world.model(f'PiratesBattery{int(round(length * 10))}_{int(face * 10)}', _battery, length, True, face)
+            world.put(name, 0, z + length / 2)
+            z += length
+    world.seat(-12.5, -4.5, z0, z1, 4.0)
+    left = [r for r in kit.raised_in(z0, z1, -1) if not T.covered(world, *r)]
+    T.deck(world, kit, -1, T.spans_for(kit, -1, left, at=4.5, least=3.4), at=4.5, style='stone')
+    # The wharves: one across for each group on the right, from the battery to past the surf.
+    right = sorted(kit.raised_in(z0, z1, 1), key=lambda r: r[2])
+    for za, zb, edge in T.spans_for(kit, 1, right, at=9.0, merge=4.0):
+        za = min([za] + [z - .9 for x, y, z in kit.raised_in(za - 1, za + .5, -1)])
+        T.bridge(world, kit, za, zb, left=4.5, right=9.5, style='timber', walls=False, parapet=False, arch=None)
+        world.put(world.model('PiratesWharfDerrick', _wharf_crane), 9.0, zb - .8, 4.0, 180)
+    crate = [world.model(f'PiratesCrates{v}', T.crates, v) for v in range(2)]
+    rock = world.model('PiratesRocks0', _rocks, 0)
+    for appears, x, z, kind in kit.pops_in(z0, z1):
+        if not T.cover(world, kit, x, 0.0, z, rock if x > 0 else crate[int(z) % 2], size=(2.0, 1.4, 1.8)):
+            T.cover(world, kit, x, 0.0, z, crate[int(z) % 2])
+    # The careened ship on the right over the first stretch, the gibbets along the water's edge.
+    world.put(world.model('PiratesCareened', _careened), 9.8, z0 + 32.0, 0, 180)
+    gibbet = world.model('PiratesGibbet', _gibbet)
+    z = z0 + 52.0
+    while z < z1 - 4:
+        if kit.ok((7.0, 8.5, 0, 5.2, z - .7, z + .7)) and not world.seated(8.0, 4.0, z):
+            world.put(gibbet, 8.0, z, 0, 180)
+        z += 16.0
+
+
+def _wharf_crane(node, p):
+    """At the wharf's sea end: a post and a swinging derrick with a coil of rope and a lantern."""
+    wood, bone, flame = node.shape(p.wood), node.shape(p.bone), node.shape(p.flame)
+    wood.box((-.3, 2.0, 0), (.3, 4.0, .3))
+    wood.tube((-.3, 3.6, 0), (1.6, 3.2, 0), .08, sides=4)
+    bone.tube((1.5, 3.2, 0), (1.5, 1.4, 0), .02, sides=3)
+    bone.lathe((-.6, 0, .6), (-.6, .3, .6), ((0, .35), (1, .3)), sides=7)
+    flame.box((-.3, 4.15, 0), (.2, .3, .2))
+
+
+def places(world, where, keep=()):
+    """The beach, the town and the harbour front, built round the chart (pirates_town, pirates_harbour). `keep`:
+    (z from, z to) stretches of the harbour front on the left given to a set piece (the church under the belfry)."""
+    from . import pirates_harbour as H
+    from .pirates import plan
+    p = world.p
+    kit = T.Kit(world)
+    world.port_kit = kit
+    what = plan(world.chart)
+    # The sand of the beach, the palms and houses on the terrace above it, rocks and boats by the surf.
     start, end = where['beach']
-    z = start
-    sand, wall = world.model('PiratesSand', _sand), world.model('PiratesSeaWall', _sea_wall)
+    town0, town1 = where['town']
+    sand = world.model('PiratesSand', _sand)
     palms = [world.model(f'PiratesPalm{k}', _palm, lean, high) for k, (lean, high) in enumerate(((12.0, 8.0), (-8.0, 9.5)))]
     rocks = [world.model(f'PiratesRocks{v}', _rocks, v) for v in range(2)]
     boat = world.model('PiratesLongboat', _longboat)
-    index = 0
-    while z < end:
+    z, index = start, 0
+    while z < end + 8:
         world.put(sand, 0, z + 8.0)
-        world.side(wall, -1, 12.0, z + 8.0)
-        world.dress(palms[index % 2], -9.5 + (index % 2) * 1.2, z + 3.0, yaw=40 * index)
-        world.dress(rocks[index % 2], 9.5, z + 12.0, yaw=30 * index, radius=2.0)
+        world.dress(palms[index % 2], -9.8 + (index % 2) * 1.0, z + 3.0, yaw=40 * index, y=4.0)
+        world.dress(rocks[index % 2], 9.8, z + 12.0, yaw=30 * index, radius=2.0)
         if index % 2 == 1:
-            world.dress(boat, 8.2, z + 6.0, yaw=200 + 15 * index, radius=2.5)
-        # Houses of the town above the sea wall, set back.
-        world.side(world.model(f'PiratesHouseBeach{index % 3}', house, index + 1, 8.0), -1, 15.0, z + 8.0, y=2.4)
+            world.dress(boat, 8.4, z + 6.0, yaw=200 + 15 * index, radius=2.5)
+        world.side(world.model(f'PiratesHouseBeach{index % 3}', house, index + 1, 8.0), -1, 14.0, z + 8.0, y=4.0)
         index += 1
         z += 16.0
-    # The town: the street, the houses either side, stalls, lamps, barrels.
-    start, end = where['town']
-    cobbles = world.model('PiratesCobbles', _cobbles)
-    z = start
-    while z < end:
-        world.put(cobbles, 0, z + 4.0)
-        z += 8.0
-    lamp, barrels = world.model('PiratesStreetLamp', _street_lamp), world.model('PiratesBarrels', _barrels)
-    stall = world.model('PiratesStall', _stall)
-    z, index = start + 4.0, 0
-    while z < end:
-        for side in (-1, 1):
-            world.side(world.model(f'PiratesHouse{(index + (side > 0)) % 4}', house, index + (side > 0) + 2), side, STREET, z + (side > 0) * 2.0)
-        if index % 2 == 0:
-            world.side(lamp, -1, 6.6, z - 2.0)
-            world.side(lamp, 1, 6.6, z + 2.0)
-        world.dress(barrels, (-1 if index % 2 else 1) * 7.0, z + 1.0, yaw=50 * index, radius=1.4)
-        if index % 3 == 1:
-            side = 1 if index % 2 else -1
-            if world.free(side * 6.4, z - 2.0, 2.0):
-                world.side(stall, side, 6.4, z - 2.0)
-        index += 1
-        z += 7.0
-    # The harbour front: the quay on the right, warehouses and the fort's wall on the left.
-    start, end = where['quay']
-    quay = world.model('PiratesQuay', _quay)
-    z = start
-    while z < end:
-        world.put(quay, 0, z + 8.0)
-        z += 16.0
-    z, index = start + 5.0, 0
-    while z < end - 6:
-        if any(a - 6 <= z <= b + 6 for a, b in keep):
-            pass
-        elif index % 3 == 2:
-            world.side(world.model('PiratesBastion', _bastion), -1, 9.0, z + 2.0)
-        else:
-            world.side(world.model(f'PiratesWarehouse{index % 2}', _warehouse, index % 2), -1, 8.4, z)
-            world.side(world.model('PiratesFortWall', _fort_wall), -1, 18.0, z, y=4.0)
-        if index % 2 == 0:
-            world.side(lamp, 1, QUAY - .8, z + 4.0)
-        world.dress(barrels, 5.5, z + 6.0, yaw=60 * index, radius=1.4)
-        index += 1
-        z += 11.0
-    world.put(world.model('PiratesCaveMouth', _cave_mouth), 0, where['mouth'])
+    # The town (its gate first: where it is decides where the battery ends), then the beach works up to it.
+    obstacles = sorted(float(r['time']) * SPEED + .5 for r in world.chart.beat_data() if r['obstacles'])
+    last = town1 - 12.0
+    for z in obstacles:                                         # the arcades go on to the end of the slalom
+        if z > last and z - last < 8.0:
+            last = z
+        elif z > last:
+            break
+    arc_end = max(town1, last + 3.0)
+    built, arcades = T.town(world, kit, town0, arc_end, quay=town1)
+    gate = built[0][0] if built else town0
+    beach_works(world, kit, start, gate)
+    # The harbour front.
+    world.port_quay = (arc_end, where['mouth'])
+    H.harbour(world, kit, arc_end, where['mouth'], keep, what['crane'] * SPEED + 14.0, where['mouth'])
+    T.finish(world, kit, start, where['mouth'])

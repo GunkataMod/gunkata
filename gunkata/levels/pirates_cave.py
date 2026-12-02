@@ -243,7 +243,9 @@ def rises_from_gold(world, index, appears, x, z, kind='deckhand'):
     root = Node(name)
     mound = root.child(name + 'Mound', scale=(1, .05, 1))
     mound.shape(p.gold).dome((0, 0, 0), (1.0, .8, 1.0), sides=7, bands=2, sweep=90)
-    mound.tween(name + 'Rises', [('S', (1, .05, 1), (1.1, 1.0, 1.1), .6), ('S', (1.1, 1.0, 1.1), (1.4, .1, 1.4), .3), ('S', (1.4, .1, 1.4), TINY, .1)])
+    swell = [('S', (1, .05, 1), (1.1, 1.0, 1.1), .6), ('S', (1.1, 1.0, 1.1), (1.4, .1, 1.4), .3), ('S', (1.4, .1, 1.4), TINY, .1)]
+    fired = appears - 1.1
+    mound.tween(name + 'Rises', swell, restore=max(.3, (z + 4.0) / SPEED - fired - 1.0))      # flat again once passed
     body = root.child(name + 'Body', at=AWAY)
     K.figure(body, p, kind, arms_up=True)
     deep, up = (0, -1.9, 0), (0, 0, 0)
@@ -253,8 +255,8 @@ def rises_from_gold(world, index, appears, x, z, kind='deckhand'):
         coin.shape(p.flame).box((0, 0, 0), (.14, .03, .14))
         a = radians(k * 72 + 20)
         out = (cos(a) * 1.4, 2.0 + .3 * (k % 2), sin(a) * 1.4 - .6)
-        coin.tween(name + 'Rises', [('W', .7), ('T', AWAY, (0, .3, 0), .01), ('T', (0, .3, 0), out, .35), ('T', out, (out[0] * 1.6, 0, out[2] * 1.6), .4), ('T', (0, 0, 0), AWAY, .01)])
-    world.stage(root, name + 'Rises', appears - 1.1, x, z, wake=2.0, until=appears + 2)
+        coin.tween(name + 'Rises', [('W', .1), ('T', AWAY, (0, .3, 0), .01), ('T', (0, .3, 0), out, .35), ('T', out, (out[0] * 1.6, 0, out[2] * 1.6), .4), ('T', (0, 0, 0), AWAY, .01)])
+    world.stage(root, name + 'Rises', fired, x, z, wake=2.0, until=max(appears + 2, (z + 8.0) / SPEED))
 
 
 def chest_wakes(world, name, at, z):
@@ -268,6 +270,62 @@ def chest_wakes(world, name, at, z):
     ring.shape(p.moon).lathe((0, 0, 0), (0, .03, 0), ((0, 2.0), (1, 2.0)), sides=12)
     ring.tween(name + 'Wakes', [('S', TINY, (1, 1, 1), .05), ('S', (1, 1, 1), (4.0, 1, 4.0), .9), ('S', (4.0, 1, 4.0), TINY, .05)])
     world.stage(root, name + 'Wakes', at, CHEST_X, z, wake=3.0, until=at + 3)
+
+
+def _shelf(node, p, length):
+    """A shelf of rock along the cave wall (face on +x, its front edge at x = 0, its top at 4.0 m): the rock bulges
+    out of the wall and overhangs, the crew's timber boardwalk along its lip, a rope ladder down its back, a lantern
+    and spilt coins. Nothing stands on its front edge: the figure's feet are seen from below."""
+    rock, wood, bone, gold, flame, iron = (node.shape(m) for m in (p.rock, p.wood, p.bone, p.gold, p.flame, p.iron))
+    rock.box((-3.6, 2.0, 0), (3.4, 4.0, length), taper=(1, .9))                       # the rock mass against the wall
+    rock.box((-1.9, 3.35, 0), (3.8, 1.3, length - .4), taper=(.75, .95))              # the overhang, thinning outward
+    rock.box((-6.2, 6.0, 0), (1.6, 4.0, length + .6), taper=(.7, .8), top_shift=(-.5, 0))   # the wall goes on up behind it
+    wood.box((-1.9, 4.0 - .06, 0), (3.8, .12, length - .2))                          # the boardwalk, flush on the rock
+    for k in range(int(length / .9)):
+        bone.box((-3.6, 4.005, -length / 2 + .45 + k * .9), (3.3, .01, .04))
+    for sign in (-1, 1):                                                             # the rope ladder down the back
+        bone.tube((-3.3, 4.0, sign * .25 + length / 4), (-3.4, 0, sign * .25 + length / 4), .03, sides=3)
+    for k in range(7):
+        wood.box((-3.35, .4 + k * .5, length / 4), (.06, .05, .55))
+    iron.tube((-3.6, 4.0, -length / 4), (-3.6, 5.4, -length / 4), .04, sides=3)
+    flame.box((-3.5, 5.5, -length / 4), (.22, .3, .22))
+    gold.box((-2.8, 4.02, length / 5), (.7, .05, .5))
+
+
+def _stalagmites(node, p):
+    """Stalagmites in a cluster, 1.4 to 2.2 m high, coins round their feet."""
+    rock, gold = node.shape(p.rock), node.shape(p.gold)
+    for x, z, high, r in ((0, 0, 2.2, .45), (.45, .4, 1.4, .3), (-.3, .45, 1.6, .32)):
+        rock.lathe((x, 0, z), (x, high, z), ((0, r), (.6, r * .55), (1, .04)), sides=6)
+    gold.box((.1, .03, .1), (1.0, .06, .9))
+
+
+def staging(world, where):
+    """Where the cursed crew stand and come from in the cave: shelves of rock along the walls for the raised (their
+    boardwalks are World.seat floors), and stalagmites beside each spot the crew rise out of the gold."""
+    from .pirates_places import pop_ins
+    start, end = where['cave']
+    # A shelf's lip is just in front of the figure's feet: a deep shelf hides the feet of whoever stands at its back.
+    bands = {}
+    for x, y, z in world.chart.raised:
+        if start <= z < end and abs(x) > 1.5 and abs(y - 4.0) < .3:
+            bands.setdefault((-1 if x < 0 else 1, abs(x) > 4.5), []).append((z, abs(x)))
+    for (side, outer), spots in bands.items():
+        runs = []
+        for z, out in sorted(spots):
+            if runs and z - runs[-1][1] < 4.0:
+                runs[-1][1], runs[-1][2] = z, min(runs[-1][2], out)
+            else:
+                runs.append([z, z, out])
+        for a, b, out in runs:
+            length, lip = round(max(3.0, b - a + 2.6)), out - .8
+            world.side(world.model(f'PiratesCaveShelf{length}', _shelf, length), side, lip, (a + b) / 2)
+            world.seat(side * lip, side * (lip + 3.6), (a + b) / 2 - length / 2, (a + b) / 2 + length / 2, 4.0)
+    rocks = world.model('PiratesStalagmites', _stalagmites)
+    for appears, x, z, kind in pop_ins(world.chart):
+        if start <= z < end:
+            out = -1 if x <= 0 else 1
+            world.put(rocks, x + out * (1.5 if abs(x) > 1.5 else 2.6), z + .9, yaw=40 * out)
 
 
 def places(world, where):
@@ -315,6 +373,7 @@ def places(world, where):
         side = -1 if k % 2 else 1
         world.dress(bones, side * 6.2, z + 4.0, yaw=0 if side < 0 else 180, radius=1.4)
     world.put(world.model('PiratesCaveEnd', _far_end), 0, where['gangway'] - 4.0)
+    staging(world, where)
 
 
 def _roof_hole(node, p):

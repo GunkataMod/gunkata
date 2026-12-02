@@ -16,7 +16,7 @@ import numpy as np
 from .. import packkit
 from ..modelkit import Node, Shape, euler
 from . import fates_enemies as E
-from .fates_palette import FULL, SPEED, TINY
+from .fates_palette import FULL, SPEED, TINY, behind, passed
 
 LANE = 6.6                  # nobody of the rank stands nearer the middle of the road than this
 OUTER = 8.6                 # nor further out: the causeway's edge is beyond it
@@ -126,12 +126,14 @@ def rank(world, name, at, spots, beats):
     two to a drum beat (`beats`)."""
     p = world.p
     root = Node(name)
+    last = max(z for _, z in spots)                     # the furthest of them: all are put back once the player is past
     for index, (x, z) in enumerate(spots):
         body = root.child(f'{name}Droid{index}', at=(x, 0, z - spots[0][1]), rot=euler(y=125 if x < 0 else -125))
         fold = body.child(f'{name}Droid{index}Fold')
         figure(fold, p)
         hit = beats[min(len(beats) - 1, index // 2)] + (index % 2) * .1
         wait = hit - at
-        fold.tween(name + 'Folds', [('W', max(.01, wait)), ('S', FULL, (1, 1.05, 1), .05), ('R', (0, 0, 0), (40, 0, 0), .15),
-                                    ('S', (1, 1.05, 1), (1, .45, 1), .12), ('S', (1, .45, 1), TINY, .15)])
-    world.stage(root, name + 'Folds', at, 0, spots[0][1], wake=8.0, until=at + 6)
+        folds = [('W', max(.01, wait)), ('S', FULL, (1, 1.05, 1), .05), ('R', (0, 0, 0), (40, 0, 0), .15),
+                 ('S', (1, 1.05, 1), (1, .45, 1), .12), ('S', (1, .45, 1), TINY, .15)]
+        fold.tween(name + 'Folds', folds, restore=behind(folds, at, last))          # standing again once passed
+    world.stage(root, name + 'Folds', at, 0, spots[0][1], wake=8.0, until=max(at + 6, passed(last) + 1.5))

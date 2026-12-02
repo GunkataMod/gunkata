@@ -26,7 +26,7 @@ Units are metres and seconds; the player is at z = 3 t.
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from . import Level
-from . import pirates_beast as X, pirates_cave as C, pirates_deck as D, pirates_places as L, pirates_port as R, pirates_sky as S
+from . import pirates_beast as X, pirates_captain as Q, pirates_cave as C, pirates_deck as D, pirates_places as L, pirates_port as R, pirates_sky as S
 from .pirates_chart import BARS, BPM, OFFSET, SPEED, pirates_chart, places
 from .pirates_enemies import PACK_ID, SET
 from .pirates_palette import Palette
@@ -41,7 +41,8 @@ BLACK = _time(BARS['silence']) + .6              # a breath into the silence aft
 # The base look of each place: (start seconds, Look(main, fog, glow)). Timber and rock take the main colour;
 # everything painted keeps its own.
 FAMILY = Family(
-    acts=((0.0, Look('2C4468', '1E2E4A', 'FFC27A')),              # the beach by moonlight: blue night, lantern light
+    acts=((0.0, Look('9C6234', 'A0584A', 'FFC27A')),              # the beach at a tropical dusk: gold-lit timber, coral haze
+                                                                   # (was 2C4468, 1E2E4A: blue night, over sand that read white)
           (round(_time(14), 2), Look('3A4268', '282E4C', 'FFB866')),   # the town's street
           (round(_time(38), 2), Look('6A3B3B', '4E2A26', 'FFB050')),   # the harbour front burning under the broadside
           (round(_time(53), 2), Look('2C4650', '1A2E38', 'FFD878')),   # the cave: green-black water, gold light
@@ -62,7 +63,7 @@ def plan(chart):
         'where': where,
         # The black ship in the bay: it keeps pace from the start to the cave's mouth and fires on the orchestra's
         # hits and the drop's beats; each ball lands a second after its volley.
-        'bay': (.35, t(53, 3)),
+        'bay': (1.4, t(53, 3)),                                       # nothing before the picture fades in (docs/worlds.md)
         'volleys': (t(2), t(6), t(10), t(12), t(14), t(18), t(20), t(22), t(26), t(30), t(33), t(35), t(37, 3) - .1, t(40), t(42), t(44),
                     t(45, 3) - .1, t(48), t(50)),
         'palm': (t(6) + 1.0, -1),
@@ -75,12 +76,12 @@ def plan(chart):
         'crane': t(46),                                               # the crane on the kick's return
         'cave_walk': (t(55, 3), t(56) * SPEED + 12.0),               # the crew cross a shaft of moonlight in the hush
         'chest': t(62),                                               # the chest's gold flares as the drums come back
-        'moon': ((.35, t(53, 3)), (t(66, 3), BLACK)),
+        'moon': ((1.4, t(53, 3)), (t(66, 3), BLACK)),
         'flashes': (t(79), t(80, 3), t(82), t(83, 3), t(86, 3), t(90), t(94), t(98)),
         'helm': t(67) - 2.0,
         'alongside': (t(66, 3) - 1.0, t(86), t(84)),                 # she keeps pace until she sheers off in the still
-        'broadsides': tuple(t(bar, beat) for bar in range(67, 83) for beat in (1,) if bar != 73) + (t(72, 3), t(76, 3), t(80, 3)),
-        'mast': (t(70), t(73)),                                       # shot through, and down 4 s before the bar it falls on
+        'broadsides': tuple(t(bar, beat) for bar in range(67, 83) for beat in (1,) if bar != 75) + (t(72, 3), t(76, 3), t(80, 3)),
+        'mast': (t(72), t(75)),                                       # shot through, and down 4 s before the bar it falls on
         'maelstrom': (t(79), t(87)),
         'eruption': t(86, 3),
         'rears': tuple((t(bar), -1 if bar % 2 else 1) for bar in range(87, 101)),
@@ -95,8 +96,9 @@ def plan(chart):
     }
 
 
-def world_of(chart, modkit=False):
-    """The whole world for a chart: a pirates_places.World holding every model, placement, animated prop and event."""
+def world_of(chart, modkit=False, settle=True):
+    """The whole world for a chart: a pirates_places.World holding every model, placement, animated prop and event.
+    `settle=False` leaves every tween as it was written (one script per prop part, with waits): the tests read those."""
     p = Palette(modkit)
     what = plan(chart)
     where = what['where']
@@ -123,7 +125,7 @@ def world_of(chart, modkit=False):
     R.palm_falls(world, 'PiratesPalmFalls', at, side, ahead(at, 13.0))
     for index, (at, x, what_) in enumerate(what['impacts']):
         R.impact(world, f'PiratesImpact{index}', at, x, ahead(at, 13.0), y=-.3 if what_ == 'sea' else 0.0,
-                 debris={'sea': p.moon, 'sand': p.bone, 'stone': p.stone}[what_])
+                 debris={'sea': p.moon, 'sand': p.sand, 'stone': p.stone}[what_])
     for index, (at, side) in enumerate(what['stalls']):
         R.blown_stall(world, f'PiratesStallBlown{index}', at, side, ahead(at, 12.0))
     at, side = what['tower']
@@ -135,7 +137,9 @@ def world_of(chart, modkit=False):
     kinds = {'Normal': 'deckhand', 'Tough': 'officer', 'ChuckNorris': 'brute'}
     for index, (appears, x, z, kind) in enumerate(L.pop_ins(chart)):
         figure = kinds[kind]
-        if z < beach_end:
+        if kind == 'ChuckNorris':                                         # the captain comes up out of the sea
+            Q.arrives(world, index, appears, x, z, 'quay' if z < mouth else 'cave' if z < gangway else 'deck')
+        elif z < beach_end:
             R.rises_from_surf(world, index, appears, x, z, figure)
         elif z < where['quay'][0]:
             R.runs_out(world, index, appears, x, z, figure)
@@ -171,7 +175,7 @@ def world_of(chart, modkit=False):
     # 4. The beast.
     X.eruption(world, 'PiratesErupt', what['eruption'], what['eruption'] * SPEED)
     for index, (at, side) in enumerate(what['grips']):
-        X.grips(world, f'PiratesGrips{index}', at, side, ahead(at, 13.0))
+        X.grips(world, f'PiratesGrips{index}', at, side, ahead(at, 13.0), dark_at=BLACK)
     for index, (at, side) in enumerate(what['rears']):
         X.rears(world, f'PiratesRears{index}', at, side, ahead(at, 15.0))
     for index, (beat, kind, x) in enumerate(chart.tentacles):
@@ -181,7 +185,7 @@ def world_of(chart, modkit=False):
         else:
             X.arch_tentacle(world, f'PiratesTentacle{index}', cue, cue * SPEED, kind, modkit)
     rises, under, black = what['end']
-    X.bow_breaks(world, 'PiratesBow', rises + .9, what['bow'], heaves=what['heave'])
+    X.bow_breaks(world, 'PiratesBow', rises + .9, what['bow'], heaves=what['heave'], dark_at=black)
     for index, (at, side) in enumerate(what['gratings']):
         X.through_grating(world, f'PiratesGrating{index}', at, side, ahead(at, 14.0))
     at, snaps, side = what['mast_wrap']
@@ -190,7 +194,8 @@ def world_of(chart, modkit=False):
         X.lifts(world, f'PiratesLifts{index}', at, side, ahead(at, 12.0), cargo)
     X.water_sheets(world, 'PiratesSheet', *what['sheets'])
     X.the_end(world, 'PiratesEnd', rises, under, black, under * SPEED)
-    return world
+    # Every set piece as events, never waits: each run of a script on its own node, at its own song time.
+    return L.events_not_waits(world) if settle else world
 
 
 def build(duration, modkit=False):
@@ -219,7 +224,11 @@ LEVEL = Level(
     ends=round(BLACK + 1.2, 2),                     # dragged under and black: the last second of the recording is not played
     briefing=(66, 'A port under the guns of a black ship, a cave of cursed gold, a battle at sea, and the beast from the deep.'),
     family=FAMILY,
-    checks_allow=(('detached', 'PiratesChestBeam*', 'motes of dust hanging in the shaft of moonlight: they float on purpose'),
+    checks_allow=(('replay', '*Run[0-9]*', 'events_not_waits cuts each script into runs on nested nodes, each moving its '
+                   'part by its own change; a run that throws a part out and the later run that puts it back are two '
+                   'nodes, so each ends away from its own rest while the part ends at rest (the level test '
+                   'test_every_set_piece_is_driven_by_events_never_by_waits checks the sum)'),
+                  ('detached', 'PiratesChestBeam*', 'motes of dust hanging in the shaft of moonlight: they float on purpose'),
                   ('detached', 'PiratesMoonShaft*', 'motes of dust hanging in the shaft of moonlight: they float on purpose')),
     # No perch_style or shell_style: the level stands its own platforms and shells, a style to each place.
 )

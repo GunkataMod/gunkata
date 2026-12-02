@@ -28,7 +28,7 @@ def _parts():
     if 'trooper' not in _CACHE:
         group = _Group()
         with _low_detail():
-            E.trooper(group)
+            E.trooper(group, detail='crowd')
         f = group.figure
         _CACHE['trooper'] = (f.joints, [(bone, material, list(shape.triangles)) for bone, material, shape in f.parts])
     return _CACHE['trooper']

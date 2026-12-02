@@ -3319,3 +3319,20 @@ fn an_index_with_the_added_workout_figures_loads_as_before() {
     assert_eq!(grid.counts["enemies"]["Normal"], 96);
     assert!(library::find(&loaded, "old").unwrap().workout.is_none());
 }
+
+#[test]
+fn a_level_may_carry_a_larger_poster_and_an_older_one_has_none() {
+    let manifest = serde_json::json!({ "format": 3, "title": "Song - Arena",
+        "files": { "level": "level.gunkata.zip", "cover": "cover.png", "poster": "poster.jpg", "previews": [] } });
+    let entry = library::entry_from_manifest("song-arena", &manifest).unwrap();
+    assert_eq!(entry.cover.as_deref(), Some("song-arena/cover.png"));
+    assert_eq!(entry.poster.as_deref(), Some("song-arena/poster.jpg"));
+    let older = serde_json::json!({ "format": 3, "title": "Song - Arena",
+        "files": { "level": "level.gunkata.zip", "cover": "cover.png", "previews": [] } });
+    assert_eq!(library::entry_from_manifest("song-arena", &older).unwrap().poster, None);
+    // An index written before posters, and one with the field: both read.
+    let level: library::LevelEntry = serde_json::from_value(serde_json::json!({ "slug": "a", "cover": "a/cover.png" })).unwrap();
+    assert_eq!(level.poster, None);
+    let level: library::LevelEntry = serde_json::from_value(serde_json::json!({ "slug": "a", "cover": "a/cover.png", "poster": "a/poster.jpg" })).unwrap();
+    assert_eq!(level.poster.as_deref(), Some("a/poster.jpg"));
+}

@@ -44,7 +44,8 @@ def _traffic(name, signal, p, direction, rivals):
             trail.box((x - way * 6.3, .5, 0), (10.0, .9, .06))
             trail.box((x + way * 1.0, .5, -.27), (.5, .2, .03))
         end = (way * 120, DECK_TOP, start[2])
-        run.tween(signal, ([('W', wait)] if wait else []) + [('T', start, end, 12.0)])
+        # One crossing, one motion; the far lane's starts 1.3 s later on an event of its own (no wait in a script).
+        run.tween(signal + ('Far' if lane else ''), [('T', start, end, 12.0)])
     return prop(name, root)
 
 
@@ -61,7 +62,7 @@ def causeways(cues, p):
         models.append(_traffic(name, signal, p, direction, rivals))
         cue = seconds - 6.0 - 6.0
         active.append((_placement(name, 0, 0, z), max(.2, cue) - 1))
-        events.append((max(.2, cue), signal))
+        events += [(max(.2, cue), signal), (round(max(.2, cue) + 1.3, 4), signal + 'Far')]
     return models, static, active, events
 
 

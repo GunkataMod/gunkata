@@ -595,6 +595,7 @@ class Dresser:
         self.palette = palette
         self.nodes, self.boxes, self.members = {}, {}, []
         self.keep_out = list(keep_out)          # (x0, x1, z0, z1) left alone for set pieces and existing props
+        self.builders = dict(BUILDERS)          # register() adds a level's own models (gunkata/hotel_galleries.py)
         self.rejected = 0
         self.sights, self.paths = [], []
         for row in beat_data:
@@ -606,16 +607,22 @@ class Dresser:
                 offset = [float(v) for v in target['enemyOffset'].split(',')]
                 x, y = col * 3 + offset[0], level * 4 + offset[1]
                 z = at * 3 + REACH[target['distance']] + offset[2]
-                self.sights.append((at, x, y, z))
+                # A pop-in is not there before its row's time, so nothing can hide it then.
+                first = 0.0 if target['enemySequence'].startswith(('BeatSpawn', '__Robot')) else -1.25
+                self.sights.append((at, x, y, z, first))
                 if y < .5:
                     self.paths.append((x - .5, x + .5, z - .8, z + 10))
             for obstacle in (*row['obstacles'], *row.get('dynamicObstacles', ())):
                 if obstacle['type'] != 'Sidestep':
                     self.keep_out.append((-2.4, 2.4, at * 3 - .4, at * 3 + 1.4))
 
+    def register(self, key, builder):
+        """Add a model `builder(palette) -> Node` under `key`, for put() and fits()."""
+        self.builders[key] = builder
+
     def _model(self, key):
         if key not in self.nodes:
-            node = BUILDERS[key](self.palette)
+            node = self.builders[key](self.palette)
             assert node.name == key, (node.name, key)
             triangles = [tri for _, tri in node.world_triangles()]
             self.nodes[key] = node
@@ -632,15 +639,29 @@ class Dresser:
         xs, zs = [p[0] + x for p in turned], [p[1] + z for p in turned]
         return (min(xs), lo[1] + y, min(zs)), (max(xs), hi[1] + y, max(zs))
 
-    def put(self, key, x, z, *, yaw=0.0, y=0.0, stretch=1.0, fixed=False):
-        """Place a prop. `fixed` is for the lining, which is only checked against the lane."""
+    def _bounds(self, key, x, y, z, yaw, stretch):
         boxes = [self._world(box, x, y, z, yaw, stretch) for box in self._model(key)]
         for lo, hi in boxes:
             if lo[0] < LANE and hi[0] > -LANE and lo[1] < HEADROOM and hi[1] > .05:
                 raise ValueError(f'{key} at x {x:g}, z {z:g} stands in the lane.')
         lo = tuple(min(b[0][k] for b in boxes) for k in range(3))
         hi = tuple(max(b[1][k] for b in boxes) for k in range(3))
-        if not fixed and not self._clear(lo, hi):
+        return lo, hi, boxes
+
+    def fits(self, key, x, z, *, yaw=0.0, y=0.0, stretch=1.0, keep=True, fine=False):
+        """Whether put() would accept the prop, without placing it."""
+        lo, hi, boxes = self._bounds(key, x, y, z, yaw, stretch)
+        return self._clear(lo, hi, keep=keep, boxes=boxes if fine else None)
+
+    def put(self, key, x, z, *, yaw=0.0, y=0.0, stretch=1.0, fixed=False, keep=True, fine=False):
+        """Place a prop. `fixed` is for the lining, which is only checked against the lane.
+
+        `keep=False` lets a prop overlap the keep-out boxes (a gate's head over a duck bar) while it is still
+        refused in an enemy's path or line of sight. `fine` tests the paths and sight lines against each of its
+        parts instead of its whole bounding box (a frame whose columns stand beside a path and whose arch is over it).
+        """
+        lo, hi, boxes = self._bounds(key, x, y, z, yaw, stretch)
+        if not fixed and not self._clear(lo, hi, keep=keep, boxes=boxes if fine else None):
             self.rejected += 1
             return False
         half = yaw / 2
@@ -648,26 +669,31 @@ class Dresser:
                              'scale': f'1,1,{stretch:.4g}'})
         return True
 
-    def _clear(self, lo, hi):
-        for x0, x1, z0, z1 in self.keep_out:
+    def _clear(self, lo, hi, keep=True, boxes=None):
+        for x0, x1, z0, z1 in (self.keep_out if keep else ()):
             if lo[0] < x1 and hi[0] > x0 and lo[2] < z1 and hi[2] > z0:
                 return False
-        if hi[1] > .1:
-            for x0, x1, z0, z1 in self.paths:
-                if lo[0] < x1 and hi[0] > x0 and lo[2] < z1 and hi[2] > z0 and lo[1] < 2.0:
-                    return False
+        parts = boxes or [(lo, hi)]
+        for plo, phi in parts:
+            if phi[1] > .1 and plo[1] < 2.0:
+                for x0, x1, z0, z1 in self.paths:
+                    if plo[0] < x1 and phi[0] > x0 and plo[2] < z1 and phi[2] > z0:
+                        return False
         if hi[1] <= 1.0:
             return True          # the eye is at 1.65 m and looks down on it at nobody's chest
-        for at, x, y, z in self.sights:
-            if not lo[2] - 1 < z < hi[2] + 40 or abs(x) < min(abs(lo[0]), abs(hi[0])) - .5:
+        inner = 0.0 if lo[0] < 0 < hi[0] else min(abs(lo[0]), abs(hi[0]))     # a prop over the lane can hide anyone
+        for at, x, y, z, first in self.sights:
+            if not lo[2] - 1 < z < hi[2] + 40 or abs(x) < inner - .5:
                 continue
             for moment in (-1.25, -.8, -.4, 0, .5, 1.0):
                 eye_z = (at + moment) * 3
-                if eye_z > hi[2]:
+                if moment < first or eye_z > hi[2]:
                     continue
                 for lean in (-.4, 0, .4):
                     for height in (1.04, 1.64):
-                        if _segment_hits_box((lean, 1.65, eye_z), (x, y + height, z), lo, hi):
+                        end = (x, y + height, z)
+                        if _segment_hits_box((lean, 1.65, eye_z), end, lo, hi) and \
+                                any(_segment_hits_box((lean, 1.65, eye_z), end, plo, phi) for plo, phi in parts):
                             return False
         return True
 
@@ -835,4 +861,11 @@ def dress(beat_data, modkit, plan):
                 d.put('HotelGarageBeams', side * 4.9, z, yaw=0 if side > 0 else pi, fixed=True)
             d.put(f'HotelParkedCar{(index + (side > 0)) % 3 + 1}', side * 7.9, z + 2.7, yaw=side * pi / 2)
             d.put(f'HotelParkedCar{(index + 1 + (side > 0)) % 3 + 1}', side * 7.9, z + 5.3, yaw=side * pi / 2)
+
+    if plan.get('galleries'):
+        # The upper floors the raised enemies stand on, the doorways they come out of, the frames round the
+        # guard runs and the obstacles (gunkata/hotel_galleries.py, from the chart via its claim()).
+        from .hotel_galleries import build
+
+        build(d, plan)
     return d

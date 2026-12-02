@@ -33,6 +33,8 @@ class ScaffoldTests(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory(prefix='gunkata-scaffold-')
         cls.copy = Path(cls.folder.name)
         shutil.copytree(ROOT / 'gunkata', cls.copy / 'gunkata', ignore=shutil.ignore_patterns('__pycache__'))
+        # The build's footholds use the checks' own models (tools/check_paths.py and its neighbours), as a checkout has.
+        shutil.copytree(ROOT / 'tools', cls.copy / 'tools', ignore=shutil.ignore_patterns('__pycache__', 'official_study'))
         (cls.copy / 'tests').mkdir()
         for name in ('sequence_fixture.py', 'test_export.py'):
             shutil.copy(ROOT / 'tests' / name, cls.copy / 'tests' / name)

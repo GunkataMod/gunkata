@@ -1,0 +1,128 @@
+{
+ "about": "Feel numbers (tools/chart_patterns.py FEEL_LEGEND) of the built-in Hard charts of Pistol Whip 1.6.0.2: 10th percentile, median, 90th percentile. Aggregates only.",
+ "charts": 43,
+ "signature": {
+  "trigger pulls/min": [
+   72.64,
+   95.69,
+   126.45
+  ],
+  "one-beat steps %": [
+   18.19,
+   33.59,
+   52.37
+  ],
+  "half-beat steps %": [
+   0.0,
+   8.52,
+   40.59
+  ],
+  "two-beat steps %": [
+   5.59,
+   20.61,
+   34.48
+  ],
+  "time in gaps over 2 s %": [
+   16.24,
+   29.83,
+   54.06
+  ],
+  "strikes handed to a shot %": [
+   0.0,
+   0.0,
+   48.57
+  ],
+  "strikes beside a lean %": [
+   0.0,
+   0.0,
+   9.47
+  ],
+  "strikes off the beat %": [
+   0.0,
+   0.0,
+   83.69
+  ],
+  "aim stays %": [
+   8.03,
+   14.47,
+   42.94
+  ],
+  "aim crosses centre %": [
+   11.71,
+   24.43,
+   40.74
+  ],
+  "enemies off the grid %": [
+   55.57,
+   73.89,
+   88.06
+  ],
+  "spots used": [
+   22.0,
+   30.0,
+   40.8
+  ]
+ },
+ "signature_melee": {
+  "trigger pulls/min": [
+   60.38,
+   90.76,
+   104.26
+  ],
+  "one-beat steps %": [
+   17.78,
+   33.64,
+   42.92
+  ],
+  "half-beat steps %": [
+   0.37,
+   8.33,
+   37.76
+  ],
+  "two-beat steps %": [
+   0.97,
+   18.42,
+   28.01
+  ],
+  "time in gaps over 2 s %": [
+   32.24,
+   45.14,
+   54.6
+  ],
+  "strikes handed to a shot %": [
+   15.63,
+   28.57,
+   54.35
+  ],
+  "strikes beside a lean %": [
+   0.0,
+   0.0,
+   12.12
+  ],
+  "strikes off the beat %": [
+   5.19,
+   23.91,
+   68.44
+  ],
+  "aim stays %": [
+   8.9,
+   13.51,
+   27.32
+  ],
+  "aim crosses centre %": [
+   20.62,
+   30.09,
+   33.47
+  ],
+  "enemies off the grid %": [
+   46.05,
+   70.03,
+   76.35
+  ],
+  "spots used": [
+   24.2,
+   34.0,
+   41.4
+  ]
+ }
+}

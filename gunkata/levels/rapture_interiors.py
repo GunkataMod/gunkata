@@ -12,10 +12,15 @@ from .rapture_palette import Palette
 
 
 # ---------------------------------------------------------------- walls of the halls
-def hall_bay(node, p, high=9.0, deep=8.0, door=False):
+def hall_bay(node, p, high=9.0, deep=8.0, door=False, holes=(), upper=(), gallery=False):
     """Eight metres of a hall's wall (face on +x): a teal wall with a cream dado, a fluted brass pilaster at each end
     rising to a stepped capital, a lit deco sconce between them (a fan of light), a frieze of chevrons under the
-    cornice and a cornice that steps out. With `door`, a tall arched doorway in the middle, dark beyond."""
+    cornice and a cornice that steps out. With `door`, a tall arched doorway in the middle, dark beyond.
+    `holes` ((z0, z1) along the bay) are real doorways 3 m tall with a dark lobby behind, for somebody to come out
+    of; `upper` (z of each) dark doors at the gallery level (4 m up); `gallery` moves the sconce up above a gallery
+    that runs along the wall at 4 m."""
+    if holes or upper or gallery:
+        return _bay_with_doors(node, p, high, deep, holes, upper)
     teal, bone, brass, glow, black = (node.shape(m) for m in (p.teal, p.bone, p.brass, p.amber, p.black))
     teal.box((-.3, high / 2, 0), (.6, high, deep))
     bone.box((.05, .7, 0), (.12, 1.4, deep))                                     # the dado
@@ -45,6 +50,66 @@ def hall_bay(node, p, high=9.0, deep=8.0, door=False):
             a = radians(-50 + k * 25)
             glow.box((0, 0, 0), (.02, 1.2, .1), rot=euler(x=-(-50 + k * 25)), at=(.02, 3.0 + cos(a) * 1.1, sin(a) * 1.1))
         node.shape(p.pale).box((.08, 3.05, 0), (.06, .12, .6))
+
+
+def _bay_with_doors(node, p, high, deep, holes, upper, door_high=3.0):
+    """hall_bay with real doorways cut through the wall (a dark lobby behind each) and doors at the gallery level."""
+    teal, bone, brass, glow, black = (node.shape(m) for m in (p.teal, p.bone, p.brass, p.amber, p.black))
+    half = deep / 2
+    cuts = sorted((max(-half, a), min(half, b)) for a, b in holes if b > -half and a < half)
+    edges, z = [], -half
+    for a, b in cuts:
+        if a > z:
+            edges.append((z, a))
+        z = max(z, b)
+    if z < half:
+        edges.append((z, half))
+    for a, b in edges:                                                           # the wall between the doorways
+        teal.box((-.3, high / 2, (a + b) / 2), (.6, high, b - a))
+        bone.box((.05, .7, (a + b) / 2), (.12, 1.4, b - a))
+        brass.box((.12, 1.45, (a + b) / 2), (.06, .08, b - a))
+    for a, b in cuts:                                                            # over each doorway, and the lobby
+        teal.box((-.3, (door_high + high) / 2, (a + b) / 2), (.6, high - door_high, b - a))
+        black.box((-1.9, door_high / 2, (a + b) / 2), (.1, door_high, b - a))
+        black.box((-1.25, door_high + .05, (a + b) / 2), (1.3, .1, b - a))
+        for end, sign in ((a, 1), (b, -1)):
+            if -half < end < half:
+                black.box((-1.25, door_high / 2, end - sign * .05), (1.3, door_high, .1))
+                brass.box((.08, door_high / 2, end - sign * .08), (.16, door_high, .16))     # the jambs
+        brass.box((.1, door_high + .12, (a + b) / 2), (.2, .24, b - a + .3))                 # the lintel
+        for k in range(5):                                                                  # a lit fan over it
+            ang = radians(30 + k * 30)
+            glow.box((0, 0, 0), (.03, .7, .08), rot=euler(x=90 - (30 + k * 30)), at=(.08, door_high + .3 + sin(ang) * .4, (a + b) / 2 + cos(ang) * .4))
+    blocked = lambda z, r: any(a - r < z < b + r for a, b in cuts)
+    for z in (-half + .4, half - .4):                                            # pilasters, where no doorway is
+        if blocked(z, .4):
+            continue
+        brass.box((.2, high / 2, z), (.3, high, .7))
+        for dz in (-.2, 0, .2):
+            black.box((.36, high / 2, z + dz), (.02, high - 2.0, .05))
+        brass.box((.3, high - .5, z), (.5, .6, 1.0), taper=(.8, .8))
+        brass.box((.38, high - 1.0, z), (.6, .3, 1.1))
+    brass.box((.25, high - .2, 0), (.6, .4, deep))                                # the cornice
+    brass.box((.06, 4.1, 0), (.12, .12, deep))                                    # the gallery's line on the wall
+    for k in range(int(deep / .8)):                                               # the chevron frieze
+        z = -half + .4 + k * .8
+        for sign in (-1, 1):
+            glow.box((0, 0, 0), (.02, .06, .45), rot=euler(x=sign * 35), at=(.06, high - .9, z + sign * .17))
+    for z in upper:                                                               # doors onto the gallery
+        black.box((.03, 5.35, z), (.04, 2.5, 1.4))
+        brass.box((.08, 5.35, z - .78), (.12, 2.6, .16))
+        brass.box((.08, 5.35, z + .78), (.12, 2.6, .16))
+        brass.box((.08, 6.72, z), (.12, .2, 1.8))
+        for k in range(3):
+            glow.box((.1, 6.95 + k * .16, z), (.02, .06, 1.2 - k * .35))
+    if not blocked(0, .8) and all(abs(z) > 1.2 for z in upper):                   # the sconce, up on the upper storey
+        brass.dome((0, 0, 0), (.35, .4, .5), sides=8, bands=2, sweep=90, rot=euler(z=180), at=(.05, 6.0, 0))
+        for k in range(5):
+            ang = radians(-50 + k * 25)
+            glow.box((0, 0, 0), (.02, 1.0, .1), rot=euler(x=-(-50 + k * 25)), at=(.02, 6.0 + cos(ang) * .9, sin(ang) * .9))
+    if not blocked(0, .5):                                                        # and a small lamp under the gallery
+        brass.box((.08, 2.3, 0), (.12, .5, .3))
+        node.shape(p.pale).box((.16, 2.35, 0), (.04, .3, .2))
 
 
 def ceiling(node, p, half=8.9, high=9.0, deep=8.0):

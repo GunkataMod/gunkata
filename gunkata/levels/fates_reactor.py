@@ -11,11 +11,13 @@ unfold where they stop. At the end of the shaft a blast door parts.
 """
 from math import cos, pi, radians, sin
 
-from ..modelkit import Node, euler
-from .fates_palette import AWAY, FULL, SPEED, TINY
-from .fates_places import CATWALK
+from ..modelkit import Node, Shape, euler
+from .fates_palette import AWAY, FULL, SPEED, TINY, awake, behind, passed
+from .fates_places import CATWALK, FIRST_SIGNAL
 
 HALF, TOP = 5.2, 7.0                 # the corridor: walls and ceiling
+BAYS = 12                            # the corridor's bays, eight metres each, back from the mouth onto the shaft
+SHUT_AHEAD = 14.0                   # s before it opens that a gate shuts: the player is ~47 m off, past the draw depth
 PYLON = 4.55                         # a gate's pylons stand this far out
 SHAFT = 19.0                         # the shaft's walls: far off, so that either side of the catwalk is open dark
 DOOR_HALF = 6.0
@@ -39,6 +41,20 @@ def _corridor_bay(node, p):
     pale.box((HALF - 1.4, TOP - .02, 0), (.3, .04, 7.0))
 
 
+def _corridor_door(node, p):
+    """A doorway in the corridor's wall (face on +x, the wall's face at x = 0): a dark opening 1.6 m wide and 2.6 m
+    tall in a deep steel frame standing 1.25 m proud of the wall, lit edges on its jambs and under its lintel, a red
+    emitter slot at its sill. A droid standing beside the wall stands in front of it, as if he came out of it."""
+    steel, black, pale, laser = (node.shape(m) for m in (p.steel, p.black, p.pale, p.laser))
+    black.box((.03, 1.3, 0), (.06, 2.6, 1.6))
+    for z in (-1.0, 1.0):
+        steel.box((.62, 1.6, z), (1.24, 3.2, .4))
+        pale.box((1.25, 1.35, z), (.02, 2.1, .06))
+    steel.box((.62, 2.9, 0), (1.24, .6, 2.4))
+    pale.box((.7, 2.59, 0), (.8, .02, 1.5))
+    laser.box((.07, .05, 0), (.08, .04, 1.5))
+
+
 def _corridor_floor(node, p):
     """Eight metres of the corridor's floor: plates, a lit seam either side, a dark centre strip."""
     node.shape(p.steel).box((0, -.2, 0), (HALF * 2, .4, 8.0))
@@ -49,10 +65,18 @@ def _corridor_floor(node, p):
         node.shape(p.white).box((0, .012, z), (HALF * 2 - .4, .02, .1))
 
 
-def gate(p, name, signal, cycles, z_open=None, shut=False):
+def gate(p, name, shuts, opens, flash):
+    # `shuts` None: the gate stands open from the start (it would open as the level starts); only its flash fires.
     """A gate frame across the corridor: two pylons at +-PYLON, a lintel, and two curtains of red light that close
-    from the pylons toward the middle and open again. `cycles` [(close, open), ...] are seconds after `signal`. The
-    curtains rest open (thin to nothing at their pylons)."""
+    from the pylons toward the middle. -> (root, [(seconds, event id)]).
+
+    Three moments, each its own event (no script waits: docs/worlds.md, "Set pieces must survive a restart"): at
+    `shuts` the curtains stand shut (far down the hall), at `opens` they drop open as the player comes up, and at
+    `flash` (a beat after the player is through) the hum-flash shows behind. A curtain is two nodes: the outer one
+    rests open (thin to nothing at its pylon) and its `Shuts` event puts it at full width; the inner one rests at full
+    width and its `Opens` event thins it to nothing, for good. Each event puts a constant value, so applying one twice,
+    late, or after a run that stopped part-way gives the same picture; and whatever a previous run left, a curtain is
+    open once its `Opens` has fired, so a wall with no obstacle behind it never stands where the player runs."""
     root = Node(name)
     steel, laser, pale, black = root.shape(p.steel), root.shape(p.laser), root.shape(p.pale), root.shape(p.black)
     for side in (-1, 1):
@@ -66,31 +90,27 @@ def gate(p, name, signal, cycles, z_open=None, shut=False):
     laser.box((0, TOP - .82, .0), (PYLON * 2 - 1.2, .04, .5))
     off = (.001, 1, 1)
     for side in (-1, 1):
-        curtain = root.child(f'{name}Curtain{"L" if side < 0 else "R"}', at=(side * (PYLON - .15), 0, 0), scale=FULL if shut else off)
+        letter = "L" if side < 0 else "R"
+        curtain = root.child(f'{name}Curtain{letter}', at=(side * (PYLON - .15), 0, 0), scale=off)
+        sheet = curtain.child(f'{name}Curtain{letter}Sheet')
+        if shuts is not None:
+            curtain.tween(name + 'Shuts', [('S', FULL, FULL, .01)])
+            sheet.tween(name + 'Opens', [('S', off, off, .01)])
         across = -side * (PYLON - .15)
         # A flat sheet of red light from floor to lintel height, as the film's are (it was twelve beams across, and
         # read as lines): a deep red field, a brighter heart across its middle, bright edges at its emitters.
-        curtain.shape(p.veil).box((across / 2, 2.22, 0), (abs(across), 3.8, .03))
-        curtain.shape(p.haze).box((across / 2, 2.22, -.02), (abs(across), 2.9, .012))
+        sheet.shape(p.veil).box((across / 2, 2.22, 0), (abs(across), 3.8, .03))
+        sheet.shape(p.haze).box((across / 2, 2.22, -.02), (abs(across), 2.9, .012))
         for y in (.33, 4.11):
-            curtain.shape(p.laser).box((across / 2, y, -.006), (abs(across), .025, .036))
-        steps, clock = [], 0.0
-        if shut:                                                            # it stands shut; drops open; snaps back behind
-            open_at, close_at = cycles[0]
-            steps = [('W', max(.01, open_at)), ('S', FULL, off, .06), ('W', max(.01, close_at - open_at - .12)), ('S', off, FULL, .06)]
-        else:
-            for close, open_ in cycles:
-                steps += [('W', max(.01, close - clock)), ('S', off, FULL, .06), ('W', max(.01, open_ - close - .12)), ('S', FULL, off, .06)]
-                clock = open_
-        if steps:
-            curtain.tween(signal, steps)
-    if shut:                                                                # the hum-flash as it slams shut behind
-        flash = root.child(name + 'Flash', at=(0, 2.2, .3), scale=.001)
-        flash.shape(p.laser).box((0, 0, 0), (PYLON * 2 - .4, 4.2, .1))
-        flash.shape(p.pale).box((0, 0, -.06), (PYLON * 2 - .6, .2, .04))
-        open_at, close_at = cycles[0]
-        flash.tween(signal, [('W', max(.01, close_at)), ('S', TINY, FULL, .04), ('S', FULL, TINY, .25)])
-    return root
+            sheet.shape(p.laser).box((across / 2, y, -.006), (abs(across), .025, .036))
+    flare = root.child(name + 'Flash', at=(0, 2.2, .3), scale=.001)                  # the hum-flash behind the player
+    flare.shape(p.laser).box((0, 0, 0), (PYLON * 2 - .4, 4.2, .1))
+    flare.shape(p.pale).box((0, 0, -.06), (PYLON * 2 - .6, .2, .04))
+    flare.tween(name + 'Flash', [('S', TINY, FULL, .04), ('S', FULL, TINY, .25)])
+    events = [(round(flash, 4), name + 'Flash')]
+    if shuts is not None:
+        events = [(round(shuts, 4), name + 'Shuts'), (round(opens, 4), name + 'Opens')] + events
+    return root, events
 
 
 def gate_spots(chart, start, end, at_obstacles):
@@ -112,7 +132,8 @@ def corridor(world, where, beat):
     p = world.p
     start, end = where['corridor']
     bay, floor_key = world.model('FatesCorridorBay', _corridor_bay), world.model('FatesCorridorFloor', _corridor_floor)
-    z = -12.0
+    # Eight-metre bays laid back from the mouth, so that the floor and the walls run right up to it.
+    z = end - 8.0 * BAYS
     while z < end - 4:
         for side in (-1, 1):
             world.side(bay, side, HALF, z + 4.0)
@@ -130,20 +151,25 @@ def corridor(world, where, beat):
         for seconds, row in world.chart.rows.items() for target in row['targets']]
     for index, z in enumerate(gates):
         # Every gate stands shut, a full-width curtain of red light, five or six of them receding down the hall. Each
-        # drops open on the beat when the player is about five metres off, and
-        # snaps shut again a beat after the player is through.
+        # drops open on the beat when the player is about five metres off, and flashes a beat after the player is
+        # through.
         reach_at = (z - 5.0) / SPEED
         behind = [seconds - 2.5 for seconds, stands in droids if stands > z and (seconds - 2.5) * SPEED < z]
         if behind:
             reach_at = min(reach_at, *behind)
         opens = max(.2, (round(reach_at / beat) if not behind or reach_at == (z - 5.0) / SPEED else int(reach_at / beat)) * beat)
         closes = z / SPEED + beat
-        first = max(.1, opens - 6.0)
+        # It shuts when the player is still SHUT_AHEAD seconds of running from where it opens (beyond the draw
+        # depth), or at FIRST_SIGNAL for the gates near the start; the flash shows a beat after the player is through.
+        first = max(FIRST_SIGNAL, opens - SHUT_AHEAD)
         name = f'FatesGate{index}'
-        world.stage(gate(p, name, name + 'Opens', [(opens - first, closes - first)], shut=True), name + 'Opens', first, 0, z,
-                    wake=8.0, until=closes + 1)
+        # A gate that would open as the level starts stands open from the start: only its flash fires.
+        root, events = gate(p, name, first if opens >= FIRST_SIGNAL + .5 else None, opens, closes)
+        world.stage(root, None, events[0][0], 0, z, wake=8.0, until=awake(closes + 1.0))
+        world.events.extend(events)
     # The mouth of the corridor onto the shaft: a frame, and the floor running on into the catwalk.
     world.put(world.model('FatesShaftMouth', _mouth), 0, end)
+    world.reactor_gates = gates                  # tier_catwalks keeps its doorways clear of the gates
     return gates
 
 
@@ -257,23 +283,23 @@ def _deep_crossing(node, p, span=34.0):
 
 
 
-def column_pulses(world, name, x, z, beats, high=26.0, low=-30.0):
-    """Rings of light that climb one of the reactor's columns, one leaving the depths on each of `beats` (seconds)
-    and rising past the catwalk to the top in a second and a half: the reactor's pulse, on the kick."""
+def column_pulses(world, name, x, z, beats, high=26.0, low=-30.0, rise=1.19):
+    """Rings of light that climb one of the reactor's columns, one leaving the depths for each of `beats` (seconds),
+    passing the catwalk on the beat and reaching the top in a little over a second: the reactor's pulse, on the kick.
+
+    One ring to each beat, each its own event: it rises and drops back into the depths in one 1.2 s script, so a
+    restart part-way leaves no ring running on into the next run (docs/worlds.md, "Set pieces must survive a
+    restart"); the four rings that cycled through a 7-10 s script with waits did."""
     p = world.p
     root = Node(name)
-    first = beats[0]
-    rings = 4
-    for k in range(rings):
+    lead = rise * -low / (high - low)                   # seconds from leaving the depths to passing the catwalk (y 0)
+    for k, at in enumerate(beats):
         ring = root.child(f'{name}Ring{k}', at=(0, low, 0))
         ring.shape(p.blue).lathe((0, -.3, 0), (0, .3, 0), ((0, 2.0), (.5, 2.35), (1, 2.0)), sides=10)
-        mine = beats[k::rings]
-        steps, clock = [], 0.0
-        for at in mine:
-            steps += [('W', max(.01, at - first - clock - .9)), ('T', (0, low, 0), (0, high, 0), 1.8)]
-            clock = at - first + .9
-        ring.tween(name + 'Beats', steps)
-    world.stage(root, name + 'Beats', first - .9, x, z, wake=2.0, until=beats[-1] + 2)
+        signal = f'{name}Beat{k}'
+        ring.tween(signal, [('T', (0, low, 0), (0, high, 0), rise), ('T', (0, high, 0), (0, low, 0), .01)])
+        world.events.append((round(at - lead, 4), signal))
+    world.stage(root, None, beats[0] - lead, x, z, wake=2.0, until=beats[-1] + 4)
 
 
 def _ring_frame(node, p, radius=7.5):
@@ -381,31 +407,51 @@ WHEEL = .85                          # the rolled-up destroyer's radius
 
 
 def wheel(node, p, name):
-    """A destroyer rolled up into a wheel: a rim of copper plates round curled limbs, its head tucked in the hub.
-    Two halves (left and right), so it can open as it unfolds."""
+    """A destroyer curled up into its wheel, as in the film, and so visibly the droid that unfolds from it: its
+    ribbed back plates closed into the rim (the same plates as the enemy's back, fates_enemies.back_plates), the hub
+    ball at the centre, a front leg folded flat across each side with its pointed claw tucked toward the hub, a
+    blaster laid along each side with its twin barrels, the red photoreceptor of the tucked head beside the hub, and
+    the dark inside of the shell behind them. Two halves (left and right), so it can open as it unfolds."""
+    from .fates_enemies import back_plates
     halves = []
+    rim = WHEEL - .03
+    ring = [(rim * sin(k * 2 * pi / 12), rim * cos(k * 2 * pi / 12)) for k in range(13)]
     for side in (-1, 1):
         half = node.child(f'{name}Half{"L" if side < 0 else "R"}')
         inner = half.child(f'{name}Half{"L" if side < 0 else "R"}Body')
         copper, black, laser = inner.shape(p.red), inner.shape(p.black), inner.shape(p.laser)
-        x0, x1 = (0, side * .3)
-        for index in range(12):                                          # the rim: twelve plates
-            a, b = index * 2 * pi / 12, (index + 1) * 2 * pi / 12
-            out = [(x0, WHEEL * cos(a), WHEEL * sin(a)), (x1, WHEEL * cos(a), WHEEL * sin(a)),
-                   (x1, WHEEL * cos(b), WHEEL * sin(b)), (x0, WHEEL * cos(b), WHEEL * sin(b))]
-            copper.plate(out, .09)
-        # The destroyer curled up: its arched spine is the rim (plates above), the legs folded in across the face,
-        # a cannon tucked along each side, the crest lights round the rim.
-        copper.tube((x1 * .9, 0, 0), (x1 * .95, 0, 0), WHEEL * .88, sides=12)           # the shell's underside, copper
-        for turn in (20, 140, 260):                                                     # three legs folded in, claws at the hub
-            a = radians(turn)
-            black.tube((x1 * 1.05, cos(a) * .7, sin(a) * .7), (x1 * 1.05, cos(a + 1.6) * .25, sin(a + 1.6) * .25), .05, sides=4)
-        copper.tube((x1 * 1.0, -.2, -.5), (x1 * 1.0, -.2, .45), .07, sides=6)          # a cannon tucked along the side
-        copper.tube((x1, 0, 0), (x1 * 1.15, 0, 0), .16, sides=8)
-        laser.box((x1 * 1.16, 0, 0), (.02, .14, .05))                                  # the eye slit
-        for turn in (60, 100, 140, 180):                                                # the crest lights on the rim
-            a = radians(turn)
-            laser.box((x1 * .5, cos(a) * (WHEEL + .05), sin(a) * (WHEEL + .05)), (.1, .08, .08))
+        plates = Shape()
+        back_plates(plates, ring, [.115] * 13, crown=.05, depth=.11, gap=.08, lip=.025)
+        copper.merge(plates, at=(side * .12, 0, 0))                                     # half the rim's width
+        black.tube((side * .02, 0, 0), (side * .2, 0, 0), rim - .05, sides=14)          # the dark inside of the shell
+        x = side * .22                                                                  # the side face the limbs lie on
+        copper.dome((0, 0, 0), (.3, .12, .3), sides=10, bands=3, sweep=90, rot=euler(z=-90 * side), at=(side * .17, 0, 0))   # the hub
+        # a front leg folded flat: thigh up from the hub to a knee by the rim, the shin back down, the claw tucked in
+        socket, knee, ankle, tip = (x, -.16, .22), (x, .5, .46), (x, .34, -.2), (x, .1, -.3)
+        copper.tube(socket, knee, .04, .034, sides=5)
+        copper.dome(knee, (.055, .055, .055), sides=6, bands=2, sweep=180)
+        copper.tube(knee, ankle, .036, .03, sides=5)
+        copper.hull([[(x - .02, ankle[1] + dy * .06, ankle[2] + dz * .04) for dy, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+                     [(x - .02, tip[1] + dy * .006, tip[2] + dz * .006) for dy, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]])
+        # the blaster laid along the lower side: the fat ribbed casing and twin barrels
+        copper.lathe((x, -.5, -.36), (x, -.5, .16), ((0, .05), (.1, .07), (.35, .07), (.4, .078), (.6, .078), (.65, .07), (1, .06)), sides=6)
+        for dy in (.03, -.03):
+            copper.tube((x, -.5 + dy, .14), (x, -.5 + dy, .44), .018, sides=4)
+        # the column from the hub up to the head, tucked under the top of the rim, and the arm down to the blaster
+        for k in range(3):
+            copper.box((x, .26 + k * .1, -.08 - k * .03), (.04, .065, .1))
+        head = (x, .58, -.2)
+        copper.hull([[(x - side * .02, head[1] + dy, head[2] + dz) for dy, dz in ((-.12, -.03), (-.12, .04), (.12, .05), (.12, -.04))],
+                     [(x + side * .05, head[1] + dy * .8, head[2] + dz * .8) for dy, dz in ((-.12, -.03), (-.12, .04), (.12, .05), (.12, -.04))]])
+        laser.box((x + side * .06, head[1] + .05, head[2] + .02), (.02, .05, .05))   # the head's red photoreceptor
+        copper.tube((x, .2, -.2), (x, -.44, -.3), .028, sides=4)                         # the upper arm
+        # the back leg folded along the back of the hub, its claw tucked under
+        copper.tube((x - side * .03, -.12, -.24), (x - side * .03, -.06, -.62), .034, sides=5)
+        copper.dome((x - side * .03, -.06, -.62), (.045, .045, .045), sides=6, bands=2, sweep=180)
+        copper.tube((x - side * .03, -.06, -.62), (x - side * .03, -.36, -.42), .03, sides=5)
+        laser.box((side * .33, .06, .1), (.03, .06, .06))                              # the eye of the hub: lit as before
+        for dy in (.03, -.03):
+            laser.box((x, -.5 + dy, .45), (.03, .03, .02))                              # the muzzles
         halves.append((half, inner, side))
     return halves
 
@@ -479,5 +525,455 @@ def blast_door(world, name, z, opens, seconds=1.4):
         leaf.shape(p.gold).box((side * .15, 4.5, -.43), (.3, 8.6, .04))
         leaf.shape(p.laser).box((side * DOOR_HALF / 2, 8.4, -.44), (DOOR_HALF - .8, .1, .03))
         out = (side * (DOOR_HALF + .4), 0, 0)
-        leaf.tween(name + 'Opens', [('T', (0, 0, 0), (side * .12, 0, 0), .2), ('W', .15), ('T', (side * .12, 0, 0), out, seconds)])
-    world.stage(root, name + 'Opens', opens, 0, z, wake=8.0, until=z / SPEED + 2)
+        slide = [('T', (0, 0, 0), (side * .12, 0, 0), .2), ('W', .15), ('T', (side * .12, 0, 0), out, seconds)]
+        leaf.tween(name + 'Opens', slide, restore=behind(slide, opens, z))              # shut again once passed
+    world.stage(root, name + 'Opens', opens, 0, z, wake=8.0, until=max(z / SPEED + 2, passed(z) + 1.5))
+
+
+# ---------------------------------------------------------------- the upper tier (round 3)
+#
+# The film's generator is a stack of narrow catwalks without rails at many heights, crossing the shaft and running
+# along it, joined at the collars of the columns of light. The upper tier is built from the chart: a catwalk crossing
+# the shaft over the lane wherever a droid stands up over the lane, a catwalk along the shaft wherever droids stand
+# out over the pit, the generator's conduit couplings (pylons and an arch over the catwalk) wherever a droideka's run
+# starts, and a console bank behind every droid standing on a ledge at the catwalk's edge. Every deck is thin and has
+# no rail; what stands on it stands behind the droid; and nothing optional is placed between the player's eye and an
+# enemy the player must see (_hides).
+TIER = 4.0                           # the upper tier's decks: their tops are four metres up, where raised droids stand
+COLLAR = 3.6                         # the landing round a light column where a catwalk of the tier joins it
+SPAN = 4.0                           # one piece of a catwalk of the tier
+REACH = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+CARGO = ((21, -1), (36, 1))          # (bar, side) of fates.world_of's cargo lifts: the tier keeps out of their way
+PYLON_TOP = 2.2                      # a coupling's pylons: under the eye line to a droid up on the tier
+RUN = 5.0                            # a guard appears this far beyond where it is struck, and runs straight in
+
+
+def _girder(steel, pale, length, along, across, toward, high=1.5, bays=2):
+    """A lattice girder `length` long whose bottom chord is at deck level: along x at z = `across`, or along z at
+    x = `across`; its lit strip faces `toward` (-1 or +1 on the other axis): the droid standing in front of it."""
+    at = (lambda u, y, w=0.0: (u, y, across + w)) if along == 'x' else (lambda u, y, w=0.0: (across + w, y, u))
+    size = (lambda u, y, w: (u, y, w)) if along == 'x' else (lambda u, y, w: (w, y, u))
+    half = length / 2
+    steel.box(at(0, -.08), size(length, .2, .26))                                  # bottom chord, on the deck
+    steel.box(at(0, high), size(length, .18, .22))                                 # top chord
+    pale.box(at(0, high, toward * .12), size(length - .1, .04, .02))               # its lit strip
+    step = length / bays
+    for k in range(bays + 1):
+        steel.box(at(-half + k * step, high / 2), size(.12, high, .12))            # posts
+    for k in range(bays):
+        u0, u1 = -half + k * step, -half + (k + 1) * step
+        y0, y1 = (0.0, high) if k % 2 == 0 else (high, 0.0)
+        steel.tube(at(u0, y0), at(u1, y1), .05, sides=4)                           # Warren diagonals
+
+
+def _tier_span(node, p, girder=True):
+    """Four metres of a catwalk of the upper tier crossing the shaft (along x). The deck's top is at y = 0 and its
+    lane-facing edge at z = -0.3, at the droid's toes: a deck 0.2 m thick with no rail, a lit lip and a warning band
+    along its edge; a keel under its back half and the walk's lattice girder along its far edge, both behind the
+    droid."""
+    steel, gold, blue, pale = (node.shape(m) for m in (p.steel, p.gold, p.blue, p.pale))
+    steel.box((0, -.1, .4), (SPAN, .2, 1.4))                                       # z -0.3 .. 1.1
+    gold.box((0, .006, -.15), (SPAN, .012, .16))
+    blue.box((0, -.12, -.31), (SPAN, .06, .04))
+    steel.box((0, -.35, .8), (SPAN, .3, .14))                                      # keel, behind the feet
+    if girder:
+        _girder(steel, pale, SPAN, 'x', 1.24, -1)
+
+
+def _tier_walk(node, p, girder=True):
+    """Four metres of a catwalk of the upper tier running along the shaft (along z; face on +x, the lane's side).
+    The deck's top is at y = 0, its lane edge at x = +0.4, in front of the droid's feet at x = 0; it runs out to
+    x = -1.4. The keel and the lattice girder are on its outer edge, behind the droid."""
+    steel, gold, blue, pale = (node.shape(m) for m in (p.steel, p.gold, p.blue, p.pale))
+    steel.box((-.5, -.1, 0), (1.8, .2, SPAN))
+    gold.box((.25, .006, 0), (.16, .012, SPAN))
+    blue.box((.41, -.12, 0), (.04, .06, SPAN))
+    steel.box((-.9, -.35, 0), (.14, .3, SPAN))
+    if girder:
+        _girder(steel, pale, SPAN, 'z', -1.55, 1)
+
+
+def _tier_collar(node, p):
+    """The landing round a column of light where a catwalk of the tier joins it (centred on the column, its top at
+    y = 0): a ring of deck under the column's own collar, lit round its rim, on four brackets."""
+    steel, blue, gold = node.shape(p.steel), node.shape(p.blue), node.shape(p.gold)
+    steel.lathe((0, -.22, 0), (0, 0, 0), ((0, COLLAR), (1, COLLAR)), sides=14)
+    blue.lathe((0, -.17, 0), (0, -.09, 0), ((0, COLLAR + .04), (1, COLLAR + .04)), sides=14)
+    for turn in range(14):                                                          # warning bands at its rim
+        a = radians(turn * 360 / 14 + 360 / 28)
+        gold.box((cos(a) * (COLLAR - .2), .006, sin(a) * (COLLAR - .2)), (.3, .012, .7), rot=euler(y=-turn * 360 / 14 - 360 / 28))
+    for turn in range(4):
+        a = radians(turn * 90)
+        steel.box((cos(a) * 2.4, -.9, sin(a) * 2.4), (.3, 1.4, .3), taper=(1, .4))
+
+
+def _tier_hanger(node, p):
+    """Two rods from a catwalk of the tier (a _tier_walk's outer edge, y = 0) up to the bridge ten metres up."""
+    steel = node.shape(p.steel)
+    for z in (-.8, .8):
+        steel.tube((-1.2, 0, z), (-1.2, 6.0, z), .045, sides=4)
+        steel.box((-1.2, .1, z), (.2, .2, .2))
+        steel.box((-1.2, 5.9, z), (.2, .2, .2))
+
+
+def _coupling_pylon(node, p):
+    """One pylon of a power coupling on the catwalk (its inner face, toward the lane, on -x at x = -0.45): a tapered
+    steel housing 2.6 m tall at the catwalk's edge with a glowing slot down its inner face, a band of the columns'
+    light round its top, and a bracket under it hanging off the catwalk."""
+    steel, black, pale, blue = (node.shape(m) for m in (p.steel, p.black, p.pale, p.blue))
+    steel.box((0, PYLON_TOP / 2, 0), (.9, PYLON_TOP, .8), taper=(.8, .85))
+    black.box((-.415, 1.2, 0), (.04, 1.5, .36))
+    pale.box((-.43, 1.2, 0), (.02, 1.3, .1))
+    blue.box((0, 1.75, 0), (.8, .08, .74))
+    blue.box((0, PYLON_TOP + .03, 0), (.74, .06, .7))
+    steel.box((.05, -.7, 0), (.5, 1.4, .5), taper=(1, .5))
+
+
+def _coupling_arch(node, p, inner=2.05, outer=2.65, cy=None):
+    """The arch of a power coupling over the catwalk (in the x-y plane, springing from the pylons' tops at y = 2.6):
+    steel segments, a band of blue light round its inner face, a lamp at its crown."""
+    steel, blue, pale = node.shape(p.steel), node.shape(p.blue), node.shape(p.pale)
+    cy = PYLON_TOP if cy is None else cy
+    steps = 10
+    for k in range(steps):
+        a, b = pi * k / steps, pi * (k + 1) / steps
+        q = lambda angle, r: (r * cos(angle), cy + r * sin(angle), 0)
+        steel.plate([q(a, inner), q(b, inner), q(b, outer), q(a, outer)], .5)
+        if k % 2 == 0:
+            blue.plate([(x, y, -.26) for x, y, _ in (q(a, inner + .1), q(b, inner + .1), q(b, inner + .22), q(a, inner + .22))], .03)
+    pale.box((0, cy + outer - .1, -.27), (.4, .14, .04))
+
+
+def _bay_console(node, p):
+    """A bank of consoles hanging off the shaft side of a ledge (face on +x, the lane's side), behind the droid who
+    stands at x = 0: a housing 2.3 m tall, its lit screens facing the lane, on a strut into the dark."""
+    steel, black, blue, laser = (node.shape(m) for m in (p.steel, p.black, p.blue, p.laser))
+    steel.box((-1.2, 1.15, 0), (.9, 2.3, 1.3), taper=(.85, 1))
+    black.box((-.76, 1.35, 0), (.03, .9, 1.0))
+    blue.box((-.745, 1.55, -.22), (.02, .26, .4))
+    blue.box((-.745, 1.55, .25), (.02, .26, .36))
+    laser.box((-.745, 1.0, 0), (.02, .06, .9))
+    steel.box((-.95, -.25, 0), (1.4, .5, 1.4))
+    steel.tube((-1.2, -.4, 0), (-1.6, -6.0, .3), .09, sides=5)
+
+
+# ---------------------------------------------------------------- what the player must see
+def _sights(chart):
+    """[(times, feet)] for every enemy the player has to see where it stands (not the guards, who run down the
+    middle, nor flyers and riders): the moments it is in view standing, and where its feet are."""
+    out = []
+    for seconds, row in chart.rows.items():
+        for target in row['targets']:
+            if target['enemyType'] in ('Shield', 'FlyingBomb', 'Mounted Enemy'):
+                continue
+            col, level = (int(v) for v in target['placement'].split(','))
+            off = [float(v) for v in target['enemyOffset'].split(',')]
+            feet = (col * 3 + off[0], level * TIER + off[1], seconds * SPEED + REACH[target['distance']] + off[2])
+            if target['enemySequence'].startswith('BeatSpawn'):
+                times = [seconds + k * .2 for k in range(8)]          # appears, is shot a beat or two later, and after
+            else:
+                times = [seconds - .2, seconds, seconds + .25, seconds + .5]
+            out.append((times, feet))
+    return out
+
+
+def _cuts(box, eye, goal, skip=.3):
+    """Whether the segment from `eye` to `goal` (all but its last `skip` metres) passes through `box` (lo, hi)."""
+    d = [goal[k] - eye[k] for k in range(3)]
+    n = sum(v * v for v in d) ** .5
+    t0, t1 = 0.0, 1.0 - skip / max(n, skip + 1e-6)
+    lo, hi = box
+    for k in range(3):
+        if abs(d[k]) < 1e-9:
+            if not lo[k] <= eye[k] <= hi[k]:
+                return False
+            continue
+        a, b = (lo[k] - eye[k]) / d[k], (hi[k] - eye[k]) / d[k]
+        if a > b:
+            a, b = b, a
+        t0, t1 = max(t0, a), min(t1, b)
+        if t0 > t1:
+            return False
+    return True
+
+
+def _hides(boxes, sights):
+    """Whether any of `boxes` [(lo, hi)] stands between the player's eye (upright or leaning 0.4 m) and the knees,
+    chest or head of an enemy while it is in view."""
+    zlo, zhi = min(b[0][2] for b in boxes), max(b[1][2] for b in boxes)
+    for times, feet in sights:
+        if feet[2] < zlo:
+            continue
+        for t in times:
+            ez = t * SPEED
+            if ez > zhi or ez > feet[2]:
+                continue
+            for lean in (-.4, 0.0, .4):
+                eye = (lean, 1.65, ez)
+                for h in (.6, 1.04, 1.64):
+                    goal = (feet[0], feet[1] + h, feet[2])
+                    if any(_cuts(box, eye, goal) for box in boxes):
+                        return True
+    return False
+
+
+def _box(x0, x1, y0, y1, z0, z1):
+    return (min(x0, x1), min(y0, y1), min(z0, z1)), (max(x0, x1), max(y0, y1), max(z0, z1))
+
+
+# ---------------------------------------------------------------- the upper tier itself
+def _columns(where):
+    """(x, z) of the shaft's columns of light, the z of its bridges overhead and of its ring frames (as shaft())."""
+    start, end = where['shaft']
+    columns, bridges, rings = [], [], []
+    index, z = 0, start + 10.0
+    while z < end - 4:
+        columns.append(((-1 if index % 2 == 0 else 1) * 9.6, z))
+        if index % 2 == 0:
+            bridges.append(z + 6.0)
+        if index % 3 == 1:
+            rings.append(z + 8.0)
+        index += 1
+        z += 12.0
+    return columns, bridges, rings
+
+
+def tier_catwalks(world, where):
+    """The generator's upper tier: the structures that carry the reactor's raised droids (world.footing for each),
+    the power couplings the droidekas come out of, the consoles behind the droids on the catwalk's ledges, and the
+    doorways in the corridor's walls the droids there stand in front of. Called from fates.world_of after shaft()
+    and before fates_places.pads(), which puts a bare pad only under a raised spot nothing here carries.
+    -> {'carried': [(x, y, z, structure)], 'couplings': [z], 'consoles': [(x, z)], 'doors': [(x, z)]}"""
+    chart, p = world.chart, world.p
+    sights = _sights(chart)
+    columns, bridges, rings = _columns(where)
+    shaft_from, shaft_to = where['shaft']
+    corridor_from, corridor_to = where['corridor']
+    bars = [float(row['time']) * SPEED + .5 for row in chart.beat_data()
+            if any(o['type'] != 'Sidestep' for o in row['obstacles'])]
+    lifts = [(side, chart.time(chart.bar(bar)) * SPEED + 14.0) for bar, side in CARGO]
+    gates = getattr(world, 'reactor_gates', ())
+    report = {'carried': [], 'couplings': [], 'consoles': [], 'doors': []}
+    collars = set()
+
+    def collar(cx, cz):
+        if (cx, cz) not in collars:
+            collars.add((cx, cz))
+            world.put(world.model('FatesTierCollar', _tier_collar), cx, cz, TIER)
+
+    def optional(name, fill, boxes, x, z, y=0.0, yaw=0.0, **more):
+        """Place a part nobody stands on unless it would hide an enemy. -> placed?"""
+        if _hides(boxes, sights):
+            return False
+        world.put(world.model(name, fill, **more), x, z, y, yaw)
+        return True
+
+    spots = sorted({(round(x, 2), round(y, 2), round(z, 2)) for x, y, z in chart.raised
+                    if corridor_from < z < shaft_to - 3.0 and abs(y - TIER) < .3}, key=lambda s: s[2])
+
+    def lay(pieces, first, last):
+        """Lay a catwalk of `pieces` [(deck box, girder box, place(girder))]: those from `first` to `last` carry
+        droids and are always laid; from there it runs on outward each way for as long as its deck hides nobody.
+        Each piece keeps its girder unless that hides somebody. -> (index of the first laid, of the last laid)"""
+        def put(k):
+            deck, girder, place = pieces[k]
+            place(girder is not None and not _hides([girder], sights))
+        for k in range(first, last + 1):
+            put(k)
+        lo, hi = first, last
+        while lo > 0 and not _hides([pieces[lo - 1][0]], sights):
+            lo -= 1
+            put(lo)
+        while hi < len(pieces) - 1 and not _hides([pieces[hi + 1][0]], sights):
+            hi += 1
+            put(hi)
+        return lo, hi
+
+    # 1. Crossings: a catwalk over the lane for every raised droid within 4.5 m of the middle, from the shaft's wall
+    # (or a column's collar) to the other; where its deck would hide a droid further on, it stops short.
+    crossings = []
+    for x, y, z in spots:
+        if abs(x) > 4.5:
+            continue
+        for group in crossings:
+            if abs(group[0][2] - z) < .6:
+                group.append((x, y, z))
+                break
+        else:
+            crossings.append([(x, y, z)])
+    for group in crossings:
+        z = min(s[2] for s in group)                       # the nearest droid's toes are at the deck's edge
+        inside = z < corridor_to
+        ends, joints = [], []
+        for side in (-1, 1):
+            joint = [] if inside else [(cx, cz) for cx, cz in columns if cx * side > 0 and abs(cz - (z + .4)) < COLLAR + .4]
+            joints.append(joint[0] if joint else None)
+            ends.append(side * HALF if inside else joint[0][0] - side * (COLLAR - .4) if joint else side * (SHAFT + .5))
+        count = max(1, int(-(-(ends[1] - ends[0]) // SPAN)))
+        step = (ends[1] - ends[0] - SPAN) / (count - 1) if count > 1 else 0.0
+        centres = [ends[0] + SPAN / 2 + k * step for k in range(count)] if count > 1 else [(ends[0] + ends[1]) / 2]
+        pieces = []
+        for cx in centres:
+            deck = _box(cx - SPAN / 2, cx + SPAN / 2, TIER - .55, TIER + .02, z - .35, z + 1.1)
+            girder = _box(cx - SPAN / 2, cx + SPAN / 2, TIER - .2, TIER + 1.6, z + 1.1, z + 1.4)
+            pieces.append((deck, girder, lambda keep, cx=cx: world.put(
+                world.model('FatesTierSpan' if keep else 'FatesTierSpanOpen', _tier_span, girder=keep), cx, z, TIER)))
+        under = [k for k, cx in enumerate(centres) if any(abs(cx - x) < SPAN / 2 + .1 for x, _, _ in group)]
+        lo, hi = lay(pieces, min(under), max(under))
+        for k, joint in ((0, joints[0]), (len(pieces) - 1, joints[1])):
+            if joint and lo <= k <= hi:
+                collar(*joint)
+        for x, y, zz in group:
+            world.footing(x, y, zz, 'FatesTierSpan')
+            report['carried'].append((x, y, zz, 'FatesTierSpan'))
+
+    # 2. Walks along the shaft for the droids out over the pit, joined to the columns' collars on their way.
+    walks = {}
+    for x, y, z in spots:
+        if abs(x) > 4.5:
+            walks.setdefault((1 if x > 0 else -1, round(abs(x) * 2) / 2), []).append(z)
+    for (side, out), zs in sorted(walks.items()):
+        runs = [[zs[0]]]
+        for z in zs[1:]:
+            if z - runs[-1][-1] < 26.0:
+                runs[-1].append(z)
+            else:
+                runs.append([z])
+        x, yaw = side * out, (0.0 if side < 0 else 180.0)
+        for run in runs:
+            z0, z1 = run[0] - 3.0, run[-1] + 3.0
+            inside = run[0] < corridor_to
+            if not inside:
+                for cx, cz in columns:                  # reach on to a column of light just beyond either end
+                    if cx * side > 0 and z0 - 8.0 < cz < z0:
+                        z0 = cz - 1.0
+                    if cx * side > 0 and z1 < cz < z1 + 8.0:
+                        z1 = cz + 1.0
+                z0, z1 = max(z0, shaft_from + 2.0), min(z1, shaft_to - 4.0)
+            count = max(1, int(-(-(z1 - z0) // SPAN)))
+            pieces, under, gaps = [], [], []
+            for k in range(count):
+                cz = z0 + SPAN / 2 + k * SPAN
+                carries = any(abs(cz - z) < SPAN / 2 + .1 for z in run)
+                if carries:
+                    under.append(k)
+                lift = not inside and any(s == side and abs(cz - lz) < SPAN / 2 + 3.2 for s, lz in lifts)
+                near_column = [] if inside else [(cx, c) for cx, c in columns if cx * side > 0 and abs(c - cz) < SPAN / 2 + COLLAR]
+                plain = inside or near_column or any(abs(cz - rz) < SPAN / 2 + .8 for rz in rings)
+                deck = _box(side * (out - .45), side * (out + 1.4), TIER - .55, TIER + .02, cz - SPAN / 2, cz + SPAN / 2)
+                if lift and not carries:
+                    deck = _box(-40, 40, -40, 40, cz - .1, cz + .1)     # the cargo lift rises here: the walk stops
+                girder = None if plain else _box(side * (out + 1.4), side * (out + 1.7), TIER - .2, TIER + 1.6, cz - SPAN / 2, cz + SPAN / 2)
+
+                def place(keep, cz=cz, near_column=near_column):
+                    world.put(world.model('FatesTierWalk' if keep else 'FatesTierWalkOpen', _tier_walk, girder=keep), x, cz, TIER, yaw)
+                    for column in near_column:
+                        collar(*column)
+                    for bz in bridges:
+                        if not inside and abs(bz - cz) <= SPAN / 2:
+                            optional('FatesTierHanger', _tier_hanger,
+                                     [_box(side * (out + 1.1), side * (out + 1.3), TIER, TIER + 6, bz - .9, bz + .9)], x, bz, TIER, yaw)
+                pieces.append((deck, girder, place))
+            lay(pieces, min(under), max(under))
+            for z in run:
+                world.footing(x, TIER, z, 'FatesTierWalk')
+                report['carried'].append((x, TIER, z, 'FatesTierWalk'))
+
+    # 3. Power couplings where the droidekas' runs start: a pylon either side of the catwalk, an arch over it.
+    starts = []
+    for seconds, row in chart.rows.items():
+        for target in row['targets']:
+            if target['enemyType'] != 'Shield':
+                continue
+            off = [float(v) for v in target['enemyOffset'].split(',')]
+            z = seconds * SPEED + REACH[target['distance']] + off[2] + RUN
+            if shaft_from + 1.0 < z < where['door'] - 2.1:
+                starts.append(z + .6)                  # just behind where it appears: it comes out of the coupling
+    from .fates_places import floor_spots
+    for x, y, z in floor_spots(chart):         # a droid standing in the middle of the catwalk steps out of one
+        if abs(x) < 1.2 and 4.0 < z < where['door'] - 2.1:          # (in the corridor too: framed in a coupling)
+            starts.append(z + 1.0)
+    frames = []
+    for z in sorted(starts):
+        if frames and z - frames[-1][-1] < 1.6:
+            frames[-1].append(z)
+        else:
+            frames.append([z])
+    # An arch over the first coupling of each run of them (the mouth the duel comes out of) and over every third
+    # after it; pylons alone between, so the shaft stays open overhead.
+    last, count = -99.0, 0
+    for group in frames:
+        z = sum(group) / len(group)
+        count = 0 if z - last > 4.0 else count + 1
+        last = z
+        if any(abs(z - b) < 1.6 for b in bars) or any(abs(z - g) < 1.2 for g in gates) or corridor_to - 1.5 < z < shaft_from + 1.0:
+            continue
+        placed = 0
+        for side in (-1, 1):
+            if not world.free(side * 2.4, z, 1.0):
+                continue
+            pylon = _box(side * 1.95, side * 2.85, -.2, PYLON_TOP + .1, z - .45, z + .45)
+            placed += optional('FatesCouplingPylon', _coupling_pylon, [pylon], side * 2.4, z, 0.0, 0.0 if side > 0 else 180.0)
+        if placed == 2 and count % 3 == 0:
+            optional('FatesCouplingArch', _coupling_arch, [_box(-2.7, 2.7, PYLON_TOP, PYLON_TOP + 2.7, z - .3, z + .3)], 0, z)
+        if placed:
+            report['couplings'].append(round(z, 2))
+
+    # 4. Consoles behind the droids who stand on a ledge off the catwalk's edge.
+    seen = set()
+    for x, y, z in floor_spots(chart):
+        if not (shaft_from < z < shaft_to - 3.0) or abs(x) < CATWALK - .3 or (round(x, 1), round(z, 1)) in seen:
+            continue
+        seen.add((round(x, 1), round(z, 1)))
+        side = 1 if x > 0 else -1
+        if any(s == side and abs(z - lz) < 3.5 and abs(x) > 5 for s, lz in lifts):
+            continue
+        box = _box(side * (abs(x) + .75), side * (abs(x) + 1.65), -.5, 2.3, z - .65, z + .65)
+        if optional('FatesBayConsole', _bay_console, [box], x, z + .25, 0.0, 0.0 if side < 0 else 180.0):
+            report['consoles'].append((x, round(z, 2)))
+
+    # 5. Doorways in the corridor's walls behind the droids who stand beside them.
+    for x, y, z in floor_spots(chart):
+        if not (corridor_from < z < corridor_to - 2.0) or abs(x) < 2.5 or (round(x, 1), round(z, 1)) in seen:
+            continue
+        seen.add((round(x, 1), round(z, 1)))
+        side = 1 if x > 0 else -1
+        if any(abs(z - g) < 1.8 for g in gates) or any(abs(z - dz) < 3.0 and dx * side > 0 for dx, dz in report['doors']):
+            continue
+        box = _box(side * (HALF - 1.25), side * HALF, 0, 3.2, z - 1.25, z + 1.25)
+        if optional('FatesCorridorDoor', _corridor_door, [box], side * HALF, z, 0.0, 0.0 if side < 0 else 180.0):
+            report['doors'].append((side * HALF, round(z, 2)))
+    # and one in every second bay of each wall, between the gates, where nobody stands or runs
+    z = corridor_to - 8.0 * BAYS + 4.0 + 8.0
+    while z < corridor_to - 6.0:
+        for side in (-1, 1):
+            if any(abs(z - g) < 1.8 for g in gates) or any(abs(z - dz) < 3.0 and dx * side > 0 for dx, dz in report['doors']):
+                continue
+            if not world.free(side * (HALF - .5), z, 1.6):
+                continue
+            box = _box(side * (HALF - 1.25), side * HALF, 0, 3.2, z - 1.25, z + 1.25)
+            if optional('FatesCorridorDoor', _corridor_door, [box], side * HALF, z, 0.0, 0.0 if side < 0 else 180.0):
+                report['doors'].append((side * HALF, round(z, 2)))
+        z += 16.0
+    return report
+
+
+def view_tier(modkit=True):
+    """The upper tier's parts together, for tools/model_view.py: a crossing over a stretch of catwalk with a droid's
+    power coupling, a walk along the left joined to a column's collar, a console bank on the right."""
+    from .fates_palette import Palette
+    p = Palette(modkit)
+    root = Node('FatesTierView')
+    _catwalk(root.child('Walk0', at=(0, 0, 0)), p)
+    _catwalk(root.child('Walk1', at=(0, 0, 8)), p)
+    for k, x in enumerate((-4.0, 0.0, 4.0)):
+        _tier_span(root.child(f'Span{k}', at=(x, TIER, 6.0)), p)
+    for k, z in enumerate((-2.0, 2.0)):
+        _tier_walk(root.child(f'Side{k}', at=(-6.0, TIER, z)), p)
+    _tier_collar(root.child('Collar', at=(-9.6, TIER, -6.0)), p)
+    root.child('Column', at=(-9.6, 0, -6.0)).shape(p.pale).tube((0, -2.0, 0), (0, 9.0, 0), 1.6, sides=10)
+    for side in (-1, 1):
+        _coupling_pylon(root.child(f'Pylon{side}', at=(side * 2.4, 0, -1.0), rot=euler(y=0 if side > 0 else 180)), p)
+    _coupling_arch(root.child('Arch', at=(0, 0, -1.0)), p)
+    _bay_console(root.child('Console', at=(3.0, 0, 2.5), rot=euler(y=180)), p)
+    return root

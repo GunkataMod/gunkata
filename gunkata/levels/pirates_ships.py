@@ -185,16 +185,34 @@ def gun_mouths(side):
     return [(side * 6.8, PORT_Y, z) for z in PORTS]
 
 
-def flash(node, p, size=1.0):
-    """A cannon's flash and smoke: a white-hot ball with flame thrown out ahead, a ring of smoke round it."""
-    node.shape(p.flame).dome((0, 0, 0), (.7 * size, .7 * size, .7 * size), sides=7, bands=3, sweep=180)
-    node.shape(p.fire).lathe((0, 0, 0), (size * 2.4, 0, 0), ((0, .55 * size), (.5, .7 * size), (1, .05)), sides=6)
-    node.shape(p.bone).lathe((size * .5, 0, 0), (size * 1.2, 0, 0), ((0, 1.0 * size), (.5, 1.2 * size), (1, .7 * size)), sides=7)
+def flash(node, p, size=1.0, low=False):
+    """A cannon's flash and smoke: a white-hot ball with flame thrown out ahead, a ring of smoke round it. `low`:
+    fewer sides, for a flash copied once per volley."""
+    a, b, c = (5, 4, 5) if low else (7, 6, 7)
+    node.shape(p.flame).dome((0, 0, 0), (.7 * size, .7 * size, .7 * size), sides=a, bands=2 if low else 3, sweep=180)
+    node.shape(p.fire).lathe((0, 0, 0), (size * 2.4, 0, 0), ((0, .55 * size), (.5, .7 * size), (1, .05)), sides=b)
+    node.shape(p.bone).lathe((size * .5, 0, 0), (size * 1.2, 0, 0), ((0, 1.0 * size), (.5, 1.2 * size), (1, .7 * size)), sides=c)
 
 
-def broadside(parent, p, name, side, volleys, gap=.07, size=1.0):
+def broadside(parent, p, name, side, volleys, gap=.07, size=1.0, world=None, start=0.0):
     """Fire the guns of one side on each of `volleys` (seconds after the signal `name`): a rolling broadside, one
-    gun after another from bow to stern, each a flash that blooms and goes, then smoke that hangs a moment."""
+    gun after another from bow to stern, each a flash that blooms and goes, then smoke that hangs a moment.
+
+    With `world` (and `start`, the song second the signal fires), each gun's flash in each volley is a node of its
+    own fired by its own event at its own second, a short script with no wait (docs/worlds.md, "Set pieces must
+    survive a restart"): a flat list of sibling nodes under the ship, nothing nested."""
+    if world is not None:
+        mouths = gun_mouths(side)[::-1]
+        for volley, at in enumerate(volleys):
+            for index, (x, y, z) in enumerate(mouths):
+                if index % 2:                       # every other gun of the ten: half the nodes and events
+                    continue
+                f = parent.child(f'{name}V{volley}Gun{index}', at=(x, y, z), rot=euler(y=0 if side > 0 else 180), scale=.001)
+                flash(f, p, size, low=True)
+                signal = f'{name}V{volley}Gun{index}Fires'
+                f.tween(signal, [('S', TINY, FULL, .06), ('S', FULL, (1.4, 1.4, 1.4), .35), ('S', (1.4, 1.4, 1.4), TINY, .25)])
+                world.events.append((round(start + at + index * gap, 4), signal))
+        return
     for index, (x, y, z) in enumerate(gun_mouths(side)[::-1]):
         f = parent.child(f'{name}Gun{index}', at=(x, y, z), rot=euler(y=0 if side > 0 else 180), scale=.001)
         flash(f, p, size)

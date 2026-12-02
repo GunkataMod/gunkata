@@ -84,29 +84,29 @@ def heli_strafe(signal, cue, origin, keys, bursts, p):
     path.append(('T', last, away, .01))
     run.tween(signal, path)
 
-    # The gun. Its pivot turns between shots and is still during each; the tracer is a unit bolt
-    # along the pivot's +z that is scaled to the length of that shot, so it ends where the glass goes.
-    pivot = run.child(name + 'Gun', at=GUN, rot=euler(x=PITCH, y=20))
+    # The gun. Each shot is its own event (shot_events): a tracer already aimed at where that shot lands, a unit bolt
+    # along its +z scaled to the length of the shot, so it ends where the glass goes, and a muzzle flash. Each is its
+    # own node with one short script and no wait (docs/worlds.md, "Set pieces must survive a restart").
     hull.shape(p.gunmetal).tube((-GUN[0] + .3, GUN[1], 0), (-GUN[0] - .5, GUN[1] - .1, 0), .07, sides=5)
-    bolt = pivot.child(name + 'Tracer', scale=.01)
-    bolt.shape(p.fgold).box((0, 0, .5), (.12, .12, 1.0))
-    flash = run.child(name + 'Muzzle', at=(GUN[0] + .35, GUN[1] - .05, 0), scale=.01)
-    flash.shape(GLOW).dome((0, 0, 0), (.42, .42, .42), sides=6, bands=3, sweep=180)
-    turn, fire, spark, clock, yaw = [], [], [], cue, 20.0
-    for shots in bursts:
-        for at, reach, _ in shots:
-            dx = REACH_X - (SIDE_X + GUN[0])
-            aim = degrees(atan2(dx, reach))
-            length = hypot(dx, reach) / cos(radians(PITCH))
-            wait = at - clock - .03
-            turn += [('W', wait), ('R', (PITCH, yaw, 0), (PITCH, aim, 0), .03), ('W', .08)]
-            fire += [('W', wait + .03), ('S', TINY, (1, 1, length), .02), ('W', .04), ('S', (1, 1, length), TINY, .02)]
-            spark += [('W', wait + .03), ('S', TINY, (1, 1, 1), .02), ('W', .02), ('S', (1, 1, 1), TINY, .04)]
-            clock, yaw = at + .08, aim          # all three lists have spent the same time
-    pivot.tween(signal, turn)
-    bolt.tween(signal, fire)
-    flash.tween(signal, spark)
+    for index, (_, (at, reach, _)) in enumerate(shot_events(signal, bursts)):
+        event = f'{signal}Shot{index}'
+        dx = REACH_X - (SIDE_X + GUN[0])
+        aim = degrees(atan2(dx, reach))
+        length = hypot(dx, reach) / cos(radians(PITCH))
+        bolt = run.child(f'{name}Tracer{index}', at=GUN, rot=euler(x=PITCH, y=aim), scale=.01)
+        bolt.shape(p.fgold).box((0, 0, .5), (.12, .12, 1.0))
+        bolt.tween(event, [('S', TINY, (1, 1, length), .02), ('S', (1, 1, length), (1, 1, length), .04),
+                           ('S', (1, 1, length), TINY, .02)])
+        flash = run.child(f'{name}Muzzle{index}', at=(GUN[0] + .35, GUN[1] - .05, 0), scale=.01)
+        flash.shape(GLOW).dome((0, 0, 0), (.42, .42, .42), sides=6, bands=3, sweep=180)
+        flash.tween(event, [('S', TINY, (1, 1, 1), .02), ('S', (1, 1, 1), (1, 1, 1), .02), ('S', (1, 1, 1), TINY, .04)])
     return prop(name, root)
+
+
+def shot_events(signal, bursts):
+    """[(event, (seconds, reach, z))] of every shot of the bursts, in order: the door gun fires each on its own event."""
+    shots = [shot for shots in bursts for shot in shots]
+    return [(f'{signal}Shot{index}', shot) for index, shot in enumerate(shots)]
 
 
 def strafe_glass(name, signal, span, hits, p):

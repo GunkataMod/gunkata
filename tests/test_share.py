@@ -1169,7 +1169,7 @@ class ValidateTests(unittest.TestCase):
                                        'audio_sha256', 'audio_bytes', 'duration_seconds', 'tempo_bpm', 'difficulties',
                                        'requires', 'modkit', 'sequences', 'counts', 'level', 'level_sha256', 'level_bytes',
                                        'cover', 'previews', 'packs'},
-                         {'enemies_per_minute', 'moves_per_minute', 'intensity_band'})
+                         {'enemies_per_minute', 'moves_per_minute', 'intensity_band', 'poster'})
         enemies = max(alpha['counts']['enemies'].values()) * 60 / alpha['duration_seconds']
         self.assertEqual(alpha['enemies_per_minute'], round(enemies, 1))
         self.assertEqual(alpha['intensity_band'], share.intensity_band(alpha))
@@ -1325,6 +1325,188 @@ console.log(JSON.stringify(out));
         finally:
             (root / 'index.json').unlink()
             (root / 'index.html').unlink()
+
+
+try:
+    from PIL import Image, ImageDraw
+except ImportError:                                    # pragma: no cover
+    Image = None
+
+
+def poster_master(seed, size=(1152, 2048)):
+    """A synthetic 9:16 poster: a two-colour gradient with a few bold shapes, no two seeds alike."""
+    rng = np.random.default_rng(seed)
+    top, bottom = (tuple(int(value) for value in rng.integers(0, 256, 3)) for _ in range(2))
+    mask = Image.linear_gradient('L').resize(size)
+    image = Image.composite(Image.new('RGB', size, bottom), Image.new('RGB', size, top), mask)
+    draw = ImageDraw.Draw(image)
+    for _ in range(6):
+        x, y = int(rng.integers(0, size[0] - 200)), int(rng.integers(0, size[1] - 200))
+        side = int(rng.integers(120, 400))
+        draw.ellipse((x, y, x + side, y + side), fill=tuple(int(value) for value in rng.integers(0, 256, 3)))
+    return image
+
+
+def image_bytes(image, kind='PNG', **options):
+    out = io.BytesIO()
+    image.save(out, kind, **options)
+    return out.getvalue()
+
+
+@unittest.skipUnless(np is not None and FFMPEG and Image is not None, 'needs numpy, ffmpeg and Pillow')
+class PosterTests(unittest.TestCase):
+    """The optional poster.jpg: pack writes it from --poster or finds it beside the ZIP; validate checks it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = Path(tempfile.mkdtemp(prefix='gunkata-poster-test-'))
+        ogg = cls.scratch / 'charted.ogg'
+        share.encode_ogg(FFMPEG, song(7), RATE, ogg)
+        cls.audio = ogg.read_bytes()
+        cls.master = poster_master(1)
+        cls.other = poster_master(2)
+        # The cover the build would carry: the master reduced the way tools/make_cover.py --image reduces it.
+        cls.cover = image_bytes(share._as_cover(cls.master))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    def level(self, posters=None):
+        """A kit level whose cover is the master's picture, in its own folder with ``posters`` beside it."""
+        place = Path(tempfile.mkdtemp(dir=self.scratch))
+        path = kit_level_zip(place / 'Poster Song - Stage.zip', self.audio)
+        with zipfile.ZipFile(path) as archive:
+            entries = [(item.filename, archive.read(item)) for item in archive.infolist()]
+        with zipfile.ZipFile(path, 'w') as archive:
+            for name, body in entries:
+                archive.writestr(name, self.cover if name == 'cover.png' else body)
+        for name, image in (posters or {}).items():
+            (place / name).parent.mkdir(parents=True, exist_ok=True)
+            image.save(place / name)
+        return path
+
+    def pack(self, level, **options):
+        heard = io.StringIO()
+        with mock.patch('sys.stderr', heard):
+            folder = share.pack(level, level.parent / 'out', previews=False, source_url=SOURCE, **options)
+        # The synthetic level is too bare for tools/preview_scene.py, so the preview is put in by hand.
+        (folder / 'preview-1.png').write_bytes(png(96, 64))
+        ValidateTests.edit(folder, lambda manifest: manifest['files'].update(previews=['preview-1.png']))
+        return folder, json.loads((folder / 'manifest.json').read_text()), heard.getvalue()
+
+    def codes(self, folder):
+        return sorted(problem['code'] for problem in share.validate_folder(folder, strict=True)['problems'])
+
+    def test_the_reduction_matches_and_different_pictures_do_not(self):
+        master = self.scratch / 'master.png'
+        self.master.save(master)
+        self.assertLess(share.poster_difference(master, self.cover), 0.5)
+        other = self.scratch / 'other.png'
+        self.other.save(other)
+        self.assertGreater(share.poster_difference(other, self.cover), 4 * share.POSTER_MATCH)
+
+    def test_pack_with_a_poster_writes_a_576_by_1024_jpeg(self):
+        level = self.level()
+        given = level.parent / 'hand-made.png'
+        self.master.resize((1080, 1920)).save(given)
+        folder, manifest, heard = self.pack(level, poster=given)
+        self.assertEqual(manifest['files']['poster'], 'poster.jpg')
+        data = (folder / 'poster.jpg').read_bytes()
+        self.assertEqual(share.jpeg_size(data), (576, 1024))
+        self.assertIn(b'\xff\xc0', data)                    # baseline
+        self.assertNotIn(b'Exif', data)
+        self.assertLessEqual(len(data), share.MAX_POSTER_BYTES)
+        self.assertIn('hand-made.png', heard)
+        self.assertEqual(self.codes(folder), [])
+        with Image.open(folder / 'poster.jpg') as written:
+            self.assertEqual((written.format, written.size), ('JPEG', (576, 1024)))
+
+    def test_pack_refuses_a_poster_that_is_not_9_16(self):
+        level = self.level()
+        square = level.parent / 'square.png'
+        self.master.resize((1000, 1000)).save(square)
+        with self.assertRaises(share.ShareError) as caught:
+            share.pack(level, level.parent / 'out', previews=False, source_url=SOURCE, poster=square)
+        self.assertEqual(caught.exception.code, 'bad_poster')
+        self.assertIn('9:16', str(caught.exception))
+        self.assertFalse((level.parent / 'out').exists())
+        with self.assertRaises(share.ShareError):
+            share.pack(level, level.parent / 'out', previews=False, source_url=SOURCE, poster=square, no_poster=True)
+
+    def test_pack_finds_the_matching_poster_beside_the_zip_and_ignores_others(self):
+        level = self.level({'posters/other.png': self.other, 'posters/mine.png': self.master})
+        folder, manifest, heard = self.pack(level)
+        self.assertEqual(manifest['files']['poster'], 'poster.jpg')
+        self.assertIn('mine.png', heard)
+        self.assertEqual(share.jpeg_size((folder / 'poster.jpg').read_bytes()), (576, 1024))
+        # Name.poster.jpg beside the ZIP counts too, JPEG artefacts and all.
+        level = self.level({'Poster Song - Stage.poster.jpg': self.master.resize((576, 1024))})
+        self.assertEqual(self.pack(level)[1]['files']['poster'], 'poster.jpg')
+        # A poster of another level is not used.
+        level = self.level({'posters/other.png': self.other})
+        folder, manifest, heard = self.pack(level)
+        self.assertNotIn('poster', manifest['files'])
+        self.assertFalse((folder / 'poster.jpg').exists())
+        self.assertIn('other.png', heard)
+        self.assertEqual(self.codes(folder), [])
+
+    def test_no_poster_writes_none_even_when_one_matches(self):
+        level = self.level({'posters/mine.png': self.master})
+        folder, manifest, heard = self.pack(level, no_poster=True)
+        self.assertNotIn('poster', manifest['files'])
+        self.assertFalse((folder / 'poster.jpg').exists())
+        self.assertIn('--no-poster', heard)
+        self.assertEqual(self.codes(folder), [])
+
+    def test_validate_checks_the_poster(self):
+        level = self.level({'posters/mine.png': self.master})
+        good, _, _ = self.pack(level)
+        data = (good / 'poster.jpg').read_bytes()
+
+        def variant(change):
+            folder = Path(shutil.copytree(good, Path(tempfile.mkdtemp(dir=self.scratch)) / good.name))
+            change(folder)
+            return self.codes(folder)
+
+        self.assertEqual(variant(lambda folder: None), [])
+        # Older folders: no files.poster at all, or null.
+        self.assertEqual(variant(lambda folder: ((folder / 'poster.jpg').unlink(), ValidateTests.edit(
+            folder, lambda manifest: manifest['files'].pop('poster')))), [])
+        self.assertEqual(variant(lambda folder: ((folder / 'poster.jpg').unlink(), ValidateTests.edit(
+            folder, lambda manifest: manifest['files'].update(poster=None)))), [])
+        self.assertEqual(variant(lambda folder: ValidateTests.edit(
+            folder, lambda manifest: manifest['files'].update(poster='poster.png'))), ['bad_file_name', 'unexpected_file'])
+        # An unlisted poster.jpg is a stray file; a listed one that is gone is missing.
+        self.assertEqual(variant(lambda folder: ValidateTests.edit(
+            folder, lambda manifest: manifest['files'].pop('poster'))), ['unexpected_file'])
+        self.assertEqual(variant(lambda folder: (folder / 'poster.jpg').unlink()), ['missing_file'])
+        # Cut short, bytes after the end, not a JPEG, the wrong shape.
+        for body in (data[:len(data) // 2], data + b'\0\0', data[:-2], share.PNG_MAGIC + data,
+                     image_bytes(self.master.resize((576, 576)), 'JPEG'),
+                     image_bytes(self.master.resize((200, 356)), 'JPEG'),
+                     image_bytes(self.master.resize((576, 1000)), 'JPEG')):
+            self.assertEqual(variant(lambda folder: (folder / 'poster.jpg').write_bytes(body)), ['bad_jpeg'], body[:4])
+        # A progressive JPEG and one of the widest size are fine.
+        for body in (image_bytes(self.master.resize((576, 1024)), 'JPEG', progressive=True),
+                     image_bytes(self.master.resize((1152, 2048)), 'JPEG', quality=70)):
+            self.assertEqual(variant(lambda folder: (folder / 'poster.jpg').write_bytes(body)), [])
+        # Over the size limit: comment segments pad a real JPEG past 512 KiB.
+        padding = (b'\xff\xfe' + struct.pack('>H', 65535) + b'x' * 65533) * 9
+        self.assertEqual(variant(lambda folder: (folder / 'poster.jpg').write_bytes(data[:2] + padding + data[2:])),
+                         ['file_too_large'])
+
+    def test_the_index_gives_the_poster_or_null(self):
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        with_one = self.level({'posters/mine.png': self.master})
+        without = self.level()
+        with mock.patch('sys.stderr', io.StringIO()):
+            share.pack(with_one, root, previews=False, source_url=SOURCE, slug='with-poster')
+            share.pack(without, root, previews=False, source_url=SOURCE, slug='without-poster')
+        levels = {entry['slug']: entry for entry in share.build_index(root)['levels']}
+        self.assertEqual(levels['with-poster']['poster'], 'with-poster/poster.jpg')
+        self.assertIsNone(levels['without-poster']['poster'])
+        self.assertEqual(levels['with-poster']['cover'], 'with-poster/cover.png')
 
 
 if __name__ == '__main__':

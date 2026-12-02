@@ -118,7 +118,9 @@ class MatrixLevelTests(unittest.TestCase):
 
     # The kung-fu blocks (bars, inclusive): the lobby's centred backbeat, the roof peak (backbeat, tresillo, both-hands
     # accents), the freeway's one-hand doubles on the snares of 102, the climax's doubles, the code's both-hands finale.
-    BLOCKS = {'lobby': (24, 27, 8), 'roof': (72, 77, 14), 'freeway': (102, 103, 6), 'climax': (128, 129, 8),
+    # (Round 4 polish: the roof block ends on both hands on 79's downbeat, the loudest bar; the climax's doubles became
+    # one-two-centre with each hand four beats apart, one strike fewer.)
+    BLOCKS = {'lobby': (24, 27, 9), 'roof': (72, 79, 14), 'freeway': (102, 103, 6), 'climax': (128, 129, 6),
               'code': (136, 138, 6)}
 
     def test_the_strikes_come_in_kung_fu_blocks_never_alone(self):
@@ -153,6 +155,39 @@ class MatrixLevelTests(unittest.TestCase):
         self.assertGreaterEqual(squats / minutes, 5.8)
         self.assertGreaterEqual(leans, 25)
 
+    def test_the_strikes_are_handed_over_and_no_guard_runs_in_behind_one_of_his_own_hand(self):
+        # Round 3's fun note: the hand-offs back (a shot as the moment just before or after a strike, within two
+        # beats, for about two strikes in five), and never the same hand a beat apart (the second ran in hidden
+        # behind the first in bars 102-103 and 128-129).
+        beat = 60 / 137
+        moments = {}
+        for t, kind, *_ in self.chart.hits:
+            moments.setdefault(round(t, 3), set()).add('s' if kind == 's' else 'n')
+        times = sorted(moments)
+        strikes = [i for i, t in enumerate(times) if 's' in moments[t]]
+        handed = 0
+        for i in strikes:
+            near = [j for j in (i - 1, i + 1) if 0 <= j < len(times) and abs(times[j] - times[i]) <= 2 * beat + .01]
+            handed += any('n' in moments[times[j]] for j in near)
+        self.assertTrue(.3 <= handed / len(strikes) <= .55, handed / len(strikes))
+        guards = sorted((t, col) for t, kind, col, *_ in self.chart.hits if kind == 's' and abs(col) > .01)
+        for (a, ca), (b, cb) in zip(guards, guards[1:]):
+            if ca * cb > 0 and b - a > .01:
+                self.assertGreater(b - a, 1.5 * beat, f'{a:.2f}s')
+
+    def test_the_bombs_fly_at_the_head_and_the_shooters_stand_off_the_grid(self):
+        placed = off = 0
+        for seconds, x, y, z, target in self.enemies():
+            kind = target['enemyType']
+            if kind == 'FlyingBomb':
+                self.assertLessEqual(abs(x), .5, f'{seconds:.2f}s')
+                continue
+            if kind in ('Shield', 'Mounted Enemy'):
+                continue
+            placed += 1
+            off += any(abs(float(v)) > .05 for v in target['enemyOffset'].split(',')[:3])
+        self.assertGreaterEqual(off / placed, .4)
+
     def test_opposite_leans_are_never_closer_than_two_beats(self):
         leans = []
         for seconds, row in sorted(self.chart.rows.items()):
@@ -175,6 +210,9 @@ class MatrixLevelTests(unittest.TestCase):
     def test_nobody_is_bunched_on_top_of_anybody_else(self):
         found = bunches(self.chart)
         minutes = self.duration / 60
+        # A row of bombs across the head (docs/charting.md, "Flying bombs") is half a metre apart on purpose.
+        bombs = {round(t, 2) for t, kind, *_ in self.chart.hits if kind == 'b'}
+        found['same spot'] = [pair for pair in found['same spot'] if not set(pair) <= bombs]
         for kind in ('covered', 'shooters', 'crowd', 'same spot'):
             self.assertEqual(found[kind], [], kind)
         # Guards that overlap on screen are allowed only inside the kung-fu blocks, where no shooter stands behind
@@ -184,18 +222,134 @@ class MatrixLevelTests(unittest.TestCase):
         self.assertLessEqual(len(outside) / minutes, 2.05, outside)
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
+    # ---- round 4: the bend (bullet time as a vertical figure), the tens' craft
+    def obstacle_rows(self):
+        """(seconds, set of pillar placements, set of bar kinds) of every row with an obstacle, in time order."""
+        for seconds, row in sorted(self.chart.rows.items()):
+            if row['obstacles']:
+                yield (seconds, {o['placement'] for o in row['obstacles'] if o['type'] == 'Sidestep'},
+                       {o['type'] for o in row['obstacles'] if o['type'] != 'Sidestep'})
+
+    def test_the_previous_chart_is_kept_behind_one_switch(self):
+        from gunkata.levels import matrix_chart
+        self.assertEqual(matrix_chart.CHART, 'r4')
+        old = matrix_chart.matrix_chart_r3(self.duration)
+        self.assertEqual(old.report()[1], [])
+        self.assertGreater(sum(len(row['targets']) for row in old.rows.values()), 200)
+
+    def test_the_bend_lean_and_duck_at_once_then_the_shot_across_the_body(self):
+        # A pillar with a shallow bar on one row: the body goes down and sideways (the film's lean-back), and the
+        # next agent is on the pillar's side (across the body): within two beats in the lobby, on the roof and after
+        # the crash; on the freeway the agents land on the cars alongside three to five beats later.
+        beat = 60 / 137
+        bends = [(s, pillars.pop()) for s, pillars, bars in self.obstacle_rows() if len(pillars) == 1 and 'LimboTall' in bars]
+        self.assertGreaterEqual(len(bends), 9)
+        bars = {self.bar_of(s + 1e-3) for s, _ in bends}
+        for first, last in ((46, 51), (62, 63), (88, 91), (120, 127)):
+            self.assertTrue(any(first <= b <= last for b in bars), (first, last))
+        for s, placement in bends:
+            side = -1 if 'Left' in placement else 1
+            reach = (2 if s * SPEED < self.where['freeway'][0] else 5) * beat + .01
+            across = [t for t, x, y, z, target in self.enemies() if s < t <= s + reach and x * side > 1.0
+                      and target['enemyType'] not in ('Mounted Enemy', 'FlyingBomb')]
+            self.assertTrue(across, f'{s:.2f}s')
+
+    def test_the_crash_locks_its_bend_and_the_kung_fu_hands_take_turns(self):
+        # Round 4 polish (outside review). After the crash the drum bar repeats, so the bend is one cell four times
+        # (88-91): a pillar with a shallow bar on the and of 2, the agent across the body a beat later. And in the roof's
+        # and the climax's kung fu (74-75, 128-129) no hand comes round within two beats (one-two-centre).
+        beat = 60 / 137
+        for bar in range(88, 92):
+            bends = [s for s, pillars, bars in self.obstacle_rows() if self.bar_of(s + 1e-3) == bar]
+            self.assertEqual(len(bends), 1, bar)
+            self.assertAlmostEqual(bends[0], self.t(bar, 2.5), delta=.02)
+            self.assertTrue(any(abs(hit[0] - self.t(bar, 3.5)) < .02 for hit in self.chart.hits if hit[1] != 's'), bar)
+        for first, last in ((74, 75), (128, 129)):
+            guards = sorted((t, col) for t, kind, col, *_ in self.chart.hits
+                            if kind == 's' and first <= self.bar_of(t + 1e-3) <= last and abs(col) > .01)
+            for (a, ca), (b, cb) in zip(guards, guards[1:]):
+                if ca * cb > 0 and b - a > .01:
+                    self.assertGreater(b - a, 2 * beat + .01, f'{a:.2f}s')
+
+    def test_the_intro_rests_but_for_one_lean_on_the_lone_snare(self):
+        moves = [s for s, pillars, bars in self.obstacle_rows() if self.bar_of(s + 1e-3) <= 13]
+        self.assertEqual([self.bar_of(s + 1e-3) for s in moves], [9])
+
+    def test_the_ducks_are_not_all_deep_and_the_bob_comes_back(self):
+        ducks = [(s, bars) for s, pillars, bars in self.obstacle_rows() if bars & {'LimboShort', 'LimboTall'}]
+        shallow = sum('LimboTall' in bars for _, bars in ducks) / len(ducks)
+        self.assertTrue(.3 <= shallow <= .65, shallow)                    # the tens' deep share is .37
+        # The bob: three duck bars a beat apart, shallow-deep-shallow, at least twice (round 4 polish: the bobs of 23
+        # and 36, with nobody to shoot, became two ducks two beats apart: a deep squat between two shallow ones 0.44 s
+        # each way was harsh).
+        beat = 60 / 137
+        times = [s for s, _ in ducks]
+        bobs = [a for a, b, c in zip(times, times[1:], times[2:]) if abs(b - a - beat) < .02 and abs(c - b - beat) < .02]
+        self.assertGreaterEqual(len(bobs), 2)
+
+    def test_the_lobby_goes_on_alert_where_the_player_is_looking(self):
+        # The owner: the detector's lamp flashed behind his head as he stepped through, so he never saw it. The alarm
+        # trips while the detector is still ahead of him, and a row of beacons down the hall ahead flashes with it;
+        # every flash is an event of its own.
+        flashes = sorted(at for name, at in self.fired.items() if name.startswith('MatrixDetectorAlarm') and name.endswith('Flash'))
+        self.assertGreaterEqual(len(flashes), 6)
+        detector = self.where['detector']
+        self.assertLessEqual(flashes[0] * SPEED, detector - 2.0)          # the detector is two metres ahead or more
+        self.assertGreater(flashes[-1] * SPEED, detector)                  # ... and it keeps flashing after he is through
+        beacons = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'MatrixAlarmBeacon']
+        self.assertGreaterEqual(len(beacons), 10)
+        self.assertTrue(all(z > flashes[0] * SPEED + 6.0 for _, _, z in beacons))    # all ahead of him as it trips
+        self.assertGreater(sum(z > flashes[-1] * SPEED + 6.0 for _, _, z in beacons), len(beacons) * .7)   # most still ahead at the last
+        self.assertTrue(all(y > 2.5 for _, y, _ in beacons))
+
     # ---- where enemies stand
-    def test_every_raised_enemy_stands_on_a_platform_the_mezzanine_or_the_overpass(self):
+    def test_raised_enemies_stand_on_the_architecture_and_a_bare_pad_is_the_rare_fallback(self):
+        # Round 3: "a stick, line up, and then a platform where they're standing ... a cop-out". Every raised enemy
+        # stands on a deck the place offers (the lobby's gallery and bridge, the roof's plant, the freeway's sign
+        # bridges, the overpass); a pole pad is the fallback for under a tenth of them, and never in the lobby.
         pads = [tuple(float(v) for v in member['point'].split(',')[:3]) for member in self.world.static
                 if member['name'].startswith('MatrixPad')]
+        raised = 0
         for _, x, y, z, target in self.enemies():
             if abs(y) < .5 or target['enemyType'] in ('FlyingBomb', 'Mounted Enemy', 'Shield'):
                 continue
+            raised += 1
             on_pad = any(abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6 for a, b, c in pads)
-            mezzanine = z < self.where['doors'] and abs(x) >= self.models.BALCONY_EDGE + .3
+            deck = self.places.on_deck(self.world, x, y, z)
             overpass = abs(z - self.where['overpass']) < 4.8 and abs(y - 4.0) < .05
-            self.assertTrue(on_pad or mezzanine or overpass, (x, y, z))
+            self.assertTrue(on_pad or deck or overpass, (x, y, z))
         self.assertEqual(self.chart.perches, [])
+        self.assertLessEqual(len(pads), raised * .1, len(pads))
+        self.assertFalse([p for p in pads if p[2] < self.where['doors']], 'a pad in the lobby')
+
+    def test_the_desk_guard_rises_from_behind_the_desk_and_the_lifts_open_for_the_soldiers(self):
+        # The world brief found c.desk unread and the desk 8 m short of its guard: the desk now stands beside him and
+        # a figure rises from behind it onto his spot as he appears. Every soldier who runs out of a lift has a lift
+        # open in the wall at his spot, its doors parting before his run starts.
+        (appears, x, z), = self.chart.desk
+        desk = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'MatrixDesk']
+        self.assertEqual(len(desk), 1)
+        self.assertLess(abs(desk[0][0] - x), 1.5)
+        self.assertLess(desk[0][2] - 2.5 - .3, z)                         # its near end is level with him
+        self.assertGreater(desk[0][2] + 2.5, z)
+        self.assertLess(self.fired['MatrixDeskGuardRises'], appears)
+        lifts = self.places.lifts(self.world, self.where)
+        self.assertGreaterEqual(len(lifts), 4)
+        bays = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'MatrixLiftBay']
+        for index, (cue, side, z) in enumerate(lifts):
+            self.assertTrue(any(abs(b[2] - z) < .01 and b[0] * side > 0 for b in bays), z)
+            self.assertLess(self.fired[f'MatrixLift{index}Opens'], cue - 1.25)
+
+    def test_the_riot_police_charge_down_between_planters(self):
+        planters = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'MatrixPlanterLong']
+        # (Never between the eye and a floor shooter beyond them, so the tail of the charge runs in the open.)
+        covered = guards = 0
+        for seconds, x, y, z, target in self.enemies():
+            if target['enemyType'] == 'Shield' and z < self.where['doors']:
+                start = seconds * SPEED + 6.0                                 # where his run starts
+                covered += any(abs(p[2] - start) < 2.0 for p in planters)
+                guards += 1
+        self.assertGreaterEqual(covered, guards // 3, (covered, guards))   # the head of the charge
 
     def test_on_the_freeway_everybody_stands_on_the_trailer_a_car_roof_or_the_raised_lane(self):
         cars = [tuple(float(v) for v in member['point'].split(',')[:3]) for member in self.world.static
@@ -291,6 +445,58 @@ class MatrixLevelTests(unittest.TestCase):
             self.assertLessEqual(wake, until)
         names = [entry for _, entry in self.world.events]
         self.assertEqual(len(names), len(set(names)))
+
+    # ---------------------------------------------------------------- restart: every visible change on its own event
+    def nodes(self):
+        """(key, node) of every node of the built level's props, as the exporter writes them."""
+        def walk(key, node):
+            yield key, node
+            for child in node.get('children', ()):
+                yield from walk(key, child)
+        for model in self.stage.art['propsDictionary']:
+            yield from walk(model['key'], model['object'])
+
+    def test_no_script_waits_before_a_visible_step_and_no_node_has_two(self):
+        # docs/worlds.md, "Set pieces must survive a restart": a step after a wait inside a script does not land on its
+        # moment; each change is its own event on its own node (halo_cues does it for the whole World).
+        from gunkata.levels.halo_cues import FLASH, SPLIT, _parse
+        from gunkata.modelkit import script_seconds
+        listeners = {}
+        for key, node in self.nodes():
+            tweens = [c for c in node.get('components', ()) if c.get('type') == 'ScriptedTween']
+            self.assertLessEqual(len(tweens), 1, (key, node['name']))
+            for c in node.get('components', ()):
+                if c.get('type') == 'LevelEventReceiver':
+                    listeners[c['EventId']] = listeners.get(c['EventId'], 0) + 1
+            for tween in tweens:
+                steps = _parse(tween['Script'])
+                self.assertNotEqual(steps[0][0], 'W', (key, node['name']))
+                if any(step[0] == 'W' and step[1] >= SPLIT for step in steps):     # only a flash holds inside its script
+                    self.assertLessEqual(script_seconds(tween['Script']), FLASH + 1e-6, (key, node['name']))
+        fired = {}
+        for seconds, name in self.stage.events:
+            fired[name] = fired.get(name, 0) + 1
+        for name in listeners:
+            self.assertIn(name, fired)              # every listener is fired (the exporter writes one firing a listener)
+
+    def test_the_set_pieces_moments_are_events_of_their_own(self):
+        fired = {name: seconds for seconds, name in self.stage.events}
+        rise = fired['MatrixHeliRises']
+        lurch = [at for name, at in fired.items() if name.startswith('MatrixHeliRisesMatrixHeliFlyCue')]
+        self.assertEqual(len(lurch), 1)                                    # the lurch into the tower is its own event
+        roll = [at for name, at in fired.items() if name.startswith('MatrixHeliRisesMatrixHeliSwayCue')]
+        self.assertEqual(len(roll), 1)
+        self.assertGreater(lurch[0], rise + 10)
+        self.assertLess(abs(roll[0] - lurch[0]), 4.0)
+        # The lift doors part on their event and close on another (nothing waits 1.6 s inside a script).
+        for index in range(4):
+            opens = fired[f'MatrixLift{index}Opens']
+            shuts = [at for name, at in fired.items() if name.startswith(f'MatrixLift{index}Opens') and 'Cue' in name]
+            self.assertTrue(shuts and min(shuts) - opens > 1.5, index)
+        # The elevator's leaves spin as they fly: the leaf geometry is on the spinning node.
+        for key, node in self.nodes():
+            if node['name'].startswith('MatrixElevatorBlastSpin'):
+                self.assertTrue(node.get('children') or node.get('components'))
 
 
 if __name__ == '__main__':

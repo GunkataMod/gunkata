@@ -54,11 +54,18 @@ class GunList(unittest.TestCase):
         # root is the kit's own id, and the build adds the switch a parameter entry for it
         self.assertEqual([G.shot_root(gun) for gun in own], [469617510, 401190565, 558452882, G.SHOT_ROOT_BASE + 4, G.SHOT_ROOT_BASE + 5])
         self.assertEqual([gun['sound'].get('root') for gun in own], [469617510, 401190565, 558452882, None, None])
-        self.assertEqual([gun['sound']['state'] for gun in G.GUNS], ['SFX_07', 'SFX_08', 'SFX_09', 'SFX_15', 'SFX_10', 'SFX_11'])
+        self.assertEqual([gun['sound']['state'] for gun in G.GUNS], ['SFX_07', 'SFX_08', 'SFX_09', 'SFX_16', 'SFX_10', 'SFX_11'])
         self.assertTrue(all(gun['sound']['state'] in G.PISTOL_STATES for gun in own), 'a kit pistol defaults to a melee weapon\'s state')
-        sword = G.GUNS[3]      # melee only, the stock sword's sounds, no bank change
-        self.assertEqual((sword['base'], sword['sound'].get('reuse'), sword['muzzle'], sword['icon'], sword['deflection_active']),
-                         ('sword', True, None, None, True))
+        sword = G.GUNS[3]      # melee only, its own melee sound set on a state no stock weapon has
+        self.assertEqual((sword['base'], sword['sound'].get('reuse'), sword['muzzle'], sword['icon']), ('sword', None, None, None))
+        self.assertEqual(G.melee_sound_guns(G.GUNS), [sword]); self.assertEqual(G.MELEE_STATES, ('SFX_16',))
+        self.assertEqual((sword['sound']['state'], sword['sound'].get('own_state')), ('SFX_16', True))
+        self.assertEqual(set(sword['sound']['melee']), set(G.MELEE_ORDER))
+        # the headset, 2026-12-01: the DeflectPivot mid-blade, scaled 2.3, deflects along the whole blade "perfectly"; a
+        # blade collider stopped blade deflection and killed nothing (gone). The default takes the first.
+        self.assertEqual((sword['deflect_at'], sword['deflect_scale'], sword['blade_colour']), (0.58, 2.3, 'green'))
+        for field in ('deflection_active', 'blade_collider', 'pivot_at', 'muzzle_at'):
+            self.assertIsNone(sword.get(field), field)
         # the first gun is the entry --gun-entry has always built: nothing about it may move
         first = G.GUNS[0]
         self.assertEqual((first['key'], first['mesh'], first['muzzle'], first['icon'], first['sound']['state'], first['sound']['root']),
@@ -130,6 +137,9 @@ class GunList(unittest.TestCase):
         self.assertEqual(set(groups), set(G.SWORD_SUBMESHES))
         self.assertEqual(sorted(set(G.SWORD_SUBMESHES.values())), [0, 1, 2, 3])
         self.assertEqual(len(G.SWORD_MATERIALS), 3)
+        for colour, (core, sleeve) in G.BLADE_COLOURS.items():          # a white-hot core, a saturated see-through sleeve
+            self.assertTrue(min(core[:3]) >= 0.8 and core[3] == 1.0 and max(sleeve[:3]) == 1.0 and min(sleeve[:3]) <= 0.2 and sleeve[3] == 0.55, colour)
+            mats = G.sword_material_list(dict(blade_colour=colour)); self.assertEqual([m[2] for m in mats], [core, sleeve, G.BUTTON_RGBA])
         tris = P[I]
         self.assertGreater(float((tris[:, 0] * np.cross(tris[:, 1], tris[:, 2])).sum() / 6), 0, 'faces wound inwards')
         G_ = np.array(groups)
@@ -140,7 +150,15 @@ class GunList(unittest.TestCase):
         self.assertLess(np.abs(blade[:, [0, 2]]).max(), 0.018, 'the blade is a slim beam')
         grip = P[(G_ == 'lumen') & (P[:, 1] < -0.015)]                       # the T-tracks round the lower third
         self.assertTrue(-0.12 < grip[:, 1].min() and grip[:, 1].max() < -0.015)
-        self.assertTrue(blade[:, 1].min() < sword['deflect_at'] < blade[:, 1].max(), 'the deflect point is on the blade')
+        top_of_hilt, tip = ring[:, 1].max(), blade[:, 1].max()
+        for variant in [sword] + G.SABER_TEST_VARIANTS:
+            for k in ('pivot_at', 'muzzle_at'):
+                if variant.get(k) is not None: self.assertTrue(top_of_hilt < variant[k] <= tip, (variant['name'], k))
+            if variant.get('deflect_at') is not None:
+                self.assertTrue(blade[:, 1].min() < variant['deflect_at'] < blade[:, 1].max(), 'the moved deflect point is on the blade')
+                # the stock inner catch radius, scaled with the pivot, reaches from the hilt's top to the tip
+                r = 0.20 * variant['deflect_scale']
+                self.assertTrue(variant['deflect_at'] - r <= top_of_hilt + 0.01 and variant['deflect_at'] + r >= tip - 0.01, variant['name'])
         self.assertLessEqual(len(I), 1400, 'triangle budget')
 
     def test_each_gun_fits_the_hand_and_fires_from_its_barrel(self):
@@ -399,6 +417,37 @@ class GunSounds(unittest.TestCase):
             for variant in range(6):
                 self.assertFalse(synth('reload3d', variant, 1).any())
 
+    def test_the_laser_swords_sounds_have_the_stock_formats_no_dc_and_silent_ends(self):
+        """Every candidate of every Laser Sword event, at the channel counts and rates of the stock samples they stand in
+        for; the same take twice is the same samples. NOT approved by ear: candidate A of each is wired in."""
+        S = gun_module().S
+        self.assertEqual((S.LASERSWORD_SWING, S.LASERSWORD_HIT, S.LASERSWORD_IGNITE, S.LASERSWORD_IMPACT), ('A', '2', 'A', 'A'))
+        # stored lengths: each sample is stored lower by the game's pitch on its layer (LASERSWORD_GAME_CENTS), so longer
+        cases = [('swing', S.LASERSWORD_SWINGS, [('blade', 1, 48000, (.8, 2.0)), ('heavy', 1, 48000, (.8, 2.4)), ('light', 1, 48000, (.8, 2.6)), ('medium', 1, 36000, (.8, 2.6))]),
+                 ('hit', S.LASERSWORD_HITS, [('hit', 1, 48000, (.3, .7))]),
+                 ('swap', S.LASERSWORD_IGNITES, [('ignite', 2, 48000, (.9, 2.0)), ('click', 1, 44100, (.5, 1.2))]),
+                 ('impact', S.LASERSWORD_IMPACTS, [('impact', 1, 44100, (.2, .6))])]
+        self.assertEqual([sorted(d) for d in (S.LASERSWORD_SWINGS, S.LASERSWORD_IGNITES, S.LASERSWORD_IMPACTS)], [['A', 'B', 'C']] * 3)
+        self.assertEqual(sorted(S.LASERSWORD_HITS), ['1', '2', '3', '4'], 'four kinds of hit for the owner to choose from')
+        self.assertEqual({k: len(v) for k, v in S.LASERSWORD_FITS.items()}, {'swing': 11, 'ignite': 1}, 'a fitted take for every swing sample')
+        self.assertTrue(all(2 <= len(v) <= 3 for v in S.LASERSWORD_HIT_KINDS.values()) and len(S.LASERSWORD_PEWS) == 4)
+        for name in S.LASERSWORD_HITS:              # a hit reads within a quarter second: short
+            for v in range(3): self.assertLessEqual(len(S.lasersword_hit_take(name, v)) / 48000, .46)
+        for name in S.LASERSWORD_IMPACTS:           # one clean deflection, under 0.4 s
+            for v in range(4): self.assertLess(len(S.lasersword_impact_take(name, v)) / 48000, .4)
+        for event, names, layers in cases:
+            for name in names:
+                synth = S.make_lasersword(event, name)
+                for layer, ch, sr, (lo, hi) in layers:
+                    x = synth(layer, 1, ch, sr); y = x.astype(float) / 32768.0
+                    self.assertEqual((x.dtype.str, x.shape[1]), ('<i2', ch)); self.assertTrue(lo < len(x) / sr < hi, (event, name, layer, len(x) / sr))
+                    self.assertLess(abs(y.mean()), 1e-3); self.assertFalse(x[-1].any()); self.assertLess(np.abs(y[-48:]).max(), 0.01)
+                    self.assertTrue(0.2 < np.abs(y).max() <= 0.91, (event, name, layer))
+                    self.assertTrue((synth(layer, 1, ch, sr) == x).all(), 'the same take is the same samples')
+        for synth, layer in ((S.synth_lasersword_hit, 'hit'), (S.synth_lasersword_swing, 'blade'), (S.synth_lasersword_impact, 'impact')):
+            x0, x1 = synth(layer, 0, 1), synth(layer, 1, 1)
+            self.assertFalse(len(x0) == len(x1) and (x0 == x1).all(), 'two takes differ')
+
     def test_the_recordings_are_in_the_kit_and_named_as_sources(self):
         S = gun_module().S
         for name in S.SOUND_FILES:
@@ -441,6 +490,28 @@ class SoundSwitches(unittest.TestCase):
         self.assertEqual([G.bkhd_padding(n) for n in (32, 43, 54, 4)], [0, 12, 8, 0])
         self.assertEqual([[s for s, _, _ in G.own_slots(g)] for g in G.sound_set_guns(G.GUNS)], [['shot', 'reload']] * 5, 'every gun with a sound set brings a shot and a reload')
 
+    def test_the_melee_switches_are_pinned_and_a_melee_sets_ids_meet_no_pistols(self):
+        G = gun_module()
+        self.assertEqual(G.MELEE_ORDER, ('swing', 'hit', 'swap', 'impact'))
+        for slot in G.MELEE_ORDER:
+            e = G.MELEE_SLOTS[slot]; self.assertEqual(G.fnv1(e['event']), e['event_id'], e['event'])
+        self.assertEqual(G.WEAPON_TYPE_MELEE, G.fnv1('Melee'))
+        self.assertEqual([[len(ids) for _, ids in G.MELEE_SLOTS[s]['layers']] for s in G.MELEE_ORDER], [[5, 6, 6, 6], [3], [1, 1], [4]])
+        self.assertEqual([G.MELEE_SLOTS[s]['template_state'] for s in G.MELEE_ORDER], ['SFX_15', 'SFX_15', 'SFX_15', 'SFX_01'])
+        self.assertEqual({e['switch'] for e in G.MELEE_SLOTS.values()} & ({G.K.PISTOL_SWITCH} | {e['switch'] for e in G.PISTOL_SOUND_SWITCHES}), set())
+        pistol_nodes, pistol_media = set(), set()
+        for slot_k in range(64):                                  # every slot a pistol could have
+            gun = dict(slot=slot_k, sound={})
+            pistol_nodes |= set(range(G.node_base(gun), G.node_base(gun) + G.N_BRANCH - 1)) | {G.SHOT_ROOT_BASE + slot_k}
+            pistol_nodes |= set(range(G.node_base(gun, 'reload'), G.node_base(gun, 'reload') + G.GUN_STRIDE))
+            pistol_media |= set(range(G.media_base(gun), G.media_base(gun) + G.N_MEDIA)) | set(range(G.media_base(gun, 'reload'), G.media_base(gun, 'reload') + G.GUN_STRIDE))
+        for gun in G.ALL_GUNS:
+            for slot in G.MELEE_ORDER:
+                nodes = set(range(G.melee_node_base(gun, slot), G.melee_node_base(gun, slot) + G.GUN_STRIDE))
+                media = set(range(G.melee_media_base(gun, slot), G.melee_media_base(gun, slot) + G.GUN_STRIDE))
+                self.assertFalse(nodes & pistol_nodes or media & pistol_media, (gun['name'], slot))
+                self.assertLess(max(media), 1 << 30)
+
     def test_eight_kit_pistols_can_each_have_their_own_shot_and_reload(self):
         """SFX_07 .. SFX_14: the states a kit pistol may take. For eight guns on them (slots 0..7) every branch id, root and
         media id is that gun's own, and the kit's own shot roots lie past every slot's range."""
@@ -474,7 +545,7 @@ class SoundBank(unittest.TestCase):
     def test_the_default_guns_hit_swing_and_swap_as_the_default_pistol_and_reload_as_themselves(self):
         G, K = self.G, self.G.K
         new = G.add_pistol_sound_sets(self.bank, G.GUNS); G.verify_pistol_sound_sets(self.bank, new, G.GUNS)
-        self.assertEqual(new, G.add_pistol_sound_sets(self.bank, G.sound_set_guns(G.GUNS)), 'the Laser Sword changes nothing in the bank')
+        self.assertEqual(new, G.add_pistol_sound_sets(self.bank, G.sound_set_guns(G.GUNS)), 'the Laser Sword changes nothing of the pistol sets')
         A, B = K.bnk_parse(self.bank), K.bnk_parse(new)
         own_guns = G.sound_set_guns(G.GUNS)
         for e in G.PISTOL_SOUND_SWITCHES:
@@ -516,6 +587,38 @@ class SoundBank(unittest.TestCase):
             bad = copy.deepcopy(G.gun_named('Flintlock')); bad['sound'].update(state='SFX_02', state_id=G.fnv1('SFX_02'))
             G.add_pistol_sound_sets(self.bank, [bad])
 
+    def test_the_laser_sword_brings_its_own_melee_set_and_nothing_else_moves(self):
+        """The default guns: the pistol sets, then the Laser Sword's own set on SFX_16 in the four melee switches; every
+        other item of the bank as the pistol step leaves it, and a variant of the sword brings nothing more."""
+        import copy
+        G, K = self.G, self.G.K
+        new = G.add_sound_sets(self.bank, G.GUNS); G.verify_sound_sets(self.bank, new, G.GUNS)
+        self.assertEqual(new, G.add_sound_sets(self.bank, G.ALL_GUNS), 'a test variant brings no set of its own')
+        mid = G.add_pistol_sound_sets(self.bank, G.GUNS); A, B = K.bnk_parse(mid), K.bnk_parse(new)
+        sword = G.gun_named('Laser Sword'); item = lambda x, P_, k: x[P_['items'][k][1] - 9:P_['items'][k][1] + P_['items'][k][2]]
+        for slot in G.MELEE_ORDER:
+            e = G.MELEE_SLOTS[slot]; before, after = G._switch_parts(mid, A, e['switch']), G._switch_parts(new, B, e['switch'])
+            self.assertEqual(dict(before['states'])[sword['sound']['state_id']], [])
+            self.assertEqual(dict(after['states'])[sword['sound']['state_id']], [G.melee_node_base(sword, slot)])
+            self.assertEqual(after['params'], before['params'] + [G.melee_node_base(sword, slot)])
+        melee = {e['switch'] for e in G.MELEE_SLOTS.values()}
+        self.assertEqual([k for k in A['order'] if item(mid, A, k) != item(new, B, k)], [(K.SWITCH, x) for x in sorted(melee, key=lambda x: A['order'].index((K.SWITCH, x)))])
+        self.assertEqual(B['c'][b'DATA'][0] % 16, 0)
+        with self.assertRaises(AssertionError):                   # a melee weapon may not take a stock melee weapon's state
+            bad = copy.deepcopy(sword); bad['sound'].update(state='SFX_15', state_id=G.fnv1('SFX_15'))
+            G.add_melee_sound_sets(self.bank, [bad])
+
+    def test_the_laser_swords_samples_are_stored_lower_by_the_pitch_the_game_plays_them_at(self):
+        """The template containers pitch their layers (the swing's blade +230 cents, its speed layers +480 / +680 with a
+        random range, the hit +480, the swap's click -830, the impact +460): gun_sounds stores every sample that much
+        lower, so this table has to be the bank's."""
+        G = self.G; bk = G.K.bnk_parse(self.bank)
+        for slot in G.MELEE_ORDER:
+            for layer, (cents, rnd, db) in G.melee_layer_pitch(self.bank, bk, slot).items():
+                self.assertEqual((G.S.LASERSWORD_GAME_CENTS[layer], G.S.LASERSWORD_GAME_DB[layer]), (cents, db), (slot, layer))
+        self.assertEqual(G.melee_layer_pitch(self.bank, bk, 'swing')['heavy'][1], (-100.0, 100.0), 'the stock random pitch stays')
+        self.assertEqual(G.S.LASERSWORD_STORE_DB, {'heavy': -9.0}, 'the heavy layer plays 9 dB above the others')
+
     def test_a_gun_may_bring_its_own_reload(self):
         import copy
         G = self.G
@@ -542,6 +645,59 @@ class SoundBank(unittest.TestCase):
             del G.SYNTHS['test placeholder']
 
 
+@unittest.skipUnless(KIT_RUNS, 'the kit needs numpy and UnityPy (modkit/requirements.txt)')
+class SaberTestVariants(unittest.TestCase):
+    """A headset test aid: three more Laser Swords, each testing where the game measures a strike from, never by default."""
+
+    def test_each_variant_is_the_laser_sword_with_its_experiment(self):
+        G = gun_module(); sword = G.gun_named('Laser Sword')
+        piv, mid, tip = G.SABER_TEST_VARIANTS
+        self.assertEqual([g['name'] for g in G.SABER_TEST_VARIANTS], ['Laser Sword (pivot fwd)', 'Laser Sword (muzzle mid)', 'Laser Sword (muzzle tip)'])
+        # each the Laser Sword (its deflect configuration too) with one change: where a strike may be measured from
+        self.assertEqual([(g.get('pivot_at'), g.get('muzzle_at')) for g in (piv, mid, tip)], [(0.58, None), (None, 0.58), (None, 1.0)])
+        for g in G.SABER_TEST_VARIANTS:
+            self.assertEqual((g['deflect_at'], g['deflect_scale'], g.get('blade_collider')), (0.58, 2.3, None))
+        # four swords, four blade colours, so they tell apart in the case
+        self.assertEqual([g['blade_colour'] for g in [sword] + G.SABER_TEST_VARIANTS], ['green', 'red', 'blue', 'yellow'])
+        same = ('base', 'obj', 'muzzle', 'icon')
+        for variant in G.SABER_TEST_VARIANTS:
+            self.assertEqual({k: variant[k] for k in same}, {k: sword[k] for k in same})
+            self.assertEqual((variant['sound']['state'], variant['sound'].get('reuse'), variant.get('deflection_active')), ('SFX_16', True, None),
+                             'a variant plays the Laser Sword\'s set and brings none')
+        self.assertEqual(G.ALL_GUNS, G.GUNS + G.SABER_TEST_VARIANTS)
+        for field in ('key', 'name', 'title', 'mesh', 'player', 'display', 'slot'):
+            self.assertEqual(len({g[field] for g in G.ALL_GUNS}), len(G.ALL_GUNS), field)
+        self.assertEqual(G.sound_set_guns(G.ALL_GUNS), G.sound_set_guns(G.GUNS))
+        self.assertEqual(G.melee_sound_guns(G.ALL_GUNS), G.melee_sound_guns(G.GUNS))
+
+    def test_the_variants_are_only_built_on_request_and_only_with_the_gun_case(self):
+        G = gun_module()
+        self.assertEqual(G.guns_for(gun_case=True), G.GUNS)
+        self.assertEqual(G.guns_for(gun_case=True, saber_test_variants=True), G.ALL_GUNS)
+        with self.assertRaises(AssertionError):
+            G.guns_for(gun_entry=True, saber_test_variants=True)
+        plain, test = run('packs', 'key')[2], run('packs', 'key', '--saber-test-variants')[2]
+        self.assertNotEqual(plain['build_key'], test['build_key'])
+        self.assertEqual(test['options'], {'gun_entry': False, 'gun_case': True, 'saber_test_variants': True})
+        self.assertEqual(plain['options'], {'gun_entry': False, 'gun_case': True})
+        status, _, result = run('packs', 'key', '--legacy-pistol-swap', '--saber-test-variants')
+        self.assertEqual((status, result['code']), (2, 'bad_options'))
+
+    def test_the_forgiving_deflector_is_opt_in_global_and_quest_only(self):
+        G = gun_module()
+        plain, opt = run('packs', 'key')[2], run('packs', 'key', '--forgiving-deflector')[2]
+        self.assertNotEqual(plain['build_key'], opt['build_key'])
+        self.assertEqual(opt['options'], {'gun_entry': False, 'gun_case': True, 'forgiving_deflector': True})
+        self.assertEqual(run('packs', 'key', '--legacy-pistol-swap', '--forgiving-deflector')[2]['code'], 'bad_options')
+        import json
+        done = subprocess.run([sys.executable, cli.__file__, '--platform', 'steam-windows-1.6.0.3', 'packs', 'key', '--forgiving-deflector'],
+                              capture_output=True, text=True)              # its own process: the platform binds the kit once
+        result = json.loads(done.stdout.splitlines()[-1])
+        self.assertEqual((done.returncode, result['code']), (2, 'bad_options'))
+        d = G.DEFLECTOR; self.assertEqual((d['object'], d['at'], d['stock'][1:4]), (38039, 80, [0.2, 0.23, 1.25]))
+        self.assertTrue(d['forgiving']['inner'] > 0.2 and d['forgiving']['outer'] > 0.23 and d['forgiving']['min_swing'] < 1.25)
+
+
 class CommandLine(unittest.TestCase):
     @unittest.skipUnless(KIT_RUNS, 'the kit needs numpy and UnityPy (modkit/requirements.txt)')
     def test_guns_lists_the_guns_and_the_builds_that_have_them(self):
@@ -549,6 +705,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((status, result['ok']), (0, True), result)
         self.assertEqual([gun['name'] for gun in result['guns']], ['Boltgun', 'Magnum', 'Blaster', 'Laser Sword', 'Flintlock', 'Revolver'])
         self.assertEqual([gun['base'] for gun in result['guns']], ['pistol', 'pistol', 'pistol', 'sword', 'pistol', 'pistol'])
+        self.assertEqual(result['guns'][3]['sound'], 'own melee set')
         self.assertEqual(result['builds'], {'default': ['Boltgun', 'Magnum', 'Blaster', 'Laser Sword', 'Flintlock', 'Revolver'], '--legacy-pistol-swap': []})
 
     def test_the_gun_case_is_the_default_and_the_legacy_swap_is_a_build_of_its_own(self):
@@ -606,10 +763,11 @@ class Builds(unittest.TestCase):
             status, progress, result = run('verify', self.original, out, '--work', work)
             self.assertEqual((status, result['ok'], result['verified']), (0, True, True), result)
             said = '\n'.join(progress)
-            for line in ('gun case: Boltgun, Magnum, Blaster, Laser Sword, Flintlock, Revolver), byte for byte', 'deep check: the 6961 objects of the kit\'s own packs', '859 gun case', '2 moving parts (gunkata_cock, gunkata_frizzen)', '3 moving parts (gunkata_hammer, gunkata_cylinder, gunkata_rounds)',
+            for line in ('gun case: Boltgun, Magnum, Blaster, Laser Sword, Flintlock, Revolver), byte for byte', 'deep check: the 6961 objects of the kit\'s own packs', '860 gun case', '2 moving parts (gunkata_cock, gunkata_frizzen)', '3 moving parts (gunkata_hammer, gunkata_cylinder, gunkata_rounds)',
                          'BulletSpawn and TrueMuzzle at the gun\'s muzzle', 'state SFX_08, Magnum', 'state SFX_09, Blaster', 'state SFX_10, Flintlock', 'state SFX_11, Revolver', 'SFX_01 untouched',
-                         'Texture2D', 'holds the render', 'Laser Sword: GunSkinUnlockData', 'type 4', 'Gun.deflectionActive 1 on the clone',
-                         'Laser Sword -> SFX_15', 'in 4 submeshes, no bones'):
+                         'Texture2D', 'holds the render', 'Laser Sword: GunSkinUnlockData', 'type 4', 'Gun.deflectionActive 0 on the clone',
+                         "(moved: blade y 0.580), scale 2.30",
+                         'Laser Sword -> SFX_16', 'in 4 submeshes, no bones', 'WwiseStateReference', 'the 4 melee switches gained SFX_16 (Laser Sword)'):
                 self.assertIn(line, said)
             self.assertNotIn("(742, 'Mesh')", said, 'the default pistol keeps its mesh')
 

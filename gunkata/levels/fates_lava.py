@@ -10,7 +10,7 @@ up where it stands (fates_crowd).
 from math import cos, pi, radians, sin
 
 from ..modelkit import Node, euler
-from .fates_palette import AWAY, FULL, SPEED, TINY
+from .fates_palette import AWAY, FULL, SPEED, TINY, behind, passed
 
 CAUSEWAY = 3.0                       # the causeway: the lane and a kerb; lava beyond, both sides
 
@@ -78,6 +78,8 @@ def piers(world, where):
             x, z = col * 3 + offset[0], seconds * SPEED + reach[target['distance']] + offset[2]
             if level or abs(offset[1]) > .5 or z < start or abs(x) < CAUSEWAY - .4 or (round(x), round(z)) in seen:
                 continue
+            if any(a < z < b and side * x > 0 for a, b, side, *_ in getattr(world, 'aprons', ())):
+                continue                    # it stands on, or runs out of, a block of the facility (fates_facility)
             seen.add((round(x), round(z)))
             if target['enemySequence'].startswith(('BeatSpawn', '__RobotLand')):
                 world.put(world.model('FatesLavaPier', _lava_pier), x, z)
@@ -274,20 +276,27 @@ def works(world, where, keep_clear=()):
 
 
 # ---------------------------------------------------------------- what moves
-def embers(world, start, end, every=12.0, prefix='FatesEmbers', out=10.5, both=False):
-    """Embers rising off the lava either side, a column every `every` metres, side to side (or both sides)."""
+def embers(world, start, end, every=12.0, prefix='FatesEmbers', out=10.5, both=False, stop=None):
+    """Embers rising off the lava either side, a column every `every` metres, side to side (or both sides). Nothing
+    of them moves after `stop` seconds (the level's end)."""
     p = world.p
     z, index = start + 6.0, 0
     while z < end and (z - 22.0) / SPEED < world.chart.duration - 3.0:
         side = (-1 if index % 2 else 1) if not both else (1 if index % 2 else -1)
         name = f'{prefix}{index}'
         root = Node(name)
+        at = max(0.1, (z - 22.0) / SPEED)
+        stop = stop or getattr(world, 'ends', None)
+        last = min(z / SPEED + 1.5, stop - .2) if stop else z / SPEED + 1.5
         for k in range(5):
             e = root.child(f'{name}E{k}', at=(0, 0, 0))
             e.shape(p.lava).box((0, 0, 0), (.14, .14, .14), rot=euler(x=30 * k, y=45 * k))
-            rise = [('W', .01 + k * .5)] + [('T', ((k - 2) * .6, 0, (k % 2) * .8), ((k - 2) * .9 + .5, 8.0, (k % 2) * .8 + .6), 2.4)] * 9
-            e.tween(name + 'Rises', rise)
-        at = max(0.1, (z - 22.0) / SPEED)
+            # As many rises as end while the column is awake and the level runs (it was nine, running on long after it
+            # was culled and past the end), then back to rest: replay-safe (docs/worlds.md, "Set pieces must survive a
+            # replay").
+            loops = max(1, min(9, int((last - at - .01 - k * .5) / 2.4)))
+            rise = [('W', .01 + k * .5)] + [('T', ((k - 2) * .6, 0, (k % 2) * .8), ((k - 2) * .9 + .5, 8.0, (k % 2) * .8 + .6), 2.4)] * loops
+            e.tween(name + 'Rises', rise, restore=.01)
         world.stage(root, name + 'Rises', at, side * (out + (index % 3)), z, wake=1.0, until=z / SPEED + 2)
         index += 1
         z += every / (2 if both else 1)
@@ -305,8 +314,9 @@ def collapse(world, name, at, side, z, high=16.0):
     _gantry(inner, p, high)
     # It leans first, then falls: positive z tips toward -x (the left), so a tower on the right falls with -z.
     lean, fall = -side * 8, -side * 84
-    tower.tween(name + 'Falls', [('R', (0, 0, 0), (0, 0, lean), .4), ('W', .2), ('R', (0, 0, lean), (0, 0, fall), 1.3),
-                                 ('T', (side * 1.8, 0, 0), (side * 1.8, -6.0, 0), 2.5)])
+    falls = [('R', (0, 0, 0), (0, 0, lean), .4), ('W', .2), ('R', (0, 0, lean), (0, 0, fall), 1.3),
+             ('T', (side * 1.8, 0, 0), (side * 1.8, -6.0, 0), 2.5)]
+    tower.tween(name + 'Falls', falls, restore=behind(falls, at, z))                       # up again once passed
     for k in range(3):                                                    # the lava thrown up where it lands
         splash = root.child(f'{name}Splash{k}', at=(side * (8.0 + 4 * k), .5, (k - 1) * 2.0), scale=.001)
         splash.shape(p.lava).dome((0, 0, 0), (2.4, 3.0, 2.4), sides=7, bands=2, sweep=90)
@@ -318,7 +328,7 @@ def collapse(world, name, at, side, z, high=16.0):
         q = radians(20 + k * 35)
         start_, top, land = (side * 1.8, high * .7, 0), (side * (5 + k), high * .7 + 2, (k - 1.5) * 2.0), (side * (8 + 2 * k), 0, (k - 1.5) * 3.0)
         chunk.tween(name + 'Falls', [('W', 1.2 + k * .1), ('T', AWAY, start_, .01), ('T', start_, top, .4), ('T', top, land, .6), ('T', land, AWAY, .01)])
-    world.stage(root, name + 'Falls', at, side * 10.0, z, wake=6.0, until=at + 6)
+    world.stage(root, name + 'Falls', at, side * 10.0, z, wake=6.0, until=max(at + 6, passed(z) + 1.5))
 
 
 def raft(world, name, at, side, seconds=9.0, ahead=26.0, cargo=0):
@@ -371,12 +381,13 @@ def crane(world, index, appears, x, z):
         jaw.shape(p.steel).box((side * .1, -.5, 0), (.12, 1.0, .9))
         jaw.shape(p.steel).box((-side * .1, -1.0, 0), (.3, .12, .9))
         jaw.tween(name + 'Comes', [('W', 1.2), ('R', (0, 0, 0), (0, 0, side * 50), .25), ('W', 1.2), ('R', (0, 0, side * 50), (0, 0, 0), .3)])
-    claw.tween(name + 'Comes', [('T', (0, 0, 14.0), (0, 0, 0), 1.2), ('W', 1.4), ('T', (0, 0, 0), (0, 0, -14.0), 1.6)])
+    travel = [('T', (0, 0, 14.0), (0, 0, 0), 1.2), ('W', 1.4), ('T', (0, 0, 0), (0, 0, -14.0), 1.6)]
+    claw.tween(name + 'Comes', travel, restore=behind(travel, appears - 1.25, z + 14.0))     # home once passed
     # The rail stands on a post beside the causeway, out of the lane: whoever is let down lands under the claw.
     post = (-7.6 if x < 0 else 7.6) - x
     root.shape(p.steel).box((post, 3.1, 0), (.4, 6.2, .4))
     root.shape(p.steel).box((post / 2, 6.2, 0), (abs(post) + .4, .3, .3))
-    world.stage(root, name + 'Comes', appears - 1.25, x, z, wake=3.0, until=appears + 4)
+    world.stage(root, name + 'Comes', appears - 1.25, x, z, wake=3.0, until=max(appears + 4, passed(z + 14.0) + 1.5))
 
 
 # ---------------------------------------------------------------- the sky, the cones, the machines that move
@@ -487,9 +498,10 @@ def _shield_platform(node, p):
             blue.tube(q(e0), q(e1), .06, sides=3)
 
 
-def flow(world, name, at, side, z, seconds=12.0, x=11.5):
+def flow(world, name, at, side, z, seconds=12.0, x=11.5, stop=None):
     """The river moving: bright streaks and plates of crust drifting along the lava beside the causeway, toward the
-    player and past (the river runs back the way the player came), each looping as it goes out of sight."""
+    player and past (the river runs back the way the player came), each looping as it goes out of sight. Each piece
+    is back at rest (away) before `stop` seconds (the level's end)."""
     p = world.p
     root = Node(name)
     for k in range(6):
@@ -500,7 +512,10 @@ def flow(world, name, at, side, z, seconds=12.0, x=11.5):
             piece.shape(p.ember).box((0, .04, 0), (.3, .03, 2.6 + .4 * k))
         lane_x = side * (x + (k % 3) * 2.2 - 1.5)
         a, b = (lane_x, 0, 24.0 + k * 4.0), (lane_x, 0, -6.0 + k * 4.0)
-        steps = [('W', .01 + k * .4), ('T', AWAY, a, .01)] + [('T', a, b, 4.5)] * int(seconds / 4.5 + 1) + [('T', b, AWAY, .01)]
+        loops = int(seconds / 4.5 + 1)
+        if stop:
+            loops = max(0, min(loops, int((stop - at - .1 - .03 - k * .4) / 4.5)))
+        steps = [('W', .01 + k * .4), ('T', AWAY, a, .01)] + [('T', a, b, 4.5)] * loops + [('T', b, AWAY, .01)]
         piece.tween(name + 'Flows', steps)
     world.stage(root, name + 'Flows', at, 0, z, wake=1.0, until=at + seconds + 2)
 
@@ -634,8 +649,9 @@ def tower_falls(world, name, at, side, z, high=17.0):
     _tower(body, p, high)
     lean, fall = side * 6, side * 80                                       # on the left (side -1) it falls to -x: positive z
     lean, fall = -lean, -fall
-    pivot.tween(name + 'Falls', [('W', .6), ('R', (0, 0, 0), (0, 0, lean), .35), ('R', (0, 0, lean), (0, 0, fall), 1.5),
-                                 ('T', (0, 1.6, 0), (0, -5.0, 0), 2.2)])
+    falls = [('W', .6), ('R', (0, 0, 0), (0, 0, lean), .35), ('R', (0, 0, lean), (0, 0, fall), 1.5),
+             ('T', (0, 1.6, 0), (0, -5.0, 0), 2.2)]
+    pivot.tween(name + 'Falls', falls, restore=behind(falls, at - .6, z))                  # up again once passed
     for k in range(3):
         geyser = root.child(f'{name}Geyser{k}', at=(side * 1.5 * k, .5, (k - 1) * 1.6), scale=.001)
         geyser.shape(p.lava).tube((0, 0, 0), (0, 9.0, 0), 1.4, .3, sides=6)
@@ -645,4 +661,4 @@ def tower_falls(world, name, at, side, z, high=17.0):
     blast.shape(p.hot).dome((0, 0, 0), (4.0, 3.0, 4.0), sides=8, bands=3, sweep=180)
     blast.shape(p.lava).dome((0, 0, 0), (2.4, 2.0, 2.4), sides=7, bands=2, sweep=180)
     blast.tween(name + 'Falls', [('W', 2.2), ('S', TINY, FULL, .1), ('S', FULL, (1.4, 1.4, 1.4), .5), ('S', (1.4, 1.4, 1.4), TINY, .7)])
-    world.stage(root, name + 'Falls', at - .6, side * 11.5, z, wake=6.0, until=at + 6)
+    world.stage(root, name + 'Falls', at - .6, side * 11.5, z, wake=6.0, until=max(at + 6, passed(z) + 1.5))

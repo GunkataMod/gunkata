@@ -4,6 +4,7 @@
     gunkata_modkit.py version
     gunkata_modkit.py status  GAME.obb
     gunkata_modkit.py build   ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...] [--legacy-pistol-swap] [--menus-on-top]
+                              [--saber-test-variants] [--forgiving-deflector]
     gunkata_modkit.py verify  ORIGINAL.obb OUT.obb --work DIR [--packs PACK ...]
     gunkata_modkit.py packs validate PACK ...
     gunkata_modkit.py packs list OUT.obb | OUT.obb.json [--sha256 HASH]
@@ -42,10 +43,15 @@ The reading is done by ``gunkata/sequences.py``, the same code ``setup`` runs.
 The guns (kit 0.9.0 and later): the default pistol stays the game's own, mesh and sound, and every gun of the kit's
 list (``guns`` prints it: the Boltgun, the Magnum, the Blaster, the Laser Sword, the Flintlock and the Revolver) is added to
 the gun case: the five pistols after the last stock pistol, each with its own sound and its own icon, and the Laser Sword (a melee-only Brawler,
-cloned from the stock sword, playing its sounds) after the last stock melee weapon. ``--legacy-pistol-swap`` builds what kits before 0.9.0 built by default instead (the
+cloned from the stock sword, with its own sound set) after the last stock melee weapon. ``--legacy-pistol-swap`` builds what kits before 0.9.0 built by default instead (the
 boltgun mesh and the bolter shot on the default pistol), byte for byte: the builds players installed before 0.9.0 are
 reproducible with it and ``status`` names them as older Gunkata builds (``older: true``). ``--gun-case`` and
 ``--gun-entry`` are still accepted and mean the default.
+
+``--forgiving-deflector`` (opt-in, not played in a headset; never part of a default build): the Deflector modifier's
+catch sphere, one size for every weapon (``GameplayDatabase``), grows from 0.20 / 0.23 m to 0.32 / 0.36 m and a deflect
+takes a slower swing (0.9 instead of 1.25), for every weapon while the modifier is on (``kit/pw_gun.py``). Quest 1.6.0.2
+only; Steam refuses it, and so does ``--legacy-pistol-swap``.
 
 ``--menus-on-top`` (EXPERIMENTAL, opt-in, not played in a headset; never part of a default build): the game's death
 and pause menus are drawn by the camera rig's own overlay camera after the world, so a level's scenery cannot hide
@@ -303,6 +309,10 @@ def build_key(input_digest, options, packs):
         lines.append('legacy_pistol_swap=1')
     if options.get('menus_on_top'):
         lines.append('menus_on_top=1')
+    if options.get('saber_test_variants'):
+        lines.append('saber_test_variants=1')
+    if options.get('forgiving_deflector'):
+        lines.append('forgiving_deflector=1')
     lines += ['%s %s %s' % (pack['id'], pack['version'], pack['sha256']) for pack in sorted(packs, key=lambda p: p['id'])]
     return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
 
@@ -325,10 +335,12 @@ def describe_build(kit, options, packs=()):
             extras.append(f'themed projectiles, muzzle flashes and deaths for the enemy sets of {pack.id}')
     if options.get('gun_case'):
         guns = kit.import_gun().GUNS; names['guns'] = [gun['name'] for gun in guns]
+        if options.get('saber_test_variants'):
+            names['guns'] += [gun['name'] for gun in kit.import_gun().SABER_TEST_VARIANTS]
         pistols = [gun['name'] for gun in guns if gun.get('base', 'pistol') == 'pistol']
         melee = [gun['name'] for gun in guns if gun.get('base', 'pistol') == 'sword']
         extras.append('gun case: ' + ' and '.join(pistols) + ' after the last stock pistol, each with its own sound and icon'
-                      + ('; ' + ' and '.join(melee) + ' after the last stock melee weapon (melee only, the stock sword\'s sounds)' if melee else '')
+                      + ('; ' + ' and '.join(melee) + ' after the last stock melee weapon (melee only, its own swing, hit, ignition and deflect sounds)' if melee else '')
                       + '; the default pistol is stock')
     elif options.get('gun_entry'):
         names['guns'] = ['Boltgun']
@@ -337,6 +349,13 @@ def describe_build(kit, options, packs=()):
         extras.append('boltgun mesh on the default pistol (legacy pistol swap)')
         if not options.get('no_sound'):
             extras.append('bolter shot on the default pistol sound set')
+    if options.get('saber_test_variants'):
+        extras.append('saber_test_variants: a headset test aid, not a release: ' + ' and '.join(
+            gun['name'] for gun in kit.import_gun().SABER_TEST_VARIANTS) + ' after the kit\'s guns, each the Laser Sword '
+            'with one experiment on where a strike is measured from (Gun.pivot mid-blade; the muzzle points mid-blade; at the tip)')
+    if options.get('forgiving_deflector'):
+        extras.append('forgiving_deflector: the Deflector modifier catches shots in a larger sphere and deflects them on a slower swing, '
+                      'for every weapon (not played in a headset)')
     if options.get('menus_on_top'):
         extras.append('menus_on_top: the death and pause menus drawn by the camera rig\'s overlay camera after the world, '
                       'so level scenery cannot hide them')
@@ -359,6 +378,19 @@ def menus_available():
     except platforms.PlatformError as error:
         raise Refusal('bad_platform', str(error)) from error
     return bool(section.get('applies')), section.get('why', 'the build description has no menus_on_top section')
+
+
+def deflector_available():
+    """Does the build description of the build this run works on describe the Deflector settings that
+    --forgiving-deflector changes? Standard library only."""
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    import platforms
+    try:
+        doc = platforms.load(PLATFORM or platforms.DEFAULT).doc
+    except platforms.PlatformError as error:
+        raise Refusal('bad_platform', str(error)) from error
+    return bool((doc.get('layouts') or {}).get('deflector_settings'))
 
 
 CURRENT_GUN_LAYOUT = 'gun-case'
@@ -474,8 +506,25 @@ def _options(args):
                       'GUNKATA_UNFINISHED_MENUS=1 set. Nothing was written.')
     if menus and not menus_available()[0]:
         raise Refusal('bad_options', '--menus-on-top is not available on this build of the game: %s. Nothing was written.' % menus_available()[1])
-    return {'gun_entry': False, 'gun_case': not legacy, 'legacy_pistol_swap': legacy, 'no_sound': False, 'no_boltgun': False,
-            'menus_on_top': menus}
+    # saber_test_variants: a headset test aid (three more Laser Swords, each testing where a strike is measured from), opt-in only
+    saber = bool(getattr(args, 'saber_test_variants', False))
+    if saber and legacy:
+        raise Refusal('bad_options', '--saber-test-variants adds guns to the gun case; it does not go with --legacy-pistol-swap. Nothing was written.')
+    # forgiving_deflector: opt-in, global (the Deflector modifier for every weapon); refused where the description
+    # does not describe it (Steam) and with --legacy-pistol-swap
+    deflector = bool(getattr(args, 'forgiving_deflector', False))
+    if deflector and legacy:
+        raise Refusal('bad_options', '--forgiving-deflector does not go with --legacy-pistol-swap. Nothing was written.')
+    if deflector and not deflector_available():
+        raise Refusal('bad_options', '--forgiving-deflector is not available on this build of the game: its Deflector settings are '
+                      'described for Quest 1.6.0.2 only (not confirmed in a Steam copy). Nothing was written.')
+    options = {'gun_entry': False, 'gun_case': not legacy, 'legacy_pistol_swap': legacy, 'no_sound': False, 'no_boltgun': False,
+               'menus_on_top': menus}
+    if saber:
+        options['saber_test_variants'] = True
+    if deflector:
+        options['forgiving_deflector'] = True
+    return options
 
 
 def _recorded_options(options):
@@ -488,6 +537,10 @@ def _recorded_options(options):
         record['legacy_pistol_swap'] = True
     if options.get('menus_on_top'):
         record['menus_on_top'] = True
+    if options.get('saber_test_variants'):
+        record['saber_test_variants'] = True
+    if options.get('forgiving_deflector'):
+        record['forgiving_deflector'] = True
     return record
 
 
@@ -520,7 +573,8 @@ def build_folder(args, build, originals=None):
         obb=original, out=output, work=work, force=False, originals=originals,
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
         no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'],
-        gun_case=options['gun_case'], menus_on_top=options['menus_on_top'], packs=packs))
+        gun_case=options['gun_case'], saber_test_variants=bool(options.get('saber_test_variants')),
+        forgiving_deflector=bool(options.get('forgiving_deflector')), menus_on_top=options['menus_on_top'], packs=packs))
     with open(os.path.join(output, kit.MANIFEST_NAME), encoding='utf-8') as file:
         manifest = json.load(file)
     features, names, extras = describe_build(kit, options, packs)
@@ -804,7 +858,8 @@ def cmd_build(args):
         obb=original, out=partial, work=work, force=False,
         meshpatch=os.path.join(KIT, 'pw_meshpatch.py'), boltgun=os.path.join(KIT, 'boltgun.obj'),
         no_boltgun=options['no_boltgun'], no_sound=options['no_sound'], gun_entry=options['gun_entry'],
-        gun_case=options['gun_case'], menus_on_top=options['menus_on_top'], packs=packs))
+        gun_case=options['gun_case'], saber_test_variants=bool(options.get('saber_test_variants')),
+        forgiving_deflector=bool(options.get('forgiving_deflector')), menus_on_top=options['menus_on_top'], packs=packs))
     progress('Hashing the patched file')
     output_digest = sha256_file(partial)
     features, names, extras = describe_build(kit, options, packs)
@@ -914,7 +969,7 @@ def cmd_guns(args):
     guns = kit.import_gun().GUNS
     return {'guns': [{'name': gun['name'], 'key': gun['key'], 'title': gun['title'], 'mesh': gun['obj'], 'muzzle': gun['muzzle'],
                       'icon': gun['icon'], 'base': gun.get('base', 'pistol'), 'sound_state': gun['sound']['state'],
-                      'sound': gun['sound'].get('synth', 'stock')} for gun in guns],
+                      'sound': gun['sound'].get('synth') or ('own melee set' if gun['sound'].get('melee') else 'stock')} for gun in guns],
             'builds': {'default': [gun['name'] for gun in guns], '--legacy-pistol-swap': []},
             'gun_layout': CURRENT_GUN_LAYOUT,
             'note': 'The default build leaves the default pistol stock and adds these guns to the end of the pistols in the gun '
@@ -1057,6 +1112,14 @@ def main(argv=None):
     menus_help = ('EXPERIMENTAL, not played in a headset: draw the death and pause menus in front of level scenery (menus_on_top, '
                   'kit/pw_menus.py). Off by default; Quest 1.6.0.2 only.')
     p.add_argument('--menus-on-top', action='store_true', help=menus_help)
+    saber_help = ('HEADSET TEST AID, not a release: add three more Laser Swords after the kit\'s guns, "Laser Sword (pivot fwd)" '
+                  '(red: the Gun\'s pivot transform mid-blade, nothing seen moves), "Laser Sword (muzzle mid)" (blue: the muzzle '
+                  'points mid-blade) and "Laser Sword (muzzle tip)" (yellow: at the tip), to tell whether a strike with the blade '
+                  'kills when the game measures it from one of those points.')
+    p.add_argument('--saber-test-variants', action='store_true', help=saber_help)
+    deflector_help = ('Opt-in, global: a larger catch sphere for the Deflector modifier and a slower swing to deflect, for every '
+                      'weapon while the modifier is on (Quest 1.6.0.2 only). Not played in a headset.')
+    p.add_argument('--forgiving-deflector', action='store_true', help=deflector_help)
     p.add_argument('--gun-entry', action='store_true', help='Accepted for 0.8 callers: the default (the gun case).')
     p.add_argument('--gun-case', action='store_true', help='Accepted for 0.8 callers: the default (the gun case).')
     packs_help = ('Asset packs to apply: folders, zips, "builtin" or "builtin:NAME". Default: every built-in pack. '
@@ -1078,6 +1141,8 @@ def main(argv=None):
     q.add_argument('--packs', nargs='*', default=None, metavar='PACK', help=packs_help)
     q.add_argument('--legacy-pistol-swap', action='store_true', help=legacy_help)
     q.add_argument('--menus-on-top', action='store_true', help=menus_help)
+    q.add_argument('--saber-test-variants', action='store_true', help=saber_help)
+    q.add_argument('--forgiving-deflector', action='store_true', help=deflector_help)
     q.add_argument('--gun-entry', action='store_true')
     q.add_argument('--gun-case', action='store_true')
     actions.add_parser('bases', help='The allow-list a pack chooses from: slots, bases, bones, options.')

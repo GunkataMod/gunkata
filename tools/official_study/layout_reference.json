@@ -1,0 +1,87 @@
+{
+ "about": "Spreads (10th percentile, median, 90th percentile) of tools/check_staging.py's layout signature over the 43 built-in Hard levels of Pistol Whip 1.6.0.2, measured on each level's own baked world (GeoSet), and the pooled share of raised enemies by what they stand on. barren_fill is the 10th percentile over the levels of the median side fill within 9 m (bare pads and thin posts not counted). Aggregates only: no chart or map content. Written by tools/official_study/layout_study.py.",
+ "levels": 43,
+ "spread": {
+  "hidden when appearing share": [
+   0.042,
+   0.205,
+   0.618
+  ],
+  "lonely stretch share": [
+   0.0,
+   0.143,
+   0.682
+  ],
+  "narrow share": [
+   0.026,
+   0.309,
+   0.718
+  ],
+  "nearest wall median m": [
+   1.75,
+   5.75,
+   16.0
+  ],
+  "nothing within 4 m of action point share": [
+   0.06,
+   0.325,
+   0.785
+  ],
+  "obstacles in a gate share": [
+   0.0,
+   0.289,
+   0.702
+  ],
+  "out of nothing share": [
+   0.047,
+   0.284,
+   0.623
+  ],
+  "raised on a pole share": [
+   0.0,
+   0.0,
+   0.037
+  ],
+  "raised on architecture share": [
+   0.421,
+   0.798,
+   0.98
+  ],
+  "raised on bare pad share": [
+   0.0,
+   0.118,
+   0.453
+  ],
+  "raised share": [
+   0.151,
+   0.305,
+   0.398
+  ],
+  "roofed share": [
+   0.056,
+   0.355,
+   0.758
+  ],
+  "side fill within 9 m median": [
+   0.017,
+   0.336,
+   0.743
+  ],
+  "structure within 2 m of appearance share": [
+   0.148,
+   0.504,
+   0.901
+  ]
+ },
+ "barren_fill": 0.017,
+ "raised_stand_share": {
+  "ledge": 0.311,
+  "bridge": 0.18,
+  "floating-pad": 0.179,
+  "top": 0.155,
+  "none": 0.133,
+  "slab": 0.022,
+  "pole-pad": 0.013,
+  "low": 0.006
+ }
+}

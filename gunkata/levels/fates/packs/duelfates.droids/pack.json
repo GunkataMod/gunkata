@@ -2,7 +2,7 @@
  "format": 1,
  "id": "duelfates.droids",
  "name": "Droids",
- "version": "1.2.0",
+ "version": "1.3.0",
  "author": "Gunkata",
  "license": "MIT",
  "description": "A droid army told apart by outline: a rod-thin sand battle droid with a snouted head (one hit), a dark blue barrel-chested super droid with club forearms (two), a copper three-legged destroyer with twin arm cannons (four), the destroyer behind a blue bubble shield, a small black probe with a red eye, and a battle droid on a one-seat flying platform. They fire red bolts.",
@@ -28,8 +28,8 @@
  },
  "files": {
   "meshes/droids_1sh_body.mesh": {
-   "bytes": 38848,
-   "sha256": "9b042cb4f2215a46c0358792b22754b4dbe6fd54c105bd959008926a57058f34"
+   "bytes": 36932,
+   "sha256": "4c9720e1f2fa3510f7bad4630a4944fdc601f2a549fc7415b6bf1240255da9b3"
   },
   "meshes/droids_1sh_gun.mesh": {
    "bytes": 3576,
@@ -44,12 +44,12 @@
    "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
   },
   "meshes/droids_4sh_body.mesh": {
-   "bytes": 65402,
-   "sha256": "2d4e12458eaa281a6c21c7609c809fd2bac7e8ec5a601c5e13e6170076976704"
+   "bytes": 120324,
+   "sha256": "562f4b381f63204de18dcc33cdf54329c9c3390dcac906cf0cefafe5ead36677"
   },
   "meshes/droids_4sh_gun.mesh": {
-   "bytes": 4584,
-   "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
+   "bytes": 648,
+   "sha256": "e00bc128a0652f89590a119eb08961327045aad0741114339b6a2b669ce4489d"
   },
   "meshes/droids_flash.mesh": {
    "bytes": 8424,
@@ -60,8 +60,8 @@
    "sha256": "fb05507c220cbd032e9c211543746bcf5009fcc82d8a815ccac0e1d39cb13bf8"
   },
   "meshes/droids_mounted_body.mesh": {
-   "bytes": 38848,
-   "sha256": "9b042cb4f2215a46c0358792b22754b4dbe6fd54c105bd959008926a57058f34"
+   "bytes": 36932,
+   "sha256": "4c9720e1f2fa3510f7bad4630a4944fdc601f2a549fc7415b6bf1240255da9b3"
   },
   "meshes/droids_mounted_gun.mesh": {
    "bytes": 3576,
@@ -72,12 +72,12 @@
    "sha256": "ce7321b3919ba922a71e27aeea789b8c6dbbf28936c8a9de0404fb74b8027f7a"
   },
   "meshes/droids_shield_body.mesh": {
-   "bytes": 55720,
-   "sha256": "3db51614b86ae16ce50d0a690dd70abcc000dac8084072bed94303a6951fc9c9"
+   "bytes": 117936,
+   "sha256": "cbd01e8eafa4e938d7685010bfd0a4da5068ee1c59e7f243a4dbbd7039592663"
   },
   "meshes/droids_shield_gun.mesh": {
-   "bytes": 4584,
-   "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
+   "bytes": 648,
+   "sha256": "e00bc128a0652f89590a119eb08961327045aad0741114339b6a2b669ce4489d"
   },
   "meshes/droids_shield_shield.mesh": {
    "bytes": 62088,
@@ -167,8 +167,8 @@
     "Droids_1SH_body": {
      "file": "meshes/droids_1sh_body.mesh",
      "float": "f4",
-     "vertices": 1384,
-     "triangles": 708,
+     "vertices": 1316,
+     "triangles": 672,
      "unity_name": "enm_Droids_1SH_geo",
      "bones": [
       "Head",
@@ -192,7 +192,7 @@
      "submeshes": [
       {
        "material": "Sand",
-       "triangles": 656
+       "triangles": 620
       },
       {
        "material": "stock:glow",
@@ -264,21 +264,15 @@
     "Droids_4SH_body": {
      "file": "meshes/droids_4sh_body.mesh",
      "float": "f4",
-     "vertices": 2330,
-     "triangles": 1192,
+     "vertices": 4308,
+     "triangles": 2104,
      "unity_name": "enm_Droids_4SH_geo",
      "bones": [
       "Head",
       "Hips",
-      "LeftArm",
-      "LeftFoot",
-      "LeftForeArm",
-      "LeftLeg",
+      "LeftShoulder",
       "LeftUpLeg",
-      "RightArm",
-      "RightFoot",
-      "RightForeArm",
-      "RightLeg",
+      "RightShoulder",
       "RightUpLeg",
       "Spine",
       "Spine2"
@@ -286,45 +280,43 @@
      "submeshes": [
       {
        "material": "Copper",
-       "triangles": 1084
+       "triangles": 1968
       },
       {
        "material": "stock:glow",
-       "triangles": 108
+       "triangles": 80
+      },
+      {
+       "material": "EyeRed",
+       "triangles": 56
       }
      ]
     },
     "Droids_4SH_gun": {
      "file": "meshes/droids_4sh_gun.mesh",
      "float": "f4",
-     "vertices": 168,
-     "triangles": 92,
+     "vertices": 24,
+     "triangles": 12,
      "unity_name": "EnemyGun_Droids_4SH",
      "submeshes": [
       {
        "material": "stock:keep",
-       "triangles": 92
+       "triangles": 12
       }
      ]
     },
     "Droids_Shield_body": {
      "file": "meshes/droids_shield_body.mesh",
      "float": "f4",
-     "vertices": 1984,
-     "triangles": 1020,
+     "vertices": 4224,
+     "triangles": 2056,
      "unity_name": "enm_Droids_Shield_geo",
      "bones": [
       "Head",
       "Hips",
-      "LeftArm",
-      "LeftFoot",
-      "LeftForeArm",
-      "LeftLeg",
+      "LeftShoulder",
       "LeftUpLeg",
-      "RightArm",
-      "RightFoot",
-      "RightForeArm",
-      "RightLeg",
+      "RightShoulder",
       "RightUpLeg",
       "Spine",
       "Spine2"
@@ -332,24 +324,28 @@
      "submeshes": [
       {
        "material": "Copper",
-       "triangles": 996
+       "triangles": 1968
       },
       {
        "material": "stock:glow",
-       "triangles": 24
+       "triangles": 32
+      },
+      {
+       "material": "EyeRed",
+       "triangles": 56
       }
      ]
     },
     "Droids_Shield_gun": {
      "file": "meshes/droids_shield_gun.mesh",
      "float": "f4",
-     "vertices": 168,
-     "triangles": 92,
+     "vertices": 24,
+     "triangles": 12,
      "unity_name": "EnemyGun_Droids_Shield",
      "submeshes": [
       {
        "material": "stock:keep",
-       "triangles": 92
+       "triangles": 12
       }
      ]
     },
@@ -393,8 +389,8 @@
     "Droids_Mounted_body": {
      "file": "meshes/droids_mounted_body.mesh",
      "float": "f4",
-     "vertices": 1384,
-     "triangles": 708,
+     "vertices": 1316,
+     "triangles": 672,
      "unity_name": "enm_Droids_Mounted_geo",
      "bones": [
       "Head",
@@ -418,7 +414,7 @@
      "submeshes": [
       {
        "material": "Sand",
-       "triangles": 656
+       "triangles": 620
       },
       {
        "material": "stock:glow",
@@ -600,10 +596,10 @@
         ],
         "spin": 8.0,
         "variance": 0.5,
-        "mass": 0.9
+        "mass": 0.6
        },
        {
-        "bone": "LeftForeArm",
+        "bone": "LeftShoulder",
         "name": "Droids_Destroyer_GunL_Detach",
         "impulse": [
          -2.4,
@@ -615,7 +611,7 @@
         "mass": 1.0
        },
        {
-        "bone": "RightForeArm",
+        "bone": "RightShoulder",
         "name": "Droids_Destroyer_GunR_Detach",
         "impulse": [
          2.4,

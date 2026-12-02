@@ -20,6 +20,7 @@ from ..lighting import Family, Look, family_phases, stage_colours
 from ..modelkit import Node
 from . import Level
 from . import halo_crowd as K, halo_finale as F, halo_places as L, halo_stage as S
+from .halo_cues import REPLAY_END
 from .halo_chart import BARS, BPM, OFFSET, SPEED, halo_chart, places
 from .halo_enemies import PACK_ID, SET
 from .halo_palette import Palette
@@ -74,7 +75,7 @@ def plan(chart):
         'patrols': ((t(62), -1), (t(65), 1), (t(79), -1)),
         # Sentinels that keep pace and fire on the kicks: (from, to, side, shots).
         'escorts': ((t(69), t(77), -1, tuple(t(bar) for bar in range(70, 77))), (t(69, 3), t(77), 1, tuple(t(bar, 3.5) for bar in range(70, 77))),
-                    (t(77), t(84), 1, tuple(t(bar) for bar in range(78, 84)))),
+                    (t(77), t(83, 2), 1, tuple(t(bar) for bar in range(78, 84)))),
         'wakes': (t(69), t(69) + .4, t(69) + .8, t(73), t(77), t(81)),
         'hologram': (t(BARS['hush']), t(BARS['swell'])),
         'walker': path,
@@ -118,6 +119,19 @@ def world_of(chart, modkit=False):
         world.spots += [(x, z) for x, z in S.walker_feet(path, at)]
         at += .25
     astride = S.walker_at(path, t(BARS['last']))[1]
+    open_right, stomp = (where['exit'], astride - 14.0), (astride - 16.0, astride + 22.0)
+
+    # What the raised stand on: the builders' bridges, ledges and towers, built before anything else is dressed.
+    gaps = [(z, side, 5.0) for z, side, _ in what['tanks']] + [(what['turret'][0], what['turret'][1], 3.0)]
+
+    def walls(side, z):
+        if z < where['landing'][1]:
+            return None if any(side == s and abs(z + 4 - g) < room + 4 for g, s, room in gaps) else L.WALL
+        if side > 0 and open_right[0] < z < open_right[1]:
+            return None
+        return 15.0 if stomp[0] < z < stomp[1] else L.WALL + .4
+    L.footings(world, where, walls, keep_clear=[stomp])         # the carriers hover above the bridges (CARRIER_Y)
+    L.gatehouses(world, where, walls)                            # runners come out of the builders' doorways
     # The crowds the scout car's gunner mows down, one at each of its passes: their spots are kept clear of dressing.
     crowds = {}
     for when, side in what['rampages']:
@@ -131,7 +145,7 @@ def world_of(chart, modkit=False):
     L.shaft(world, where)
     L.hall(world, where)
     L.control(world, where)
-    L.canyon(world, where, open_right=(where['exit'], astride - 14.0), stomp=(astride - 16.0, astride + 22.0))
+    L.canyon(world, where, open_right=open_right, stomp=stomp)
     world.put(world.model('RingShaftEnd', _shaft_end), 0, where['far_door'])
     L.shells(world, where, modkit)
     L.pads(world, where)
@@ -206,8 +220,8 @@ def world_of(chart, modkit=False):
     S.blasts(world, 'RingBreach', t(BARS['out'], 3), ((0.0, -8.6, 15.0, 3.0), (.35, 8.8, 17.0, 3.2)), p.white, debris=2)
     for bar in range(BARS['escape'], BARS['end'], 2):         # a prop to every two bars: a blast on each kick, side to side
         beat = chart.unit
-        S.blasts(world, f'RingBlast{bar}', t(bar), ((0.0, -7.6, 11.0, 2.3), (2.5 * beat, 7.9, 12.5 + 7.5 * beat, 2.5),
-                                                      (4 * beat, 7.6, 11.0 + 12 * beat, 2.3), (6.5 * beat, -7.9, 12.5 + 19.5 * beat, 2.5)), p.white)
+        S.blasts(world, f'RingBlast{bar}', t(bar), ((0.0, -8.4, 11.0, 2.3), (2.5 * beat, 8.6, 12.5 + 7.5 * beat, 2.5),
+                                                      (4 * beat, 8.4, 11.0 + 12 * beat, 2.3), (6.5 * beat, -8.6, 12.5 + 19.5 * beat, 2.5)), p.white)   # clear of the riders at 4.5 m
     S.car_pass(world, 'RingCarLast', again, 1, snow=True, crowd=crowds[again], hits=K.drum_hits(chart, again - 1.4, again + .7))
     F.glassing(world, 'RingCapital', *what['ship'], what['sweeps'])
     F.evacuation(world, *what['evac'])
@@ -227,6 +241,7 @@ def build(duration, modkit=False):
     return chart, phases, stage
 
 
+
 LEVEL = Level(
     key=KEY,
     title='Halo Theme - Ring Assault',
@@ -240,5 +255,20 @@ LEVEL = Level(
     ends=round(BOARDED + 2.3, 2),                   # aboard the dropship and black: the recording's long fade-out is not played
     briefing=(92, 'Under the ring: a beach of wrecked lifeboats, a landing zone, a vault and its bridge of light, and a walker in the snow.'),
     family=FAMILY,
-    # No perch_style or shell_style: the level stands its own pads and shells, a style to each place (halo_places).
+    checks_allow=tuple(('replay', pattern, REPLAY_END + why) for pattern, why in (
+        ('RingLifeboatFall*', 'a wreck lying beside the lane, 9 m out'),
+        ('RingCar*', 'the marines the car mows down, fallen and gone, off the lane'),
+        ('RingRockfall*', 'fallen blocks lying beside the lane'),
+        ('RingFlyer*', 'a crashed flyer lying beside the lane'),
+        ('Ring*Gate/*', 'a gate standing open: no wall where there is no collider'),
+        ('RingBridge*', 'the bridge deck lit: it is the floor the player walks on'),
+        ('RingAlcove*', 'a bay door standing open'),
+        ('RingRoofHatch/*', 'a roof hatch standing open'),
+        ('RingVolleyBeam/*', 'a beam lit round its obstacle: the honest state'),
+        ('RingBeam*', 'a beam lit round its obstacle: the honest state'),
+        ('RingLance*', 'a beam lit round its obstacle: the honest state'),
+        ('RingHallWave/*', 'wall lamps dark: dressing'),
+        ('RingHologram/*', 'the hologram column dark: dressing'),
+    )),
+    # No perch_style or shell_style: the level builds what its raised stand on (halo_places.footings) and its own shells.
 )

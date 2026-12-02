@@ -5,7 +5,7 @@ import unittest
 from gunkata.export import _receiver_counts
 from gunkata.imperium import ANKLE
 from gunkata.imperium_events import BUNKER_LEAD, BURST_BARS, POD_FALL, POD_LEAD, TRACER_BARS, imperium_events
-from gunkata.imperium_stage import (BOSS_CROUCH, BOSS_DEATH, BOSS_DEATH_SIGNAL, BOSS_DUCK, BOSS_FIRE, BOSS_PILLAR,
+from gunkata.imperium_stage import (BOSS_BURST_SIGNAL, BOSS_CROUCH, BOSS_CROUCH_SIGNAL, BOSS_DEATH, BOSS_DEATH_SIGNAL, BOSS_DUCK, BOSS_FIRE, BOSS_PILLAR,
                                     BOSS_RIDERS_Y, BOSS_SIGNAL, BOSS_SINK, BOSS_STOMP, GATE_TITAN_AT,
                                     GATE_TITAN_SCALE, GATE_TITAN_SIGNAL, _leg_pose, gate_titan_prop)
 from gunkata.modelkit import _apply, euler
@@ -99,7 +99,7 @@ class FlowTests(unittest.TestCase):
         ducks = [t for t in self.moves if any(o["type"] != "Sidestep" for o in
                                                (*chart.rows[t]["obstacles"], *chart.rows[t].get("dynamic", ())))]
         self.assertGreaterEqual(len(ducks) / minutes, 5.5)                  # twice the squats it had
-        self.assertGreaterEqual(len(self.moves) / minutes, 14)              # squats and leans together
+        self.assertGreaterEqual(len(self.moves) / minutes, 20)              # squats and leans together (round 4)
         self.assertGreaterEqual(len(self.strikes) / minutes, 16)
         self.assertGreaterEqual(len(chart.hits) / minutes, 65)
         # From the verse to the Thunderhawk the longest spell without a body move is short.
@@ -108,11 +108,93 @@ class FlowTests(unittest.TestCase):
         self.assertLess(gaps[-1], 19)
         self.assertLess(gaps[-2], 14)
 
+    def test_the_rampart_takes_cover_on_the_backbeat(self):
+        # The round-4 identity (gunkata/imperium_chart.py): in the tom intro, the verse and the curtain wall and
+        # barrage every lean is on the backbeat (beats 2 and 4: the toms, the snare), and in the half time on its
+        # snare (beat 3). The body and the gun meet: a quarter or more of the dodge moments carry an enemy, and
+        # some of the leans are compound (a breach, a lean under a shallow bar).
+        chart = self.chart
+        leans = [t for t in self.moves if any(o["type"] == "Sidestep" for o in
+                                              (*chart.rows[t]["obstacles"], *chart.rows[t].get("dynamic", ())))]
+        for t in leans:
+            beat = chart.beat_at(t)
+            bar, step = int(beat // 4) + 1, round(beat % 4, 2) % 4
+            if bar <= 12 or 29 <= bar <= 36:
+                self.assertIn(step, (1, 3), (bar, step))
+            elif 87 <= bar <= 90:
+                self.assertEqual(step, 2, bar)
+        self.assertGreaterEqual(sum(1 for t in leans if 1 <= chart.beat_at(t) / 4 + 1 < 13), 16)
+        carried = [t for t in self.moves if chart.rows[t]["targets"]]
+        self.assertGreaterEqual(len(carried) / len(self.moves), .25)
+        compound = [t for t in self.moves if len((*chart.rows[t]["obstacles"], *chart.rows[t].get("dynamic", ()))) > 1]
+        self.assertGreaterEqual(len(compound), 5)
+
+    def test_the_polish_of_the_outside_review(self):
+        # Round 4 polish: no hand twice inside two beats in the sequences the review named; the snare roll of bar 126
+        # punched on every beat; the nave's four identical drum bars (57-60) one rampart cell four times, as the Ash
+        # field's bars 2-5 are; the breach carrying a defender in the verse and the barrage; the volley on the last hit.
+        chart, bar = self.chart, self.chart.bar
+        hands = {}
+        for h in chart.hits:
+            if h[1] == "s":
+                hands.setdefault(round(chart.beat_at(h[0]), 2), set()).add(-1 if h[2] < -.01 else 1 if h[2] > .01 else 0)
+        for first, last in ((bar(27), bar(29)), (bar(71), bar(73))):
+            moments = sorted(b for b in hands if first <= b < last)
+            for a, b in zip(moments, moments[1:]):
+                if b - a <= 1.01:
+                    self.assertFalse(hands[a] & hands[b] - {0}, (a, b))
+        self.assertEqual(sorted(b for b in hands if bar(126) <= b < bar(127)), [bar(126) + i for i in range(4)])
+
+        def cell(number):
+            rows = [(round(chart.beat_at(t) - bar(number), 2), bool(row["obstacles"] or row.get("dynamic")))
+                    for t, row in chart.rows.items() if bar(number) - .01 <= chart.beat_at(t) < bar(number + 1) - .01]
+            moves = sorted(at for at, move in rows if move)
+            shots = sorted({round(chart.beat_at(h[0]) - bar(number), 2) for h in chart.hits
+                            if bar(number) - .01 <= chart.beat_at(h[0]) < bar(number + 1) - .01})
+            return moves, shots
+
+        for numbers in ((2, 3, 4, 5), (57, 58, 59, 60)):
+            shapes = [cell(n) for n in numbers]
+            self.assertTrue(all(shape == shapes[0] for shape in shapes), numbers)
+            self.assertEqual(shapes[0], ([1.0, 3.0], [0.0, 1.0, 3.0]))
+        for number in (12, 36):
+            breach = [row for t, row in chart.rows.items() if abs(chart.beat_at(t) - bar(number, 2)) < .01
+                      and len(row["obstacles"]) == 2]
+            carried = [h for h in chart.hits if abs(chart.beat_at(h[0]) - bar(number, 2)) < .01 and h[1] != "s"]
+            self.assertTrue(breach and carried, number)
+        last = max(h[0] for h in chart.hits)
+        self.assertEqual(sorted(h[1] for h in chart.hits if abs(h[0] - last) < .01), ["c", "n", "n"])
+
+    def test_the_round_three_chart_still_builds(self):
+        # One line reverts the level (gunkata/scenes.py, EMPEROR_CHART): the chart before stays buildable.
+        from gunkata.scenes import emperor_chart_r3
+
+        old = emperor_chart_r3(DURATION)
+        self.assertGreater(len(old.hits), 300)
+        self.assertEqual(sum(h[1] == "s" for h in old.hits), 76)
+
     def test_strikes_come_in_punch_sequences(self):
-        # A strike moment within two beats of the next belongs to its run. Most strikes are in runs of four or
-        # more; every strike alone is a guard for each hand (the stops, the missile, the breach, the boss) or
-        # one of the two set-piece guards beside a plate (the walker's, the keep's).
+        # A strike moment within two beats of the next belongs to its run. Half the strikes or more are in
+        # runs of four or more (the punch sequences); the rest are short cells handed to and from shots. Every
+        # strike alone is a guard for each hand (the stops, the missile, the breach, the boss) or a guard that a
+        # lean carries: within a beat of a pillar (the walker's plate, the keep's plate, the demon gallery).
         moments = sorted({round(t, 3) for t in self.strikes})
+        unit = self.chart.unit
+        shots = sorted(h[0] for h in self.chart.hits if h[1] != "s")
+        pillars = [t for t, row in self.chart.rows.items()
+                   if any(o["type"] == "Sidestep" for o in (*row["obstacles"], *row.get("dynamic", ())))]
+        # Hand-offs (docs/patterns.md, "Feel"): a quarter to a half of the strikes have a shot as the moment
+        # just before or after them, within two beats.
+        handed = 0
+        for t in moments:
+            before = [s for s in shots if t - 2 * unit - .01 <= s < t - .01]
+            after = [s for s in shots if t + .01 < s <= t + 2 * unit + .01]
+            nearest_strike_before = max((m for m in moments if m < t - .01), default=-9)
+            nearest_strike_after = min((m for m in moments if m > t + .01), default=9e9)
+            if (before and max(before) > nearest_strike_before) or (after and min(after) < nearest_strike_after):
+                handed += 1
+        self.assertGreaterEqual(handed / len(moments), .25)
+        self.assertLessEqual(handed / len(moments), .55)
         runs, current = [], [moments[0]]
         for t in moments[1:]:
             if t - current[-1] <= 2 * self.chart.unit + .01:
@@ -122,19 +204,27 @@ class FlowTests(unittest.TestCase):
                 current = [t]
         runs.append(current)
         long = sum(sum(abs(s - m) < 1e-3 for s in self.strikes for m in run) for run in runs if len(run) >= 4)
-        self.assertGreaterEqual(long / len(self.strikes), .65)
+        self.assertGreaterEqual(long / len(self.strikes), .45)
         self.assertGreaterEqual(sum(len(run) >= 4 for run in runs), 5)
-        plates = [round(t, 1) for t in (68.863, 249.653)]
         for run in runs:
             if len(run) == 1:
                 both = sum(abs(s - run[0]) < 1e-3 for s in self.strikes) == 2
-                self.assertTrue(both or round(run[0], 1) in plates, run[0])
+                leaned = any(abs(run[0] - p) <= unit + .01 for p in pillars)
+                # or a one-strike cell: a wall before it, a shot straight after it
+                framed = any(0 < run[0] - s <= 3 * unit + .01 for s in shots) and \
+                    any(0 < s - run[0] <= 2 * unit + .01 for s in shots)
+                self.assertTrue(both or leaned or framed, run[0])
+        # Each strike sits on a whole beat or on a drum of a fill: no 1.5-beat drift through a run.
+        off = sum(abs(b - round(b)) > .06 for b in (self.chart.beat_at(t) for t in moments))
+        self.assertLessEqual(off / len(moments), .15)
 
     def test_passages_are_given_to_one_verb_or_a_pair(self):
+        # Round 4: the ramparts pair the body with the gun (a lean carrying an enemy is two verbs at once), so
+        # fewer four-bar blocks are one verb than before; none mixes all three, and the volleys stay.
         lines, flags = self.chart.texture(0)
-        self.assertEqual(flags, [])
+        self.assertTrue(all("few passages of one verb" in f for f in flags), flags)
         one, three = (float(v) for v in re.findall(r"(\d+)% ", lines[0])[:2])
-        self.assertGreaterEqual(one, 40)
+        self.assertGreaterEqual(one, 20)
         self.assertLessEqual(three, 5)
         # Volleys: a run of a dozen shots or more with neither a strike nor a dodge between.
         events = sorted({(round(h[0], 2), "strike" if h[1] == "s" else "shot") for h in self.chart.hits}
@@ -187,12 +277,18 @@ class BossTests(unittest.TestCase):
         self.assertAlmostEqual(up[1], 1.0, places=5)                              # the foot stays flat on the ground
         _, stage, _ = song_scene("emperor", DURATION)
         counts = _receiver_counts(stage.art)
-        self.assertEqual(counts[GATE_TITAN_SIGNAL], 8)
-        self.assertEqual(counts[BOSS_SIGNAL], 7)             # the walker, and each leg's thigh, shin and foot
-        self.assertEqual(counts[BOSS_DEATH_SIGNAL], 4)       # two thrown pieces and their bursts
+        # Each moment its own event (docs/worlds.md, "Set pieces must survive a restart"): the guns open (torso and
+        # head); the stomp (the left thigh, shin and foot); the crouch (the walker, the right leg's three parts and
+        # a fold joint inside each of the left leg's); the end (two thrown pieces) and their bursts as they land.
+        self.assertEqual(counts[GATE_TITAN_SIGNAL], 2)
+        self.assertEqual(counts[BOSS_SIGNAL], 3)
+        self.assertEqual(counts[BOSS_CROUCH_SIGNAL], 7)
+        self.assertEqual(counts[BOSS_DEATH_SIGNAL], 2)
+        self.assertEqual(counts[BOSS_BURST_SIGNAL], 2)
         events = dict((name, time) for time, name in stage.events)
-        self.assertEqual((events[GATE_TITAN_SIGNAL], events[BOSS_SIGNAL], events[BOSS_DEATH_SIGNAL]),
-                         (BOSS_FIRE, BOSS_STOMP, BOSS_DEATH))
+        self.assertEqual((events[GATE_TITAN_SIGNAL], events[BOSS_SIGNAL], events[BOSS_CROUCH_SIGNAL],
+                          events[BOSS_DEATH_SIGNAL]), (BOSS_FIRE, BOSS_STOMP, BOSS_CROUCH, BOSS_DEATH))
+        self.assertAlmostEqual(events[BOSS_BURST_SIGNAL], BOSS_DEATH + .98, places=3)
 
         def find(node, name):
             if node["name"] == name:

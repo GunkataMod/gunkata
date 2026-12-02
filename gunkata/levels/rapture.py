@@ -35,6 +35,7 @@ is at z = 3 t.
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from . import Level
+from . import rapture_corefit as FC, rapture_galleryfit as FG, rapture_hallfit as FH
 from . import rapture_places as L, rapture_stage as S, rapture_world as W
 from .rapture_chart import BARS, BPM, OFFSET, SPEED, places, rapture_chart
 from .rapture_enemies import PACK_ID, SET
@@ -44,20 +45,23 @@ KEY = 'rapture'
 _time = lambda bar, beat=1.0: OFFSET + ((bar - 1) * 4 + beat - 1) * 60.0 / BPM
 LAST = _time(BARS['last'])                               # the last big kick: the sea comes down, black
 BLACK = round(LAST + .45, 2)
+ENDS = round(LAST + 2.2, 2)                              # black as the sea comes down; the song's last half minute is not played
 
 # The base look of each place: (start seconds, Look(main, fog, glow)). Plaster and marble take the main colour;
-# everything painted keeps its own.
+# everything painted keeps its own. Every main and fog reads as a colour in the headset (value 0.8 or less,
+# saturation 0.4 or more) and stays clear of black when the kick is out and the look dims, so the black enemies read
+# (docs/worlds.md, "Colours that read in the headset"): the core chamber and the giant's acts are lifted for that.
 FAMILY = Family(
-    acts=((0.0, Look('6E5A3E', '2E2618', 'FFD08A')),                      # the lighthouse: warm lamplight on bronze
-          (_time(BARS['dive']), Look('245A62', '0E3440', '7AF0E0')),        # the dive: deep teal water
+    acts=((0.0, Look('6E5A3E', '4A3A22', 'FFD08A')),                      # the lighthouse: warm lamplight on bronze
+          (_time(BARS['dive']), Look('245A62', '124450', '7AF0E0')),        # the dive: deep teal water
           (_time(BARS['reveal']), Look('2E6E74', '17505C', 'A8FFF0')),      # the city's lights: brighter teal
-          (_time(BARS['step']), Look('6A6A58', '28403E', 'FFD890')),        # the welcome hall: warm under teal
-          (_time(BARS['arcade']), Look('4E5C66', '243844', 'FF8AC8')),      # the arcade: neon pink
-          (_time(BARS['theatre']), Look('6A3A3A', '2E1C22', 'FFD070')),     # the theatre: velvet and gold
-          (_time(BARS['guardian']), Look('3E6458', '1C403A', 'FFE070')),    # the promenade: green-teal, amber
-          (_time(BARS['office']), Look('5A4632', '241C12', 'FFB860')),      # the office: lamplight on wood
-          (_time(BARS['core']), Look('2E5068', '142E40', '9AE8FF')),        # the core chamber: blue-white
-          (_time(BARS['giant_rises']), Look('34587A', '1A3452', 'B8F4FF')),  # the giant: electric
+          (_time(BARS['step']), Look('7A6A44', '1E4A44', 'FFD890')),        # the welcome hall: warm under teal
+          (_time(BARS['arcade']), Look('3E5478', '243844', 'FF8AC8')),      # the arcade: neon pink
+          (_time(BARS['theatre']), Look('6A3A3A', '4A1E2A', 'FFD070')),     # the theatre: velvet and gold
+          (_time(BARS['guardian']), Look('3A6A56', '1C403A', 'FFE070')),    # the promenade: green-teal, amber
+          (_time(BARS['office']), Look('5A4632', '3E2C16', 'FFB860')),      # the office: lamplight on wood
+          (_time(BARS['core']), Look('34628A', '1C4060', '9AE8FF')),        # the core chamber: blue-white
+          (_time(BARS['giant_rises']), Look('3C6A92', '22446A', 'B8F4FF')),  # the giant: electric
           (_time(BARS['dome']), Look('2A6470', '154654', 'C8FFF6')),         # the dome breaks: the sea's light
           (BLACK, Look('000000', '000000', '000000'))),                     # the sea comes down: black
     accent=Look('E8FFFF', 'D8FFF8', 'FFFFFF'),                            # one bar of white, as the giant rises
@@ -118,6 +122,9 @@ def world_of(chart, modkit=False):
     W.fittings(world, where)
     W.office(world, where)
     W.chamber(world, where)
+    # The architecture enemies stand on and come out of, place by place (each module registers its decks).
+    for fitting in (FG, FH, FC):
+        fitting.fit(world, where, chart, what)
     L.shells(world, where, modkit)
     L.pads(world, where)
 
@@ -160,11 +167,11 @@ def world_of(chart, modkit=False):
             S.core_arcs(world, W.CORE_X, z, beats, index)
     start, rises, end, raises, bolts, hand_up = what['giant']
     flares = [t(bar) for bar in range(BARS['giant_rises'] + 2, BARS['last'])]
-    S.boss_ahead(world, start, rises, where['boss'], end, flares, sorted(raises + bolts), hand_up)
+    S.boss_ahead(world, start, rises, where['boss'], end, flares, sorted(raises + bolts), hand_up, black=what['black'])
     S.coil_flares(world, sorted(raises + bolts[::2]))
     cracks, torrents, burst = what['dome']
-    S.dome_breaks(world, cracks, torrents, burst, chart.duration, where['window'])
-    S.blackout(world, what['black'], chart.duration)
+    S.dome_breaks(world, cracks, torrents, burst, ENDS, where['window'], what['black'])
+    S.blackout(world, what['black'], ENDS)
     return world
 
 
@@ -189,7 +196,7 @@ LEVEL = Level(
     modkit_enemy_set=SET,                           # the Gunkata build: the set the pack below provides
     packs=(f'{KEY}/packs/{PACK_ID}',),
     downbeat=0,
-    ends=round(LAST + 2.2, 2),                      # black as the sea comes down; the song's last half minute is not played
+    ends=ENDS,
     briefing=(34, 'Down past a bronze giant into a sunken art-deco city: neon halls, a diving-suit guardian, and a giant rising from the core as the dome gives way.'),
     family=FAMILY,
     # No perch_style or shell_style: the level stands its own platforms and shells, a style to each place.

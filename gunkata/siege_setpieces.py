@@ -13,6 +13,11 @@ WALKER_ADVANCE = 64.498
 BOARDING_ADVANCE = 245.722
 BOARDING_OPEN = 249.947
 BOARDING_LIGHT = 252.506
+WALKER_Z = 212.8
+# Restarts (docs/worlds.md, "Set pieces must survive a restart"): each visible change is its own event at its own
+# song time, on its own node, with no wait inside a script. A dodge prop comes down onto its obstacle on one event
+# and swings clear as the player passes on another, on a node of its own inside the first; the boarding rig's crawl,
+# ramp and lights each go on their own cue. Nothing is put back after a wait: each part ends where it stops.
 
 # The game's own bar or pillar is stone that stands in the lane from far away. Each prop is
 # therefore down on its obstacle while that is still thirteen metres off (inside the fog, so it is
@@ -31,6 +36,10 @@ KICKS = (
 FAULT = '(DoNotEdit)LiveMat_GlowInvert'
 
 
+def _length(legs):
+    return sum(duration for _, duration in legs)
+
+
 def _shoes(name, x, first, walk):
     body, weld = SolidMesh(), SolidMesh()
     body.loft(((-1.86, .68, -.46, .62), (-1.43, .96, -.53, 1.18),
@@ -40,10 +49,8 @@ def _shoes(name, x, first, walk):
     for notch in (-.58, 0, .58):
         weld.box((notch, .13, -1.75), (.27, .12, .12))
     initial = (x, 0, first)
-    leg = _path('T', name, initial, (
-        ((x, 0, first), walk), ((x, .81, first - .85), .40),
-        ((x, 0, first - 2.16), .47),
-    ))
+    legs = (((x, 0, first), walk), ((x, .81, first - .85), .40), ((x, 0, first - 2.16), .47))
+    leg = _path('T', name, initial, legs)
     return _motion(name, 'BasilicaSlagWalkerMoves',
                    [body.child('Riveted shoe and knee piston', BODY_MATERIAL),
                     weld.child('Front shoe lamps', GLOW_MATERIAL)], leg, point=initial)
@@ -78,16 +85,14 @@ def _walker():
     brace.box((-4.67, 3.83, -1.22), (1.67, .88, 2.63))
     brace_light.box((-4.66, 3.83, -2.56), (.73, .21, .07))
     signal = 'BasilicaSlagWalkerMoves'
-    brace_shift = _path('T', 'RamBrace', (0, 0, 0), (
-        ((-.45, .74, -.42), .76), ((-.82, -.36, -1.26), .413),
-        ((-.28, .30, 1.28), 2.63), ((-.63, -.12, -.24), 3.42),
-    ))
+    legs = (((-.45, .74, -.42), .76), ((-.82, -.36, -1.26), .413),
+            ((-.28, .30, 1.28), 2.63), ((-.63, -.12, -.24), 3.42))
+    brace_shift = _path('T', 'RamBrace', (0, 0, 0), legs)
     limb = _motion('RamBrace', signal, [brace.child('Low wrecking yoke', BODY_MATERIAL),
                                          brace_light.child('Yoke lamp', FAULT)], brace_shift)
-    advance = _path('T', 'WalkerChassis', (0, 0, 0), (
-        ((-.21, .25, -.58), .54), ((-.36, 0, -1.41), .633),
-        ((-.08, .12, -1.82), 2.23), ((-.31, 0, -1.69), 3.65),
-    ))
+    legs = (((-.21, .25, -.58), .54), ((-.36, 0, -1.41), .633),
+            ((-.08, .12, -1.82), 2.23), ((-.31, 0, -1.69), 3.65))
+    advance = _path('T', 'WalkerChassis', (0, 0, 0), legs)
     # Ground the mass on a plate bed that breaks into the trench bank.
     bed, seam = SolidMesh(), SolidMesh()
     bed.box((0, -.66, 1.4), (6.5, 1.32, 12.6))
@@ -102,7 +107,7 @@ def _walker():
                  _shoes('RightWalkerShoe', 1.62, .48, .46))
 
 
-def _guard_plate(name, signal, bank, lead, hold, modkit=False):
+def _guard_plate(name, signal, bank, lead, hold, modkit=False, contact=None):
     metal, rivets = SolidMesh(), SolidMesh()
     metal.loft(((-.49, .36, .32, 2.52), (-.35, .43, .03, 3.10),
                 (.24, .39, .07, 3.05), (.40, .27, .23, 2.71)))
@@ -110,21 +115,22 @@ def _guard_plate(name, signal, bank, lead, hold, modkit=False):
         rivets.box((0, y, -.479), (.47, .14, .055))
     initial = (bank * 4.72, 1.96, 6.84)
     front = (0, 0, 0)
-    travel = _path('T', 'PlateTravel', initial, (
-        ((bank * 2.16, .89, 3.01), lead * .51), (front, lead * .49), (front, hold),
-        ((bank * 3.45, .61, -2.8), .54),
-    ))
+    # On its cue it swings in and settles on its pillar (one motion of `lead` s); as the player passes (`contact`,
+    # its own event, signal + 'Away') a node inside it throws it clear, where it stays.
+    travel = _path('T', 'PlateTravel', initial, (((bank * 2.16, .89, 3.01), lead * .51), (front, lead * .49)))
     turn = -bank * 27
-    pivot = _path('R', 'PlateBank', (0, 0, turn), (
-        (front, lead), (front, hold), ((0, 0, -bank * 42), .54),
-    ))
+    pivot = _path('R', 'PlateBank', (0, 0, turn), ((front, lead),))
     marks = hazard_lip(-.36, .36, 1.30, 1.62, -.49) if modkit else []
-    shape = _motion('PlateBank', signal, [metal.child('Discarded gate tooth', BODY_MATERIAL),
-                                          rivets.child('Charge marks', FAULT), *marks], pivot, roll=turn)
-    return _prop(name, _motion('PlateTravel', signal, [shape], travel, point=initial))
+    away = signal + 'Away'
+    swing = _motion('PlateSwing', away, [metal.child('Discarded gate tooth', BODY_MATERIAL),
+                                         rivets.child('Charge marks', FAULT), *marks],
+                    _path('R', 'PlateSwing', front, (((0, 0, -bank * 42), .54),)))
+    shape = _motion('PlateBank', signal, [swing], pivot, roll=turn)
+    out = _motion('PlateOut', away, [shape], _path('T', 'PlateOut', front, (((bank * 3.45, .61, -2.8), .54),)))
+    return _prop(name, _motion('PlateTravel', signal, [out], travel, point=initial)), [(contact, away)]
 
 
-def _sweep_arm(name, signal, bank, lead, hold, modkit=False):
+def _sweep_arm(name, signal, bank, lead, hold, modkit=False, contact=None):
     beam, light = SolidMesh(), SolidMesh()
     # The lip meets the underside of the stock short-limbo bar. The side yoke
     # rises past the beam and is never part of the game's collision surface.
@@ -138,14 +144,16 @@ def _sweep_arm(name, signal, bank, lead, hold, modkit=False):
         light.box((x, 1.65, -.465), (.28, .19, .09))
     offset = (bank * 5.35, 2.78, 6.50)
     rest = (0, 0, 0)
-    script = _path('T', 'SweepTravel', offset, (
-        ((bank * 2.87, 1.27, 2.84), lead * .57), (rest, lead * .43), (rest, hold),
-        ((bank * .94, 1.70, -.38), .16), ((bank * 5.65, 3.68, -2.35), .53),
-    ))
+    # On its cue it comes down onto its bar (one motion of `lead` s); as the player passes under it (`contact`, its
+    # own event, signal + 'Away') a node inside it lifts it clear, where it stays.
+    script = _path('T', 'SweepTravel', offset, (((bank * 2.87, 1.27, 2.84), lead * .57), (rest, lead * .43)))
     # In a mod-kit build the bar inside is invisible, so the lip to get under is striped.
     marks = hazard_lip(-1.45, 1.45, 1.41, 1.55, -.52) if modkit else []
-    return _prop(name, _motion('SweepTravel', signal, [beam.child('Forged traveling yoke', BODY_MATERIAL),
-                         light.child('Yoke ember slots', GLOW_MATERIAL), *marks], script, point=offset))
+    away = signal + 'Away'
+    lift = _motion('SweepOut', away, [beam.child('Forged traveling yoke', BODY_MATERIAL),
+                                      light.child('Yoke ember slots', GLOW_MATERIAL), *marks],
+                   _path('T', 'SweepOut', rest, (((bank * .94, 1.70, -.38), .16), ((bank * 5.65, 3.68, -2.35), .53))))
+    return _prop(name, _motion('SweepTravel', signal, [lift], script, point=offset)), [(contact, away)]
 
 
 def _boarding_rig():
@@ -188,9 +196,8 @@ def _boarding_rig():
     mouth = _motion('FurnaceFlood', 'BasilicaBoardingFurnaceLights',
                     [flood.child('Furnace floodlights', GLOW_MATERIAL)], ignite,
                     point=(0, 2.16, -4.79), scale=.012)
-    crawl = _path('T', 'BoardingCrawl', (-.66, 0, 4.15), (
-        ((.46, 0, .81), 1.42), ((.68, 0, -.12), .40),
-    ))
+    # Each on its own cue (siege_setpieces' events): the crawl, the ramp coming down, the furnace lights.
+    crawl = _path('T', 'BoardingCrawl', (-.66, 0, 4.15), (((.46, 0, .81), 1.42), ((.68, 0, -.12), .40)))
     parts = [shell.child('Tracked siege chassis and toothed prow', BODY_MATERIAL),
              work_light.child('Turret lamps', GLOW_MATERIAL),
              slots.child('Furnace vents', FAULT), ramp_panel, mouth]
@@ -204,7 +211,7 @@ def siege_setpieces(modkit=False):
     `modkit` adds warning stripes in the patched game's paints to the props the player dodges.
     """
     models = [_walker(), _boarding_rig()]
-    placements = [_placement('BasilicaSlagWalker', 10.88, ROAD_Y, 212.8),
+    placements = [_placement('BasilicaSlagWalker', 10.88, ROAD_Y, WALKER_Z),
                   _placement('BasilicaBoardingRig', -11.92, ROAD_Y, 784.15)]
     events = [(WALKER_ADVANCE, 'BasilicaSlagWalkerMoves'), (BOARDING_ADVANCE, 'BasilicaBoardingRigMoves'),
               (BOARDING_OPEN, 'BasilicaBoardingRampOpens'), (BOARDING_LIGHT, 'BasilicaBoardingFurnaceLights')]
@@ -213,7 +220,9 @@ def siege_setpieces(modkit=False):
     for placements_by_type, make, x_offset in ((SWEEPS, _sweep_arm, 0), (KICKS, _guard_plate, .375)):
         for contact, bank, name in placements_by_type:
             signal = name + 'Moves'
-            models.append(make(name, signal, bank, TRAVEL, SETTLED, modkit))
+            model, later = make(name, signal, bank, TRAVEL, SETTLED, modkit, contact=contact)
+            models.append(model)
             placements.append(_placement(name, x_offset * bank, ROAD_Y, contact * SPEED + .50))
             events.append((round(contact - SETTLED - TRAVEL, 3), signal))
+            events.extend(later)
     return tuple(models), tuple(placements), tuple(sorted(events))

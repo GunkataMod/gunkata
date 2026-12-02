@@ -645,8 +645,12 @@ def hotel(arrangement):
 
     art = {"staticProps": [], "propsDictionary": models, "staticCullingRanges": windows(solid_ranges),
            "dynamicProps": [], "dynamicCullingRanges": windows(dynamic_ranges)}
-    events = ((club, BALLROOM_SIGNAL), (MIRRORBALL_CUE, MIRRORBALL_SIGNAL), (lift_time, signal),
-              (GETAWAY_CUE, GETAWAY_SIGNAL), (BREACH_CUE, BREACH_SIGNAL))
+    # Each event is the moment its change is seen, and no script waits inside (gunkata/hotel_setpieces.py, `on_cue`).
+    # Nothing is put back after a wait: the getaway sedan, the gate and its splinters end the level as they were left.
+    from .hotel_setpieces import on_cue
+
+    events = tuple(on_cue(models, [(club, BALLROOM_SIGNAL), (MIRRORBALL_CUE, MIRRORBALL_SIGNAL), (lift_time, signal),
+                                   (GETAWAY_CUE, GETAWAY_SIGNAL), (BREACH_CUE, BREACH_SIGNAL)]))
     return Stage(dict(COLORS), art, events, "Normal", lighting=dict(LIGHTING),
                  geometry=_hotel_geometry(arrangement))
 

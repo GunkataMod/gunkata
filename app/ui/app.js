@@ -43,8 +43,11 @@
     steamDetails: false,  // the Setup page shows the folders (opened by the person)
     switching: false,     // the person asked to choose again between the Quest and Steam
   };
-  const ROW_HEIGHT = 352;   // one row of cards in the library, in pixels (style.css: .card)
-  const CARD_WIDTH = 214;
+  // The library's wall of posters, in pixels (style.css: .grid.virtual): the narrowest a card may be, the gap
+  // between cards, and the lines under each poster. A card's poster is 9:16 at the card's width.
+  const CARD_WIDTH = 168;
+  const CARD_GAP = 16;
+  const CARD_BODY = 114;
 
   // ---------------------------------------------------------------- small DOM helpers
 
@@ -131,13 +134,28 @@
       status.help.length ? h('ol', null, status.help.map((step) => h('li', null, step))) : null);
   }
 
-  function image(path, className, review) {
-    const node = h('img', { class: className || '', alt: '' });
-    if (!path) return h('div', { class: 'nocover ' + (className || '') });
-    const key = (review ? 'review:' : '') + path;
-    if (state.images.has(key)) node.src = state.images.get(key);
-    else invoke('library_image', { path, review: !!review }).then((url) => { state.images.set(key, url); node.src = url; }).catch(() => {});
+  // `path` may be a list: the first that can be read is shown (a level's larger poster, then its game cover).
+  function image(path, className, review, alt) {
+    const paths = (Array.isArray(path) ? path : [path]).filter(Boolean);
+    const node = h('img', { class: className || '', alt: alt || '', decoding: 'async' });
+    if (!paths.length) return h('div', { class: 'nocover ' + (className || '') });
+    const load = (index) => {
+      const key = (review ? 'review:' : '') + paths[index];
+      if (state.images.has(key)) { node.src = state.images.get(key); return; }
+      invoke('library_image', { path: paths[index], review: !!review }).then((url) => { state.images.set(key, url); node.src = url; })
+        .catch(() => { if (index + 1 < paths.length) load(index + 1); });
+    };
+    load(0);
     return node;
+  }
+
+  // A level's poster: the larger picture a shared level may carry, else the 180 x 320 cover the game shows.
+  // Shown whole at 9:16 in a box of that shape; an older cover of another shape sits inside it, not cropped.
+  function poster(level, prefix, review, className, alt) {
+    const inside = (name) => name && (prefix || '') + name;
+    const picture = image([inside(level.poster), inside(level.cover)], '', review, alt);
+    return h('div', { class: 'poster ' + (className || '') + (level.poster || level.cover ? '' : ' empty') },
+      level.poster || level.cover ? picture : h('span', { class: 'poster-title', 'aria-hidden': 'true' }, level.title || ''));
   }
 
   function openUrl(url) {
@@ -1286,7 +1304,7 @@
     return [
       h('div', { class: 'row' }, back),
       h('div', { class: 'detail' },
-        image(level.cover && prefix + level.cover, 'cover', !!review),
+        poster(level, prefix, !!review, 'cover', 'Poster for ' + level.title),
         h('div', null,
           h('h2', null, (review ? 'REVIEW – ' : '') + level.title),
           h('p', { class: 'muted' }, View.songLine(level) + ' · ' + View.clock(level.duration_seconds)
@@ -1304,12 +1322,13 @@
               : h('p', null, 'Pistol Whip on Steam was not found. ', button('Open Setup', () => go('setup'))))
             : !steamOffered() || target() ? (device ? h('p', { class: 'small muted' }, 'To ' + (device.model || device.serial) + '. The game is closed on the headset before copying. You can also drop a song file on this window.')
               : h('p', null, 'No headset is selected. ', button('Open the Device page', () => go('device'))))
-            : h('p', null, 'Choose where you play first. ', button('Open Setup', () => go('setup'), 'action')))),
+            : h('p', null, 'Choose where you play first. ', button('Open Setup', () => go('setup'), 'action')),
+          // Beside the poster while there is room: the pictures together, the text under them.
+          h('div', { class: 'frames' }, level.previews.map((path, at) => image(prefix + path, '', !!review, 'Picture ' + (at + 1) + ' from ' + level.title))))),
       steam ? steamBlock() : ownershipBox(),
       gameThere() ? kitNotice(level, context) : null,
       sendPanel(context),
       state.linkError ? errorBox(state.linkError) : null,
-      h('div', { class: 'frames' }, level.previews.map((path) => image(prefix + path, '', !!review))),
       ...packsPanel(level, prefix, !!review),
       h('h3', null, 'The song'),
       h('p', null, songNote(level)),
@@ -1329,13 +1348,13 @@
 
   function card(level) {
     const rated = rating(level);
-    return h('button', { class: 'card', onclick: () => openLevel(level), 'data-slug': level.slug },
-      image(level.cover),
+    // The poster carries the title in its art; the lines under it say what the art does not.
+    return h('button', { class: 'card', onclick: () => openLevel(level), 'data-slug': level.slug, title: level.title },
+      poster(level),
       h('div', { class: 'body' }, h('div', { class: 'title' }, level.title),
         h('div', { class: 'muted small' }, View.songLine(level)),
-        h('div', { class: 'small stars' }, rated && rated.count ? View.ratingText(rated) : ''),
         ...workoutLines(level),
-        h('div', null, tags(level).slice(0, 3))));
+        h('div', { class: 'small stars' }, rated && rated.count ? View.ratingText(rated) : '')));
   }
 
   // Two lines on a card: the length and the intensity word, then squats a minute. A level without the numbers says so.
@@ -1354,16 +1373,20 @@
     if (!grid || !state.shown) return;
     const scroller = document.querySelector('main');
     const width = grid.clientWidth || 880;
-    const columns = Math.max(1, Math.floor((width + 14) / CARD_WIDTH));
+    const { columns, rowHeight, cardHeight } = View.posterGrid(width, CARD_WIDTH, CARD_GAP, CARD_BODY);
     const offset = ((scroller && scroller.scrollTop) || 0) - (grid.offsetTop || 0);
-    const view = View.windowRows(offset, (scroller && scroller.clientHeight) || 800, ROW_HEIGHT, columns, state.shown.length);
-    const key = [view.first, view.last, columns, state.shownKey].join(':');
+    const view = View.windowRows(offset, (scroller && scroller.clientHeight) || 800, rowHeight, columns, state.shown.length);
+    const key = [view.first, view.last, columns, rowHeight, state.shownKey].join(':');
     if (grid.dataset.window === key) return;
     grid.dataset.window = key;
     grid.style.paddingTop = view.padTop + 'px';
     grid.style.paddingBottom = view.padBottom + 'px';
     grid.style.gridTemplateColumns = 'repeat(' + columns + ', 1fr)';
-    setChildren(grid, ...state.shown.slice(view.first, view.last).map(card));
+    setChildren(grid, ...state.shown.slice(view.first, view.last).map((level) => {
+      const node = card(level);
+      node.style.height = cardHeight + 'px';      // the poster at the column's width, and the lines under it
+      return node;
+    }));
   }
 
   function setFilter(change) {
@@ -1478,6 +1501,12 @@
 
   // ---------------------------------------------------------------- Installed
 
+  // An installed level the library knows (the app names it "Gunkata-" and the level's slug) gets its poster beside it.
+  function installedLevel(level, text) {
+    const known = level.stem && state.library && (state.library.levels || []).find((entry) => entry.slug === level.stem);
+    return known ? h('div', { class: 'installed-level' }, poster(known, '', false, '', 'Poster for ' + known.title), text) : text;
+  }
+
   async function loadInstalled() {
     const root = page('installed');
     const steam = onSteam();
@@ -1528,11 +1557,11 @@
     const draw = () => {
       const working = !!state.removing;
       const rows = View.olderCopies(levels).map(({ level, older, tidy }) => h('tr', null,
-        h('td', null, h('div', null, h('strong', null, level.title || level.name)), h('div', { class: 'mono muted' }, level.name),
+        h('td', null, installedLevel(level, h('div', null, h('div', null, h('strong', null, level.title || level.name)), h('div', { class: 'mono muted' }, level.name),
           older ? h('div', { class: 'small' }, h('span', { class: 'status warn' }, 'Older copy'), ' of a level that is on the headset in a newer one.') : null,
           level.needs_pack ? h('div', { class: 'small needs-pack' }, h('span', { class: 'status warn' }, 'Needs its enemy pack'), ' The game file on your headset does not hold this level’s enemies, so it will not work. Send it again from the library to add them, or remove it.') : null,
           tidy ? h('div', { class: 'row tidy' }, button(state.removing === 'older:' + level.stem ? 'Removing…' : 'Remove older versions of this level', () => removeOlder(level, tidy), 'plain', working),
-            h('span', { class: 'small muted' }, tidy === 1 ? '1 older copy is on the headset too.' : tidy + ' older copies are on the headset too.')) : null),
+            h('span', { class: 'small muted' }, tidy === 1 ? '1 older copy is on the headset too.' : tidy + ' older copies are on the headset too.')) : null))),
         h('td', null, level.location === 'mix' ? 'Imported' : 'Waiting for the game’s next start'),
         h('td', null, button(state.removing === level.location + ':' + level.name ? 'Removing…' : 'Remove', () => remove(level), 'danger', working))));
       setChildren(root, ...head, notice, needsPack(), leftBehind(), jobPanel('packs_sync'), levels.length

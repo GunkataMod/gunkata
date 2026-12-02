@@ -340,7 +340,7 @@ class Node:
     def child(self, name, at=(0, 0, 0), rot=None, scale=1.0):
         return self.add(Node(name, at, rot, scale))
 
-    def tween(self, signal, script):
+    def tween(self, signal, script, restore=None):
         """Run a scripted tween on this node when a level event fires.
 
         `script` is a list of steps: ('T'|'R'|'S', start, end, seconds) or
@@ -348,7 +348,20 @@ class Node:
         the first step's start value, because nothing is applied until the
         event fires. Rotations are local Euler degrees blended by the shortest
         arc, so keep each step under 180 degrees.
+
+        `restore`: seconds to wait after the last step before every property
+        the script moves jumps (0.01 s) back to its value at rest, so the prop
+        ends the run as it began. A level played again without relaunching the
+        game starts from the state the last run left (docs/worlds.md, "Set
+        pieces must survive a replay"). Choose a moment when the part is out
+        of the player's view (behind the player) and its culling range is
+        still awake. Not on a switch the player must read (a wall, a pane over
+        an obstacle): the wait makes the script long, and a restart breaks
+        waits inside a script (docs/worlds.md, "Set pieces must survive a
+        restart"); make each change its own event instead.
         """
+        if restore is not None:
+            script = list(script) + restore_steps(self, script, restore)
         parts = []
         for step in script:
             if step[0] == 'W':
@@ -403,6 +416,64 @@ class Node:
                     tuple(world_at[k] + _apply(world_rot, p)[k] * world_scale for k in range(3)) for p in tri)
         for child in self.children:
             yield from child.world_triangles(world_rot, world_at, world_scale, pose)
+
+
+def restore_steps(node, script, wait):
+    """Steps that put back, after `wait` seconds, every property `script` leaves away from its value at rest: the
+    node's own position and scale, and for a turn the first turn step's start (a node rests there)."""
+    rest, last = {}, {}
+    for step in script:
+        if step[0] in ('T', 'R', 'S'):
+            rest.setdefault(step[0], step[1])
+            last[step[0]] = step[2]
+    rest['T'] = node.at
+    if 'S' in rest:
+        rest['S'] = node.scale if isinstance(node.scale, (tuple, list)) else (node.scale,) * 3
+    out = [('W', max(.01, wait))]
+    for kind, end in last.items():
+        here = end if isinstance(end, (tuple, list)) else (end,) * 3
+        if max(abs(a - b) for a, b in zip(here, rest[kind])) > 1e-6:
+            out.append((kind, tuple(here), tuple(rest[kind]), .01))
+    return out if len(out) > 1 else []
+
+
+def script_seconds(script):
+    """Total length of a tween script, waits included: a list of steps as `Node.tween` takes them, or the serialized
+    text the exporter writes ('W0.5;SName;1,1,1;0,0,0;0.04;...'). A restart part-way through a level may leave a
+    script running on into the next run (docs/worlds.md, "Set pieces must survive a restart"), so a switch that must
+    land on its moment is its own short script."""
+    if not isinstance(script, str):
+        return sum(step[1] if step[0] == 'W' else step[3] for step in script)
+    fields, total, index = script.rstrip(';').split(';'), 0.0, 0
+    while index < len(fields):
+        if fields[index][:1] == 'W':
+            total += float(fields[index][1:])
+            index += 1
+        elif index + 3 < len(fields):
+            total += float(fields[index + 3])
+            index += 4
+        else:
+            break
+    return total
+
+
+def long_scripts(art, limit):
+    """[(seconds, prop key, node name, event id)] of every tween script in a level's art longer than `limit` seconds."""
+    found = []
+
+    def walk(key, node):
+        listens = [c['EventId'] for c in node.get('components', ()) if c.get('type') == 'LevelEventReceiver']
+        for component in node.get('components', ()):
+            if component.get('type') == 'ScriptedTween':
+                seconds = script_seconds(component['Script'])
+                if seconds > limit:
+                    found.append((seconds, key, node['name'], listens[0] if listens else None))
+        for child in node.get('children', ()):
+            walk(key, child)
+
+    for model in art.get('propsDictionary', ()):
+        walk(model['key'], model['object'])
+    return sorted(found, reverse=True)
 
 
 def prop(key, root):

@@ -62,13 +62,29 @@ FAMILIES = {
               (104.33, Look("463E70", "544E86", "C9B8FF")), (137.15, Look("63386A", "76487E", "FFB0E8")),
               (186.41, Look("56696A", "6E8785", "D6FFF4")), (215.11, Look("6E5334", "80603A", "FFB869"))),
         accent=Look("B9C4CC", "D5DDE2", "FFFFFF"), enemy="000000", peak=186.41),
-    # Ash grey and bone; the furnace on the peaks, blood red on the biggest hit.
+    # A war-world under an ash sky: each place its own dark, saturated stone (main) and smoke (fog), brass and
+    # furnace light (glow); the furnace on the peaks, blood red on the biggest hit. The first headset footage showed
+    # the old ash-grey looks (main 646873, fog 77736E: saturation under 0.15) as white on white, so every main and
+    # fog here is at value 0.42 or less and saturation 0.40 or more (docs/worlds.md, "Colours that read in the
+    # headset"), and no place's stone is red: the obstacle shells are crimson (gunkata/obstacle_shells.py).
     "emperor": Family(
-        acts=((0.0, Look("646873", "77736E", "E7B87D")), (13.7, Look("72736E", "606D6B", "E2C397")),
-              (189.2, Look("555E5A", "65766D", "BBC9B0")), (200.0, Look("5E636B", "636B78", "F5D2A2"))),
+        acts=((0.0, Look("5C462E", "755034", "F2A75C")),       # ash field: umber stone, a burning ochre haze
+              (13.7, Look("524B2A", "665735", "E6C467")),      # the trench: olive mud, flare light
+              (40.07, Look("35465C", "3D4E70", "F2BD6D")),     # the curtain wall: slate-blue stone, torches
+              (64.07, Look("2E4F52", "375E66", "FF9147")),     # the broken chantry: verdigris, slag glow
+              (76.86, Look("5C3B25", "6B402D", "FFAC4D")),     # the winch yard: rusted iron
+              (89.66, Look("4D3457", "553C6B", "F2CE85")),     # the west front: plum dusk, candle gold
+              (112.07, Look("57462A", "664A2E", "FFD080")),    # the nave's ruined east end: sepia, candlelight
+              (137.66, Look("613421", "663327", "FF9747")),    # the foundry: furnace orange
+              (163.24, Look("2F4957", "3A566B", "B6DEF2")),    # the hangar: cold steel blue
+              (189.2, Look("2E4B3C", "325749", "C3D9AD")),     # the processional way: dark sea-green ash
+              (200.0, Look("39335C", "3D3D70", "FFDB94")),     # the breach and the sanctuary: indigo, gold
+              (224.0, Look("54442C", "6B3B2D", "FFB061"))),    # the keep: bronze stone under a burning sky
         # The red is bright enough for the near-black enemies of the peaks to stand off its fog.
         accent=Look("A01C20", "86191D", "FF5A40"), enemy="76505A", hot_enemy="241619",
-        hot=Look("A85A2C", "8C4E2E", "FFB060"), peak=201.6,
+        # A bright cue leans three quarters to the furnace: half and half with the cold places (slate, verdigris,
+        # steel, indigo) gave grey flashes (saturation down to 0.14).
+        hot=Look("A85A2C", "8C4E2E", "FFB060"), hot_mix=.75, peak=201.6,
         # The song is loud from end to end and its map hears no HIT: the band's own entries are named here.
         # After each dead stop (bars 26 and 71), the nave, half time, the last stand and the gallop.
         hits=(40.07, 89.67, 112.07, 137.67, 176.0, 231.23, 238.5)),      # 231.23: the gate Warhound is blown apart

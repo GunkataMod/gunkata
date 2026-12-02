@@ -23,7 +23,8 @@ pack in `matrix/packs/overdrive.agents/`). Units are metres and seconds; the pla
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from . import Level
-from . import matrix_models as M, matrix_places as W, matrix_stage as S
+from . import matrix_freeway as F, matrix_models as M, matrix_places as W, matrix_roof as R, matrix_stage as S
+from .halo_cues import REPLAY_END
 from .matrix_chart import BARS, BPM, OFFSET, SPEED, matrix_chart, places
 from .matrix_enemies import PACK_ID, SET
 from .matrix_palette import Palette
@@ -60,7 +61,9 @@ def plan(chart):
     quiet = {21, 29, 37, 45}
     return {
         'where': where,
-        'alarm': t(BARS['detector'], 3),
+        # The checkpoint's alarm: it trips two beats before the player steps through the detector (8.3), so its
+        # lamps flash ahead of him, and the beacons down the hall flash with it on every beat to the desk guard's snare.
+        'alarm': tuple(t(BARS['detector'], 1) + k * 60.0 / BPM for k in range(8)),
         # Chips off the arcade's columns on the second beat of every bar of the lobby's fight, and on the fourth too
         # in its last eight bars.
         'chips': tuple(t(bar, beat) for bar in range(BARS['drop1'], BARS['stop']) if bar not in quiet
@@ -72,7 +75,7 @@ def plan(chart):
         'heli': (t(BARS['heli']), tuple(t(bar, beat) for bar in range(66, 80) for beat in (1, 3)), t(BARS['crash']), t(87)),
         'dodge': ((t(80), t(80, 2), t(80, 3)), t(81), t(80, 4)),
         'curtain': (t(BARS['freeway']), z(BARS['freeway']) - 1.2),
-        'flatbed': (t(BARS['freeway']) - .4, chart.duration),
+        'flatbed': (t(BARS['freeway']) - F.LANDS, chart.duration),   # under the player as the leap lands
         'oncoming': tuple(t(BARS['freeway']) + 2.3 * k + (.6 if k % 3 == 1 else 0) for k in range(31)),
         'flips': ((t(99, 1), -6.0, 1), (t(119, 3), 3.0, 1)),
         'bike': (t(116) - .5, t(119) + 1.0),
@@ -92,6 +95,7 @@ def world_of(chart, modkit=False):
     what = plan(chart)
     where = what['where']
     world = W.World(p, chart)
+    world.decks = []                    # (x0, x1, z0, z1, y): floors above the ground the architecture offers (matrix_places.on_deck)
     # Runners come straight down their column (side_entry=False): keep the dressing off the five metres they run.
     for seconds, row in chart.rows.items():
         for target in row['targets']:
@@ -113,19 +117,27 @@ def world_of(chart, modkit=False):
     W.reserve(world, 13.0, (heli_clear[0] + heli_clear[1]) / 2, 2.0, (heli_clear[1] - heli_clear[0]) / 2)
 
     # The places.
-    W.lobby(world, where)
+    squad = what['squad'] * SPEED + 17.0                            # where the riot squad runs across the hall
+    rooms = W.lobby(world, where, keep=((squad - .5, squad + 6.5),))
+    R.plant(world, where, clear=(heli_clear,))
     W.roof(world, where, clear=(heli_clear,), tower=(S.TOWER_FACE, (crash + .75) * SPEED + S.IMPACT_AHEAD + 5.0))
+    F.structures(world, where, cars=cars, clear=clear)
     W.freeway(world, where, cars=cars, clear=clear)
     W.shells(world, where, modkit)
     W.pads(world, where)
 
     # 1. The lobby.
-    S.detector_alarm(world, what['alarm'], where['detector'])
-    columns = [(side * (M.ARCADE_X - .56), z) for z in W.bays(where) for side in (-1, 1)]
-    S.column_fire(world, what['chips'], columns)
+    S.detector_alarm(world, what['alarm'], where['detector'], where['hall'])
+    S.column_fire(world, what['chips'], rooms['columns'])          # the bullets chip the columns and the lift wall
     S.squad_crossing(world, 'MatrixSquad', what['squad'])
     for index, (at, side) in enumerate(what['casings']):
-        S.casings(world, f'MatrixCasings{index}', at, side * (M.BALCONY_EDGE + .3), at * SPEED + 10.0)
+        S.casings(world, f'MatrixCasings{index}', at, side * (M.GALLERY_EDGE + .3), at * SPEED + 10.0)
+    for index, (cue, side, z) in enumerate(rooms['lifts']):
+        S.lift_doors(world, f'MatrixLift{index}', cue, side, z)
+    for index, (appears, x, z, column) in enumerate(rooms['bursts']):
+        S.steps_out(world, f'MatrixBurst{index}', appears, x, z, column)
+    if rooms['desk'] and chart.desk:
+        S.desk_guard(world, chart.desk[0][0], *rooms['desk'])
     S.elevator_blast(world, what['blast'], where['doors'])
     S.shaft(world, *what['shaft'], *where['shaft'])
     # 2. The roof.
@@ -142,6 +154,20 @@ def world_of(chart, modkit=False):
         S.oncoming(world, f'MatrixOncoming{index}', at, (-13.0, -16.2)[index % 2], kind=(index * 5) % 4 if index % 6 else 3)
     for index, (lands, x, zz) in enumerate(chart.leaps):
         S.agent_leap(world, f'MatrixLeap{index}', lands, x, zz)
+    # Whoever appears on the bare trailer roof lands there from a leap off a car alongside (the film's move), from
+    # the left and the right in turn; soldiers (the Toughs) as soldiers.
+    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
+    trailer = 0
+    for seconds, row in sorted(chart.rows.items()):
+        for target in row['targets']:
+            col, level = (int(v) for v in target['placement'].split(','))
+            dx, dy, dz = (float(v) for v in target['enemyOffset'].split(',')[:3])
+            x, z = col * 3 + dx, seconds * SPEED + reach[target['distance']] + dz
+            if (level == 0 and abs(x) < 1.0 and z > where['freeway'][0] and target['enemySequence'].startswith('BeatSpawn')
+                    and z < where['code'] + 10):
+                S.agent_leap(world, f'MatrixDeckLeap{trailer}', seconds, x, z, side=(-1, 1)[trailer % 2],
+                             kind='trooper' if target['enemyType'] == 'Tough' else 'agent')
+                trailer += 1
     for index, (at, lane, side) in enumerate(what['flips']):
         S.car_flip(world, f'MatrixFlip{index}', at, lane, side=-side if lane < 0 else side)
     S.motorcycle(world, 'MatrixBike', *what['bike'])
@@ -149,7 +175,7 @@ def world_of(chart, modkit=False):
         S.overtaker(world, f'MatrixOvertaker{index}', at, S.TWINS_LANE, paint=(p.steel, p.black, p.white, p.red, p.steel)[index])
     S.sky_flip(world, 'MatrixSkyFlip', what['sky_flip'])
     S.twins(world, 'MatrixTwins', first, phase, leave)
-    S.head_on(world, 'MatrixTrucks', what['trucks'])
+    S.head_on(world, 'MatrixTrucks', what['trucks'], end=chart.duration)
     S.code_rain(world, 'MatrixCodeRain', *what['rain'])
     S.phone_rings(world, what['ring'], where['phone'])
     S.blackout(world, what['black'], chart.duration)
@@ -184,5 +210,19 @@ LEVEL = Level(
     checks_allow=(('cover', 'MatrixDodge*', 'the bullet dodge: a lattice of slowed bullets and ripple rings fills the bar, seen through on purpose'),
                   ('detached', 'MatrixCodeBlock*', 'the dissolving buildings are columns of separate glyphs: each stands alone on purpose'),
                   ('detached', 'MatrixCodeRoad*', 'the dissolving road is drawn in separate glyphs on purpose'),
-                  ('rides', 'MatrixCodeRain*', 'the code rain falls round the player as the world dissolves: what is left of it stands in the rain')),
+                  ('rides', 'MatrixCodeRain*', 'the code rain falls round the player as the world dissolves: what is left of it stands in the rain'),
+                  ('rides', 'MatrixFlatbed*', 'the trailer is under the player as the leap off the roof lands, so its guards of bar 96 appear on it: its back end overlaps the last metre of the roof for half a second')) +
+    tuple(('replay', pattern, REPLAY_END + why) for pattern, why in (
+        ('MatrixChips*', 'marble chips lying at the foot of a column, off the lane'),
+        ('MatrixCasings*', 'spent brass lying on the floor under the mezzanine'),
+        ('MatrixLift*', 'the lift doors shut again behind the soldier on an event of their own (as they began)'),
+        ('MatrixElevatorBlast/*', 'the blown elevator leaves lying beside the lane'),
+        ('MatrixRoof*Door*', 'a door in a wall beside the lane, shut again behind its runner on an event of its own'),
+        ('MatrixTrucks/*', 'trailer panels lying round the wreck, off the lane'),
+    ))
+    # Not a check_world finding, so not listed above: on the freeway the trailer's roof is left bare on purpose (the
+    # owner: "riding on top of a truck was kind of cool"), so tools/check_staging.py counts the guards who run down it,
+    # and the enemies who land on it or stand on the car roofs beside it, as appearing "out of nothing" (about 60
+    # enemies, 0.27 of the level) and the freeway's two spans as "lonely". The bare roof is the set piece; the trailer
+    # enemies are staged by leaps off the cars alongside (trailer leaps in world_of).
 )

@@ -101,7 +101,9 @@ def bunches(chart, step=.05, fog=17.0, eye=1.65):
         for (i, a), (j, b) in combinations(live, 2):
             if overlap(a, b) >= .25:
                 held[(i, j)] = held.get((i, j), 0) + step
-            if 'Shield' not in (foes[i]['kind'], foes[j]['kind']) and dist(a[5], b[5]) < 2.0:
+            # Guards run through each other's spot by design; a column of three cannon balls on one cue is the
+            # built-in charts' own bomb figure (docs/charting.md, "Flying bombs").
+            if not {'Shield', 'FlyingBomb'} & {foes[i]['kind'], foes[j]['kind']} and dist(a[5], b[5]) < 2.0:
                 spots.add((i, j))
         rays = [(index, (((v[0] + v[1]) / 2), ((v[2] + v[3]) / 2))) for index, v in live]
         for index, (x, y) in rays:
@@ -155,7 +157,8 @@ class PiratesLevelTests(unittest.TestCase):
         cls.bars = pirates_chart.BARS
         cls.what = pirates.plan(cls.chart)
         cls.where = cls.what['where']
-        cls.world = pirates.world_of(cls.chart, modkit=True)
+        cls.world = pirates.world_of(cls.chart, modkit=True, settle=False)     # the scripts as written, with waits
+        cls.settled = pirates.world_of(cls.chart, modkit=True)                  # as built: every run its own event
         cls.stage = song_scene(KEY, FULL, modkit=True)[1]
 
     def t(self, bar, beat=1.0):
@@ -225,9 +228,9 @@ class PiratesLevelTests(unittest.TestCase):
     def test_opposite_leans_are_never_closer_than_the_built_in_charts_allow(self):
         leans = []
         for seconds, row in sorted(self.chart.rows.items()):
-            sides = {o['placement'] for o in row['obstacles'] if o['type'] == 'Sidestep'}
+            sides = {('Left' if 'Left' in o['placement'] else 'Right') for o in row['obstacles'] if o['type'] == 'Sidestep'}
             sides |= {('Left' if float(o['localOffset'].split(',')[0]) < 0 else 'Right') for o in row.get('dynamic', ())
-                      if o['type'] == 'Sidestep'}
+                      if o['type'] == 'Sidestep'}     # a chain closing in (EvenMoreLeft, FarLeft, Left) is one side
             if len(sides) == 1:
                 leans.append((seconds, sides.pop()))
         for (a, left), (b, right) in zip(leans, leans[1:]):
@@ -235,16 +238,22 @@ class PiratesLevelTests(unittest.TestCase):
                 self.assertGreaterEqual(b - a, .8)                 # at 135 BPM never one beat apart
 
     def test_the_sword_fights_are_clashes_and_duels_never_a_lone_guard(self):
-        # Broadside's strikes: a clash after an exchange (a guard for each hand, two centre blows, a one-two) and
-        # four duels of six to ten, each in its own rhythm; never a guard on its own. Fewer strikes than the old house
-        # rule (21 a minute), more leaning and ducking: the body works at least as hard as the chart before.
+        # Round 4: strikes kept near round 3's (45; the owner asks for punching) and rationed into the loud bars: a
+        # clash after an exchange, a blow on the high side of a heel, the stab passages, and two duels of six or more:
+        # the crane's (46) and the beast's back (98-101), the second the first mirrored plus a guard for each hand. Never
+        # a guard on its own, never a guard in the quiet bars. The body works at least as hard as round 3's chart.
         minutes = self.pirates.LEVEL.ends / 60
         guards = sorted(hit for hit in self.chart.hits if hit[1] == 's')
-        self.assertTrue(13.0 <= len(guards) / minutes <= 17.0, len(guards) / minutes)
+        self.assertTrue(12.0 <= len(guards) / minutes <= 16.0, len(guards) / minutes)
         beats = [self.chart.beat_at(hit[0]) for hit in guards]
+        leaning = {round(at, 2) for at, things in self._dodges() if any(kind == 'Sidestep' for kind, _ in things)}
         for index, beat in enumerate(beats):
             others = beats[:index] + beats[index + 1:]
-            self.assertTrue(any(abs(beat - other) <= 2.0 + 1e-6 for other in others), f'lone guard at {guards[index][0]:.2f}s')
+            alone = not any(abs(beat - other) <= 2.0 + 1e-6 for other in others)
+            self.assertFalse(alone and round(guards[index][0], 2) not in leaning, f'lone guard at {guards[index][0]:.2f}s')   # a single blow rides a heel
+        for hit in guards:
+            bar = self.bar_of(hit[0] + 1e-3)
+            self.assertFalse(53 <= bar <= 61 or 79 <= bar <= 81 or bar == 85, f'guard in a quiet bar at {hit[0]:.2f}s')
         runs, run = [], [guards[0]]
         for hit in guards[1:]:
             shot = any(run[-1][0] < h[0] < hit[0] for h in self.chart.hits if h[1] != 's')
@@ -255,20 +264,120 @@ class PiratesLevelTests(unittest.TestCase):
                 run = [hit]
         runs.append(run)
         duels = [r for r in runs if len(r) >= 6]
-        self.assertEqual([self.bar_of(r[0][0] + 1e-3) for r in duels], [46, 50, 78, 99])
-        shape = lambda r: tuple((round(self.chart.beat_at(h[0]) - self.chart.beat_at(r[0][0]), 2), round(h[2] * 3, 1)) for h in r)
-        self.assertEqual(len({shape(r) for r in duels}), 4)                    # each in its own rhythm
+        self.assertEqual([self.bar_of(r[0][0] + 1e-3) for r in duels], [46, 98])            # the stab passages breathe on a stab: not duels
+        shape = lambda r: [(round(self.chart.beat_at(h[0]) - self.chart.beat_at(r[0][0]), 2), round(h[2] * 3, 1)) for h in r]
+        crane, beast = (shape(r) for r in duels)
+        self.assertEqual(sorted(beast[:len(crane)]), sorted((b, -side) for b, side in crane))     # mirrored ...
+        grown = beast[len(crane):]                                                               # ... and grown
+        self.assertEqual(sorted(side for _, side in grown), [-.5, .5])
+        self.assertEqual(len({b for b, _ in grown}), 1)
         for r in duels:                                                         # none runs in behind another
             for side in (-1, 1):
                 beats = [self.chart.beat_at(h[0]) for h in r if h[2] * side > 0]
                 self.assertTrue(all(b - a >= 3.0 - 1e-6 for a, b in zip(beats, beats[1:])), r)
-        self.assertGreaterEqual(len(self.chart.hits) / minutes, 60.0)
-        squats = sum(1 for row in self.chart.rows.values() for o in row['obstacles'] + list(row.get('dynamic', ()))
-                     if o['type'].startswith('Limbo'))
-        leans = sum(1 for row in self.chart.rows.values() for o in row['obstacles'] + list(row.get('dynamic', ()))
-                    if o['type'] == 'Sidestep')
-        self.assertGreaterEqual(squats / minutes, 6.0)          # the chart before: 4.5 squats and 9.3 leans a minute
-        self.assertGreaterEqual(leans / minutes, 10.0)
+        self.assertGreaterEqual(len(self.chart.hits) / minutes, 55.0)
+        obstacles = [o for row in self.chart.rows.values() for o in row['obstacles'] + list(row.get('dynamic', ()))]
+        squats = sum(1 for o in obstacles if o['type'].startswith('Limbo'))
+        leans = sum(1 for o in obstacles if o['type'] == 'Sidestep')
+        self.assertGreaterEqual((len(guards) + squats + leans) / minutes, 32.8)      # round 3's chart: 31.8 by this count
+
+    def _dodges(self, chart=None):
+        """(seconds, [(type, x)]) of every moment with an obstacle: x is the obstacle's centre (a pillar's side)."""
+        from gunkata.obstacle_shells import CENTRES
+        chart = chart or self.chart
+        out = []
+        for seconds, row in sorted(chart.rows.items()):
+            things = [(o['type'], CENTRES.get(o.get('placement'), 0.0)) for o in row['obstacles']]
+            things += [(o['type'], float(o['localOffset'].split(',')[0])) for o in row.get('dynamic', ())]
+            if things:
+                out.append((seconds, things))
+        return out
+
+    def test_the_deck_heels_under_the_broadside(self):
+        # Round 4's special thing: after a wall the deck heels, a lean held over consecutive kicks on one side (a
+        # pillar on the same side on the next kick), the first pillar carrying a boarder or a runner, the second a
+        # blow on the high side (away from the pillar), in the first drop (39, 41, 43, 50) and on the beast (88).
+        dodges = dict(self._dodges())
+        for bar in (39, 41, 43, 50, 88):
+            first, second = self.t(bar, 1), self.t(bar, 2)
+            sides = [{x > 0 for kind, x in dodges.get(round(at, 5), ()) if kind == 'Sidestep'} for at in (first, second)]
+            self.assertTrue(all(len(s) == 1 for s in sides) and sides[0] == sides[1], bar)
+            pillar = 1 if sides[0].pop() else -1
+            self.assertTrue([h for h in self.chart.hits if h[1] != 's' and abs(h[0] - first) < .02], bar)
+            blow = [h for h in self.chart.hits if h[1] == 's' and abs(h[0] - second) < .02]
+            self.assertEqual(len(blow), 1, bar)
+            self.assertLess(blow[0][2] * pillar, 0, bar)
+        # The two risers are the same chain both times: 35-36 and 83-84, beat for beat.
+        def riser(bar):
+            start = self.t(bar)
+            return sorted((round(at - start, 2), tuple(sorted(things))) for at, things in self._dodges()
+                          if start - .01 <= at < self.t(bar + 2) - .01)
+        self.assertEqual(riser(35), riser(83))
+        self.assertGreaterEqual(len(riser(35)), 6)
+        # Two things at once: a quarter or more of the dodge moments carry an enemy on the same moment, one in ten
+        # or more is a compound dodge (a pillar and a bar together), and the Near boarders are written a beat and a
+        # half deep, so that at 135 BPM (shown two beats early) they never stand at the player's elbow.
+        moments = self._dodges()
+        carrying = [at for at, _ in moments if any(abs(h[0] - at) < .02 for h in self.chart.hits)]
+        compound = [at for at, things in moments if len(things) >= 2]
+        self.assertGreaterEqual(len(carrying) / len(moments), .25)
+        self.assertGreaterEqual(len(compound) / len(moments), .10)
+        near = [target for _, _, _, _, target in self.enemies() if target['distance'] == 'Near'
+                and target['enemySequence'].startswith('BeatSpawn')]
+        self.assertGreaterEqual(len(near), 5)
+        self.assertTrue(all(float(t['enemyOffset'].split(',')[2]) >= 1.5 - 1e-6 for t in near))
+
+    def test_the_polish_after_the_outside_review(self):
+        """Round 4 polish: each long heel carries a boarder, the reprise one more; the rise's four even drum bars
+        (30-33) hold one cell of a pair on 1 and 3; the heel cell (38-43) is stated three times exactly; the cave's
+        hush (55-57) asks nothing of the body."""
+        dodges = self._dodges()
+        def carried(first, last):
+            return [at for at, _ in dodges if self.t(first) - .01 <= at < self.t(last + 1) - .01
+                    and any(h[1] != 's' and abs(h[0] - at) < .02 for h in self.chart.hits)]
+        self.assertGreaterEqual(len(carried(34, 36)), 1)
+        self.assertGreater(len(carried(82, 84)), len(carried(34, 36)))
+        def beats(bar):
+            start = self.t(bar)
+            return sorted({round((h[0] - start) / self.chart.unit) for h in self.chart.hits
+                           if start - .01 <= h[0] < self.t(bar + 1) - .01})
+        self.assertEqual([beats(bar) for bar in (30, 31, 32)], [[0, 2]] * 3)
+        self.assertEqual(beats(33)[:2], [0, 2])
+        self.assertGreater(len(beats(33)), 2)                                      # grown on the last
+        self.assertEqual([beats(bar) for bar in (38, 40, 42)], [beats(38)] * 3)
+        self.assertEqual([beats(bar) for bar in (39, 41, 43)], [beats(39)] * 3)
+        self.assertFalse([at for at, _ in dodges if self.t(55) - .01 <= at < self.t(58) - .01])
+
+    def test_round_3s_chart_is_kept_behind_one_switch(self):
+        from gunkata.levels import pirates_chart
+        self.assertEqual(pirates_chart.CHART, 'r4')
+        old = pirates_chart.pirates_chart_r3(FULL)
+        self.assertEqual(old.report()[1], [])
+        self.assertGreater(len(old.hits), 150)
+        self.assertNotEqual(sorted(old.rows), sorted(self.chart.rows))
+
+    def test_the_stab_motif_is_punched_both_times(self):
+        # The owner: "a musical motif that feels very punchy", at 0:30 and 2:04 of the recording (bars 18-20 and
+        # 71-73: the orchestra's staccato chords on beats 1 and 3 of each bar, the kick under most). Each time a
+        # strike lands on the stabs (beat 1 or 3 only) and on the last stab; the second time is longer and wider and
+        # ends on both hands; each is handed in and out by a shot within two beats.
+        guards = [hit for hit in self.chart.hits if hit[1] == 's']
+        shots = [hit[0] for hit in self.chart.hits if hit[1] != 's']
+        passages = []
+        for first, last in ((18, 20), (71, 73)):
+            run = [hit for hit in guards if self.t(first) - .01 <= hit[0] < self.t(last + 1) - .01]
+            for hit in run:
+                beat = round(self.chart.beat_at(hit[0]), 3) % 4
+                self.assertIn(beat, (0.0, 2.0), f'{hit[0]:.2f}s')
+            self.assertTrue(any(abs(h[0] - self.t(last, 3)) < .02 for h in run), first)
+            if first == 71:
+                self.assertEqual(sorted(h[2] for h in run if abs(h[0] - self.t(last, 3)) < .02), [-.5 / 3, .5 / 3])
+            beat = self.chart.time(self.chart.bar(1, 2)) - self.chart.time(self.chart.bar(1))
+            self.assertTrue(any(0 < run[0][0] - s <= 2 * beat + .01 for s in shots), first)
+            self.assertTrue(any(0 < s - run[-1][0] <= 2 * beat + .01 for s in shots), first)
+            passages.append(run)
+        self.assertGreater(len(passages[1]), len(passages[0]))
+        self.assertGreater(max(abs(h[2]) for h in passages[1]), .5 / 3 + .01)
 
     def test_nobody_is_bunched_on_top_of_anybody_else(self):
         found = bunches(self.chart)
@@ -281,16 +390,27 @@ class PiratesLevelTests(unittest.TestCase):
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
     # ---- where enemies stand and how they arrive
-    def test_every_raised_enemy_stands_on_a_platform_of_its_place(self):
+    def test_every_raised_enemy_stands_on_the_architecture_of_its_place(self):
+        # Round 3: the owner found "a stick, a line up and a platform" where the enemies stand. A raised enemy stands on
+        # a floor the architecture offers (a gallery, a wall-walk, a gantry, a shelf of rock, a gangway: World.seat)
+        # and only where none reaches, on a pad of its place; fewer than one in ten (docs/layout.md: about 1% of
+        # built-in raised enemies stand on a pole pad), and none on the quay or the deck, the two stretches that were
+        # all poles.
         pads = [(member['name'], tuple(float(v) for v in member['point'].split(',')[:3])) for member in self.world.static
                 if member['name'] in ('PiratesPortPad', 'PiratesCavePad', 'PiratesDeckPad')]
         asked = [(x, y, z) for _, x, y, z, target in self.enemies()
                  if abs(y) > .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy', 'Shield')]
         self.assertGreater(len(asked), 25)
+        padded = 0
         for x, y, z in asked:
+            if self.world.seated(x, y, z):
+                continue
+            padded += 1
             near = [name for name, (a, b, c) in pads if abs(x - a) < .3 and abs(y - b) < .2 and abs(z + .25 - c) < .6]
             self.assertTrue(near, (x, y, z))
             self.assertEqual(near[0], f'Pirates{self.places.shell_style(self.where, z)}Pad')
+            self.assertFalse(self.where['quay'][0] <= z < self.where['quay'][1] or z >= self.where['gangway'], (x, y, z))
+        self.assertLess(padded, .1 * len(asked), self.world.padded)
         self.assertEqual(self.chart.perches, [])
 
     def test_every_pop_in_arrives_through_the_world_and_its_prop_is_gone_before_it_appears(self):
@@ -298,7 +418,7 @@ class PiratesLevelTests(unittest.TestCase):
         arrivals = {}
         for member, wake, until in self.world.active:
             name = member['name']
-            if name.startswith(('PiratesSurfRise', 'PiratesRunOut', 'PiratesGoldRise', 'PiratesSwing')):
+            if name.startswith(('PiratesSurfRise', 'PiratesRunOut', 'PiratesGoldRise', 'PiratesSwing', 'PiratesCaptain')):
                 arrivals[int(''.join(ch for ch in name if ch.isdigit()))] = name
         spots = list(L.pop_ins(self.chart))
         self.assertEqual(sorted(arrivals), list(range(len(spots))))
@@ -415,15 +535,22 @@ class PiratesLevelTests(unittest.TestCase):
                 for point in points:
                     self.assertTrue(_hits(point, close), f'{kind} at {cue:.2f}s: {point} is bare')
                 # And the reverse: below head height, over the collider's own width, nothing of the prop stands more
-                # than about 12 cm outside the collider (the player is never made to dodge more than it).
-                if kind == 'Sidestep':
-                    boxes = [((xc - .375, xc + .375), (0.0, 4.0), (zc - .375, zc + .375))]
-                    wide = (xc - .505, xc + .505)
-                else:
-                    low = UNDERSIDE[kind]
-                    boxes = [((-2.0, 2.0), (low, low + .75), (zc - .375, zc + .375))]
-                    boxes += [(tuple(sorted((s_ * 2.0, s_ * 1.25))), (0.0, 2.0), (zc - .375, zc + .375)) for s_ in (-1, 1)]
-                    wide = (-2.0, 2.0)
+                # than about 12 cm outside the colliders of its row (the player is never made to dodge more than
+                # them; a compound row, a pillar and a bar together, counts both).
+                boxes = []
+                for row_ in self.chart.beat_data():                       # this row's and a neighbour's a beat away
+                    z_ = float(row_['time']) * 3 + .5
+                    if abs(z_ - zc) > 1.6:
+                        continue
+                    for other, xo in [(o['type'], CENTRES.get(o.get('placement'), 0.0)) for o in row_['obstacles']] + \
+                            [(o['type'], float(o['localOffset'].split(',')[0])) for o in row_['dynamicObstacles']]:
+                        if other == 'Sidestep':
+                            boxes.append(((xo - .375, xo + .375), (0.0, 4.0), (z_ - .375, z_ + .375)))
+                        else:
+                            low_ = UNDERSIDE[other]
+                            boxes.append(((-2.0, 2.0), (low_, low_ + .75), (z_ - .375, z_ + .375)))
+                            boxes += [(tuple(sorted((s_ * 2.0, s_ * 1.25))), (0.0, 2.0), (z_ - .375, z_ + .375)) for s_ in (-1, 1)]
+                wide = (xc - .505, xc + .505) if kind == 'Sidestep' else (-2.0, 2.0)
 
                 def outside(q, box):
                     return max(max(lo - v, 0.0, v - hi) for v, (lo, hi) in zip(q, box))
@@ -454,17 +581,8 @@ class PiratesLevelTests(unittest.TestCase):
         self.assertAlmostEqual(fired['PiratesChestWakesWakes'], self.t(62), delta=.02)   # the chest as the drums return
         self.assertAlmostEqual(fired['PiratesErupt0Rears'], self.t(86, 3), delta=.02)   # the beast on the last drop
         self.assertAlmostEqual(fired['PiratesEndComes'], self.t(101), delta=.02)
-        # The black ship fires on the orchestra's hits.
-        ship = self.world.models['PiratesBayShip']
-        gun = next(node for node in _walk(ship) if node.name == 'PiratesBayShipFiresGun0')
-        clock, volleys = fired['PiratesBayShipFires'], []
-        for step in script(gun, 'PiratesBayShipFires'):
-            if step[0] == 'W':
-                clock += step[1]
-            else:
-                if step[1] == (.001, .001, .001):
-                    volleys.append(clock)
-                clock += step[3]
+        # The black ship fires on the orchestra's hits: each gun's flash in each volley its own event.
+        volleys = [seconds for name, seconds in fired.items() if name.startswith('PiratesBayShipFiresV') and name.endswith('Gun0Fires')]
         for bar in (2, 6, 10, 12, 14):
             self.assertTrue(any(abs(v - self.t(bar)) < .03 for v in volleys), bar)
 
@@ -501,6 +619,65 @@ class PiratesLevelTests(unittest.TestCase):
         self.assertEqual(self.stage.enemy_set, 'CursedCrew')
         _, stage, _ = song_scene(KEY, FULL, modkit=False)
         self.assertEqual(stage.enemy_set, 'Normal')
+
+    def test_every_set_piece_is_driven_by_events_never_by_waits(self):
+        # The headset's recording (round 3): steps after a wait inside a script land early or not at all, and a
+        # restart leaves long scripts running. As built, each node has at most one script, none waits WAIT or longer
+        # before a step, each is fired by its own event once. And the cost: the game's prop loading stalled on a
+        # version nested 210 deep with 2,000 events, so the level stays shallow and near the event counts proven in
+        # the headset (Halo about 900, Matrix about 1,050).
+        from gunkata.levels.pirates_places import WAIT, _parse
+        fired = {}
+        for seconds, name in self.settled.events:
+            fired.setdefault(name, []).append(seconds)
+        self.assertLessEqual(len(self.settled.events), 1000)
+
+        def walk(node):
+            yield node
+            for child in node.children:
+                yield from walk(child)
+
+        def depth(node):
+            return 1 + max((depth(child) for child in node.children), default=0)
+        count = 0
+        for root in self.settled.models.values():
+            self.assertLessEqual(depth(root), 24, root.name)
+            self.assertLessEqual(sum(1 for _ in walk(root)), 450, root.name)
+            for node in walk(root):
+                tweens = [c for c in node.components if c.get('type') == 'ScriptedTween']
+                self.assertLessEqual(len(tweens), 1, node.name)
+                if not tweens:
+                    continue
+                count += 1
+                steps = _parse(tweens[0]['Script'])
+                self.assertFalse([s for s in steps if s[0] == 'W' and s[1] >= WAIT], node.name)
+                signal = next(c['EventId'] for c in node.components if c.get('type') == 'LevelEventReceiver')
+                self.assertEqual(len(fired.get(signal, ())), 1, signal)
+                self.assertTrue(tweens[0]['Name'].startswith(signal) and node.name in tweens[0]['Script'], node.name)
+        self.assertGreater(count, 400)
+        # The runs of one part add up: every move and scaling of a part ends where its first run began (its rest),
+        # but for the parts that end out of sight on purpose (the figures sent away, the ending in the black).
+        import re
+        total = {}
+        for root in self.settled.models.values():
+            for node in walk(root):
+                match = re.match(r'(.*)Run\d+$', node.name)
+                for c in node.components:
+                    if match and c.get('type') == 'ScriptedTween':
+                        steps = _parse(c['Script'])
+                        kind = steps[0][0]
+                        if kind == 'T':
+                            sums = total.setdefault((match.group(1), 'T'), [0.0, 0.0, 0.0])
+                            for i in range(3):
+                                sums[i] += steps[-1][2][i] - steps[0][1][i]
+        away = ('Body', 'Oar', 'PiratesEnd', 'PiratesAlongside', 'Lifts')
+        for (name, kind), sums in total.items():
+            if not any(part in name for part in away):
+                self.assertLess(max(abs(v) for v in sums), .05, name)
+        # The captain's arrival: whirlpool, jets, the floor thrown, the rise and the hand-over each on its own event,
+        # in that order, the figure gone before the enemy appears.
+        names = sorted((seconds, name) for seconds, name in self.settled.events if name.startswith('PiratesCaptain'))
+        self.assertGreater(len(names), 20)
 
     def test_every_moving_prop_wakes_before_its_event_and_has_a_model_of_its_own(self):
         fired = {}

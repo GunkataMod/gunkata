@@ -251,6 +251,16 @@
       padBottom: (rows - lastRow) * rowHeight, columns, rows };
   }
 
+  // The library's wall of posters at a width: as many columns as fit cards of at least `minWidth`, the cards
+  // sharing what is left, each a 9:16 poster with `body` pixels of lines under it. Whole pixels, so the rows the
+  // grid leaves out above and below the ones it draws add up to exactly the rows it would have drawn.
+  function posterGrid(width, minWidth, gap, body) {
+    const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)));
+    const cardWidth = Math.max(1, (width - gap * (columns - 1)) / columns);
+    const cardHeight = Math.round(cardWidth * 16 / 9) + body;
+    return { columns, cardWidth, cardHeight, rowHeight: cardHeight + gap };
+  }
+
   function ratingText(rating) {
     if (!rating || !rating.count || !rating.average) return 'Not rated yet';
     return '★ ' + Number(rating.average).toFixed(1) + ' (' + rating.count + (rating.count === 1 ? ' rating' : ' ratings') + ')';
@@ -686,7 +696,7 @@
 
   const api = { chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, HARD_LEVELS, INTENSITIES, INTENSITY_RULE, MOVES_SPLIT, enemiesPerMinute, movesPerMinute, intensity,
-    intensityName, intensityReason, workoutCard, workoutFacts, windowRows, ratingText, fileSize, songDecision, songFailure, sendProgress,
+    intensityName, intensityReason, workoutCard, workoutFacts, windowRows, posterGrid, ratingText, fileSize, songDecision, songFailure, sendProgress,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs,
     REVIEW_GROUPS, reviewGroups, filedText, reviewKind, reviewFacts, reviewSha, reviewTested, acceptBlocked, reviewPoster };

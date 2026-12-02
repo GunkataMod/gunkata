@@ -11,8 +11,12 @@ the rests (`bolts`) and on the last hit its core goes, throwing a ring of light 
 player's head (`core_blast`). None of it is in the lane and none of it collides: the things to dodge
 are still the chart's own obstacles.
 
-Every moving part rests far off to the side before its cue and returns there or shrinks to nothing
-afterwards, so nothing is parked on the road and nothing is left lying in it.
+Every moving part rests far off to the side (or collapsed to nothing) before its cue and leaves or shrinks
+to nothing afterwards, so nothing is parked on the road and nothing is left lying in it.
+
+Restarts (docs/worlds.md, "Set pieces must survive a restart"): each visible change is its own event at its own
+moment, on its own node, with no wait in a script; a part that comes and then goes is two nested nodes, the
+outer one taking it away on the later event. Nothing is put back after a wait.
 """
 from math import asin, atan2, cos, degrees, pi, sin, sqrt
 
@@ -65,19 +69,22 @@ def rez_beams(found, p, skip=()):
         name, signal = f'GridRezBeam{index}', f'GunkataGridRezBeam{index}'
         x0, y0, z0 = members[0]
         root = Node(name)
-        beam = root.child(name + 'Column', scale=TINY[0])
+        # Two nodes: the outer narrows the column to a wire and to nothing as the figure appears (its own event),
+        # the inner puts it up on the cue.
+        fade = root.child(name + 'Fade')
+        beam = fade.child(name + 'Column', scale=TINY[0])
         for x, y, z in members:
             # Half a metre behind the figure, so it stands in front of the light and is never hidden by it.
             at = (x - x0, y - y0, z - z0 + .55)
             beam.shape(p.line).lathe((at[0], at[1] + .04, at[2]), (at[0], at[1] + 15, at[2]), ((0, .3), (1, .18)), sides=6)
             beam.shape(p.hot).lathe((at[0], at[1] + .02, at[2]), (at[0], at[1] + .1, at[2]), ((0, .6), (1, .5)), sides=6)
         # Up in a tenth of a second, standing while the eye finds it, thin as a wire as the figure appears.
-        beam.tween(signal, [('S', TINY, ONE, .1), ('W', BEAM_LEAD - .1 - .14),
-                            ('S', ONE, (.08, 1, .08), .14), ('S', (.08, 1, .08), TINY, .12)])
+        beam.tween(signal, [('S', TINY, ONE, .1)])
+        fade.tween(signal + 'Fade', [('S', ONE, (.08, 1, .08), .14), ('S', (.08, 1, .08), TINY, .12)])
         models.append(prop(name, root))
         cue = seconds - BEAM_LEAD
         active.append((_placement(name, x0, y0, z0), cue - 1))
-        events.append((cue, signal))
+        events += [(cue, signal), (round(seconds - .14, 4), signal + 'Fade')]
     return models, active, events
 
 
@@ -86,14 +93,18 @@ def _pod(name, signal, p, hover, slant, opens, fall=.45):
 
     `hover` is the height it stops at (0 lands it), `slant` the (x, z) it comes from per metre of
     height, `opens` the seconds after the cue at which the two halves part.
-    """
+
+    Three moments, each its own event: the fall and its ray on the cue, the halves parting and shrinking away at
+    `opens` (signal + 'Open'), the ray going out a little before (signal + 'RayOut', on a node round the ray).
+    The empty pod stays where it stopped, its halves collapsed to nothing: nothing is put back.
+    -> (model, [(seconds after the cue, event id)])."""
     root = Node(name)
     side = 1 if slant[0] >= 0 else -1
     away = (side * 90, 40, 0)
     top = (slant[0] * 15, hover + 15, slant[1] * 15)
     drop = root.child(name + 'Drop', at=away)
-    drop.tween(signal, [('T', away, top, .01), ('T', top, (0, hover, 0), fall),
-                        ('W', max(.05, opens - fall) + .5), ('T', (0, hover, 0), away, .01)])
+    drop.tween(signal, [('T', away, top, .01), ('T', top, (0, hover, 0), fall)])
+    parting, out_ray = signal + 'Open', signal + 'RayOut'
     for index, half in enumerate((-1, 1)):
         shell = drop.child(f'{name}Half{index}')
         hull, line, hot = shell.shape(p.hull), shell.shape(p.line), shell.shape(p.hot)
@@ -108,14 +119,16 @@ def _pod(name, signal, p, hover, slant, opens, fall=.45):
         hull.plate(((0, .1, -.82), (half * .71, .1, -.41), (half * .71, .1, .41), (0, .1, .82)), .08)
         hot.box((half * .76, 2.36, 0), (.1, .06, .8))
         out = (half * 1.5, .25, 0)
-        shell.tween(signal, [('W', opens), ('T', (0, 0, 0), out, .16), ('S', ONE, TINY, .14)])
+        shell.tween(parting, [('T', (0, 0, 0), out, .16), ('S', ONE, TINY, .14)])
     # The light it rides down: on as the pod starts, out as it opens.
-    ray = root.child(name + 'Ray', scale=TINY[0])
+    ray_out = root.child(name + 'RayOut')
+    ray = ray_out.child(name + 'Ray', scale=TINY[0])
     span = sqrt(top[0] ** 2 + 15 ** 2 + top[2] ** 2)
     ray.shape(p.line).box((0, 0, 0), (.1, .1, span * .8), rot=_aim((top[0], 15, top[2])),
                           at=(top[0] * .58, hover + 15 * .58, top[2] * .58))
-    ray.tween(signal, [('S', TINY, ONE, .08), ('W', max(.05, opens - .16)), ('S', ONE, TINY, .12)])
-    return prop(name, root)
+    ray.tween(signal, [('S', TINY, ONE, .08)])
+    ray_out.tween(out_ray, [('S', ONE, TINY, .12)])
+    return prop(name, root), [(round(opens, 4), parting), (round(.08 + max(.05, opens - .16), 4), out_ray)]
 
 
 def pods(cues, p):
@@ -129,10 +142,12 @@ def pods(cues, p):
     for index, (seconds, x, y, z, hover, slant) in enumerate(cues, 1):
         name, signal = f'GridLightPod{index}', f'GunkataGridLightPod{index}'
         opens = POD_LEAD - (.36 if hover else .1)
-        models.append(_pod(name, signal, p, hover, slant, opens))
+        model, later = _pod(name, signal, p, hover, slant, opens)
+        models.append(model)
         cue = seconds - POD_LEAD
         active.append((_placement(name, x, y, z), cue - 1))
         events.append((cue, signal))
+        events += [(round(cue + t, 4), event) for t, event in later]
     return models, active, events
 
 
@@ -147,15 +162,21 @@ def lift_deck(seconds, z, p, name='GridLiftDeck'):
     down = (0, -4.7, 0)
     deck = root.child(name + 'Rise', at=down)
     hull, line, hot = deck.shape(p.hull), deck.shape(p.line), deck.shape(p.hot)
-    hull.box((0, 3.71, .25), (8.7, .3, 1.9), taper=(.97, .8))
-    line.box((0, 3.6, -.72), (8.3, .06, .04))
+    # The top is exactly 4 m, where the squad's feet are, and the front edge is 0.4 m in front of them:
+    # a deck that ran on toward the lane would hide their feet from below. Lights go under the lip.
+    hull.box((0, 3.85, .55), (8.7, .3, 1.9), taper=(.97, .8))
+    line.box((0, 3.64, -.42), (8.3, .06, .04))
     for side in (-1, 1):
-        hull.box((side * 4.1, 1.6, .25), (.3, 4.0, .5))
-        line.box((side * 4.1, 1.9, -.01), (.06, 3.0, .03))
-        hot.box((side * 2.2, 3.72, -.71), (.5, .14, .04))
-    hot.box((0, 3.72, -.71), (.5, .14, .04))
-    deck.tween(signal, [('T', down, (0, .14, 0), .75), ('T', (0, .14, 0), (0, 0, 0), .15)])
+        hull.box((side * 4.1, 1.75, .55), (.3, 4.0, .5))
+        line.box((side * 4.1, 1.9, .29), (.06, 3.0, .03))
+        hot.box((side * 2.2, 3.62, -.41), (.5, .1, .04))
+    hot.box((0, 3.62, -.41), (.5, .1, .04))
+    # A lit backboard behind the squad (the deck's back edge, never its front).
+    hull.box((0, 4.8, 1.35), (8.0, 1.6, .2))
+    line.box((0, 5.5, 1.24), (7.6, .06, .03))
     cue = seconds - 1.5
+    # Up and locked in 0.9 s, one motion on its cue, and up for good: nothing is put back after a wait.
+    deck.tween(signal, [('T', down, (0, .14, 0), .75), ('T', (0, .14, 0), (0, 0, 0), .15)])
     return [prop(name, root)], [(_placement(name, 0, 0, z), cue - 1)], [(cue, signal)]
 
 
@@ -190,12 +211,13 @@ def bolts(cues, p):
         for turn in range(3):
             burst.shape(p.hot).box((0, .1, 0), (3.0, .1, .3), rot=euler(y=turn * 60))
         burst.shape(p.line).box((0, 1.3, 0), (.3, 2.6, .3), taper=(.2, .2))
-        burst.tween(signal, [('W', flight), ('S', TINY, ONE, .06), ('S', ONE, (1.5, .5, 1.5), .14),
-                             ('S', (1.5, .5, 1.5), TINY, .2)])
+        # The burst on its own event, at the impact (no wait in a script).
+        burst.tween(signal + 'Burst', [('S', TINY, ONE, .06), ('S', ONE, (1.5, .5, 1.5), .14),
+                                       ('S', (1.5, .5, 1.5), TINY, .2)])
         models.append(prop(name, root))
         cue = seconds - flight
         active.append((_placement(name, x, 0, z), cue - 1))
-        events.append((cue, signal))
+        events += [(cue, signal), (seconds, signal + 'Burst')]
     return models, active, events
 
 
@@ -219,6 +241,7 @@ def core_blast(seconds, centre, p, name='GridCarrierCore'):
                                at=(3.2 * cos(angle), 3.2 * sin(angle), 0))
     ring.tween(signal, [('S', TINY, ONE, .12), ('S', ONE, (2.4, 2.4, 1), .9), ('S', (2.4, 2.4, 1), TINY, .5)])
     cx, cy, cz = centre
+    events = []
     for index, (x, y) in enumerate(((-6.5, 6.0), (5.0, 7.5), (-4.2, 9.5), (8.5, 5.2), (-10.0, 8.0), (1.5, 11.0))):
         # From the hull to a point over and behind the player, each a little later than the last.
         end = (x - cx, y - cy, -cz + (seconds + 1.2) * SPEED - 14)
@@ -227,7 +250,8 @@ def core_blast(seconds, centre, p, name='GridCarrierCore'):
         shard.shape(p.hull).box((0, 0, 2.2), (.9, .25, 4.4), taper=(.3, .5))
         shard.shape(p.hot).box((0, .14, 2.2), (.5, .04, 3.6))
         shard.shape(p.line).box((0, 0, 6.5), (.12, .12, 4.0))
-        wait = .06 * index
-        shard.tween(signal, [('W', wait), ('T', away, (0, 0, 0), .01), ('T', (0, 0, 0), end, 1.05 + .05 * index),
-                             ('T', end, away, .01)])
-    return [prop(name, root)], [(_placement(name, cx, cy, cz), seconds - 2)], [(seconds, signal)]
+        # Each shard on its own event, a little later than the last (no wait in a script).
+        shard.tween(f'{signal}Shard{index}', [('T', away, (0, 0, 0), .01), ('T', (0, 0, 0), end, 1.05 + .05 * index),
+                                              ('T', end, away, .01)])
+        events.append((round(seconds + .06 * index, 4), f'{signal}Shard{index}'))
+    return [prop(name, root)], [(_placement(name, cx, cy, cz), seconds - 2)], [(seconds, signal)] + events
