@@ -128,7 +128,9 @@ _REAL_STDOUT = sys.stdout
 
 
 def emit(record):
-    _REAL_STDOUT.write(json.dumps(record, ensure_ascii=False) + '\n')
+    # ASCII only (JSON escapes the rest): a pipe on Windows takes the console's code page, not UTF-8, so a path with
+    # an umlaut would reach the app as other bytes, and one outside that code page would stop the helper.
+    _REAL_STDOUT.write(json.dumps(record, ensure_ascii=True) + '\n')
     _REAL_STDOUT.flush()
 
 
@@ -351,8 +353,9 @@ def describe_build(kit, options, packs=()):
             extras.append('bolter shot on the default pistol sound set')
     if options.get('saber_test_variants'):
         extras.append('saber_test_variants: a headset test aid, not a release: ' + ' and '.join(
-            gun['name'] for gun in kit.import_gun().SABER_TEST_VARIANTS) + ' after the kit\'s guns, each the Laser Sword '
-            'with one experiment on where a strike is measured from (Gun.pivot mid-blade; the muzzle points mid-blade; at the tip)')
+            gun['name'] for gun in kit.import_gun().SABER_TEST_VARIANTS) + ' after the kit\'s guns: the three swords played in a headset on 2026-12-02, each the Laser Sword of 2026-12-01 '
+            'with one change (Gun.pivot mid-blade; the muzzle points mid-blade; at the tip), to compare with the Laser Sword, which has '
+            'the first and the third together')
     if options.get('forgiving_deflector'):
         extras.append('forgiving_deflector: the Deflector modifier catches shots in a larger sphere and deflects them on a slower swing, '
                       'for every weapon (not played in a headset)')
@@ -641,10 +644,12 @@ def game_running():
     import subprocess
     try:
         out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {GAME_EXE}', '/FO', 'CSV', '/NH'], capture_output=True,
-                             text=True, timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
+                             timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    return GAME_EXE.lower() in out.lower()
+    # Bytes, decoded leniently: on a Windows that is not in English the task list answers in the console's own code
+    # page ("...ausgeführt" on a German one), which is not UTF-8, and a strict decode lost the whole answer.
+    return GAME_EXE.lower() in (out or b'').decode('utf-8', 'replace').lower()
 
 
 def _refuse_running():
@@ -1112,10 +1117,11 @@ def main(argv=None):
     menus_help = ('EXPERIMENTAL, not played in a headset: draw the death and pause menus in front of level scenery (menus_on_top, '
                   'kit/pw_menus.py). Off by default; Quest 1.6.0.2 only.')
     p.add_argument('--menus-on-top', action='store_true', help=menus_help)
-    saber_help = ('HEADSET TEST AID, not a release: add three more Laser Swords after the kit\'s guns, "Laser Sword (pivot fwd)" '
-                  '(red: the Gun\'s pivot transform mid-blade, nothing seen moves), "Laser Sword (muzzle mid)" (green: the muzzle '
-                  'points mid-blade) and "Laser Sword (muzzle tip)" (yellow: at the tip), to tell whether a strike with the blade '
-                  'kills when the game measures it from one of those points.')
+    saber_help = ('HEADSET TEST AID, not a release: add, after the kit\'s guns, the three Laser Swords played in a headset on '
+                  '2026-12-02, to compare with the Laser Sword (blue: pivot mid-blade and muzzle points at the tip together): '
+                  '"Laser Sword (pivot fwd)" (red: the Gun\'s pivot transform mid-blade, nothing seen moves; it killed with the '
+                  'blade), "Laser Sword (muzzle mid)" (green: the muzzle points mid-blade) and "Laser Sword (muzzle tip)" '
+                  '(yellow: at the tip).')
     p.add_argument('--saber-test-variants', action='store_true', help=saber_help)
     deflector_help = ('Opt-in, global: a larger catch sphere for the Deflector modifier and a slower swing to deflect, for every '
                       'weapon while the modifier is on (Quest 1.6.0.2 only). Not played in a headset.')

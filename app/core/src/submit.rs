@@ -239,7 +239,7 @@ fn check_draft(draft: &Draft) -> Result<()> {
     }
     if let Some(problem) = kit_pull_request_problem(draft.kit_pull_request.trim()) {
         return Err(err("bad_kit_pull_request", format!("The kit pull request link is not usable: {problem}."),
-                       "Paste the address of the pull request, like https://github.com/mikecerisano/gunkata/pull/12, or leave the field empty."));
+                       "Paste the address of the pull request, like https://github.com/GunkataMod/gunkata/pull/12, or leave the field empty."));
     }
     if draft.include_audio {
         if !LICENCES.contains(&draft.licence.as_str()) {

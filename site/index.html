@@ -1,202 +1,364 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <!-- Written by site/build.py from site/template.html. Edit those, not index.html. -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gunkata: levels choreographed to the beat</title>
-  <meta name="description" content="Gunkata is a free, open-source app for Mac and Windows and a level builder for the VR rhythm shooter Pistol Whip, on Meta Quest or (experimental) Steam. Play levels choreographed to the music, with their own enemies and worlds, or make your own with an AI assistant. Unofficial fan project.">
-  <link rel="canonical" href="https://mikecerisano.github.io/gunkata/">
+  <title>Gunkata: custom levels for Pistol Whip, choreographed to the beat</title>
+  <meta name="description" content="Gunkata is a free, open-source app for Mac and Windows and a level builder for the VR rhythm shooter Pistol Whip, on Meta Quest or (experimental) Steam. Nine levels with their own worlds, enemies and posters, new guns and a laser sword in the gun case, and a way to make your own with an AI assistant. Unofficial fan project; you need to own the game.">
+  <link rel="canonical" href="https://gunkatamod.github.io/gunkata/">
   <link rel="icon" href="assets/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="apple-touch-icon" href="assets/icon-256.png">
   <meta name="theme-color" content="#0B0D12">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Gunkata">
-  <meta property="og:title" content="Gunkata: levels choreographed to the beat">
-  <meta property="og:description" content="Pistol Whip levels choreographed to the music, with their own enemies and worlds, on Meta Quest or Steam. An app for Mac and Windows. Play them, or make your own. Free and open source. Unofficial.">
-  <meta property="og:url" content="https://mikecerisano.github.io/gunkata/">
-  <meta property="og:image" content="https://mikecerisano.github.io/gunkata/assets/social-preview.png">
+  <meta property="og:title" content="Gunkata: custom levels for Pistol Whip">
+  <meta property="og:description" content="Nine Pistol Whip levels choreographed to the music, with their own worlds and enemies, new weapons in the gun case, and a way to make your own. Meta Quest or Steam. Free and open source. Unofficial.">
+  <meta property="og:url" content="https://gunkatamod.github.io/gunkata/">
+  <meta property="og:image" content="https://gunkatamod.github.io/gunkata/assets/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="The Gunkata mark, an octagonal G holding a pistol aimed at a red-orange diamond, beside the wordmark">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Gunkata: levels choreographed to the beat">
-  <meta name="twitter:description" content="Free, open-source levels, app and level builder for Pistol Whip on Meta Quest or Steam. Mac and Windows. Unofficial fan project.">
-  <meta name="twitter:image" content="https://mikecerisano.github.io/gunkata/assets/social-preview.png">
+  <meta name="twitter:title" content="Gunkata: custom levels for Pistol Whip">
+  <meta name="twitter:description" content="Nine levels, new weapons, and a level builder for Pistol Whip on Meta Quest or Steam. Free and open source. Unofficial fan project.">
+  <meta name="twitter:image" content="https://gunkatamod.github.io/gunkata/assets/social-preview.png">
+  <link rel="preload" as="image" href="assets/trailer-poster.jpg" fetchpriority="high">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
-<div class="wrap">
-  <header class="top">
-    <a class="brand" href="./"><img src="assets/lockup.svg" width="152" height="34" alt="Gunkata"></a>
-    <nav aria-label="Sections">
-      <a href="#play">Play</a>
-      <a class="opt" href="#kit">Enemies</a>
-      <a href="#make">Make</a>
-      <a class="opt" href="#share">Share</a>
-      <a href="https://github.com/mikecerisano/gunkata">GitHub</a>
-    </nav>
-  </header>
+<header class="top wrap">
+  <a class="brand" href="./"><img src="assets/lockup.svg" width="152" height="34" alt="Gunkata"></a>
+  <nav aria-label="Sections">
+    <a href="#levels">Levels</a>
+    <a class="opt" href="#weapons">Weapons</a>
+    <a class="opt" href="#how">How it works</a>
+    <a href="#make">Make</a>
+    <a class="opt" href="#know">What to know</a>
+    <a href="https://github.com/GunkataMod/gunkata">GitHub</a>
+  </nav>
+</header>
 
-    <main id="main">
-    <section class="hero" aria-labelledby="pitch">
-      <div>
+<main id="main">
+  <section class="hero" aria-labelledby="pitch">
+    <div class="trailer" id="trailer">
+      <div class="trailer-media" data-kind="file"><div class="media"><video controls playsinline muted loop preload="none" poster="assets/trailer-poster.jpg" width="1280" height="720" aria-label="The Gunkata trailer, about a minute long, captured in the headset: the nine levels and the new weapons, with the songs the levels are charted to. The sound is off until you turn it on."><source src="assets/gunkata-trailer.mp4" type="video/mp4"></video></div></div>
+      <div class="trailer-controls" aria-label="Trailer" role="group">
+        <button class="tc" id="pause" type="button" hidden>
+          <svg class="i-pause" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z" fill="currentColor"/></svg>
+          <svg class="i-play" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg>
+          <span class="tc-label">Pause</span>
+        </button>
+        <button class="tc sound" id="sound" type="button" hidden>
+          <svg class="i-off" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor"/><path d="M13.5 7.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+          <svg class="i-on" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor"/><path d="M13.5 6.5a5 5 0 0 1 0 7M15.8 4a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>
+          <span class="tc-label">Turn sound on</span>
+        </button>
+      </div>
+    </div>
+    <div class="hero-text wrap">
+      <div class="pitch">
         <h1 id="pitch"><svg class="lt" viewBox="0 0 1247 368" role="img" aria-label="Levels choreographed to the beat" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L18,0 L18,82 L64,82 L64,100 L0,100Z M84,0 L152,0 L152,18 L102,18 L102,41 L144,41 L144,59 L102,59 L102,82 L152,82 L152,100 L84,100Z M169,0 L189,0 L213,63.16 L237,0 L257,0 L219,100 L207,100Z M272,0 L340,0 L340,18 L290,18 L290,41 L332,41 L332,59 L290,59 L290,82 L340,82 L340,100 L272,100Z M361,0 L379,0 L379,82 L425,82 L425,100 L361,100Z M463,0 L516,0 L516,18 L470.46,18 L461,27.46 L461,31.54 L470.46,41 L499,41 L519,61 L519,80 L499,100 L446,100 L446,82 L491.54,82 L501,72.54 L501,68.46 L491.54,59 L463,59 L443,39 L443,20Z"/><path transform="translate(0 134)" d="M20,0 L72,0 L72,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L72,82 L72,100 L20,100 L0,80 L0,20Z M92,0 L110,0 L110,41 L154,41 L154,0 L172,0 L172,100 L154,100 L154,59 L110,59 L110,100 L92,100Z M212,0 L254,0 L274,20 L274,80 L254,100 L212,100 L192,80 L192,20Z M219.46,18 L246.54,18 L256,27.46 L256,72.54 L246.54,82 L219.46,82 L210,72.54 L210,27.46Z M294,0 L350,0 L370,20 L370,42 L350,62 L344,62 L372,100 L349,100 L321,62 L312,62 L312,100 L294,100Z M312,18 L342.54,18 L352,27.46 L352,34.54 L342.54,44 L312,44Z M389,0 L457,0 L457,18 L407,18 L407,41 L449,41 L449,59 L407,59 L407,82 L457,82 L457,100 L389,100Z M498,0 L540,0 L560,20 L560,80 L540,100 L498,100 L478,80 L478,20Z M505.46,18 L532.54,18 L542,27.46 L542,72.54 L532.54,82 L505.46,82 L496,72.54 L496,27.46Z M600,0 L657,0 L657,18 L607.46,18 L598,27.46 L598,72.54 L607.46,82 L632.54,82 L642,72.54 L642,59 L620,59 L620,41 L660,41 L660,80 L640,100 L600,100 L580,80 L580,20Z M681,0 L737,0 L757,20 L757,42 L737,62 L731,62 L759,100 L736,100 L708,62 L699,62 L699,100 L681,100Z M699,18 L729.54,18 L739,27.46 L739,34.54 L729.54,44 L699,44Z M774,100 L812,0 L824,0 L862,100 L842,100 L834.78,81 L801.22,81 L794,100Z M807.68,64 L828.32,64 L818,36.84Z M880,0 L936,0 L956,20 L956,42 L936,62 L898,62 L898,100 L880,100Z M898,18 L928.54,18 L938,27.46 L938,34.54 L928.54,44 L898,44Z M977,0 L995,0 L995,41 L1039,41 L1039,0 L1057,0 L1057,100 L1039,100 L1039,59 L995,59 L995,100 L977,100Z M1078,0 L1146,0 L1146,18 L1096,18 L1096,41 L1138,41 L1138,59 L1096,59 L1096,82 L1146,82 L1146,100 L1078,100Z M1167,0 L1227,0 L1247,20 L1247,80 L1227,100 L1167,100Z M1185,18 L1219.54,18 L1229,27.46 L1229,72.54 L1219.54,82 L1185,82Z"/><path transform="translate(0 268)" d="M0,0 L78,0 L78,18 L48,18 L48,100 L30,100 L30,18 L0,18Z M114,0 L156,0 L176,20 L176,80 L156,100 L114,100 L94,80 L94,20Z M121.46,18 L148.54,18 L158,27.46 L158,72.54 L148.54,82 L121.46,82 L112,72.54 L112,27.46Z M222,0 L300,0 L300,18 L270,18 L270,100 L252,100 L252,18 L222,18Z M319,0 L337,0 L337,41 L381,41 L381,0 L399,0 L399,100 L381,100 L381,59 L337,59 L337,100 L319,100Z M420,0 L488,0 L488,18 L438,18 L438,41 L480,41 L480,59 L438,59 L438,82 L488,82 L488,100 L420,100Z M534,0 L588,0 L608,20 L608,39 L612,45 L612,80 L592,100 L534,100Z M552,18 L580.54,18 L590,27.46 L590,41 L552,41Z M552,59 L592,59 L594,63 L594,72.54 L584.54,82 L552,82Z M632,0 L700,0 L700,18 L650,18 L650,41 L692,41 L692,59 L650,59 L650,82 L700,82 L700,100 L632,100Z M717,100 L755,0 L767,0 L805,100 L785,100 L777.78,81 L744.22,81 L737,100Z M750.68,64 L771.32,64 L761,36.84Z M809,0 L887,0 L887,18 L857,18 L857,100 L839,100 L839,18 L809,18Z"/><path class="beat" d="M931,292 L957,318 L931,344 L905,318Z"/></svg></h1>
-        <p class="lede">Play Pistol Whip levels with their own enemies and worlds, or make your own. On Meta Quest or Steam.</p>
+        <p class="lede">Nine custom levels for Pistol Whip, each a journey through its own world with its own enemies. New weapons in the gun case. And a way to make your own. On Meta Quest, or Steam.</p>
+      </div>
+      <div class="get">
         <div class="actions">
-          <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-macos-aarch64.dmg">Download for Mac</a>
-          <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-windows-x64-setup.exe">Download for Windows</a>
+          <a class="btn" href="https://github.com/GunkataMod/gunkata/releases/download/v0.4.0/Gunkata-0.4.0-macos-aarch64.dmg">Download for Mac</a>
+          <a class="btn" href="https://github.com/GunkataMod/gunkata/releases/download/v0.4.0/Gunkata-0.4.0-windows-x64-setup.exe">Download for Windows</a>
         </div>
-        <p class="small">Version 0.3.1. Mac: Apple silicon. Windows: 64-bit. Free, open source, unofficial. No game files, no music.</p>
+        <p class="small">Version 0.4.0. Mac: Apple silicon. Windows: 64-bit. <a href="https://github.com/GunkataMod/gunkata/releases/latest">Release notes</a>.</p>
       </div>
-      <figure class="reel">
-        <video id="reel" controls playsinline muted preload="metadata" poster="assets/trailer-poster.jpg" width="1280" height="720"
-          aria-label="A thirty-two second trailer captured in the headset, without sound: a hotel lobby, a ship over a neon grid, a limousine through a ballroom wall, light cycles on a red road, a helicopter at the lobby window, the red Warhound striding overhead, then Ring Assault: an escape down a snow canyon to a dropship, a walker, an armed car and a bridge of light">
-          <source src="assets/trailer.mp4" type="video/mp4">
-        </video>
-        <figcaption>All four levels, captured in the headset. Sound removed.</figcaption>
-      </figure>
-      <p class="early"><strong>Steam support is experimental.</strong> It was tested on the real Steam game in a Windows virtual machine with a simulated headset: the patched game starts, lists custom levels, plays them and shows the kit’s enemies, guns and colours. Nobody has played it in a headset on a PC yet. <a href="https://github.com/mikecerisano/gunkata/issues">Tell us how it goes</a>.</p>
+    </div>
+    <ul class="facts-band wrap" aria-label="In short">
+      <li><strong>Free and open source.</strong> MIT licence.</li>
+      <li><strong>You need to own the game.</strong> Nothing of it is included.</li>
+      <li><strong>No music included.</strong> The app fetches each song from the link the level names, or uses your file.</li>
+      <li><strong>Quest 1.6.0.2.</strong> Steam 1.6.0.3, experimental.</li>
+    </ul>
+    <p class="trailer-note wrap small">The trailer was captured in a Quest 3 headset, with the songs the levels are charted to. The sound is off until you turn it on.</p>
+  </section>
+
+  <div class="wrap lane">
+    <section id="levels" aria-labelledby="levels-h">
+      <h2 id="levels-h"><svg class="lt" viewBox="0 0 878 100" role="img" aria-label="Nine levels" fill="currentColor" fill-rule="evenodd"><path d="M0,100 L0,0 L21,0 L64,70.49 L64,0 L82,0 L82,100 L61,100 L18,29.51 L18,100Z M103,0 L121,0 L121,100 L103,100Z M142,100 L142,0 L163,0 L206,70.49 L206,0 L224,0 L224,100 L203,100 L160,29.51 L160,100Z M245,0 L313,0 L313,18 L263,18 L263,41 L305,41 L305,59 L263,59 L263,82 L313,82 L313,100 L245,100Z M359,0 L377,0 L377,82 L423,82 L423,100 L359,100Z M443,0 L511,0 L511,18 L461,18 L461,41 L503,41 L503,59 L461,59 L461,82 L511,82 L511,100 L443,100Z M528,0 L548,0 L572,63.16 L596,0 L616,0 L578,100 L566,100Z M631,0 L699,0 L699,18 L649,18 L649,41 L691,41 L691,59 L649,59 L649,82 L699,82 L699,100 L631,100Z M720,0 L738,0 L738,82 L784,82 L784,100 L720,100Z M822,0 L875,0 L875,18 L829.46,18 L820,27.46 L820,31.54 L829.46,41 L858,41 L878,61 L878,80 L858,100 L805,100 L805,82 L850.54,82 L860,72.54 L860,68.46 L850.54,59 L822,59 L802,39 L802,20Z"/></svg></h2>
+      <p class="lede">Five new and four rebuilt this week: real architecture for enemies to stand on and come out of, charts rewritten from a study of the game’s own levels, and a character for each. Every level brings its own poster, and most their own enemies. Pick a poster.</p>
+      <div class="wall" id="wall">
+<div class="tile"><a class="poster" id="poster-fates" href="#level-fates" data-key="fates"><span class="frame"><img src="assets/posters/fates-288.webp" srcset="assets/posters/fates-288.webp 288w, assets/posters/fates-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Fall to Darkness, a level charted to Duel Of The Fates by Apashe"><span class="badge">New</span></span><span class="name">Fall to Darkness</span><span class="by">Duel Of The Fates, Apashe</span></a></div>
+<div class="tile"><a class="poster" id="poster-saga" href="#level-saga" data-key="saga"><span class="frame"><img src="assets/posters/saga-288.webp" srcset="assets/posters/saga-288.webp 288w, assets/posters/saga-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Rebel Run, a level charted to Main Theme by Waves Grey"><span class="badge">New</span></span><span class="name">Rebel Run</span><span class="by">Main Theme, Waves Grey</span></a></div>
+<div class="tile"><a class="poster" id="poster-matrix" href="#level-matrix" data-key="matrix"><span class="frame"><img src="assets/posters/matrix-288.webp" srcset="assets/posters/matrix-288.webp 288w, assets/posters/matrix-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: System Failure, a level charted to Mona Lisa Overdrive by Juno Reactor"><span class="badge">New</span></span><span class="name">System Failure</span><span class="by">Mona Lisa Overdrive, Juno Reactor</span></a></div>
+<div class="tile"><a class="poster" id="poster-pirates" href="#level-pirates" data-key="pirates"><span class="frame"><img src="assets/posters/pirates-288.webp" srcset="assets/posters/pirates-288.webp 288w, assets/posters/pirates-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Black Tide, a level charted to He&#x27;s A Pirate by Blasterjaxx"><span class="badge">New</span></span><span class="name">Black Tide</span><span class="by">He&#x27;s A Pirate, Blasterjaxx</span></a></div>
+<div class="tile"><a class="poster" id="poster-rapture" href="#level-rapture" data-key="rapture"><span class="frame"><img src="assets/posters/rapture-288.webp" srcset="assets/posters/rapture-288.webp 288w, assets/posters/rapture-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Sunken City, a level charted to Clash by Caravan Palace"><span class="badge">New</span></span><span class="name">Sunken City</span><span class="by">Clash, Caravan Palace</span></a></div>
+<div class="tile"><a class="poster" id="poster-derezzed" href="#level-derezzed" data-key="derezzed"><span class="frame"><img src="assets/posters/derezzed-288.webp" srcset="assets/posters/derezzed-288.webp 288w, assets/posters/derezzed-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Grid Pursuit, a level charted to Derezzed by Daft Punk"></span><span class="name">Grid Pursuit</span><span class="by">Derezzed, Daft Punk</span></a></div>
+<div class="tile"><a class="poster" id="poster-genesis" href="#level-genesis" data-key="genesis"><span class="frame"><img src="assets/posters/genesis-288.webp" srcset="assets/posters/genesis-288.webp 288w, assets/posters/genesis-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Hotel After Hours, a level charted to Genesis by Justice"></span><span class="name">Hotel After Hours</span><span class="by">Genesis, Justice</span></a></div>
+<div class="tile"><a class="poster" id="poster-emperor" href="#level-emperor" data-key="emperor"><span class="frame"><img src="assets/posters/emperor-288.webp" srcset="assets/posters/emperor-288.webp 288w, assets/posters/emperor-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Scrap Basilica, a level charted to For The Emperor by Nerdburglars"></span><span class="name">Scrap Basilica</span><span class="by">For The Emperor, Nerdburglars</span></a></div>
+<div class="tile"><a class="poster" id="poster-halo" href="#level-halo" data-key="halo"><span class="frame"><img src="assets/posters/halo-288.webp" srcset="assets/posters/halo-288.webp 288w, assets/posters/halo-576.webp 576w" sizes="(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px" width="288" height="512" loading="lazy" decoding="async" alt="Poster: Ring Assault, a level charted to Halo Theme (Drum &amp; Bass Version) by John B"></span><span class="name">Ring Assault</span><span class="by">Halo Theme (Drum &amp; Bass Version), John B</span></a></div>
+      </div>
+      <div class="panels" id="panels">
+<section class="panel" id="level-fates" aria-labelledby="level-fates-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-fates-h" tabindex="-1">Fall to Darkness</h3>
+      <p class="p-song">Charted to “Duel Of The Fates” by Apashe. <a href="https://www.youtube.com/watch?v=5JwMLB3aJu0" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A reactor of laser gates, a city on the sea floor and a works over rivers of lava, and a black helmet closing over you on the last beat. To play it in Jedi mode: turn on Brawler, pick the Laser Sword, and turn on Deflector.</p>
+      <p class="p-id">The sword-duel level: blocks of guards to strike in turn on the drums&#x27; rhythm, and dodging through the choir&#x27;s passages.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">3:18</span><span class="vh">3 min 18 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-moderate">Moderate</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>Battle robots, heavy robots and rolling shield robots.</dd></div>
+      </dl>
+      <p class="small">New in this release.</p>
+      <button class="p-close" type="button" data-key="fates" hidden>Close<span class="vh"> Fall to Darkness</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/fates.webp" width="960" height="540" aria-label="Five silent seconds in the headset: The laser sword swung through battle robots and their red shots in a corridor of blue and yellow arches"><source src="assets/clips/fates.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/fates-480.webp" srcset="assets/stills/fates-480.webp 480w, assets/stills/fates-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A steel walkway over rivers of lava under an orange sky, enemies in front firing red shots, a big score floating over one of them"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/fates-2-480.webp" srcset="assets/stills/fates-2-480.webp 480w, assets/stills/fates-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A rolling shield robot curled into a red wheel coming down a steel corridor, the blaster firing"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-saga" aria-labelledby="level-saga-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-saga-h" tabindex="-1">Rebel Run</h3>
+      <p class="p-song">Charted to “Main Theme” by Waves Grey. <a href="https://www.youtube.com/watch?v=E38UQ-YhKYI" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A desert under two suns, trenches on an ice world under a four-legged walker, and a hover-bike chase through a forest of giant trees.</p>
+      <p class="p-id">The dodge level: lean runs along trench walls and ducks at speed.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">3:14</span><span class="vh">3 min 14 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>White-armoured troopers.</dd></div>
+      </dl>
+      <p class="small">New in this release.</p>
+      <button class="p-close" type="button" data-key="saga" hidden>Close<span class="vh"> Rebel Run</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/saga.webp" width="960" height="540" aria-label="Five silent seconds in the headset: Running a trench line on the ice world, troopers ahead"><source src="assets/clips/saga.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/saga-480.webp" srcset="assets/stills/saga-480.webp 480w, assets/stills/saga-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A snowfield with a grey four-legged walker on the left, white bunkers and a red shot coming in"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/saga-2-480.webp" srcset="assets/stills/saga-2-480.webp 480w, assets/stills/saga-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A forest of giant tree trunks in green light, an armoured trooper ahead on the path"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-matrix" aria-labelledby="level-matrix-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-matrix-h" tabindex="-1">System Failure</h3>
+      <p class="p-song">Charted to “Mona Lisa Overdrive” by Juno Reactor. <a href="https://www.youtube.com/watch?v=QQsf8wRiEoc" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A shootout in a marble lobby, a rooftop under a helicopter and a freeway chase on a trailer deck, until the world dissolves into falling green code.</p>
+      <p class="p-id">Bullet time: enemies up close, enemies hanging in the air, ducking under fire, and blocks of kung-fu strikes.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">4:04</span><span class="vh">4 min 4 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-moderate">Moderate</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>Suited agents, riot police and a motorcycle rider.</dd></div>
+      </dl>
+      <p class="small">New in this release.</p>
+      <button class="p-close" type="button" data-key="matrix" hidden>Close<span class="vh"> System Failure</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/matrix.webp" width="960" height="540" aria-label="Five silent seconds in the headset: A gunfight in the marble lobby among green columns, enemies falling"><source src="assets/clips/matrix.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/matrix-480.webp" srcset="assets/stills/matrix-480.webp 480w, assets/stills/matrix-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A phone booth standing in the lane while green code falls in columns all round it"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/matrix-2-480.webp" srcset="assets/stills/matrix-2-480.webp 480w, assets/stills/matrix-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="An elevated freeway under green signs, agents riding on the backs of two cars ahead"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-pirates" aria-labelledby="level-pirates-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-pirates-h" tabindex="-1">Black Tide</h3>
+      <p class="p-song">Charted to “He&#x27;s A Pirate” by Blasterjaxx. <a href="https://www.youtube.com/watch?v=Ff1DoJghzLM" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A port under the guns of a black ship, a cave of cursed gold, a battle at sea, and the beast from the deep.</p>
+      <p class="p-id">Broadsides: a volley from one side of the lane answered from the other, and boarders charging out of doors and gates.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">3:03</span><span class="vh">3 min 3 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>A cursed crew of skeletons and swashbucklers, and their tentacle-faced captain.</dd></div>
+      </dl>
+      <p class="small">New in this release.</p>
+      <button class="p-close" type="button" data-key="pirates" hidden>Close<span class="vh"> Black Tide</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/pirates.webp" width="960" height="540" aria-label="Five silent seconds in the headset: The burning port: the cloaked captain closes in and is shot down"><source src="assets/clips/pirates.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/pirates-480.webp" srcset="assets/stills/pirates-480.webp 480w, assets/stills/pirates-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="The ringed maw of a sea beast opening ahead over a blue deck, the flintlock pistol at the edge"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/pirates-2-480.webp" srcset="assets/stills/pirates-2-480.webp 480w, assets/stills/pirates-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A sandy port street at dusk, palms and a crane over the town, the flintlock in hand"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-rapture" aria-labelledby="level-rapture-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-rapture-h" tabindex="-1">Sunken City</h3>
+      <p class="p-song">Charted to “Clash” by Caravan Palace. <a href="https://www.youtube.com/watch?v=yebo5ILBMC0" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">Down past a bronze giant into a sunken art-deco city: neon halls, a diving-suit guardian, and a giant rising from the core as the dome gives way.</p>
+      <p class="p-id">One of the hardest: punches and shots on a one-beat pulse wherever the drums and the brass hit, the swing in the strikes.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">3:49</span><span class="vh">3 min 49 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>Masked city dwellers, and the diving-suit guardian.</dd></div>
+      </dl>
+      <p class="small">New in this release.</p>
+      <button class="p-close" type="button" data-key="rapture" hidden>Close<span class="vh"> Sunken City</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/rapture.webp" width="960" height="540" aria-label="Five silent seconds in the headset: The diving-suit guardian shot down in a gold art-deco hall, then masked enemies with bombs"><source src="assets/clips/rapture.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/rapture-480.webp" srcset="assets/stills/rapture-480.webp 480w, assets/stills/rapture-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A huge diving-suit guardian in purple lurching up a gold and red art-deco hall, the revolver aimed at it"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/rapture-2-480.webp" srcset="assets/stills/rapture-2-480.webp 480w, assets/stills/rapture-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A hall of neon arches, a masked enemy at the far end, the revolver in hand"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-derezzed" aria-labelledby="level-derezzed-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-derezzed-h" tabindex="-1">Grid Pursuit</h3>
+      <p class="p-song">Charted to “Derezzed” by Daft Punk. <a href="https://www.youtube.com/watch?v=m4lkg-vdsgY" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A neon grid chase: race rival light cycles under landing ships and outrun a falling carrier.</p>
+      <p class="p-id">A shooting level at speed: duels either side of the lane, streams on the arpeggio, footwork where the drums drop out.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">1:45</span><span class="vh">1 min 45 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>Neon programs, some on light cycles.</dd></div>
+      </dl>
+      <p class="small">Rebuilt for this release.</p>
+      <button class="p-close" type="button" data-key="derezzed" hidden>Close<span class="vh"> Grid Pursuit</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/derezzed.webp" width="960" height="540" aria-label="Five silent seconds in the headset: The neon grid: enemies break apart in blocks over blue platforms"><source src="assets/clips/derezzed.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/derezzed-480.webp" srcset="assets/stills/derezzed-480.webp 480w, assets/stills/derezzed-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A bright blue neon grid, an enemy breaking apart in red blocks under a 800 score"></div></figure>
+    
+  </div></div>
+</section>
+<section class="panel" id="level-genesis" aria-labelledby="level-genesis-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-genesis-h" tabindex="-1">Hotel After Hours</h3>
+      <p class="p-song">Charted to “Genesis” by Justice. <a href="https://www.youtube.com/watch?v=VKzWLUQizz8" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">An action film in a grand hotel: a limousine through the ballroom wall, a helicopter at the window, and the getaway through the garage.</p>
+      <p class="p-id">From the drop on, the brawler&#x27;s level: guards to punch, by hand.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">3:55</span><span class="vh">3 min 55 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>The game&#x27;s own enemies, as the hotel&#x27;s guards.</dd></div>
+      </dl>
+      <p class="small">Rebuilt for this release.</p>
+      <button class="p-close" type="button" data-key="genesis" hidden>Close<span class="vh"> Hotel After Hours</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/genesis.webp" width="960" height="540" aria-label="Five silent seconds in the headset: The garage: guards behind yellow shields among the parked cars"><source src="assets/clips/genesis.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/genesis-480.webp" srcset="assets/stills/genesis-480.webp 480w, assets/stills/genesis-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A hotel lobby with a long red carpet between gold rope barriers, white columns and the pistol"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/genesis-2-480.webp" srcset="assets/stills/genesis-2-480.webp 480w, assets/stills/genesis-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="An underground garage of white columns and parked cars in orange light"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-emperor" aria-labelledby="level-emperor-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-emperor-h" tabindex="-1">Scrap Basilica</h3>
+      <p class="p-song">Charted to “For The Emperor” by Nerdburglars. <a href="https://www.youtube.com/watch?v=WNZiPMfCppU" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A gothic trench siege under a striding war machine, as a gunship comes down over the breach.</p>
+      <p class="p-id">A siege barrage and one of the hardest workouts of the nine: walls of gunfire, and shell bars to duck between the volleys.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">4:15</span><span class="vh">4 min 15 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>Armoured soldiers with cross-marked shields.</dd></div>
+      </dl>
+      <p class="small">Rebuilt for this release.</p>
+      <button class="p-close" type="button" data-key="emperor" hidden>Close<span class="vh"> Scrap Basilica</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/emperor.webp" width="960" height="540" aria-label="Five silent seconds in the headset: The trench: an armoured soldier with a cross-marked shield under a hazard barrier"><source src="assets/clips/emperor.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/emperor-480.webp" srcset="assets/stills/emperor-480.webp 480w, assets/stills/emperor-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A trench under a black and yellow hazard barrier, an armoured soldier with a purple shield marked with a white cross coming at the gun"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/emperor-2-480.webp" srcset="assets/stills/emperor-2-480.webp 480w, assets/stills/emperor-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A white plaza before a gothic gate, armoured soldiers on it, the boltgun firing"></div></figure>
+  </div></div>
+</section>
+<section class="panel" id="level-halo" aria-labelledby="level-halo-h">
+  <div class="panel-in"><div class="panel-body">
+    <div class="p-text">
+      <h3 id="level-halo-h" tabindex="-1">Ring Assault</h3>
+      <p class="p-song">Charted to “Halo Theme (Drum &amp; Bass Version)” by John B. <a href="https://www.youtube.com/watch?v=wDAy4VsvEWM" rel="noopener">The recording it was made to</a><span class="vh"> (on YouTube)</span>.</p>
+      <p class="p-line">A crash-site beach under a ring in the sky, an alien landing zone, a bridge of light, and a snow canyon under a four-legged walker.</p>
+      <p class="p-id">High and far: a marksman&#x27;s level, shooting up and out at enemies on bridges and far ledges.</p>
+      <dl class="facts">
+        <div><dt>Length</dt><dd><span aria-hidden="true">3:52</span><span class="vh">3 min 52 s</span></dd></div>
+        <div><dt>Intensity</dt><dd class="int int-high">High</dd></div>
+        <div class="f-wide"><dt>Enemies</dt><dd>Alien soldiers with plasma shots, some behind bright energy shields.</dd></div>
+      </dl>
+      <p class="small">Rebuilt for this release.</p>
+      <button class="p-close" type="button" data-key="halo" hidden>Close<span class="vh"> Ring Assault</span></button>
+    </div>
+    <figure class="p-clip"><div class="media"><video muted loop playsinline preload="none" controls poster="assets/clips/halo.webp" width="960" height="540" aria-label="Five silent seconds in the headset: Under a purple sky on green ground, the magnum firing at enemies on pads"><source src="assets/clips/halo.mp4" type="video/mp4"></video></div></figure>
+    <figure class="p-still"><div class="media"><img src="assets/stills/halo-480.webp" srcset="assets/stills/halo-480.webp 480w, assets/stills/halo-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="Two small alien soldiers behind glowing cyan shields on a snowy road under an orange sky"></div></figure>
+    <figure class="p-still2"><div class="media"><img src="assets/stills/halo-2-480.webp" srcset="assets/stills/halo-2-480.webp 480w, assets/stills/halo-2-960.webp 960w" sizes="(max-width: 640px) 90vw, 300px" width="480" height="270" loading="lazy" decoding="async" alt="A shaft of grey ledges and blue lit walkways, an enemy on a pad and the magnum in hand"></div></figure>
+  </div></div>
+</section>
+      </div>
+      <p class="small after-wall">Every picture and clip here was captured in a Quest 3 headset during a playthrough on 1 December, without sound. Lengths and intensities are measured from each level’s chart. <a href="https://gunkatamod.github.io/gunkata-levels/">The level library</a> lists them all, with anything players submit.</p>
     </section>
 
-    <section id="play" aria-labelledby="play-h">
-      <h2 id="play-h"><svg class="lt" viewBox="0 0 361 100" role="img" aria-label="Play" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L56,0 L76,20 L76,42 L56,62 L18,62 L18,100 L0,100Z M18,18 L48.54,18 L58,27.46 L58,34.54 L48.54,44 L18,44Z M97,0 L115,0 L115,82 L161,82 L161,100 L97,100Z M182,100 L220,0 L232,0 L270,100 L250,100 L242.78,81 L209.22,81 L202,100Z M215.68,64 L236.32,64 L226,36.84Z M277,0 L298,0 L319,40 L340,0 L361,0 L328,58 L328,100 L310,100 L310,58Z"/></svg></h2>
-      <p class="lede">Four levels so far.</p>
+    <section id="weapons" aria-labelledby="weapons-h">
+      <h2 id="weapons-h"><svg class="lt" viewBox="0 0 1010 100" role="img" aria-label="The gun case" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L78,0 L78,18 L48,18 L48,100 L30,100 L30,18 L0,18Z M97,0 L115,0 L115,41 L159,41 L159,0 L177,0 L177,100 L159,100 L159,59 L115,59 L115,100 L97,100Z M198,0 L266,0 L266,18 L216,18 L216,41 L258,41 L258,59 L216,59 L216,82 L266,82 L266,100 L198,100Z M332,0 L389,0 L389,18 L339.46,18 L330,27.46 L330,72.54 L339.46,82 L364.54,82 L374,72.54 L374,59 L352,59 L352,41 L392,41 L392,80 L372,100 L332,100 L312,80 L312,20Z M413,0 L431,0 L431,72.54 L440.46,82 L465.54,82 L475,72.54 L475,0 L493,0 L493,80 L473,100 L433,100 L413,80Z M515,100 L515,0 L536,0 L579,70.49 L579,0 L597,0 L597,100 L576,100 L533,29.51 L533,100Z M663,0 L715,0 L715,18 L670.46,18 L661,27.46 L661,72.54 L670.46,82 L715,82 L715,100 L663,100 L643,80 L643,20Z M736,100 L774,0 L786,0 L824,100 L804,100 L796.78,81 L763.22,81 L756,100Z M769.68,64 L790.32,64 L780,36.84Z M865,0 L918,0 L918,18 L872.46,18 L863,27.46 L863,31.54 L872.46,41 L901,41 L921,61 L921,80 L901,100 L848,100 L848,82 L893.54,82 L903,72.54 L903,68.46 L893.54,59 L865,59 L845,39 L845,20Z M942,0 L1010,0 L1010,18 L960,18 L960,41 L1002,41 L1002,59 L960,59 L960,82 L1010,82 L1010,100 L942,100Z"/></svg></h2>
+      <p class="lede">Setting up adds six weapons to the game’s gun case: five pistols with their own shots and reloads, some with moving parts, and a laser sword for the melee hand. Pick one there, for any level. The default pistol stays as the game ships it.</p>
+      <ul class="guns">
+<li><figure><div class="media"><img src="assets/stills/gun-blaster-480.webp" srcset="assets/stills/gun-blaster-480.webp 480w, assets/stills/gun-blaster-960.webp 960w" sizes="(max-width: 640px) 90vw, (max-width: 980px) 45vw, 360px" width="480" height="270" loading="lazy" decoding="async" alt="The blaster firing with a burst of light at armoured troopers on a sandy base"></div><figcaption><span class="w-name">Blaster</span> <span class="w-kind">Pistol</span><span class="w-line">A heavy space-opera blaster with a long scope. Its own shot and reload; the magazine drops when you reload.</span></figcaption></figure></li>
+<li><figure><div class="media"><img src="assets/stills/gun-flintlock-480.webp" srcset="assets/stills/gun-flintlock-480.webp 480w, assets/stills/gun-flintlock-960.webp 960w" sizes="(max-width: 640px) 90vw, (max-width: 980px) 45vw, 360px" width="480" height="270" loading="lazy" decoding="async" alt="The flintlock fired along a ship rail at a cloaked captain in purple"></div><figcaption><span class="w-name">Flintlock</span> <span class="w-kind">Pistol</span><span class="w-line">A sea-service flintlock in walnut and brass. The hammer falls and the pan opens on every shot.</span></figcaption></figure></li>
+<li><figure><div class="media"><img src="assets/stills/gun-revolver-480.webp" srcset="assets/stills/gun-revolver-480.webp 480w, assets/stills/gun-revolver-960.webp 960w" sizes="(max-width: 640px) 90vw, (max-width: 980px) 45vw, 360px" width="480" height="270" loading="lazy" decoding="async" alt="The revolver firing down a blue and grey hall, the round count 11 beside it"></div><figcaption><span class="w-name">Revolver</span> <span class="w-kind">Pistol</span><span class="w-line">A top-break service revolver. The hammer cocks and the cylinder turns with each shot.</span></figcaption></figure></li>
+<li><figure><div class="media"><img src="assets/stills/gun-sword-480.webp" srcset="assets/stills/gun-sword-480.webp 480w, assets/stills/gun-sword-960.webp 960w" sizes="(max-width: 640px) 90vw, (max-width: 980px) 45vw, 360px" width="480" height="270" loading="lazy" decoding="async" alt="The laser sword held across a corridor of steel walkways, its blade glowing blue"></div><figcaption><span class="w-name">Laser Sword</span> <span class="w-kind">Melee</span><span class="w-line">A glowing blue blade for the melee hand, with its own hum, swing and clash.</span></figcaption></figure></li>
+<li><figure><div class="media"><img src="assets/stills/gun-boltgun-480.webp" srcset="assets/stills/gun-boltgun-480.webp 480w, assets/stills/gun-boltgun-960.webp 960w" sizes="(max-width: 640px) 90vw, (max-width: 980px) 45vw, 360px" width="480" height="270" loading="lazy" decoding="async" alt="The boltgun firing across a white plaza at armoured soldiers"></div><figcaption><span class="w-name">Boltgun</span> <span class="w-kind">Pistol</span><span class="w-line">A short, square gothic pistol with a heavy report.</span></figcaption></figure></li>
+<li><figure><div class="media"><img src="assets/stills/gun-magnum-480.webp" srcset="assets/stills/gun-magnum-480.webp 480w, assets/stills/gun-magnum-960.webp 960w" sizes="(max-width: 640px) 90vw, (max-width: 980px) 45vw, 360px" width="480" height="270" loading="lazy" decoding="async" alt="The magnum firing, its slide back, at an enemy on a platform under a purple sky"></div><figcaption><span class="w-name">Magnum</span> <span class="w-kind">Pistol</span><span class="w-line">A big-bore service pistol. The slide kicks back on every shot.</span></figcaption></figure></li>
+      </ul>
+    </section>
 
-      <div class="carousel" id="levels" role="region" aria-roledescription="carousel" aria-label="Levels">
-        <div class="car-bar">
-          <nav class="car-tabs" aria-label="Choose a level">
-          <a href="#level-grid">Grid Pursuit</a>
-          <a href="#level-hotel">Hotel After Hours</a>
-          <a href="#level-basilica">Scrap Basilica</a>
-          <a href="#level-halo">Ring Assault</a>
-          </nav>
-          <div class="car-step">
-            <button class="car-btn" type="button" data-step="-1" aria-controls="level-track" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M13 3 L6 10 L13 17" fill="none" stroke="currentColor" stroke-width="2.5"/></svg><span class="vh">Previous level</span></button>
-            <button class="car-btn" type="button" data-step="1" aria-controls="level-track" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M7 3 L14 10 L7 17" fill="none" stroke="currentColor" stroke-width="2.5"/></svg><span class="vh">Next level</span></button>
-          </div>
-        </div>
-        <div class="track" id="level-track" tabindex="0" role="group" aria-label="Level slides, scroll sideways">
-
-      <article class="level slide" id="level-grid" role="group" aria-roledescription="slide" aria-label="1 of 4: Grid Pursuit">
-        <header>
-          <div><h3 id="grid-h"><svg class="lt" viewBox="0 0 973 100" role="img" aria-label="Grid pursuit" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L77,0 L77,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L52.54,82 L62,72.54 L62,59 L40,59 L40,41 L80,41 L80,80 L60,100 L20,100 L0,80 L0,20Z M101,0 L157,0 L177,20 L177,42 L157,62 L151,62 L179,100 L156,100 L128,62 L119,62 L119,100 L101,100Z M119,18 L149.54,18 L159,27.46 L159,34.54 L149.54,44 L119,44Z M198,0 L216,0 L216,100 L198,100Z M237,0 L297,0 L317,20 L317,80 L297,100 L237,100Z M255,18 L289.54,18 L299,27.46 L299,72.54 L289.54,82 L255,82Z M363,0 L419,0 L439,20 L439,42 L419,62 L381,62 L381,100 L363,100Z M381,18 L411.54,18 L421,27.46 L421,34.54 L411.54,44 L381,44Z M460,0 L478,0 L478,72.54 L487.46,82 L512.54,82 L522,72.54 L522,0 L540,0 L540,80 L520,100 L480,100 L460,80Z M561,0 L617,0 L637,20 L637,42 L617,62 L611,62 L639,100 L616,100 L588,62 L579,62 L579,100 L561,100Z M579,18 L609.54,18 L619,27.46 L619,34.54 L609.54,44 L579,44Z M678,0 L731,0 L731,18 L685.46,18 L676,27.46 L676,31.54 L685.46,41 L714,41 L734,61 L734,80 L714,100 L661,100 L661,82 L706.54,82 L716,72.54 L716,68.46 L706.54,59 L678,59 L658,39 L658,20Z M755,0 L773,0 L773,72.54 L782.46,82 L807.54,82 L817,72.54 L817,0 L835,0 L835,80 L815,100 L775,100 L755,80Z M856,0 L874,0 L874,100 L856,100Z M895,0 L973,0 L973,18 L943,18 L943,100 L925,100 L925,18 L895,18Z"/></svg></h3><p class="song">Charted to “Derezzed”. 1 min 45 s.</p></div>
-          <p>A neon grid chase: light cycles, landing ships, a carrier overhead.</p>
-        </header>
-        <div class="shots">
-          <video class="loop" controls muted loop playsinline preload="none" poster="assets/capture-grid-1.jpg" width="960" height="540" aria-label="Six seconds captured in the headset, without sound: a black ship flies in over the grid and three enemies run out under it">
-            <source src="assets/loop-grid.mp4" type="video/mp4">
-          </video>
-          <a href="assets/capture-grid-3.jpg"><img src="assets/capture-grid-3.jpg" width="1280" height="720" loading="lazy" alt="A light cycle on a red road, the pistol aimed at it"></a>
-          <a href="assets/capture-grid-4.jpg"><img src="assets/capture-grid-4.jpg" width="1280" height="720" loading="lazy" alt="Enemies standing on the wings of a landed ship"></a>
-        </div>
-      </article>
-
-      <article class="level slide" id="level-hotel" role="group" aria-roledescription="slide" aria-label="2 of 4: Hotel After Hours">
-        <header>
-          <div><h3 id="hotel-h"><svg class="lt" viewBox="0 0 1469 100" role="img" aria-label="Hotel after hours" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L18,0 L18,41 L62,41 L62,0 L80,0 L80,100 L62,100 L62,59 L18,59 L18,100 L0,100Z M120,0 L162,0 L182,20 L182,80 L162,100 L120,100 L100,80 L100,20Z M127.46,18 L154.54,18 L164,27.46 L164,72.54 L154.54,82 L127.46,82 L118,72.54 L118,27.46Z M198,0 L276,0 L276,18 L246,18 L246,100 L228,100 L228,18 L198,18Z M293,0 L361,0 L361,18 L311,18 L311,41 L353,41 L353,59 L311,59 L311,82 L361,82 L361,100 L293,100Z M382,0 L400,0 L400,82 L446,82 L446,100 L382,100Z M492,100 L530,0 L542,0 L580,100 L560,100 L552.78,81 L519.22,81 L512,100Z M525.68,64 L546.32,64 L536,36.84Z M601,0 L667,0 L667,18 L619,18 L619,41 L657,41 L657,59 L619,59 L619,100 L601,100Z M686,0 L764,0 L764,18 L734,18 L734,100 L716,100 L716,18 L686,18Z M781,0 L849,0 L849,18 L799,18 L799,41 L841,41 L841,59 L799,59 L799,82 L849,82 L849,100 L781,100Z M870,0 L926,0 L946,20 L946,42 L926,62 L920,62 L948,100 L925,100 L897,62 L888,62 L888,100 L870,100Z M888,18 L918.54,18 L928,27.46 L928,34.54 L918.54,44 L888,44Z M992,0 L1010,0 L1010,41 L1054,41 L1054,0 L1072,0 L1072,100 L1054,100 L1054,59 L1010,59 L1010,100 L992,100Z M1112,0 L1154,0 L1174,20 L1174,80 L1154,100 L1112,100 L1092,80 L1092,20Z M1119.46,18 L1146.54,18 L1156,27.46 L1156,72.54 L1146.54,82 L1119.46,82 L1110,72.54 L1110,27.46Z M1195,0 L1213,0 L1213,72.54 L1222.46,82 L1247.54,82 L1257,72.54 L1257,0 L1275,0 L1275,80 L1255,100 L1215,100 L1195,80Z M1296,0 L1352,0 L1372,20 L1372,42 L1352,62 L1346,62 L1374,100 L1351,100 L1323,62 L1314,62 L1314,100 L1296,100Z M1314,18 L1344.54,18 L1354,27.46 L1354,34.54 L1344.54,44 L1314,44Z M1413,0 L1466,0 L1466,18 L1420.46,18 L1411,27.46 L1411,31.54 L1420.46,41 L1449,41 L1469,61 L1469,80 L1449,100 L1396,100 L1396,82 L1441.54,82 L1451,72.54 L1451,68.46 L1441.54,59 L1413,59 L1393,39 L1393,20Z"/></svg></h3><p class="song">Charted to “Genesis”. 3 min 55 s.</p></div>
-          <p>An action film in a grand hotel: a limousine, a helicopter, a lot of glass.</p>
-        </header>
-        <div class="shots">
-          <video class="loop" controls muted loop playsinline preload="none" poster="assets/capture-hotel-1.jpg" width="960" height="540" aria-label="Six seconds captured in the headset, without sound: shielded guards in a purple ballroom, then a limousine comes through the wall">
-            <source src="assets/loop-hotel.mp4" type="video/mp4">
-          </video>
-          <a href="assets/capture-hotel-2.jpg"><img src="assets/capture-hotel-2.jpg" width="1280" height="720" loading="lazy" alt="A black limousine sliding across a purple ballroom, a guard with a red shield beyond it"></a>
-          <a href="assets/capture-hotel-4.jpg"><img src="assets/capture-hotel-4.jpg" width="1280" height="720" loading="lazy" alt="A black helicopter outside a gallery window, a guard on a ledge above it"></a>
-        </div>
-      </article>
-
-      <article class="level slide" id="level-basilica" role="group" aria-roledescription="slide" aria-label="3 of 4: Scrap Basilica">
-        <header>
-          <div><h3 id="basilica-h"><svg class="lt" viewBox="0 0 1160 100" role="img" aria-label="Scrap basilica" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L73,0 L73,18 L27.46,18 L18,27.46 L18,31.54 L27.46,41 L56,41 L76,61 L76,80 L56,100 L3,100 L3,82 L48.54,82 L58,72.54 L58,68.46 L48.54,59 L20,59 L0,39 L0,20Z M117,0 L169,0 L169,18 L124.46,18 L115,27.46 L115,72.54 L124.46,82 L169,82 L169,100 L117,100 L97,80 L97,20Z M190,0 L246,0 L266,20 L266,42 L246,62 L240,62 L268,100 L245,100 L217,62 L208,62 L208,100 L190,100Z M208,18 L238.54,18 L248,27.46 L248,34.54 L238.54,44 L208,44Z M283,100 L321,0 L333,0 L371,100 L351,100 L343.78,81 L310.22,81 L303,100Z M316.68,64 L337.32,64 L327,36.84Z M389,0 L445,0 L465,20 L465,42 L445,62 L407,62 L407,100 L389,100Z M407,18 L437.54,18 L447,27.46 L447,34.54 L437.54,44 L407,44Z M511,0 L565,0 L585,20 L585,39 L589,45 L589,80 L569,100 L511,100Z M529,18 L557.54,18 L567,27.46 L567,41 L529,41Z M529,59 L569,59 L571,63 L571,72.54 L561.54,82 L529,82Z M610,100 L648,0 L660,0 L698,100 L678,100 L670.78,81 L637.22,81 L630,100Z M643.68,64 L664.32,64 L654,36.84Z M739,0 L792,0 L792,18 L746.46,18 L737,27.46 L737,31.54 L746.46,41 L775,41 L795,61 L795,80 L775,100 L722,100 L722,82 L767.54,82 L777,72.54 L777,68.46 L767.54,59 L739,59 L719,39 L719,20Z M816,0 L834,0 L834,100 L816,100Z M855,0 L873,0 L873,82 L919,82 L919,100 L855,100Z M940,0 L958,0 L958,100 L940,100Z M999,0 L1051,0 L1051,18 L1006.46,18 L997,27.46 L997,72.54 L1006.46,82 L1051,82 L1051,100 L999,100 L979,80 L979,20Z M1072,100 L1110,0 L1122,0 L1160,100 L1140,100 L1132.78,81 L1099.22,81 L1092,100Z M1105.68,64 L1126.32,64 L1116,36.84Z"/></svg></h3><p class="song">Charted to “For The Emperor”. 4 min 20 s.</p></div>
-          <p>A gothic trench siege under a walking Warhound.</p>
-        </header>
-        <div class="shots">
-          <video class="loop" controls muted loop playsinline preload="none" poster="assets/capture-basilica-1.jpg" width="960" height="540" aria-label="Seven seconds captured in the headset, without sound: the red Warhound strides over the player, then two Marines with cross shields close in">
-            <source src="assets/loop-basilica.mp4" type="video/mp4">
-          </video>
-          <a href="assets/capture-basilica-3.jpg"><img src="assets/capture-basilica-3.jpg" width="1280" height="720" loading="lazy" alt="Marines on raised platforms, the pistol firing at one"></a>
-          <a href="assets/capture-basilica-4.jpg"><img src="assets/capture-basilica-4.jpg" width="1280" height="720" loading="lazy" alt="A Marine standing between the Warhound’s red legs"></a>
-        </div>
-      </article>
-
-      <article class="level slide" id="level-halo" role="group" aria-roledescription="slide" aria-label="4 of 4: Ring Assault">
-        <header>
-          <div><h3 id="halo-h"><svg class="lt" viewBox="0 0 1033 100" role="img" aria-label="Ring assault" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L56,0 L76,20 L76,42 L56,62 L50,62 L78,100 L55,100 L27,62 L18,62 L18,100 L0,100Z M18,18 L48.54,18 L58,27.46 L58,34.54 L48.54,44 L18,44Z M97,0 L115,0 L115,100 L97,100Z M136,100 L136,0 L157,0 L200,70.49 L200,0 L218,0 L218,100 L197,100 L154,29.51 L154,100Z M259,0 L316,0 L316,18 L266.46,18 L257,27.46 L257,72.54 L266.46,82 L291.54,82 L301,72.54 L301,59 L279,59 L279,41 L319,41 L319,80 L299,100 L259,100 L239,80 L239,20Z M365,100 L403,0 L415,0 L453,100 L433,100 L425.78,81 L392.22,81 L385,100Z M398.68,64 L419.32,64 L409,36.84Z M494,0 L547,0 L547,18 L501.46,18 L492,27.46 L492,31.54 L501.46,41 L530,41 L550,61 L550,80 L530,100 L477,100 L477,82 L522.54,82 L532,72.54 L532,68.46 L522.54,59 L494,59 L474,39 L474,20Z M591,0 L644,0 L644,18 L598.46,18 L589,27.46 L589,31.54 L598.46,41 L627,41 L647,61 L647,80 L627,100 L574,100 L574,82 L619.54,82 L629,72.54 L629,68.46 L619.54,59 L591,59 L571,39 L571,20Z M668,100 L706,0 L718,0 L756,100 L736,100 L728.78,81 L695.22,81 L688,100Z M701.68,64 L722.32,64 L712,36.84Z M777,0 L795,0 L795,72.54 L804.46,82 L829.54,82 L839,72.54 L839,0 L857,0 L857,80 L837,100 L797,100 L777,80Z M878,0 L896,0 L896,82 L942,82 L942,100 L878,100Z M955,0 L1033,0 L1033,18 L1003,18 L1003,100 L985,100 L985,18 L955,18Z"/></svg></h3><p class="song">Charted to “Halo Theme (Drum &amp; Bass Version)”. 3 min 52 s.</p></div>
-          <p>A crash-site beach, a landing zone, a light bridge, a snow canyon under a walker, and an escape beneath a cruiser to a waiting dropship. Its own enemies, with plasma shots.</p>
-        </header>
-        <div class="shots">
-          <video class="loop" controls muted loop playsinline preload="none" poster="assets/capture-halo-escape.jpg" width="960" height="540" aria-label="Five seconds captured in the headset, without sound: the escape down a snow canyon under an orange sky, a green dropship holding ahead, enemies running in and shot down">
-            <source src="assets/loop-halo.mp4" type="video/mp4">
-          </video>
-          <a href="assets/capture-halo-walker.jpg"><img src="assets/capture-halo-walker.jpg" width="1280" height="720" loading="lazy" alt="A pink four-legged walker standing over the road in a snow canyon under an orange sky, with enemies on hovering pads round its legs and one firing a green plasma shot"></a>
-          <a href="assets/capture-halo-bridge.jpg"><img src="assets/capture-halo-bridge.jpg" width="1280" height="720" loading="lazy" alt="A bridge of blue light through a tall shaft of white and grey ledges, enemies on pads beside it firing green plasma shots, and a floating monitor with a blue eye"></a>
-        </div>
-      </article>
-
-        </div>
-      </div>
-
-      <div class="how2">
-        <div><h3>Quest</h3><ol><li>Plug in your Quest</li><li>Set up once</li><li>Pick a level, send it</li></ol></div>
-        <div><h3>Steam</h3><ol><li>Open the Windows app: it finds Pistol Whip</li><li>Set up in one click</li><li>Pick a level, install it</li></ol></div>
-      </div>
-      <p class="lede wide">Setting up adds Gunkata’s enemies, colours, effects and two guns to your own copy of the game, and keeps a backup. Every level then just works.</p>
+    <section id="how" aria-labelledby="how-h">
+      <h2 id="how-h"><svg class="lt" viewBox="0 0 1001 100" role="img" aria-label="How it works" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L18,0 L18,41 L62,41 L62,0 L80,0 L80,100 L62,100 L62,59 L18,59 L18,100 L0,100Z M120,0 L162,0 L182,20 L182,80 L162,100 L120,100 L100,80 L100,20Z M127.46,18 L154.54,18 L164,27.46 L164,72.54 L154.54,82 L127.46,82 L118,72.54 L118,27.46Z M199,0 L199,100 L220,100 L249,48 L278,100 L299,100 L299,0 L281,0 L281,70 L249,16 L217,70 L217,0Z M345,0 L363,0 L363,100 L345,100Z M384,0 L462,0 L462,18 L432,18 L432,100 L414,100 L414,18 L384,18Z M508,0 L508,100 L529,100 L558,48 L587,100 L608,100 L608,0 L590,0 L590,70 L558,16 L526,70 L526,0Z M645,0 L687,0 L707,20 L707,80 L687,100 L645,100 L625,80 L625,20Z M652.46,18 L679.54,18 L689,27.46 L689,72.54 L679.54,82 L652.46,82 L643,72.54 L643,27.46Z M727,0 L783,0 L803,20 L803,42 L783,62 L777,62 L805,100 L782,100 L754,62 L745,62 L745,100 L727,100Z M745,18 L775.54,18 L785,27.46 L785,34.54 L775.54,44 L745,44Z M824,0 L842,0 L842,40 L878,0 L902,0 L862.5,44 L904,100 L881,100 L849.5,57.5 L842,66 L842,100 L824,100Z M945,0 L998,0 L998,18 L952.46,18 L943,27.46 L943,31.54 L952.46,41 L981,41 L1001,61 L1001,80 L981,100 L928,100 L928,82 L973.54,82 L983,72.54 L983,68.46 L973.54,59 L945,59 L925,39 L925,20Z"/></svg></h2>
+      <ol class="steps">
+        <li><h3>Get the app</h3><p>For Mac or Windows. It is free.</p></li>
+        <li><h3>Set up once</h3><p>Plug in your Quest (developer mode on), or let the Windows app find Pistol Whip on Steam. Setup adds Gunkata’s kit to your own copy of the game and keeps a backup.</p></li>
+        <li><h3>Pick a level and send it</h3><p>The app gets the song from the link the level names, or from your own file, lines it up and installs the level. Play it under Remixes, Local.</p></li>
+      </ol>
       <div class="actions">
-        <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-macos-aarch64.dmg">Download for Mac</a>
-        <a class="btn" href="https://github.com/mikecerisano/gunkata/releases/download/v0.3.1/Gunkata-0.3.1-windows-x64-setup.exe">Download for Windows</a>
-        <a class="btn ghost" href="https://mikecerisano.github.io/gunkata-levels/"><span>Browse the library</span></a>
+        <a class="btn" href="https://github.com/GunkataMod/gunkata/releases/download/v0.4.0/Gunkata-0.4.0-macos-aarch64.dmg">Download for Mac</a>
+        <a class="btn" href="https://github.com/GunkataMod/gunkata/releases/download/v0.4.0/Gunkata-0.4.0-windows-x64-setup.exe">Download for Windows</a>
+        <a class="btn ghost" href="https://gunkatamod.github.io/gunkata-levels/"><span>Browse the library</span></a>
       </div>
-      <p class="small wide">You need to own Pistol Whip: 1.6.0.2 from the Meta Quest Store (Quest in developer mode, USB cable), or 1.6.0.3 on Steam. Windows warns about the installer: see <a href="#questions">Questions</a>.</p>
-    </section>
-
-    <section id="kit" aria-labelledby="kit-h">
-      <h2 id="kit-h" class="two"><svg class="lt" viewBox="0 0 1240 234" role="img" aria-label="Custom enemies and worlds" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L72,0 L72,18 L27.46,18 L18,27.46 L18,72.54 L27.46,82 L72,82 L72,100 L20,100 L0,80 L0,20Z M93,0 L111,0 L111,72.54 L120.46,82 L145.54,82 L155,72.54 L155,0 L173,0 L173,80 L153,100 L113,100 L93,80Z M214,0 L267,0 L267,18 L221.46,18 L212,27.46 L212,31.54 L221.46,41 L250,41 L270,61 L270,80 L250,100 L197,100 L197,82 L242.54,82 L252,72.54 L252,68.46 L242.54,59 L214,59 L194,39 L194,20Z M291,0 L369,0 L369,18 L339,18 L339,100 L321,100 L321,18 L291,18Z M405,0 L447,0 L467,20 L467,80 L447,100 L405,100 L385,80 L385,20Z M412.46,18 L439.54,18 L449,27.46 L449,72.54 L439.54,82 L412.46,82 L403,72.54 L403,27.46Z M488,100 L488,0 L509,0 L538,52 L567,0 L588,0 L588,100 L570,100 L570,30 L538,84 L506,30 L506,100Z M634,0 L702,0 L702,18 L652,18 L652,41 L694,41 L694,59 L652,59 L652,82 L702,82 L702,100 L634,100Z M723,100 L723,0 L744,0 L787,70.49 L787,0 L805,0 L805,100 L784,100 L741,29.51 L741,100Z M826,0 L894,0 L894,18 L844,18 L844,41 L886,41 L886,59 L844,59 L844,82 L894,82 L894,100 L826,100Z M915,100 L915,0 L936,0 L965,52 L994,0 L1015,0 L1015,100 L997,100 L997,30 L965,84 L933,30 L933,100Z M1036,0 L1054,0 L1054,100 L1036,100Z M1075,0 L1143,0 L1143,18 L1093,18 L1093,41 L1135,41 L1135,59 L1093,59 L1093,82 L1143,82 L1143,100 L1075,100Z M1184,0 L1237,0 L1237,18 L1191.46,18 L1182,27.46 L1182,31.54 L1191.46,41 L1220,41 L1240,61 L1240,80 L1220,100 L1167,100 L1167,82 L1212.54,82 L1222,72.54 L1222,68.46 L1212.54,59 L1184,59 L1164,39 L1164,20Z"/><path transform="translate(0 134)" d="M0,100 L38,0 L50,0 L88,100 L68,100 L60.78,81 L27.22,81 L20,100Z M33.68,64 L54.32,64 L44,36.84Z M109,100 L109,0 L130,0 L173,70.49 L173,0 L191,0 L191,100 L170,100 L127,29.51 L127,100Z M212,0 L272,0 L292,20 L292,80 L272,100 L212,100Z M230,18 L264.54,18 L274,27.46 L274,72.54 L264.54,82 L230,82Z M338,0 L338,100 L359,100 L388,48 L417,100 L438,100 L438,0 L420,0 L420,70 L388,16 L356,70 L356,0Z M475,0 L517,0 L537,20 L537,80 L517,100 L475,100 L455,80 L455,20Z M482.46,18 L509.54,18 L519,27.46 L519,72.54 L509.54,82 L482.46,82 L473,72.54 L473,27.46Z M557,0 L613,0 L633,20 L633,42 L613,62 L607,62 L635,100 L612,100 L584,62 L575,62 L575,100 L557,100Z M575,18 L605.54,18 L615,27.46 L615,34.54 L605.54,44 L575,44Z M654,0 L672,0 L672,82 L718,82 L718,100 L654,100Z M739,0 L799,0 L819,20 L819,80 L799,100 L739,100Z M757,18 L791.54,18 L801,27.46 L801,72.54 L791.54,82 L757,82Z M860,0 L913,0 L913,18 L867.46,18 L858,27.46 L858,31.54 L867.46,41 L896,41 L916,61 L916,80 L896,100 L843,100 L843,82 L888.54,82 L898,72.54 L898,68.46 L888.54,59 L860,59 L840,39 L840,20Z"/></svg></h2>
-      <p class="lede wide">Setup adds the whole kit at once: two enemy sets, paint colours, invisible obstacles, effects, and two guns, a Boltgun and a Magnum, at the end of the gun case. The default pistol stays as the game ships it. A level only names what it uses.</p>
-      <div class="duo trio">
-        <figure><a href="assets/capture-basilica-2.jpg"><img src="assets/capture-basilica-2.jpg" width="1280" height="720" loading="lazy" alt="Two purple armoured Marines behind tall shields marked with white crosses"></a><figcaption>Marines, in the headset.</figcaption></figure>
-        <figure><a href="assets/capture-grid-2.jpg"><img src="assets/capture-grid-2.jpg" width="1280" height="720" loading="lazy" alt="Two Programs behind orange shields on a dark neon road, a three-legged walker beside them"></a><figcaption>Programs, in the headset.</figcaption></figure>
-        <figure><a href="assets/capture-grid-6.jpg"><img src="assets/capture-grid-6.jpg" width="1280" height="720" loading="lazy" alt="A black ship under a blue carrier deck, debris in the air, the boltgun firing at a Program on a far platform"></a><figcaption>A level’s own world, in the headset.</figcaption></figure>
+      <div class="kit">
+        <h3>What the kit adds</h3>
+        <ul class="plain">
+          <li>Enemy sets of its own, and levels that bring more as data-only packs: models, colours and options, nothing that runs. The app adds a level’s pack the first time you install it.</li>
+          <li>See-through materials, glass and glowing light, for windows, force fields and laser gates.</li>
+          <li>Set pieces built to reset when you restart a level.</li>
+          <li>Invisible obstacles inside props, so the thing you duck under is a beam or a falling mast, not a grey block.</li>
+          <li>The six weapons above.</li>
+        </ul>
+        <p class="small">“Restore original game” in the app puts your backup back. <a href="https://github.com/GunkataMod/gunkata/blob/main/modkit/README.md">What setup changes</a>.</p>
       </div>
-      <details class="more">
-        <summary>More models: every enemy in both sets <span>(model sheets, desk renders)</span></summary>
-        <div class="sheets">
-        <figure><a href="assets/models-marines.png"><img class="cut" src="assets/models-marines.png" width="2400" height="700" loading="lazy" alt="Model sheet of the Marines set: trooper, shield bearer, sergeant with a banner, warlord with a cape, a jump-pack trooper, a skull drone, a sentry gun and a heavy gun"></a></figure>
-        <figure><a href="assets/models-programs.png"><img class="cut" src="assets/models-programs.png" width="2400" height="700" loading="lazy" alt="Model sheet of the Programs set: slim dark figures with orange, red and pale yellow light lines, one behind an orange shield, one on a light cycle, a small flying bit, a pylon and a spire"></a>
-        <figcaption>Model sheets, drawn by the project’s model viewer. They are desk renders: in the headset enemies appear as tinted silhouettes.</figcaption></figure>
-        </div>
-      </details>
-      <p class="small wide after-more">A level is a small file. It can bring its own enemies as a data-only pack, which the app adds to your game the first time you install the level (on Quest, one to two minutes). “Restore original game” puts your backup back. <a href="https://github.com/mikecerisano/gunkata/blob/main/modkit/README.md">What setup changes</a>.</p>
     </section>
 
     <section id="make" aria-labelledby="make-h">
       <h2 id="make-h"><svg class="lt" viewBox="0 0 1170 100" role="img" aria-label="Make your own" fill="currentColor" fill-rule="evenodd"><path d="M0,100 L0,0 L21,0 L50,52 L79,0 L100,0 L100,100 L82,100 L82,30 L50,84 L18,30 L18,100Z M121,100 L159,0 L171,0 L209,100 L189,100 L181.78,81 L148.22,81 L141,100Z M154.68,64 L175.32,64 L165,36.84Z M230,0 L248,0 L248,40 L284,0 L308,0 L268.5,44 L310,100 L287,100 L255.5,57.5 L248,66 L248,100 L230,100Z M331,0 L399,0 L399,18 L349,18 L349,41 L391,41 L391,59 L349,59 L349,82 L399,82 L399,100 L331,100Z M445,0 L466,0 L487,40 L508,0 L529,0 L496,58 L496,100 L478,100 L478,58Z M562,0 L604,0 L624,20 L624,80 L604,100 L562,100 L542,80 L542,20Z M569.46,18 L596.54,18 L606,27.46 L606,72.54 L596.54,82 L569.46,82 L560,72.54 L560,27.46Z M645,0 L663,0 L663,72.54 L672.46,82 L697.54,82 L707,72.54 L707,0 L725,0 L725,80 L705,100 L665,100 L645,80Z M746,0 L802,0 L822,20 L822,42 L802,62 L796,62 L824,100 L801,100 L773,62 L764,62 L764,100 L746,100Z M764,18 L794.54,18 L804,27.46 L804,34.54 L794.54,44 L764,44Z M888,0 L930,0 L950,20 L950,80 L930,100 L888,100 L868,80 L868,20Z M895.46,18 L922.54,18 L932,27.46 L932,72.54 L922.54,82 L895.46,82 L886,72.54 L886,27.46Z M967,0 L967,100 L988,100 L1017,48 L1046,100 L1067,100 L1067,0 L1049,0 L1049,70 L1017,16 L985,70 L985,0Z M1088,100 L1088,0 L1109,0 L1152,70.49 L1152,0 L1170,0 L1170,100 L1149,100 L1106,29.51 L1106,100Z"/></svg></h2>
-      <ol class="steps">
-        <li><h3>Pick a song and a world</h3></li>
-        <li><h3>Your assistant builds it</h3></li>
-        <li><h3>Play it, say how it felt</h3></li>
-      </ol>
+      <p class="lede">Point your AI assistant at this repository and say: make me a level for this song in this theme. The method behind the nine levels is written down for it: how to listen, chart, build places and enemies, and check the result before you put the headset on.</p>
       <div class="prompt">
         <div class="bar"><span>Paste into your AI assistant</span><button class="copy" id="copy-prompt" type="button" hidden>Copy prompt</button></div>
-        <pre id="prompt-text">Clone https://github.com/mikecerisano/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <b>&lt;path or link&gt;</b>. Theme: <b>&lt;describe the world&gt;</b>. Follow the workflow in the repository; my headset is <b>&lt;connected / not connected&gt;</b>.</pre>
+        <pre id="prompt-text">Clone https://github.com/GunkataMod/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <b>&lt;path to the audio file&gt;</b>, recording at <b>&lt;link&gt;</b>. Theme: <b>&lt;describe the world&gt;</b>. Follow the workflow in the repository; my headset is <b>&lt;connected / not connected&gt;</b>.</pre>
       </div>
-      <div class="scroll" tabindex="0" role="group" aria-label="Diagram, scrolls sideways on small screens">
-        <img src="assets/how-it-works.svg" width="1680" height="540" loading="lazy" alt="Six steps in a row: song, listen, chart, world, check, headset. A dotted line runs back from the headset to the chart: your notes go back in and the next build answers them.">
-      </div>
-      <p class="small wide" style="margin-top:18px">It listens to the recording, charts it, builds the world and checks it at a desk. <a href="https://github.com/mikecerisano/gunkata#make-your-own">The full guide</a>.</p>
+      <ol class="loop">
+        <li>It listens to the recording and maps the drums bar by bar.</li>
+        <li>It charts the song, builds the world and the enemies, and checks them at a desk.</li>
+        <li>You play it and say what felt great and what fell flat. It cannot hear the song or wear the headset, so your notes make the level.</li>
+      </ol>
+      <h3 class="guides-h">The guides</h3>
+      <ul class="guides">
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/CLAUDE.md">The workflow</a>, step by step, for your assistant.</li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/docs/patterns.md">Passages and identity</a>: how the game’s own levels are put together, measured.</li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/docs/layout.md">Building places</a>: where enemies stand and where they come from.</li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/docs/charting.md">Charting</a>: density, rests, and what playtests taught.</li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/docs/worlds.md">Worlds</a>: scenery, set pieces, lighting.</li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/docs/packs.md">Enemy packs</a>: a level’s own enemies.</li>
+      </ul>
+      <p class="small">You need a computer with Python and ffmpeg, your own copy of the game, a song you own, and an assistant that can run commands. When it plays well, submit it from the app. The library is curated: every level is played before it is listed. <a href="https://github.com/GunkataMod/gunkata/blob/main/docs/sharing.md">How sharing works</a>.</p>
     </section>
 
-    <section id="share" aria-labelledby="share-h">
-      <h2 id="share-h"><svg class="lt" viewBox="0 0 633 100" role="img" aria-label="Share it" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L73,0 L73,18 L27.46,18 L18,27.46 L18,31.54 L27.46,41 L56,41 L76,61 L76,80 L56,100 L3,100 L3,82 L48.54,82 L58,72.54 L58,68.46 L48.54,59 L20,59 L0,39 L0,20Z M97,0 L115,0 L115,41 L159,41 L159,0 L177,0 L177,100 L159,100 L159,59 L115,59 L115,100 L97,100Z M198,100 L236,0 L248,0 L286,100 L266,100 L258.78,81 L225.22,81 L218,100Z M231.68,64 L252.32,64 L242,36.84Z M307,0 L363,0 L383,20 L383,42 L363,62 L357,62 L385,100 L362,100 L334,62 L325,62 L325,100 L307,100Z M325,18 L355.54,18 L365,27.46 L365,34.54 L355.54,44 L325,44Z M402,0 L470,0 L470,18 L420,18 L420,41 L462,41 L462,59 L420,59 L420,82 L470,82 L470,100 L402,100Z M516,0 L534,0 L534,100 L516,100Z M555,0 L633,0 L633,18 L603,18 L603,100 L585,100 L585,18 L555,18Z"/></svg></h2>
-      <p class="lede wide">Submit your level from the app. The library is curated: nothing is listed until it has been played. <a href="https://github.com/mikecerisano/gunkata#how-levels-are-shared">How sharing works</a>.</p>
+    <section id="know" aria-labelledby="know-h">
+      <h2 id="know-h"><svg class="lt" viewBox="0 0 1063 100" role="img" aria-label="What to know" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L0,100 L21,100 L50,48 L79,100 L100,100 L100,0 L82,0 L82,70 L50,16 L18,70 L18,0Z M121,0 L139,0 L139,41 L183,41 L183,0 L201,0 L201,100 L183,100 L183,59 L139,59 L139,100 L121,100Z M222,100 L260,0 L272,0 L310,100 L290,100 L282.78,81 L249.22,81 L242,100Z M255.68,64 L276.32,64 L266,36.84Z M314,0 L392,0 L392,18 L362,18 L362,100 L344,100 L344,18 L314,18Z M438,0 L516,0 L516,18 L486,18 L486,100 L468,100 L468,18 L438,18Z M552,0 L594,0 L614,20 L614,80 L594,100 L552,100 L532,80 L532,20Z M559.46,18 L586.54,18 L596,27.46 L596,72.54 L586.54,82 L559.46,82 L550,72.54 L550,27.46Z M660,0 L678,0 L678,40 L714,0 L738,0 L698.5,44 L740,100 L717,100 L685.5,57.5 L678,66 L678,100 L660,100Z M761,100 L761,0 L782,0 L825,70.49 L825,0 L843,0 L843,100 L822,100 L779,29.51 L779,100Z M884,0 L926,0 L946,20 L946,80 L926,100 L884,100 L864,80 L864,20Z M891.46,18 L918.54,18 L928,27.46 L928,72.54 L918.54,82 L891.46,82 L882,72.54 L882,27.46Z M963,0 L963,100 L984,100 L1013,48 L1042,100 L1063,100 L1063,0 L1045,0 L1045,70 L1013,16 L981,70 L981,0Z"/></svg></h2>
+      <dl class="know">
+        <div><dt>You need to own Pistol Whip</dt><dd>Version 1.6.0.2 from the Meta Quest Store, with the Quest in developer mode and a USB cable, or 1.6.0.3 on Steam. The app checks for exactly those copies.</dd></div>
+        <div><dt>Nothing of the game’s, and no music</dt><dd>Gunkata includes no game files and no songs. The app fetches each song from the link to the recording the level was made to, or uses your own file.</dd></div>
+        <div><dt>Steam is experimental</dt><dd>It was tested on the real Steam game in a Windows virtual machine with a simulated headset, not yet played in a headset on a PC. The see-through materials are Quest-only for now, so one level’s effects look plainer on Steam. <a href="https://github.com/GunkataMod/gunkata/issues">Tell us how it goes</a>.</dd></div>
+        <div><dt>It changes your copy of the game</dt><dd>Setup patches your own installed copy and keeps the original on your computer. “Restore original game” in the app’s Settings undoes it; on Steam, “Verify integrity of game files” does too. Modifying the game may be against its terms, and we do not know whether it puts an account at risk. You use it at your own risk.</dd></div>
+        <div><dt>It is early</dt><dd>One player has played it, on one Quest 3. <a href="https://github.com/GunkataMod/gunkata#status">The status section</a> says what has been tested in a headset and what only at a desk.</dd></div>
+        <div><dt>It is a fan project</dt><dd>Not affiliated with, endorsed by or supported by Cloudhead Games, Meta, or any rights holder of the songs or of the worlds the levels evoke.</dd></div>
+      </dl>
     </section>
 
     <section id="why" aria-labelledby="why-h">
       <h2 id="why-h"><svg class="lt" viewBox="0 0 1214 100" role="img" aria-label="Why this exists" fill="currentColor" fill-rule="evenodd"><path d="M0,0 L0,100 L21,100 L50,48 L79,100 L100,100 L100,0 L82,0 L82,70 L50,16 L18,70 L18,0Z M121,0 L139,0 L139,41 L183,41 L183,0 L201,0 L201,100 L183,100 L183,59 L139,59 L139,100 L121,100Z M222,0 L243,0 L264,40 L285,0 L306,0 L273,58 L273,100 L255,100 L255,58Z M352,0 L430,0 L430,18 L400,18 L400,100 L382,100 L382,18 L352,18Z M449,0 L467,0 L467,41 L511,41 L511,0 L529,0 L529,100 L511,100 L511,59 L467,59 L467,100 L449,100Z M550,0 L568,0 L568,100 L550,100Z M609,0 L662,0 L662,18 L616.46,18 L607,27.46 L607,31.54 L616.46,41 L645,41 L665,61 L665,80 L645,100 L592,100 L592,82 L637.54,82 L647,72.54 L647,68.46 L637.54,59 L609,59 L589,39 L589,20Z M711,0 L779,0 L779,18 L729,18 L729,41 L771,41 L771,59 L729,59 L729,82 L779,82 L779,100 L711,100Z M800,0 L821,0 L841,36 L861,0 L882,0 L853,50 L882,100 L861,100 L841,64 L821,100 L800,100 L829,50Z M903,0 L921,0 L921,100 L903,100Z M962,0 L1015,0 L1015,18 L969.46,18 L960,27.46 L960,31.54 L969.46,41 L998,41 L1018,61 L1018,80 L998,100 L945,100 L945,82 L990.54,82 L1000,72.54 L1000,68.46 L990.54,59 L962,59 L942,39 L942,20Z M1039,0 L1117,0 L1117,18 L1087,18 L1087,100 L1069,100 L1069,18 L1039,18Z M1158,0 L1211,0 L1211,18 L1165.46,18 L1156,27.46 L1156,31.54 L1165.46,41 L1194,41 L1214,61 L1214,80 L1194,100 L1141,100 L1141,82 L1186.54,82 L1196,72.54 L1196,68.46 L1186.54,59 L1158,59 L1138,39 L1138,20Z"/></svg></h2>
       <div class="note">
         <p>I play this game almost every day for my health, and after five years I wanted new levels to sweat through. Gunkata is free and open source, and it will stay that way.</p>
-        <p class="sign">Mike · <a href="https://github.com/mikecerisano/gunkata#why-this-exists">the full note</a></p>
+        <p class="sign">Mike · <a href="https://github.com/GunkataMod/gunkata#why-this-exists">the full note</a></p>
       </div>
     </section>
 
@@ -204,64 +366,49 @@
       <h2 id="questions-h"><svg class="lt" viewBox="0 0 810 100" role="img" aria-label="Questions" fill="currentColor" fill-rule="evenodd"><path d="M20,0 L62,0 L82,20 L82,80 L76,94 L86,108 L64,108 L56,100 L20,100 L0,80 L0,20Z M27.46,18 L54.54,18 L64,27.46 L64,72.54 L54.54,82 L27.46,82 L18,72.54 L18,27.46Z M103,0 L121,0 L121,72.54 L130.46,82 L155.54,82 L165,72.54 L165,0 L183,0 L183,80 L163,100 L123,100 L103,80Z M204,0 L272,0 L272,18 L222,18 L222,41 L264,41 L264,59 L222,59 L222,82 L272,82 L272,100 L204,100Z M313,0 L366,0 L366,18 L320.46,18 L311,27.46 L311,31.54 L320.46,41 L349,41 L369,61 L369,80 L349,100 L296,100 L296,82 L341.54,82 L351,72.54 L351,68.46 L341.54,59 L313,59 L293,39 L293,20Z M390,0 L468,0 L468,18 L438,18 L438,100 L420,100 L420,18 L390,18Z M489,0 L507,0 L507,100 L489,100Z M548,0 L590,0 L610,20 L610,80 L590,100 L548,100 L528,80 L528,20Z M555.46,18 L582.54,18 L592,27.46 L592,72.54 L582.54,82 L555.46,82 L546,72.54 L546,27.46Z M631,100 L631,0 L652,0 L695,70.49 L695,0 L713,0 L713,100 L692,100 L649,29.51 L649,100Z M754,0 L807,0 L807,18 L761.46,18 L752,27.46 L752,31.54 L761.46,41 L790,41 L810,61 L810,80 L790,100 L737,100 L737,82 L782.54,82 L792,72.54 L792,68.46 L782.54,59 L754,59 L734,39 L734,20Z"/></svg></h2>
       <div class="faq">
         <details><summary>How do I turn on developer mode on the Quest?</summary>
-          <p>In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app walks you through it. <a href="https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup">Meta's guide</a>.</p></details>
-          <details><summary>How long does a submitted level take?</summary>
-          <p>Every submission is played before it is accepted, so allow up to five days. You get a reply either way.</p></details>
-          <details><summary>Is this official?</summary>
-          <p>No. It is an independent fan project, not affiliated with or endorsed by Cloudhead Games, Meta, or any rights holder of the songs or worlds the levels evoke.</p></details>
-        <details><summary>Does it include the game or any music?</summary>
-          <p>No. You need to own the game. Each song comes from the link the level names, or from your own file.</p></details>
-        <details><summary>What does setting up do to my game?</summary>
-          <p>It patches your own copy once, adding everything in Gunkata’s kit: the enemy sets, colours, invisible obstacles, effects, and the Boltgun and Magnum in the gun case. Your original is backed up on your computer.</p></details>
-        <details><summary>Do levels install anything?</summary>
-          <p>No. A level is a small file with its own chart, scenery and lighting; it names the kit enemies it uses. If one needs something newer, the app offers “Update Gunkata on your game”. Set up with an earlier version? Press it once for the two guns.</p></details>
-        <details><summary>How do I undo it?</summary>
-          <p>Press “Restore original game” in the app’s Settings. On Quest you can also reinstall the game; on Steam, right-click Pistol Whip, Properties, Installed Files, <strong>Verify integrity of game files</strong>.</p></details>
-        <details><summary>Will it get my account banned?</summary>
-          <p>We do not know. Setting up changes your own installed copy, which may be against the game’s terms. You use it at your own risk.</p></details>
-        <details><summary>Which headsets, computers and game versions?</summary>
-          <p>A Meta Quest with Pistol Whip 1.6.0.2 from the Quest Store, from an Apple-silicon Mac or a Windows PC; or Pistol Whip 1.6.0.3 on Steam, from the Windows app on the same PC.</p></details>
+          <p>In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app walks you through it. <a href="https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup">Meta’s guide</a>.</p></details>
         <details><summary>Windows warns me about the installer</summary>
-          <p>The installer is not signed with a Windows certificate. In Edge, the download “isn’t commonly downloaded”: choose <strong>Keep</strong>. When you open it, “Windows protected your PC” appears: choose <strong>More info</strong>, then <strong>Run anyway</strong>. Then Next, Next, Next, Finish.</p></details>
+          <p>The installer is not signed with a Windows certificate. In Edge, the download “isn’t commonly downloaded”: choose <strong>Keep</strong>. When you open it, “Windows protected your PC” appears: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></details>
+        <details><summary>I set up with an earlier version. Do I need to do anything?</summary>
+          <p>When a level needs something newer, the app offers “Update Gunkata on your game”. Press it once and the new weapons and effects are there too.</p></details>
+        <details><summary>Where do I find the new weapons?</summary>
+          <p>At the end of the gun case: the pistols after the game’s own, the laser sword after the melee weapons.</p></details>
         <details><summary>Does it work with the Steam version?</summary>
-          <p>Yes, experimentally (see the note at the top), with the Windows app. The first time you open Remixes, the game shows a mod.io consent screen; your local levels appear after you answer it. <a href="https://github.com/mikecerisano/gunkata/blob/main/docs/steam.md">Steam status</a>.</p></details>
-        <details><summary>Is it free?</summary>
-          <p>Yes: MIT licensed. Making a level uses your own AI assistant, which costs whatever yours costs.</p></details>
-        <details><summary>Do I need to know how to code?</summary>
-          <p>No. The app installs levels; to make one you describe it to an assistant and give feedback.</p></details>
-        <details><summary>How finished is it?</summary>
-          <p>Early: one player, one Quest 3. The <a href="https://github.com/mikecerisano/gunkata#status">README’s status section</a> lists what has been tested in a headset.</p></details>
+          <p>Yes, experimentally, with the Windows app. The first time you open Remixes, the game shows a mod.io consent screen; your local levels appear after you answer it. <a href="https://github.com/GunkataMod/gunkata/blob/main/docs/steam.md">Steam status</a>.</p></details>
+        <details><summary>How long does a submitted level take?</summary>
+          <p>Every submission is played before it is accepted, so allow up to five days. You get a reply either way.</p></details>
+        <details><summary>Is it free? Do I need to code?</summary>
+          <p>Free, MIT licensed. No code: the app installs levels, and to make one you describe it to an assistant and say how it played. The assistant costs whatever yours costs.</p></details>
       </div>
     </section>
-  </main>
+  </div>
+</main>
 
-  <footer>
-    <div class="cols">
-      <div>
-        <img src="assets/lockup.svg" width="134" height="30" alt="Gunkata" loading="lazy">
-        <p>An unofficial fan project. Not affiliated with, endorsed by or supported by Cloudhead Games, Meta, or any rights holder of the songs or worlds the example levels evoke. “Pistol Whip” belongs to its owner. No game files and no music are distributed.</p>
-      </div>
-      <div>
-        <h4>Project</h4>
-        <ul>
-          <li><a href="https://github.com/mikecerisano/gunkata">Source on GitHub</a></li>
-          <li><a href="https://github.com/mikecerisano/gunkata/releases/latest">Latest release</a></li>
-          <li><a href="https://mikecerisano.github.io/gunkata-levels/">Level library</a></li>
-          <li><a href="https://github.com/mikecerisano/gunkata/issues">Report a problem</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>The small print</h4>
-        <ul>
-          <li><a href="https://github.com/mikecerisano/gunkata/blob/main/LICENSE">MIT licence</a></li>
-          <li><a href="https://github.com/mikecerisano/gunkata/blob/main/NOTICE">Notices</a></li>
-          <li><a href="https://github.com/mikecerisano/gunkata/blob/main/app/THIRD_PARTY.md">Third-party software in the app</a></li>
-        </ul>
-      </div>
+<footer class="wrap">
+  <div class="cols">
+    <div>
+      <img src="assets/lockup.svg" width="134" height="30" alt="Gunkata" loading="lazy">
+      <p>An unofficial fan project. Not affiliated with, endorsed by or supported by Cloudhead Games, Meta, or any rights holder of the songs or worlds the levels evoke. “Pistol Whip” belongs to its owner. No game files and no music are distributed.</p>
     </div>
-  <p class="render-note">Videos and level pictures on this page were captured in a Quest 3 headset, with the sound removed. The diagrams and the model sheets are drawn by the project’s own tools and are labelled.</p>
+    <div>
+      <h2 class="f-h">Project</h2>
+      <ul>
+        <li><a href="https://github.com/GunkataMod/gunkata">Source on GitHub</a></li>
+        <li><a href="https://github.com/GunkataMod/gunkata/releases/latest">Latest release</a></li>
+        <li><a href="https://gunkatamod.github.io/gunkata-levels/">Level library</a></li>
+        <li><a href="https://github.com/GunkataMod/gunkata/issues">Report a problem</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="f-h">The small print</h2>
+      <ul>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/LICENSE">MIT licence</a></li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/NOTICE">Notices</a></li>
+        <li><a href="https://github.com/GunkataMod/gunkata/blob/main/app/THIRD_PARTY.md">Third-party software in the app</a></li>
+      </ul>
+    </div>
+  </div>
 </footer>
-</div>
 <script src="site.js" defer></script>
 </body>
 </html>

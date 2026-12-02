@@ -56,7 +56,7 @@ SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 PACK_ID = r'[a-z0-9]+(?:[.-][a-z0-9]+)*'
 # What a packed level folder holds: its own files, a preview sheet for each asset pack it brings, and the packs
 # themselves, each a pack.json and the mesh files it lists, at most one folder deep (docs/packs.md).
-PACK_FILE = re.compile(r'manifest\.json|level\.gunkata\.zip|cover\.png|preview-[1-9][0-9]?\.png|audio\.(?:ogg|opus|mp3)'
+PACK_FILE = re.compile(r'manifest\.json|level\.gunkata\.zip|cover\.png|poster\.jpg|preview-[1-9][0-9]?\.png|audio\.(?:ogg|opus|mp3)'
                        rf'|pack-{PACK_ID}\.png'
                        rf'|packs/{PACK_ID}/(?:pack\.json|(?:[a-z0-9][a-z0-9_-]{{0,31}}/)?[a-z0-9][a-z0-9_.-]{{0,63}}\.mesh)')
 PACK_FOLDER = re.compile(rf'packs(?:/{PACK_ID}(?:/[a-z0-9][a-z0-9_-]{{0,31}})?)?')

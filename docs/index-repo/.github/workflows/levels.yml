@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  GUNKATA_REPOSITORY: mikecerisano/gunkata
+  GUNKATA_REPOSITORY: GunkataMod/gunkata
   GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
 
 jobs:
@@ -121,6 +121,8 @@ jobs:
             fi
           done
           python3 gunkata/tools/share_level.py index "$RUNNER_TEMP/site"
+          # The app's remote config, second address (app/RELEASING.md, "The remote config").
+          if [ -f index/levels/app-config.json ]; then cp index/levels/app-config.json "$RUNNER_TEMP/site/"; fi
       - name: Collect the ratings
         # Reads the rating threads (issues labelled level-rating) with the built-in token: read-only.
         # If GitHub cannot be read the site is published without a new ratings.json: the last

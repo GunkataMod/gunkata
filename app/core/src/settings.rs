@@ -49,7 +49,7 @@ pub struct Settings {
 }
 
 /// The GitHub repository of the public level index: submissions are opened there as issues, by the user, in the browser.
-pub const INDEX_REPOSITORY: &str = "mikecerisano/gunkata-levels";
+pub const INDEX_REPOSITORY: &str = "GunkataMod/gunkata-levels";
 
 impl Settings {
     pub fn repository(&self) -> &str {

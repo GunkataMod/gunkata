@@ -142,17 +142,18 @@ def emperor_chart_r4(duration, modkit=False):
                 dx, dz = fixed if fixed is not None else place.get(i, (0.0, 0.0))
                 c.foe(beat, col, row, kind, dist, seq, dx=dx, dz=dz)
 
-    # Bars 1-8. The first volleys: a knight, a wall, a single, a wall on the kick's return, a far heavy
-    # alone, and an arc on the fill into the verse.
+    # Bars 1-8. The rampart taught: three of them, a knight on each kick between, a Tough and a pair with no
+    # dodge, the heavy alone, two more ramparts, and a raised pair on the fill into the verse.
     c.section('Ash field', 0)
-    # Polish (round 4 review): bars 2-5 are one cell four times (a wall or a knight on the kick, the rampart on
-    # each snare, left then right: a pop-in on the right appearing as a right-hand pillar passes stands behind
-    # it); bar 4's wall comes close, as bar 2's does, now that a rampart follows it.
-    ph(0, '. |EL . |ER&nN-1 nN-2:bs&t0&nN+2 |EL&nN-1:bs . |ER&nN+1:bs n0 |EL&nN+2 . |ER&nN-2 '
-          'nN-2:bs&t0&nN+2 |EL&nN-1:bs@.3,0 . |ER&nN+1:bs@-.3,0 '
-          'n0 |EL&nN-1:bs . |ER&nN+1:bs c0 . . . . |ER&nN-2 . |EL&nN+2 . . n-2^&n0^^&n+2^ .')
+    # Polish 2 (the owner's headset run: "a little overwhelming ... dodges crazy obstructing view"): the level's
+    # first impression teaches the rampart plainly. One rampart a bar at most, on the snare, alternating sides,
+    # the defender it carries on its open side, where no pillar stands between him and the player; the knight on
+    # the next kick on the same side, away from the pillar just passed. Never more than two enemies in view at
+    # once: the first wall of three comes in the chorus.
+    ph(0, '. . . |EL&nN+1:bs n+2 . . |ER&nN-1:bs n-2 . . |EL&nN+1:bs t0 . . . '
+          'n-2&n+2 . . . c0 . . |ER&nN-1:bs . . . |EL&nN+2 . . n-2^&n+2^ .')
 
-    # Bars 9-16. Verse: a left group answered by a right one, a wall, and again; then the first charge
+    # Bars 9-16. Verse: a rampart, a breach, a rampart, a breach, a knight or a Tough on the kicks; then the first charge
     # reaches the line, punch sequence one, taught: a guard on each kick, a raised answer, both hands, and
     # a centre guard as the cadence, with a raised shot up to the right after it. The verse closes on a duck.
     c.section('Trench verse', bar(9))
@@ -160,10 +161,11 @@ def emperor_chart_r4(duration, modkit=False):
     # height: nobody on the floor in the middle columns for the three seconds before one. The verse's first
     # knight steps out of a bunker on the left.
     bunker(bar(9), -1)
-    # Polish (round 4 review): the second breach carries a defender, close beyond the outer pillar as the
-    # ramparts do.
-    ph(bar(9), '. |ER&nN+1:bs n+2 |EL&nN-1:bs nN+2:bs |C&|ER n+2 |EL&nN+2 '
-               'tN-2@0,0&nN+2:bs |ER&tN+1:bs n+2 |EL&tN-1:bs tN+2:bs |C&|ER&nN+1:bs@.5,0 n+1 |EL&nN+1')
+    # Polish 2: one rampart or breach a bar, each defender on the open side (a pop-in on the pillar's own side
+    # was in view half a second and then behind that pillar until its beat), and each knight on the side the
+    # last pillar left open; nobody in the middle before a breach, whose centre pillar stands in front of it.
+    ph(bar(9), '. |ER&nN-1:bs . . n+2:bs |C&|EL . . t+2 |EL&nN+1:bs . . . |C&|ER&nN-1:bs@-.5,0 . .')
+    turn[0] = 25        # the crowd placement from here on as it was before polish 2 thinned bars 1-12
     ph(bar(13), 's- . s+ s- n-1^ . s-&s+ . s0 . n+1^ . . _ . .')
 
     # Bars 17-24. Chorus, the barrage: a rolling wall of five (three, then two half a beat later), a knight
@@ -192,8 +194,9 @@ def emperor_chart_r4(duration, modkit=False):
     # the second wall raised into an arc; then mirrored. Then under the shells: round a pillar each way with
     # a raised enemy on the open side, two ducks, and the Near heavy before the walker.
     c.section('Barrage', bar(33))
-    ph(bar(33), 'n-1&t0:bs&n+1 . n-2 n-1 n-1^&t0^^&n+1^^ . n+2 nN+1 nN-2:bs&n+2^ |EL&n+2^ . |ER&nN-1 . |C&|EL&nN-1:bs@-.5,0 . '
-                '|ER&nN-1')      # polish: the breach carries a defender
+    ph(bar(33), 'n-1&t0:bs&n+1 . n-2 n-1 n-1^&t0^^&n+1^^ . n+2 nN+1 nN-2:bs&n+2^ |EL&n+2^ . |ER&nN-1 . |C&|EL . '
+                '|ER&nN-1')      # polish 2: no defender at this breach: an outer pillar on its open side two beats
+                                # either side hid him on either side of it, at his appearance or before his beat
     ph(bar(38), '|R . . |L n+1^ _ . -')
     ph(bar(40), 'cN0')      # near: at Middle range it would stand behind the walker's first yoke
 
@@ -225,8 +228,11 @@ def emperor_chart_r4(duration, modkit=False):
     # stands up on the works. Walls farther out stood behind the next rampart, and a raised arc behind the
     # pillars and the works. Then a stack out of a shallow duck, a heavy, a wall.
     c.section('Nave sweeps', bar(57))
-    ph(bar(57), 'nN-2:bs&t0:bs&nN+2 |EL&nN-1:bs@.3,0 . |ER&nN+1:bs@-.3,0 nN-2:bs&t0:bs&nN+2 |EL&nN-1:bs@.3,0 . |ER&nN+1:bs@-.3,0 '
-                'nN-2:bs&t0:bs&nN+2 |EL&nN-1:bs@.3,0 . |ER&nN+1:bs@-.3,0 nN-2:bs&t0^^&nN+2 |EL&nN-1:bs@.3,0 . |ER&nN+1:bs@-.3,0 '
+    # Polish 2: each rampart's knight stands on its open side (on the pillar's own side he was behind it for the
+    # last quarter second before his beat), and four metres deeper: he appears as the last pillar passes the
+    # player, and that close the pillar beside the head hid him.
+    ph(bar(57), 'nN-2:bs&t0:bs&nN+2 |EL&nN+1:bs@-.3,4 . |ER&nN-1:bs@.3,4 nN-2:bs&t0:bs&nN+2 |EL&nN+1:bs@-.3,4 . |ER&nN-1:bs@.3,4 '
+                'nN-2:bs&t0:bs&nN+2 |EL&nN+1:bs@-.3,4 . |ER&nN-1:bs@.3,4 nN-2:bs&t0^^&nN+2 |EL&nN+1:bs@-.3,4 . |ER&nN-1:bs@.3,4 '
                 '. . . - . . n-2^&n-1^^&t0^^ . cN0 . . . . . n-1&t0&n+1 .')
     turn[0] += 7        # the crowd placement after the nave as it was before the polish (its ramparts are placed by hand)
 

@@ -230,13 +230,12 @@ LEVEL = Level(
     packs=(f'{KEY}/packs/{PACK_ID}',),
     downbeat=0,
     ends=ENDS,                      # sealed in and black: the recording's last seconds are not played
-    briefing=(137, 'A reactor of laser gates, a city under the sea, a works over rivers of lava, and the helmet at the end.'),
+    # the description the game's menu and the library show: the owner's note on Jedi mode (2026-12-02) after the journey
+    briefing=(137, 'A reactor of laser gates, a city under the sea, a works over rivers of lava, and the helmet at the end. '
+                   'To play it in Jedi mode: turn on Brawler, pick the Laser Sword, and turn on Deflector.'),
     family=FAMILY,
     checks_allow=(('replay', 'FatesHelmetDark/*', 'the black lining that seals the player in at the end: it is still closed '
                    'when the level ends, so a replay shows it in the lane for the 4 s before the seal (putting it back would '
-                   'flash the world in the last frame)'),
-                  ('replay', 'FatesGate*/FatesGate*Sheet', 'a corridor curtain opens for good on its own event (no wait '
-                   'inside a script: docs/worlds.md, "Set pieces must survive a restart"); if a replay kept the props '
-                   'as the last run left them, its curtains would stand open (no wall, the safe state), not shut')),
+                   'flash the world in the last frame)'),),
     # No perch_style or shell_style: the level stands its own platforms and shells, a style to each place.
 )

@@ -10,7 +10,7 @@ from ..modelkit import (BODY, FLAT_BLUE, FLAT_BONE, FLAT_GOLD, FLAT_RED, GLOW, I
 # The laser walls' panes in a mod-kit build. 'glass': see-through, as in the film: a pane of red glass (the kit's
 # glass kind, alpha-blended) with a heart of added red light (the additive kind) over it. 'solid': the opaque flat red
 # panes the level had before the kit could draw see-through ones; build with it if the glass draws wrong in the
-# headset (and the corridor's gates go back to opening early for the droids behind them). Stock builds are opaque.
+# headset. Stock builds are opaque. Either way the panes stand still on their obstacles (fates_places.laser_pane).
 GATES = 'glass'
 
 SPEED = 3.0
@@ -65,14 +65,3 @@ def passed(z, margin=4.0):
 
 def entry(root):
     return prop(root.name, root)
-
-
-# A test, not the default: keep the gates' and panes' props loaded to the end of the level. The restart probe showed
-# that props in their culling range are put back on an in-level restart; a prop already culled out was never tested,
-# and the curtains went missing only after such a restart. Set GUNKATA_FATES_AWAKE=1 to build the test variant.
-import os as _os
-KEEP_AWAKE = _os.environ.get('GUNKATA_FATES_AWAKE') == '1'
-
-
-def awake(until):
-    return 1000.0 if KEEP_AWAKE else until

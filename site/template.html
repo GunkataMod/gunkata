@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- Written by site/build.py from site/template.html. Edit those, not index.html. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gunkata: custom levels for Pistol Whip, choreographed to the beat</title>
+  <meta name="description" content="Gunkata is a free, open-source app for Mac and Windows and a level builder for the VR rhythm shooter Pistol Whip, on Meta Quest or (experimental) Steam. Nine levels with their own worlds, enemies and posters, new guns and a laser sword in the gun case, and a way to make your own with an AI assistant. Unofficial fan project; you need to own the game.">
+  <link rel="canonical" href="{{SITE}}">
+  <link rel="icon" href="assets/favicon.ico" sizes="32x32">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="apple-touch-icon" href="assets/icon-256.png">
+  <meta name="theme-color" content="#0B0D12">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Gunkata">
+  <meta property="og:title" content="Gunkata: custom levels for Pistol Whip">
+  <meta property="og:description" content="Nine Pistol Whip levels choreographed to the music, with their own worlds and enemies, new weapons in the gun case, and a way to make your own. Meta Quest or Steam. Free and open source. Unofficial.">
+  <meta property="og:url" content="{{SITE}}">
+  <meta property="og:image" content="{{SITE}}assets/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="The Gunkata mark, an octagonal G holding a pistol aimed at a red-orange diamond, beside the wordmark">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Gunkata: custom levels for Pistol Whip">
+  <meta name="twitter:description" content="Nine levels, new weapons, and a level builder for Pistol Whip on Meta Quest or Steam. Free and open source. Unofficial fan project.">
+  <meta name="twitter:image" content="{{SITE}}assets/social-preview.png">
+  <link rel="preload" as="image" href="{{TRAILER_POSTER}}" fetchpriority="high">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top wrap">
+  <a class="brand" href="./"><img src="assets/lockup.svg" width="152" height="34" alt="Gunkata"></a>
+  <nav aria-label="Sections">
+    <a href="#levels">Levels</a>
+    <a class="opt" href="#weapons">Weapons</a>
+    <a class="opt" href="#how">How it works</a>
+    <a href="#make">Make</a>
+    <a class="opt" href="#know">What to know</a>
+    <a href="{{REPO}}">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="pitch">
+    <div class="trailer" id="trailer">
+      {{TRAILER}}
+      <div class="trailer-controls" aria-label="Trailer" role="group">
+        <button class="tc" id="pause" type="button" hidden>
+          <svg class="i-pause" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z" fill="currentColor"/></svg>
+          <svg class="i-play" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg>
+          <span class="tc-label">Pause</span>
+        </button>
+        <button class="tc sound" id="sound" type="button" hidden>
+          <svg class="i-off" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor"/><path d="M13.5 7.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+          <svg class="i-on" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M2 7h4l5-4v14l-5-4H2z" fill="currentColor"/><path d="M13.5 6.5a5 5 0 0 1 0 7M15.8 4a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>
+          <span class="tc-label">Turn sound on</span>
+        </button>
+      </div>
+    </div>
+    <div class="hero-text wrap">
+      <div class="pitch">
+        <h1 id="pitch">{{LT_BEAT:LEVELS|CHOREOGRAPHED|TO THE BEAT}}</h1>
+        <p class="lede">Nine custom levels for Pistol Whip, each a journey through its own world with its own enemies. New weapons in the gun case. And a way to make your own. On Meta Quest, or Steam.</p>
+      </div>
+      <div class="get">
+        <div class="actions">
+          <a class="btn" href="{{DOWNLOAD_MAC}}">Download for Mac</a>
+          <a class="btn" href="{{DOWNLOAD_WINDOWS}}">Download for Windows</a>
+        </div>
+        <p class="small">Version {{VERSION}}. Mac: Apple silicon. Windows: 64-bit. <a href="{{REPO}}/releases/latest">Release notes</a>.</p>
+      </div>
+    </div>
+    <ul class="facts-band wrap" aria-label="In short">
+      <li><strong>Free and open source.</strong> MIT licence.</li>
+      <li><strong>You need to own the game.</strong> Nothing of it is included.</li>
+      <li><strong>No music included.</strong> The app fetches each song from the link the level names, or uses your file.</li>
+      <li><strong>Quest 1.6.0.2.</strong> Steam 1.6.0.3, experimental.</li>
+    </ul>
+    <p class="trailer-note wrap small">The trailer was captured in a Quest 3 headset, with the songs the levels are charted to. The sound is off until you turn it on.</p>
+  </section>
+
+  <div class="wrap lane">
+    <section id="levels" aria-labelledby="levels-h">
+      <h2 id="levels-h">{{LT:NINE LEVELS}}</h2>
+      <p class="lede">Five new and four rebuilt this week: real architecture for enemies to stand on and come out of, charts rewritten from a study of the game’s own levels, and a character for each. Every level brings its own poster, and most their own enemies. Pick a poster.</p>
+      <div class="wall" id="wall">
+{{WALL}}
+      </div>
+      <div class="panels" id="panels">
+{{PANELS}}
+      </div>
+      <p class="small after-wall">Every picture and clip here was captured in a Quest 3 headset during a playthrough on 1 December, without sound. Lengths and intensities are measured from each level’s chart. <a href="{{LIBRARY_SITE}}">The level library</a> lists them all, with anything players submit.</p>
+    </section>
+
+    <section id="weapons" aria-labelledby="weapons-h">
+      <h2 id="weapons-h">{{LT:THE GUN CASE}}</h2>
+      <p class="lede">Setting up adds six weapons to the game’s gun case: five pistols with their own shots and reloads, some with moving parts, and a laser sword for the melee hand. Pick one there, for any level. The default pistol stays as the game ships it.</p>
+      <ul class="guns">
+{{WEAPONS}}
+      </ul>
+    </section>
+
+    <section id="how" aria-labelledby="how-h">
+      <h2 id="how-h">{{LT:HOW IT WORKS}}</h2>
+      <ol class="steps">
+        <li><h3>Get the app</h3><p>For Mac or Windows. It is free.</p></li>
+        <li><h3>Set up once</h3><p>Plug in your Quest (developer mode on), or let the Windows app find Pistol Whip on Steam. Setup adds Gunkata’s kit to your own copy of the game and keeps a backup.</p></li>
+        <li><h3>Pick a level and send it</h3><p>The app gets the song from the link the level names, or from your own file, lines it up and installs the level. Play it under Remixes, Local.</p></li>
+      </ol>
+      <div class="actions">
+        <a class="btn" href="{{DOWNLOAD_MAC}}">Download for Mac</a>
+        <a class="btn" href="{{DOWNLOAD_WINDOWS}}">Download for Windows</a>
+        <a class="btn ghost" href="{{LIBRARY_SITE}}"><span>Browse the library</span></a>
+      </div>
+      <div class="kit">
+        <h3>What the kit adds</h3>
+        <ul class="plain">
+          <li>Enemy sets of its own, and levels that bring more as data-only packs: models, colours and options, nothing that runs. The app adds a level’s pack the first time you install it.</li>
+          <li>See-through materials, glass and glowing light, for windows, force fields and laser gates.</li>
+          <li>Set pieces built to reset when you restart a level.</li>
+          <li>Invisible obstacles inside props, so the thing you duck under is a beam or a falling mast, not a grey block.</li>
+          <li>The six weapons above.</li>
+        </ul>
+        <p class="small">“Restore original game” in the app puts your backup back. <a href="{{REPO}}/blob/main/modkit/README.md">What setup changes</a>.</p>
+      </div>
+    </section>
+
+    <section id="make" aria-labelledby="make-h">
+      <h2 id="make-h">{{LT:MAKE YOUR OWN}}</h2>
+      <p class="lede">Point your AI assistant at this repository and say: make me a level for this song in this theme. The method behind the nine levels is written down for it: how to listen, chart, build places and enemies, and check the result before you put the headset on.</p>
+      <div class="prompt">
+        <div class="bar"><span>Paste into your AI assistant</span><button class="copy" id="copy-prompt" type="button" hidden>Copy prompt</button></div>
+        <pre id="prompt-text">Clone {{REPO}} and read CLAUDE.md. Make me a Gunkata level for this song: <b>&lt;path to the audio file&gt;</b>, recording at <b>&lt;link&gt;</b>. Theme: <b>&lt;describe the world&gt;</b>. Follow the workflow in the repository; my headset is <b>&lt;connected / not connected&gt;</b>.</pre>
+      </div>
+      <ol class="loop">
+        <li>It listens to the recording and maps the drums bar by bar.</li>
+        <li>It charts the song, builds the world and the enemies, and checks them at a desk.</li>
+        <li>You play it and say what felt great and what fell flat. It cannot hear the song or wear the headset, so your notes make the level.</li>
+      </ol>
+      <h3 class="guides-h">The guides</h3>
+      <ul class="guides">
+        <li><a href="{{REPO}}/blob/main/CLAUDE.md">The workflow</a>, step by step, for your assistant.</li>
+        <li><a href="{{REPO}}/blob/main/docs/patterns.md">Passages and identity</a>: how the game’s own levels are put together, measured.</li>
+        <li><a href="{{REPO}}/blob/main/docs/layout.md">Building places</a>: where enemies stand and where they come from.</li>
+        <li><a href="{{REPO}}/blob/main/docs/charting.md">Charting</a>: density, rests, and what playtests taught.</li>
+        <li><a href="{{REPO}}/blob/main/docs/worlds.md">Worlds</a>: scenery, set pieces, lighting.</li>
+        <li><a href="{{REPO}}/blob/main/docs/packs.md">Enemy packs</a>: a level’s own enemies.</li>
+      </ul>
+      <p class="small">You need a computer with Python and ffmpeg, your own copy of the game, a song you own, and an assistant that can run commands. When it plays well, submit it from the app. The library is curated: every level is played before it is listed. <a href="{{REPO}}/blob/main/docs/sharing.md">How sharing works</a>.</p>
+    </section>
+
+    <section id="know" aria-labelledby="know-h">
+      <h2 id="know-h">{{LT:WHAT TO KNOW}}</h2>
+      <dl class="know">
+        <div><dt>You need to own Pistol Whip</dt><dd>Version 1.6.0.2 from the Meta Quest Store, with the Quest in developer mode and a USB cable, or 1.6.0.3 on Steam. The app checks for exactly those copies.</dd></div>
+        <div><dt>Nothing of the game’s, and no music</dt><dd>Gunkata includes no game files and no songs. The app fetches each song from the link to the recording the level was made to, or uses your own file.</dd></div>
+        <div><dt>Steam is experimental</dt><dd>It was tested on the real Steam game in a Windows virtual machine with a simulated headset, not yet played in a headset on a PC. The see-through materials are Quest-only for now, so one level’s effects look plainer on Steam. <a href="{{REPO}}/issues">Tell us how it goes</a>.</dd></div>
+        <div><dt>It changes your copy of the game</dt><dd>Setup patches your own installed copy and keeps the original on your computer. “Restore original game” in the app’s Settings undoes it; on Steam, “Verify integrity of game files” does too. Modifying the game may be against its terms, and we do not know whether it puts an account at risk. You use it at your own risk.</dd></div>
+        <div><dt>It is early</dt><dd>One player has played it, on one Quest 3. <a href="{{REPO}}#status">The status section</a> says what has been tested in a headset and what only at a desk.</dd></div>
+        <div><dt>It is a fan project</dt><dd>Not affiliated with, endorsed by or supported by Cloudhead Games, Meta, or any rights holder of the songs or of the worlds the levels evoke.</dd></div>
+      </dl>
+    </section>
+
+    <section id="why" aria-labelledby="why-h">
+      <h2 id="why-h">{{LT:WHY THIS EXISTS}}</h2>
+      <div class="note">
+        <p>I play this game almost every day for my health, and after five years I wanted new levels to sweat through. Gunkata is free and open source, and it will stay that way.</p>
+        <p class="sign">Mike · <a href="{{REPO}}#why-this-exists">the full note</a></p>
+      </div>
+    </section>
+
+    <section id="questions" aria-labelledby="questions-h">
+      <h2 id="questions-h">{{LT:QUESTIONS}}</h2>
+      <div class="faq">
+        <details><summary>How do I turn on developer mode on the Quest?</summary>
+          <p>In the Meta Horizon app on your phone: Menu, Devices, your headset, Headset settings, Developer mode. Meta asks you to register as a developer first; it is free. Restart the headset, plug it in, and allow USB debugging when it asks. The app walks you through it. <a href="https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup">Meta’s guide</a>.</p></details>
+        <details><summary>Windows warns me about the installer</summary>
+          <p>The installer is not signed with a Windows certificate. In Edge, the download “isn’t commonly downloaded”: choose <strong>Keep</strong>. When you open it, “Windows protected your PC” appears: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></details>
+        <details><summary>I set up with an earlier version. Do I need to do anything?</summary>
+          <p>When a level needs something newer, the app offers “Update Gunkata on your game”. Press it once and the new weapons and effects are there too.</p></details>
+        <details><summary>Where do I find the new weapons?</summary>
+          <p>At the end of the gun case: the pistols after the game’s own, the laser sword after the melee weapons.</p></details>
+        <details><summary>Does it work with the Steam version?</summary>
+          <p>Yes, experimentally, with the Windows app. The first time you open Remixes, the game shows a mod.io consent screen; your local levels appear after you answer it. <a href="{{REPO}}/blob/main/docs/steam.md">Steam status</a>.</p></details>
+        <details><summary>How long does a submitted level take?</summary>
+          <p>Every submission is played before it is accepted, so allow up to five days. You get a reply either way.</p></details>
+        <details><summary>Is it free? Do I need to code?</summary>
+          <p>Free, MIT licensed. No code: the app installs levels, and to make one you describe it to an assistant and say how it played. The assistant costs whatever yours costs.</p></details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <div class="cols">
+    <div>
+      <img src="assets/lockup.svg" width="134" height="30" alt="Gunkata" loading="lazy">
+      <p>An unofficial fan project. Not affiliated with, endorsed by or supported by Cloudhead Games, Meta, or any rights holder of the songs or worlds the levels evoke. “Pistol Whip” belongs to its owner. No game files and no music are distributed.</p>
+    </div>
+    <div>
+      <h2 class="f-h">Project</h2>
+      <ul>
+        <li><a href="{{REPO}}">Source on GitHub</a></li>
+        <li><a href="{{REPO}}/releases/latest">Latest release</a></li>
+        <li><a href="{{LIBRARY_SITE}}">Level library</a></li>
+        <li><a href="{{REPO}}/issues">Report a problem</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="f-h">The small print</h2>
+      <ul>
+        <li><a href="{{REPO}}/blob/main/LICENSE">MIT licence</a></li>
+        <li><a href="{{REPO}}/blob/main/NOTICE">Notices</a></li>
+        <li><a href="{{REPO}}/blob/main/app/THIRD_PARTY.md">Third-party software in the app</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<script src="site.js" defer></script>
+</body>
+</html>

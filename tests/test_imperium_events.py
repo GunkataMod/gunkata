@@ -123,7 +123,8 @@ class FlowTests(unittest.TestCase):
                 self.assertIn(step, (1, 3), (bar, step))
             elif 87 <= bar <= 90:
                 self.assertEqual(step, 2, bar)
-        self.assertGreaterEqual(sum(1 for t in leans if 1 <= chart.beat_at(t) / 4 + 1 < 13), 16)
+        # Polish 2: the opening teaches the rampart one a bar (test_the_opening_teaches_the_rampart_calmly).
+        self.assertGreaterEqual(sum(1 for t in leans if 1 <= chart.beat_at(t) / 4 + 1 < 13), 9)
         carried = [t for t in self.moves if chart.rows[t]["targets"]]
         self.assertGreaterEqual(len(carried) / len(self.moves), .25)
         compound = [t for t in self.moves if len((*chart.rows[t]["obstacles"], *chart.rows[t].get("dynamic", ()))) > 1]
@@ -131,8 +132,9 @@ class FlowTests(unittest.TestCase):
 
     def test_the_polish_of_the_outside_review(self):
         # Round 4 polish: no hand twice inside two beats in the sequences the review named; the snare roll of bar 126
-        # punched on every beat; the nave's four identical drum bars (57-60) one rampart cell four times, as the Ash
-        # field's bars 2-5 are; the breach carrying a defender in the verse and the barrage; the volley on the last hit.
+        # punched on every beat; the nave's four identical drum bars (57-60) one rampart cell four times (the Ash
+        # field's bars 2-5 were too, until the owner's headset run found the opening overwhelming); the breach
+        # carrying a defender in the verse; the volley on the last hit.
         chart, bar = self.chart, self.chart.bar
         hands = {}
         for h in chart.hits:
@@ -153,17 +155,48 @@ class FlowTests(unittest.TestCase):
                             if bar(number) - .01 <= chart.beat_at(h[0]) < bar(number + 1) - .01})
             return moves, shots
 
-        for numbers in ((2, 3, 4, 5), (57, 58, 59, 60)):
+        for numbers in ((57, 58, 59, 60),):
             shapes = [cell(n) for n in numbers]
             self.assertTrue(all(shape == shapes[0] for shape in shapes), numbers)
             self.assertEqual(shapes[0], ([1.0, 3.0], [0.0, 1.0, 3.0]))
-        for number in (12, 36):
+        # Polish 2: the barrage's breach (bar 36) no longer carries one: with an outer pillar on its open side two
+        # beats before and after it, a defender there was hidden at his appearance or before his beat.
+        for number, carries in ((12, True), (36, False)):
             breach = [row for t, row in chart.rows.items() if abs(chart.beat_at(t) - bar(number, 2)) < .01
                       and len(row["obstacles"]) == 2]
             carried = [h for h in chart.hits if abs(chart.beat_at(h[0]) - bar(number, 2)) < .01 and h[1] != "s"]
-            self.assertTrue(breach and carried, number)
+            self.assertTrue(breach, number)
+            self.assertEqual(bool(carried), carries, number)
         last = max(h[0] for h in chart.hits)
         self.assertEqual(sorted(h[1] for h in chart.hits if abs(h[0] - last) < .01), ["c", "n", "n"])
+
+    def test_the_opening_teaches_the_rampart_calmly(self):
+        # Polish 2, after the owner's headset run ("a little overwhelming ... dodges crazy obstructing view"). In the
+        # first eight bars one obstacle at a time (four beats or more apart) and never more than two enemies in view
+        # (a pop-in from its appearance, a runner for the 1.25 s of its run); level-wide, an enemy a lean carries
+        # stands on the pillar's open side: on its own side it was behind that pillar for its last quarter second.
+        from gunkata.obstacle_shells import CENTRES
+
+        chart, bar = self.chart, self.chart.bar
+        opening = sorted(chart.beat_at(t) for t in self.moves if chart.beat_at(t) < bar(9))
+        self.assertGreaterEqual(len(opening), 4)
+        self.assertTrue(all(b - a >= 4 - .01 for a, b in zip(opening, opening[1:])), opening)
+        windows = []
+        for t, kind, *_, name in chart.hits:
+            if kind != "s" and chart.beat_at(t) < bar(9):
+                lead = chart.pop_lead * chart.unit if name.startswith("BeatSpawn") else 1.25
+                windows.append((t - lead, t))
+        for start, _ in windows:
+            self.assertLessEqual(sum(a <= start + .01 <= b for a, b in windows), 2, start)
+        for t, row in chart.rows.items():
+            sides = {(CENTRES[o["placement"]] if "placement" in o else float(o["localOffset"].split(",")[0]))
+                     for o in (*row["obstacles"], *row.get("dynamic", ())) if o["type"] == "Sidestep"}
+            side = max(sides, key=abs, default=0.0)
+            if abs(side) < .1:
+                continue
+            for h in chart.hits:
+                if abs(h[0] - t) < .01 and h[1] != "s" and abs(h[2]) > .1:
+                    self.assertLess(h[2] * side, 0, (round(t, 2), h))
 
     def test_the_round_three_chart_still_builds(self):
         # One line reverts the level (gunkata/scenes.py, EMPEROR_CHART): the chart before stays buildable.

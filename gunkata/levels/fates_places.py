@@ -13,7 +13,7 @@ from math import floor
 from ..modelkit import Node, euler
 from ..obstacle_shells import CENTRES, UNDERSIDE
 from . import placement
-from .fates_palette import SPEED, awake, entry
+from .fates_palette import SPEED, entry
 
 CATWALK = 2.4                       # half width of the catwalk over the shaft: whoever stands off it, on a platform
 
@@ -138,7 +138,7 @@ def _pillar_shell(node, p, style, wide):
     half = wide / 2
     z = -(half + PROUD / 2)
     if style == 'Laser':                                  # the frame of a laser wall: two emitters and two rails
-        # The wall itself, a flat pane of red light, is laser_pane(): staged on its own, so that it can switch.
+        # The wall itself, a flat pane of red light, is laser_pane(): part of the shell, still, lit from the load.
         steel, laser = node.shape(p.steel), node.shape(p.laser)
         steel.box((0, .2, 0), (wide, .4, wide))                                       # the floor emitter
         steel.box((0, tall - .2, 0), (wide, .4, wide))                                # and the one above
@@ -146,6 +146,7 @@ def _pillar_shell(node, p, style, wide):
             steel.box((x, tall / 2, 0), (.06, tall - .8, wide * .5))                  # its two rails: the wall's edges
         for y in (.41, tall - .41):
             laser.box((0, y, 0), (wide - .12, .02, .12))                              # the emitters' lit slots
+        laser_pane(node, p, 'Sidestep', wide < .8)
     elif style == 'Glass':                                # a column of the sea city: glass full of lit water, in brass
         navy, gold, blue, white = node.shape(p.navy), node.shape(p.gold), node.shape(p.blue), node.shape(p.white)
         navy.box((0, tall / 2, 0), (wide, tall, wide))
@@ -189,7 +190,8 @@ def _bar_shell(node, p, style, kind, modkit):
     front = -deep / 2 - PROUD / 2
     middle = (low + top) / 2
     if style == 'Laser':                                  # the frame of a low laser wall: two emitter posts and a top rail
-        # The wall between the posts, a flat pane of red light whose lower edge is the bar's underside, is laser_pane().
+        # The wall between the posts, a flat pane of red light whose lower edge is the bar's underside, is laser_pane():
+        # part of the shell, still, lit from the load.
         steel, laser = node.shape(p.steel), node.shape(p.laser)
         steel.box((0, top - .02, 0), (beam - post_wide * 2, .04, deep * .5))          # the rail along its top
         for end in (-1, 1):
@@ -198,6 +200,7 @@ def _bar_shell(node, p, style, kind, modkit):
             laser.box((x - end * (post_wide / 2 + .002), (low + top) / 2, 0), (.004, top - low, .12))    # the emitters' lit slots
             laser.box((x, low * .5, front), (post_wide - .2, .06, PROUD))
             laser.box((x, low * .8, front), (.06, low * .4, PROUD))
+        laser_pane(node, p, kind, modkit)
     elif style == 'Glass':                                # a brass pipe of lit water between two pump housings
         navy, gold, blue = node.shape(p.navy), node.shape(p.gold), node.shape(p.blue)
         navy.box((0, middle, 0), (beam, top - low, deep))
@@ -242,49 +245,25 @@ def shell_style(where, z):
     return 'Slag'
 
 
-RELIGHT = 1.0                       # s after a laser pane goes out (the player 2 beats past it) that it is lit again
 # The earliest any of the level's events fires. The first build fired the corridor's events 0.06-0.11 s into the song;
 # on a replay those walls misbehaved (round 3, 2026-12-01), and no other level fires one before 0.38 s.
 FIRST_SIGNAL = 1.0
 
 
-# A restart (round 3, 2026-12-01, the headset recording): on a fresh load the panes and curtains of the corridor were
-# right; on every restart a step that came after a wait inside a script landed late or not at all (a gate's curtain,
-# shut on its event, stayed shut while the player went under the bar behind it), and a long wait landed early even on a
-# fresh load (a gate's flash, 1.3-6.5 s into its script, showed about 2 s early, in front of the player). So no switch of
-# a pane or a curtain waits for anything longer than a beat or a second: every change is its own event at its own
-# song time, carried by its own node, whose script is a constant (absolute) value held for 0.01 s, or a flicker that
-# comes back within a beat. docs/worlds.md, "Set pieces must survive a restart".
-SWITCH = .01                        # s: every switch is a 0.01 s step to a constant value (start = end)
-FLICKER_LONGEST = 1.2               # s: the longest any pane or curtain script runs, waits included
+def laser_pane(node, p, kind, modkit):
+    """The wall of a laser gate as in the film, added to the shell's `node`: a flat pane of red light filling its frame
+    (_pillar_shell or _bar_shell, 'Laser'), not a lattice of beams. A deep red field, a brighter heart, and a bright
+    edge where it meets the frame; a bar's pane has its bright edge on the lip the player ducks under. It is exactly
+    the collider's face.
 
-
-def _switch(value, then=None, after=0.0):
-    """A script that puts a node at `value` (start = end: right even if the game applies only the step's start), and,
-    given `then`, puts it at `then` `after` seconds later."""
-    steps = [('S', value, value, SWITCH)]
-    if then is not None:
-        steps += [('W', max(SWITCH, after - SWITCH)), ('S', then, then, SWITCH)]
-    return steps
-
-
-def laser_pane(p, name, cue, kind, modkit, beat, lead=8):
-    """The wall of a laser gate as in the film: a flat pane of red light filling its frame (_pillar_shell or
-    _bar_shell, 'Laser'), not a lattice of beams. A deep red field, a brighter heart, and a bright edge where it meets
-    the frame; a bar's pane has its bright edge on the lip the player ducks under. It stands lit; eight beats before
-    the obstacle's cue it cuts out and comes back on the beat, twice, holds from four beats before the cue (1.6 s: the
-    player reads it), and goes out two beats after the player is through, lit again RELIGHT seconds later.
-
-    -> (root, [(seconds, event id)]). Each change is its own event on its own node (a chain of switches above the
-    field, each at scale 1 at rest): a flicker is one node that goes out and comes back within a beat; the going out
-    behind the player is one node that comes back RELIGHT seconds later. A pane is lit unless one of its switches is
-    out at that moment, so a lost, late or repeated event, or a restart part-way, can at worst leave a pane lit or
-    dark for a beat; it rests lit, the state that tells the truth about the obstacle.
+    It stands lit from the load and never changes: no switch, no tween, no event, on it or on anything above it. It
+    used to flicker out and back on the beats before its obstacle and go out behind the player, a chain of switched
+    nodes each on its own event; the corridor's moving curtains, built the same way of the same materials, went
+    missing in the headset after a pause-menu restart (2026-12-01, 12-02) for no cause found, so the panes do not move
+    either (docs/worlds.md, "Set pieces must survive a restart").
 
     In a mod-kit build the pane is see-through (fates_palette.GATES = 'glass'): red glass with added red light for its
-    heart, so what is beyond shows through it; with GATES = 'solid', and in a stock build, it is opaque. Either way it
-    is exactly the collider's face."""
-    root = Node(name)
+    heart, so what is beyond shows through it; with GATES = 'solid', and in a stock build, it is opaque."""
     if kind == 'Sidestep':
         wide, low, high = (.75 if modkit else .86) - .12, .4, 3.6
         edges = [((x, 0, 0), (.02, high - low, .036)) for x in (-wide / 2 + .01, wide / 2 - .01)]
@@ -293,32 +272,17 @@ def laser_pane(p, name, cue, kind, modkit, beat, lead=8):
         wide, high = (4.0 - .75 * 2) if modkit else (4.5 - 1.14 * 2), low + (.75 if modkit else 2.46 - low) - .04
         edges = [((0, .012, 0), (wide, .024, .036))]                                    # the lip, bright
     tall = high - low
-    off, on = (1, .001, 1), (1, 1, 1)               # a switch collapses what is under it onto the lower emitter
-    # Beats from the cue: out and back twice, then held, and out two beats after the cue; a gate near the start of
-    # the song skips the flickers that would come before FIRST_SIGNAL (`lead` is how many beats before the cue the
-    # first may come).
-    switches = [(f'{name}Flick{index}', cue + at * beat, _switch(off, on, beat))
-                for index, at in enumerate((-8, -5)) if at >= -lead]
-    switches.append((f'{name}Out', cue + 2 * beat, _switch(off, on, RELIGHT)))
-    holder, events = root.child(name + 'Emitter', at=(0, low, 0)), []
-    for signal, at, steps in switches:
-        holder = holder.child(signal)
-        holder.tween(signal, steps)
-        events.append((round(at, 4), signal))
-    field = holder.child(name + 'Field')
-    field.shape(p.veil).box((0, tall / 2, 0), (wide, tall, .03))
+    middle = low + tall / 2
+    node.shape(p.veil).box((0, middle, 0), (wide, tall, .03))
     for at, size in edges:
-        field.shape(p.laser).box((at[0], at[1] if kind != 'Sidestep' else tall / 2, -.006), size)
-    heart = field.child(name + 'Heart', at=(0, tall / 2, -.022))
-    heart.shape(p.haze).box((0, 0, 0), (wide * .72, tall * (.82 if kind == 'Sidestep' else .6), .012))
-    return root, events
+        node.shape(p.laser).box((at[0], middle if kind == 'Sidestep' else low + at[1], -.006), size)
+    node.shape(p.haze).box((0, middle, -.022), (wide * .72, tall * (.82 if kind == 'Sidestep' else .6), .012))
 
 
 def shells(world, where, modkit, beat=None):
     """A shell round every ordinary pillar and bar of the chart, in the style of the place it stands in. A laser
-    gate's frame is placed like any shell; its pane is staged on its own (laser_pane), when `beat` is given."""
+    gate's shell carries its still pane of red light (laser_pane). `beat` is no longer used: no shell moves."""
     wide = .75 if modkit else .86
-    index = 0
     for row in world.chart.beat_data():
         z = float(row['time']) * SPEED + .5
         style = shell_style(where, z)
@@ -329,15 +293,6 @@ def shells(world, where, modkit, beat=None):
                 world.put(world.model(f'ShellFates{style}Pillar', _pillar_shell, style, wide), x, z)
             else:
                 world.put(world.model(f'ShellFates{style}{kind}', _bar_shell, style, kind, modkit), x, z)
-            if style == 'Laser' and beat:
-                cue = float(row['time'])
-                name = f'ShellFatesLaserPane{index}'        # a shell's part: the sightline check knows it as the obstacle's
-                index += 1
-                # No event before FIRST_SIGNAL: a pane near the start skips its first flickers instead.
-                lead = max(0, min(8, int((cue - FIRST_SIGNAL) / beat)))
-                root, events = laser_pane(world.p, name, cue, kind, modkit, beat, lead)
-                world.stage(root, None, events[0][0], x, z, wake=6.0, until=awake(cue + 2 * beat + RELIGHT + 1.0))
-                world.events.extend(events)
 
 
 # ---------------------------------------------------------------- platforms

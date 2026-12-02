@@ -2012,7 +2012,7 @@ MAX_DESCRIPTION_CHARS = 2000
 
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 PREVIEW_NAME = re.compile(r'preview-[1-9][0-9]?\.png')
-ROOT_FILES = ('index.json', 'index.html', 'ratings.json', 'README.md', 'LICENSE', 'CONTRIBUTING.md')
+ROOT_FILES = ('index.json', 'index.html', 'ratings.json', 'app-config.json', 'README.md', 'LICENSE', 'CONTRIBUTING.md')
 AUDIO_EXTENSIONS = frozenset(
     '.ogg .oga .opus .mp3 .mp2 .mpga .wav .wave .flac .m4a .m4b .mp4 .aac .wma .asf .aif .aiff .aifc .ape .wv '
     '.mka .webm .weba .mid .midi .amr .au .snd .caf .ac3 .dts .tta .3gp .mov'.split())

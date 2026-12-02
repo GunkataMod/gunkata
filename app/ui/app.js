@@ -1730,7 +1730,7 @@
     const kit = String(form.draft.kit_pull_request || '').trim();
     if (kit && !View.isPullRequestLink(kit)) {
       form.result = null;
-      form.error = { code: 'bad_kit_pull_request', message: 'The kit pull request link is not the address of a pull request.', hint: 'It looks like https://github.com/mikecerisano/gunkata/pull/12. Or leave the field empty.' };
+      form.error = { code: 'bad_kit_pull_request', message: 'The kit pull request link is not the address of a pull request.', hint: 'It looks like https://github.com/GunkataMod/gunkata/pull/12. Or leave the field empty.' };
       renderSubmit();
       return;
     }
@@ -1786,7 +1786,7 @@
         ...input('tags', 'World or theme tags', 'Short words, separated by commas. For example: neon, city, chase.'),
         // Enemies and colours travel with the level as packs. Only a level that needs something packs cannot carry (a new
         // mechanism, a player gun, sounds) needs a change to the kit itself, and only then is its link asked for.
-        ...(form.needsKitChange ? input('kit_pull_request', 'Kit pull request link', 'Your level uses something that is not in Gunkata and that a pack cannot carry (' + View.levelNeeds({ requires: form.requires, packs: form.packs }).filter((feature) => !((state.modkit && state.modkit.kit_features) || []).includes(feature)).map(View.featureName).join(', ') + '). Open a pull request on the Gunkata repository with the change to the mod kit (your assistant can do this for you) and put its link here. The level is added to the library after that change is released.', { placeholder: 'https://github.com/mikecerisano/gunkata/pull/…' }) : []),
+        ...(form.needsKitChange ? input('kit_pull_request', 'Kit pull request link', 'Your level uses something that is not in Gunkata and that a pack cannot carry (' + View.levelNeeds({ requires: form.requires, packs: form.packs }).filter((feature) => !((state.modkit && state.modkit.kit_features) || []).includes(feature)).map(View.featureName).join(', ') + '). Open a pull request on the Gunkata repository with the change to the mod kit (your assistant can do this for you) and put its link here. The level is added to the library after that change is released.', { placeholder: 'https://github.com/GunkataMod/gunkata/pull/…' }) : []),
         h('h3', null, '3. The audio'),
         h('p', null, 'Levels are shared without their song. Include the audio only if it is yours to share.'),
         h('label', { class: 'inline', for: 'submit-include' }, include, ' Include the audio: I have the right to share it'),

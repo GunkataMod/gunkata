@@ -261,3 +261,37 @@ class Rules(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NonEnglishWindowsTests(unittest.TestCase):
+    """A report from a German Windows: the task list answered in the console's code page and the patcher stopped."""
+
+    def _with_tasklist(self, answer):
+        import subprocess
+        from types import SimpleNamespace
+        real_name, real_run = os.name, subprocess.run
+        os.name = 'nt'
+        subprocess.run = lambda *a, **k: SimpleNamespace(stdout=answer)
+        try:
+            return cli.game_running()
+        finally:
+            os.name, subprocess.run = real_name, real_run
+
+    def test_a_task_list_that_is_not_utf8_is_read(self):
+        german = 'INFORMATION: Es werden keine Aufgaben mit den angegebenen Kriterien ausgef\u00fchrt.\r\n'.encode('cp850')
+        self.assertIs(self._with_tasklist(german), False)
+        running = ('"%s","1234","Console","1","812.000 K"\r\n' % cli.GAME_EXE).encode('cp850')
+        self.assertIs(self._with_tasklist(german + running), True)
+        self.assertIs(self._with_tasklist(None), False)
+
+    def test_what_the_app_reads_is_ascii(self):
+        import io
+        real = cli._REAL_STDOUT
+        cli._REAL_STDOUT = io.StringIO()
+        try:
+            cli.emit({'path': 'C:\\Users\\J\u00fcrgen\\Pistol Whip'})
+            line = cli._REAL_STDOUT.getvalue()
+        finally:
+            cli._REAL_STDOUT = real
+        line.encode('ascii')
+        self.assertEqual(json.loads(line)['path'], 'C:\\Users\\J\u00fcrgen\\Pistol Whip')

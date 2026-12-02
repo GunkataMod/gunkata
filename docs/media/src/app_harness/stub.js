@@ -14,11 +14,11 @@
   const first = scenario === 'welcome';
   let welcomeGiven = false;
   const backend = {
-    overview: () => ({ welcome: first && !welcomeGiven && (welcomeGiven = true), repository_url: 'https://github.com/mikecerisano/gunkata', tip_url: '',
-      licences_url: 'https://github.com/mikecerisano/gunkata/blob/main/app/THIRD_PARTY.md', settings, data_dir: '/Users/you/Library/Application Support/Gunkata',
+    overview: () => ({ welcome: first && !welcomeGiven && (welcomeGiven = true), repository_url: 'https://github.com/GunkataMod/gunkata', tip_url: '',
+      licences_url: 'https://github.com/GunkataMod/gunkata/blob/main/app/THIRD_PARTY.md', settings, data_dir: '/Users/you/Library/Application Support/Gunkata',
       adb: { found: true, help: [] }, public_library: true, version: '0.1.0',
       song_helper: { found: true, path: '/Users/you/Library/Application Support/Gunkata/tools/yt-dlp', version: '2026.11.01', managed: true, installable: true, problem: '' },
-      song_cache_bytes: 21400000, song_cache_files: 3, repository: 'mikecerisano/gunkata-levels', licences: ['own work', 'CC0-1.0', 'CC-BY-4.0'],
+      song_cache_bytes: 21400000, song_cache_files: 3, repository: 'GunkataMod/gunkata-levels', licences: ['own work', 'CC0-1.0', 'CC-BY-4.0'],
       motd: '', update_required: false, api_base: '', features: {} }),
     devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '35.0.2' }, help: [], supported_modkit_version: '1.6.0.2',
       devices: [{ serial: '2G0YC1ZF8B07XX', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' },

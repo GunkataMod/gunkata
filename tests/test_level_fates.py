@@ -199,6 +199,22 @@ class FatesLevelTests(unittest.TestCase):
                     for ranges in ('staticCullingRanges', 'dynamicCullingRanges'):
                         self.assertTrue(all(group['members'] for group in art[ranges]))
 
+    def test_the_description_says_how_to_play_it_in_jedi_mode(self):
+        # the owner's note (2026-12-02): it reaches level.pw, which the game's menu shows and from which
+        # tools/share_level.py takes the share manifest's description (and the library's) when --description is not given
+        import importlib.util, os
+        jedi = 'To play it in Jedi mode: turn on Brawler, pick the Laser Sword, and turn on Deflector.'
+        self.assertTrue(self.fates.LEVEL.briefing[1].endswith(' ' + jedi))
+        self.assertEqual(self.stage.description, self.fates.LEVEL.briefing[1])
+        draft, stage, _ = song_scene(KEY, FULL, modkit=True)
+        scene = build_scene(draft, title=SONGS[KEY][0], artist=SONGS[KEY][1], audio=ogg_identification_fixture(FULL), stage=stage)
+        with ZipFile(BytesIO(scene)) as archive:
+            self.assertEqual(json.loads(archive.read('level.pw'))['description'], self.fates.LEVEL.briefing[1])
+        here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools', 'share_level.py')
+        spec = importlib.util.spec_from_file_location('share_level_for_fates', here); share = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(share)
+        self.assertLessEqual(len(self.fates.LEVEL.briefing[1]), share.MAX_DESCRIPTION_CHARS)
+
     # ---- the chart
     def test_the_chart_has_no_problems_and_is_balanced(self):
         _, problems = self.chart.report()
@@ -461,73 +477,61 @@ class FatesLevelTests(unittest.TestCase):
                     ledges = [tuple(float(v) for v in m['point'].split(',')[:3]) for m in self.world.static if m['name'] == 'FatesLedgePad']
                     self.assertTrue(any(abs(a - x) < .3 and abs(c - z - .25) < .6 for a, _, c in ledges), f'{seconds:.2f}s')
 
-    def test_the_laser_walls_are_the_same_on_every_run(self):
-        # Round 3 (2026-12-01), the headset recording: right on a fresh load; on every restart a curtain's step that came
-        # after a wait inside its script landed late (a gate stood shut while the player went under the bar behind it),
-        # and a flash at the end of a long wait showed ~2 s early even on a fresh load. So every change of a pane or a
-        # curtain is its own event on its own node, each script is a constant value or a flicker back within a beat or a
-        # second, each node has one event, and everything rests in the state that tells the truth: a pane lit on its
-        # obstacle, a curtain open. Nothing fires before FIRST_SIGNAL.
-        from gunkata.modelkit import script_seconds
-        P = self.places
-        self.assertGreaterEqual(min(seconds for seconds, _ in self.stage.events), P.FIRST_SIGNAL - 1e-6)
-        panes = [root for name, root in self.world.models.items() if name.startswith('ShellFatesLaserPane')]
-        gates = [root for name, root in self.world.models.items() if name.startswith('FatesGate')]
-        self.assertGreater(len(panes), 20)
-        self.assertGreater(len(gates), 10)
-        fired = {}
-        for seconds, name in self.world.events:
-            fired.setdefault(name, []).append(seconds)
-
-        def nodes(node):
-            yield node
+    def test_no_see_through_prop_moves(self):
+        # Round 3 and 4 (2026-12-01, 12-02), the headset: the corridor's red glass curtains, which shut and opened on
+        # their own events, were all missing after a pause-menu restart, even with their props kept loaded; no cause
+        # was found. The owner's call: kill the moving red walls. So no node drawn in a see-through material (the
+        # pack's glass and additive), in any prop of the level, has a script or a receiver, or an ancestor with one.
+        def walk(node, moved=False):
+            here = any(c['type'] in ('ScriptedTween', 'LevelEventReceiver') for c in node.components)
+            yield node, moved or here
             for child in node.children:
-                yield from nodes(child)
+                yield from walk(child, moved or here)
+        see = ('LiveMat_Glass_', 'LiveMat_Additive_')
+        holding = set()
+        for name, root in self.world.models.items():
+            for node, moved in walk(root):
+                if any(any(tag in material for tag in see) for material in node.shapes):
+                    holding.add(name)
+                    self.assertFalse(moved, f'{name}/{node.name} is see-through and scripted')
+        # The see-through panes are the laser shells' (on the colliders) and nothing else: no wall across the lane.
+        self.assertEqual(holding, {'ShellFatesLaserPillar', 'ShellFatesLaserLimboShort', 'ShellFatesLaserLimboTall'} & set(self.world.models))
+        self.assertIn('ShellFatesLaserPillar', holding)
+        # Nothing of the corridor's gates or panes fires: no event, no receiver, and the frames are still scenery.
+        self.assertFalse([name for _, name in self.stage.events if 'Gate' in name or 'LaserPane' in name])
+        self.assertFalse([g for g in self.stage.art['dynamicCullingRanges'] for m in g['members']
+                          if m['name'].startswith(('FatesGate', 'ShellFates'))])
+        frames = sorted(round(float(m['point'].split(',')[2]), 2) for m in self.world.static if m['name'] == 'FatesGateFrame')
+        self.assertEqual(frames, sorted(round(z, 2) for z in self.world.reactor_gates))
+        self.assertGreater(len(frames), 10)
+        self.assertGreaterEqual(min(seconds for seconds, _ in self.stage.events), self.places.FIRST_SIGNAL - 1e-6)
 
-        for root in panes + gates:
-            receivers = []
-            for node in nodes(root):
-                tweens = [c for c in node.components if c['type'] == 'ScriptedTween']
-                listens = [c['EventId'] for c in node.components if c['type'] == 'LevelEventReceiver']
-                self.assertLessEqual(len(tweens), 1, node.name)                   # one script, one event per node
-                if tweens:
-                    (signal,) = listens
-                    receivers.append(signal)
-                    self.assertEqual(len(fired.get(signal, ())), 1, signal)      # fired once a run
-                    self.assertLessEqual(script_seconds(tweens[0]['Script']), P.FLICKER_LONGEST, node.name)
-            self.assertTrue(receivers, root.name)
-        for root in panes:
-            switched = [node for node in nodes(root) if node.components and node is not root]
-            self.assertTrue(all(node.scale == 1.0 for node in nodes(root)), root.name)      # rests lit
-            for node in switched:
-                steps = script(node, next(c['EventId'] for c in node.components if c['type'] == 'LevelEventReceiver'))
-                self.assertEqual(steps[0][1], steps[0][2])                        # a constant value, not a slide
-                self.assertEqual(steps[-1][2], (1.0, 1.0, 1.0), node.name)        # and lit again at its end
-            out = script(next(n for n in switched if n.name.endswith('Out')), root.name + 'Out')
-            self.assertTrue(.9 <= sum(step[-1] for step in out) <= 1.1)           # a second out, behind the player
-        for root in gates:
-            for curtain in [c for c in root.children if 'Curtain' in c.name]:
-                self.assertEqual(curtain.scale, (.001, 1, 1))                     # rests open
-                (sheet,) = curtain.children
-                self.assertEqual(sheet.scale, 1.0)
-                if root.name + 'Shuts' in fired:
-                    self.assertEqual(script(curtain, root.name + 'Shuts'), [('S', (1.0, 1.0, 1.0), (1.0, 1.0, 1.0), .01)])
-                    self.assertEqual(script(sheet, root.name + 'Opens'), [('S', (.001, 1.0, 1.0), (.001, 1.0, 1.0), .01)])
-                    self.assertLess(fired[root.name + 'Shuts'][0], fired[root.name + 'Opens'][0])
+    def test_every_laser_obstacle_stands_lit_in_its_pane_from_the_load(self):
+        # Each pillar and bar of the corridor is covered by its shell's pane of red glass, in the state the player meets
+        # it in, from the moment the level loads: the dodges of the opening read as laser walls, standing still.
+        glass = '(DoNotEdit)LiveMat_Glass_LaserWall'
+        count = 0
+        for row in self.chart.beat_data():
+            z = float(row['time']) * 3 + .5
+            if self.places.shell_style(self.where, z) != 'Laser':
+                continue
+            for obstacle in row['obstacles']:
+                count += 1
+                kind = obstacle['type']
+                name = 'ShellFatesLaserPillar' if kind == 'Sidestep' else f'ShellFatesLaser{kind}'
+                placed = [m for m in self.world.static if m['name'] == name and abs(float(m['point'].split(',')[2]) - z) < .02]
+                self.assertTrue(placed, row['time'])
+                root = self.world.models[name]
+                self.assertEqual(root.scale, 1.0)
+                points = [p for material, tri in root.world_triangles() if material == glass for p in tri]
+                xs, ys = [p[0] for p in points], [p[1] for p in points]
+                if kind == 'Sidestep':
+                    self.assertTrue(.6 <= max(xs) - min(xs) <= .75 and min(ys) <= .45 and max(ys) >= 3.55, name)
                 else:
-                    self.assertNotIn(root.name + 'Opens', fired)                  # stands open from the start
-
-    def test_no_script_of_the_corridor_or_its_first_part_runs_longer_than_a_flicker(self):
-        # Every script that fires in the corridor (the first part, where a restart lands the player) is short enough
-        # that a restart can leave at most a sub-second tail of it running (docs/worlds.md, "Set pieces must survive
-        # a restart"). modelkit.long_scripts reads the same limit off any level's art.
-        from gunkata.modelkit import long_scripts, script_seconds
-        self.assertAlmostEqual(script_seconds([('S', (1, 1, 1), (1, 1, 1), .01), ('W', 1.0), ('T', (0, 0, 0), (0, 1, 0), .5)]), 1.51)
-        self.assertAlmostEqual(script_seconds('W1;SA;1,1,1;0,0,0;0.25;'), 1.25)
-        corridor_end = self.where['corridor'][1] / 3.0
-        first = {name for seconds, name in self.stage.events if seconds < corridor_end}
-        long = [item for item in long_scripts(self.stage.art, self.places.FLICKER_LONGEST) if item[3] in first]
-        self.assertEqual(long, [])
+                    from gunkata.obstacle_shells import UNDERSIDE
+                    self.assertAlmostEqual(min(ys), UNDERSIDE[kind], delta=.01)
+                    self.assertGreaterEqual(max(xs) - min(xs), 2.4)
+        self.assertGreaterEqual(count, 10)
 
     def test_the_laser_walls_are_see_through_and_one_switch_brings_back_the_solid_panes(self):
         from unittest import mock
@@ -544,12 +548,8 @@ class FatesLevelTests(unittest.TestCase):
         art = json.dumps(solid.art())
         self.assertTrue(veil in art and heart in art and glass not in art and light not in art)
         self.assertNotIn(glass, json.dumps(self.fates.world_of(self.chart, modkit=False).art()), 'a stock build stays opaque')
-        # See-through, a corridor gate opens as the player comes up; solid, it opens early for a droid behind it.
-        gates = lambda world: {signal: at for at, signal in world.events if signal.startswith('FatesGate') and signal.endswith('Opens')}
-        now, before = gates(self.world), gates(solid)
-        self.assertEqual(set(now), set(before))
-        self.assertTrue(all(now[name] >= before[name] - 1e-6 for name in now))
-        self.assertTrue(any(now[name] > before[name] + .2 for name in now), 'the droid rule is relaxed for see-through gates')
+        # The switch changes the panes' materials and nothing else: the same events at the same times.
+        self.assertEqual(sorted(solid.events), sorted(self.world.events))
 
     def fates_pack(self):
         from pathlib import Path
@@ -674,10 +674,13 @@ class FatesLevelTests(unittest.TestCase):
         self.assertLess(max(self.chart.rows), self.t(118))
 
     def test_no_stretch_of_the_song_goes_long_without_something_happening_in_the_world(self):
-        # A corridor gate's signal shuts it far down the hall; what the player sees is it dropping open.
+        # From the shaft on. The laser corridor (to bar 17) is still on purpose: its gates and panes stand lit and
+        # never move (test_no_see_through_prop_moves); the choir, the dodges and the lighting carry it.
         happen = sorted({seconds for seconds, name in self.stage.events if name.startswith('Fates')
-                         and not name.startswith(('FatesBubbles', 'FatesEmbers')) and not name.endswith('Shuts')})
-        gaps = [(b - a, a) for a, b in zip([0.0, *happen], [*happen, self.t(121)])]
+                         and not name.startswith(('FatesBubbles', 'FatesEmbers'))})
+        first = self.t(17)
+        self.assertLess(happen[0] - first, 1.0)
+        gaps = [(b - a, a) for a, b in zip([first, *happen], [*happen, self.t(121)])]
         self.assertLess(max(gaps)[0], 12.0, f'{max(gaps)[1]:.1f}s')
 
     def test_the_default_build_brings_its_own_enemies_and_the_stock_build_does_not(self):
@@ -776,15 +779,18 @@ class FatesAlternativeChartTests(unittest.TestCase):
         self.assertGreaterEqual(body(self.alt), body(self.r4))
 
     def test_the_corridor_and_the_quiet_bars_are_untouched(self):
-        # Bars 1-16 (the laser corridor, confirmed in play) are r4's to the droid; the gates' events in the first 20 s
-        # are byte for byte r4's; the quiet bars (8 dB or more under the loudest: 1-8, 62-72, 83, 92) hold no more
-        # enemies than in r4; and the world fires the same events as r4's.
+        # Bars 1-16 (the laser corridor, confirmed in play) are r4's to the droid; the corridor's gate frames and laser
+        # shells stand where r4's do, and nothing of them fires (they stand still since 2026-12-02); the quiet bars
+        # (8 dB or more under the loudest: 1-8, 62-72, 83, 92) hold no more enemies than in r4; and the world fires
+        # the same events as r4's.
         bar_of = lambda chart, seconds: int(chart.beat_at(seconds + 1e-3) // 4) + 1
         early = lambda chart: sorted((round(h[0], 4), h[1:]) for h in chart.hits if bar_of(chart, h[0]) <= 16)
         self.assertEqual(early(self.alt), early(self.r4))
-        gates = lambda world: sorted((round(t, 4), name) for t, name in world.events if t < 20.0 and 'Gate' in name)
-        self.assertEqual(gates(self.world), gates(self.r4_world))
-        self.assertTrue(gates(self.world))
+        corridor = lambda world: sorted((m['name'], m['point']) for m in world.static
+                                        if m['name'] == 'FatesGateFrame' or m['name'].startswith('ShellFatesLaser'))
+        self.assertEqual(corridor(self.world), corridor(self.r4_world))
+        self.assertTrue(corridor(self.world))
+        self.assertFalse([name for t, name in self.world.events if 'Gate' in name or 'LaserPane' in name])
         self.assertEqual(sorted((round(t, 4), n) for t, n in self.world.events),
                          sorted((round(t, 4), n) for t, n in self.r4_world.events))
         quiet = set(range(1, 9)) | set(range(62, 73)) | {83, 92}

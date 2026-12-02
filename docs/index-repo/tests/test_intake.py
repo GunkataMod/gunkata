@@ -483,6 +483,11 @@ class DecideTests(unittest.TestCase):
 @unittest.skipUnless(TOOL, 'needs the pinned Gunkata tools (.tools/, as tools/publish_site.sh fetches them) or GUNKATA_SHARE_TOOL')
 class WithTheValidatorTests(unittest.TestCase):
     SLUG = 'derezzed-grid-pursuit'
+    # The listed level's version, and a higher one for an update: read from this library, so the tests do not
+    # depend on which version of the level is listed.
+    LISTED = json.loads((ROOT / 'levels' / SLUG / 'manifest.json').read_text()).get('version') or '1.0.0'
+    HIGHER = '.'.join(str(int(part) + (1 if index == 1 else 0)) if index < 2 else '0'
+                      for index, part in enumerate(LISTED.split('.')))
     OTHER = 'genesis-hotel-after-hours'
 
     def setUp(self):
@@ -498,7 +503,7 @@ class WithTheValidatorTests(unittest.TestCase):
         levels.mkdir(parents=True)
         if submitters is not None:
             (root / intake.SUBMITTERS).write_text(json.dumps({'format': 1, 'levels': {
-                slug: {'login': user['login'], 'id': user['id'], 'issue': 1, 'version': '1.0.0'}
+                slug: {'login': user['login'], 'id': user['id'], 'issue': 1, 'version': self.LISTED}
                 for slug, user in submitters.items()}}))
         for slug in slugs:
             shutil.copytree(ROOT / 'levels' / slug, levels / slug)
@@ -594,7 +599,7 @@ class WithTheValidatorTests(unittest.TestCase):
         result = self.check(self.submission, library)
         self.assertFalse(result['ok'])
         self.assertIn('already listed', result['comment'])
-        newer = self.with_manifest(lambda manifest: manifest.update(version='1.1.0'))
+        newer = self.with_manifest(lambda manifest: manifest.update(version=self.HIGHER))
         result = self.check(newer, library)
         self.assertTrue(result['ok'], result['comment'])
         self.assertIn('it would replace the listed level', result['comment'])
@@ -647,7 +652,7 @@ class WithTheValidatorTests(unittest.TestCase):
         self.assertEqual(gh.closed, 'completed')
         # The submitter is recorded beside levels/, not in it, and committed with it.
         self.assertEqual(json.loads(self.git(self.origin, 'show', f'main:{intake.SUBMITTERS}')),
-                         {'format': 1, 'levels': {self.SLUG: {'login': 'mapper1', 'id': 501, 'issue': 7, 'version': '1.0.0'}}})
+                         {'format': 1, 'levels': {self.SLUG: {'login': 'mapper1', 'id': 501, 'issue': 7, 'version': self.LISTED}}})
         self.assertNotIn(intake.SUBMITTERS, self.git(self.origin, 'ls-tree', '--name-only', 'gh-pages'))
 
     def test_accept_refuses_a_changed_file_and_a_wrong_prefix(self):
@@ -672,17 +677,17 @@ class WithTheValidatorTests(unittest.TestCase):
         outcome, status, gh = self.accept(root, same, hashlib.sha256(same).hexdigest())
         self.assertFalse(outcome['ok'])
         self.assertIn('already listed', gh.posted()[0])
-        newer = self.with_manifest(lambda manifest: manifest.update(version='1.1.0'))
+        newer = self.with_manifest(lambda manifest: manifest.update(version=self.HIGHER))
         outcome, status, gh = self.accept(root, newer, hashlib.sha256(newer).hexdigest())
         self.assertTrue(outcome['ok'], outcome)
-        self.assertEqual((outcome['replaced'], outcome['previous_version'], outcome['version']), (True, '1.0.0', '1.1.0'))
-        self.assertEqual(self.git(self.origin, 'log', '-1', '--format=%s', 'main'), 'Update Derezzed - Grid Pursuit to 1.1.0')
+        self.assertEqual((outcome['replaced'], outcome['previous_version'], outcome['version']), (True, self.LISTED, self.HIGHER))
+        self.assertEqual(self.git(self.origin, 'log', '-1', '--format=%s', 'main'), f'Update Derezzed - Grid Pursuit to {self.HIGHER}')
         self.assertIn('replaces the earlier version', gh.posted()[-1])
 
     # ---- who may update a listed level
 
     def newer(self):
-        return self.with_manifest(lambda manifest: manifest.update(version='1.1.0'))
+        return self.with_manifest(lambda manifest: manifest.update(version=self.HIGHER))
 
     def record(self, root):
         return json.loads(self.git(self.origin, 'show', f'main:{intake.SUBMITTERS}'))['levels'][self.SLUG]
@@ -696,7 +701,7 @@ class WithTheValidatorTests(unittest.TestCase):
         self.assertNotIn(' replace', result['comment'].split('```')[-2])
         outcome, status, gh = self.accept(root, data, result['sha256'])
         self.assertTrue(outcome['ok'], outcome)
-        self.assertEqual(self.record(root), {'login': 'mapper1', 'id': 501, 'issue': 7, 'version': '1.1.0'})
+        self.assertEqual(self.record(root), {'login': 'mapper1', 'id': 501, 'issue': 7, 'version': self.HIGHER})
 
     def test_an_update_by_someone_else_needs_the_replace_form(self):
         root = self.library(self.SLUG, self.OTHER, git=True, submitters={self.SLUG: MAPPER})
@@ -719,7 +724,7 @@ class WithTheValidatorTests(unittest.TestCase):
         outcome, status, gh = self.accept(root, data, result['sha256'], f"/accept {result['sha256'][:16]} replace",
                                           author=stranger)
         self.assertTrue(outcome['ok'], outcome)
-        self.assertEqual(self.record(root), {'login': 'someone-else', 'id': 777, 'issue': 7, 'version': '1.1.0'})
+        self.assertEqual(self.record(root), {'login': 'someone-else', 'id': 777, 'issue': 7, 'version': self.HIGHER})
 
     def test_a_level_without_a_record_counts_as_the_owners(self):
         root = self.library(self.SLUG, self.OTHER, git=True)
@@ -747,7 +752,8 @@ class WithTheValidatorTests(unittest.TestCase):
         self.assertEqual(self.record(root)['login'], 'new-name')
         # Same login, another id: not the same account.
         impostor = {'login': 'new-name', 'id': 999, 'type': 'User'}
-        self.assertEqual(self.check(self.with_manifest(lambda manifest: manifest.update(version='1.2.0')), root,
+        even_higher = '.'.join(str(int(part) + (2 if index == 1 else 0)) if index < 2 else '0' for index, part in enumerate(self.LISTED.split('.')))
+        self.assertEqual(self.check(self.with_manifest(lambda manifest: manifest.update(version=even_higher)), root,
                                     author=impostor)['label'], intake.NEEDS_MAINTAINER)
 
     def test_accept_refuses_a_level_that_fails_validation(self):

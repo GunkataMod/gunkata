@@ -271,7 +271,7 @@ How the kit makes them: each is a RefMat/LiveMat pair of clones of a stock mater
 
 In the desktop tools they hide nothing: `tools/check_sightlines.py` lets the eye through them and `tools/preview_scene.py` draws them blended. `tools/check_world.py` still counts them as cover over an obstacle (the player sees them).
 
-Not on Steam: the build description for Steam does not list their sources (no Steam copy to confirm them from), so a build there refuses the pack (`unsupported`). Built and verified on a desktop; **not yet seen in a headset**.
+Not on Steam: the build description for Steam does not list their sources (no Steam copy to confirm them from), so a build there refuses the pack (`unsupported`). Built and verified on a desktop; **seen in a headset** (Quest 3, the laser walls of the Fall to Darkness level); not on Steam.
 
 ## Reserved for later
 

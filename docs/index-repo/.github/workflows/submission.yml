@@ -33,7 +33,7 @@ on:
 permissions: {}
 
 env:
-  GUNKATA_REPOSITORY: mikecerisano/gunkata
+  GUNKATA_REPOSITORY: GunkataMod/gunkata
   GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
 
 # One check at a time per issue; a newer edit cancels an older check. Ordinary comments and other labels get a

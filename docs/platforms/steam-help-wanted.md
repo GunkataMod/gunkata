@@ -14,7 +14,7 @@ What has been done, on a desktop, from a Steam copy:
 - The kit now builds a patched set of files for Steam 1.6.0.3 (three files) and its own verification passes.
 - **None of it has been run.** Whether the game starts with those files is unknown.
 
-Details, numbers and the open questions: [docs/steam.md](https://github.com/mikecerisano/gunkata/blob/main/docs/steam.md).
+Details, numbers and the open questions: [docs/steam.md](https://github.com/GunkataMod/gunkata/blob/main/docs/steam.md).
 
 ## Help 1: the probe (5 minutes, read-only)
 
@@ -22,7 +22,7 @@ Steam updates games, so your copy may not be the one described. The probe tells 
 
 1. Install Python 3.9 or newer (python.org; on Windows tick "Add python.exe to PATH").
 2. `pip install UnityPy`
-3. Download [`tools/probe_game.py`](https://github.com/mikecerisano/gunkata/blob/main/tools/probe_game.py) and run `python probe_game.py`. If it cannot find the game: `python probe_game.py --path "<the folder with Pistol Whip.exe>"`.
+3. Download [`tools/probe_game.py`](https://github.com/GunkataMod/gunkata/blob/main/tools/probe_game.py) and run `python probe_game.py`. If it cannot find the game: `python probe_game.py --path "<the folder with Pistol Whip.exe>"`.
 4. Attach `gunkata-probe.json` to this issue.
 
 **It contains facts only:** version strings, file names and sizes, sha256 hashes of the data files, object counts, and for each object the kit depends on its id, size and hash; the sound bank's structure; which custom-level folders exist. From Steam's install record: app id, build id, depot ids.
@@ -33,7 +33,7 @@ Steam updates games, so your copy may not be the one described. The probe tells 
 
 ## Help 2: try the patch (about 30 minutes, at your own risk)
 
-This is the test that decides it. Full steps are in [docs/steam.md](https://github.com/mikecerisano/gunkata/blob/main/docs/steam.md#in-half-an-hour-try-the-patch). In short:
+This is the test that decides it. Full steps are in [docs/steam.md](https://github.com/GunkataMod/gunkata/blob/main/docs/steam.md#in-half-an-hour-try-the-patch). In short:
 
 1. Build the patched files into a separate folder (`gunkata_modkit.py --platform steam-windows-1.6.0.3 build …`). The game folder is only read.
 2. Back up the three files the manifest lists, then copy the patched ones over them.

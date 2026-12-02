@@ -90,10 +90,10 @@ N_STOCK_DEFAULT_SOUNDS = 30          # GunParameters.defaultGunSounds in the ori
 #   deflection_active    (sword, experiment) set Gun.deflectionActive on the clone (0 on all 68 stock guns). Absent or
 #                        False, the default. Kit 0.10.0 shipped the Laser Sword with it and a moved pivot, and with the
 #                        Deflector modifier on it did not deflect in a headset (README, "The Laser Sword")
-#   pivot_at             (sword, experiment) move the prefab's "Pivot" (what Gun.pivot names, the parent of the muzzle
+#   pivot_at             (sword; the Laser Sword's since 2026-12-02) move the prefab's "Pivot" (what Gun.pivot names, the parent of the muzzle
 #                        points and the HUD) to mesh y `pivot_at` along the blade, its children moved back by as much, so
 #                        nothing that is seen moves: only the point itself (is it where the game measures a strike from?)
-#   muzzle_at            (sword, experiment) BulletSpawn and TrueMuzzle (Gun.muzzle, Gun.trueMuzzle) at mesh y `muzzle_at`
+#   muzzle_at            (sword; the Laser Sword's since 2026-12-02) BulletSpawn and TrueMuzzle (Gun.muzzle, Gun.trueMuzzle) at mesh y `muzzle_at`
 #                        on the blade, instead of where the default pistol has them (0, 0.073, 0.165 of the root)
 #   (a blade collider, tried on 2026-12-01, is gone: in the headset it stopped blade deflection and killed nothing)
 #   action               (pistol) moving parts of the gun's own, each an OBJ group on a bone the kit adds to the mesh
@@ -122,6 +122,13 @@ GUNS = [
     dict(slot=3, key='gun_lasersword', name='Laser Sword', title='Laser Sword', obj='lasersword.obj', mesh='LaserSword_geo',
          player='Player Gun (Laser Sword)', display='Display Laser Sword (Inert)', muzzle=None, icon=None, base='sword', blade_colour='blue',
          deflect_at=0.58, deflect_scale=2.3,       # deflects along the whole blade (the headset, 2026-12-01: "perfectly")
+         # the two headset-tested changes of 2026-12-02 together (README, "The final Laser Sword"): Gun.pivot at mid-blade
+         # ("(pivot fwd)": killed with the blade) and the muzzle points at the tip ("(muzzle tip)": among the two that
+         # deflected best). Independent fields (pivot_at moves "Pivot" and moves its children back; muzzle_at then places
+         # the muzzle points, children of "Pivot", in its moved space), and the tip keeps them 0.42 m apart along the
+         # blade, the muzzle ahead of the pivot as on every stock gun. The combination is NOT yet played; the fallback is
+         # pivot_at alone (the "(pivot fwd)" test variant, headset-proven to kill with the blade)
+         pivot_at=0.58, muzzle_at=1.0,
          # its own sound set on a state no stock weapon has (gun_sounds.py: LASERSWORD_*); its DeflectPivot in the middle
          # of the blade, scaled 2.3 (the stock flag 0)
          sound=dict(state='SFX_16', state_id=2856079964, own_state=True,
@@ -150,15 +157,16 @@ GUNS = [
 ]
 assert [g['slot'] for g in GUNS] == list(range(len(GUNS))) and len({g['key'] for g in GUNS}) == len(GUNS)
 # A headset test aid, never in a default build (`build --saber-test-variants`): more Laser Swords after the kit's guns,
-# each the Laser Sword with one change on top of it that only a headset can judge (README, "Deflecting: what was tried,
-# and the test build"). Same model and sounds; own keys, names, objects and blade colour. Slots past any real gun's.
-# The headset, 2026-12-01 (Brawler, Deflector on): the stock pivot deflects along the blade, the pivot at mid-blade
-# scaled 2.3 deflects along the blade "perfectly" (now the default), a blade collider stops it and kills nothing; every
-# sword kills only at the hilt. So these test where the game measures a strike from:
-#   pivot fwd      Gun.pivot's transform ("Pivot") at mid-blade, everything under it moved back (nothing seen moves)
-#   muzzle mid     the muzzle points (Gun.muzzle, Gun.trueMuzzle) at mid-blade
-#   muzzle tip     the muzzle points at the tip
-_LS = {k: v for k, v in GUNS[3].items() if k != 'blade_colour'}
+# for comparing the final Laser Sword with what was played before (README, "Deflecting: what was tried, and the test
+# build"). Same model and sounds; own keys, names, objects and blade colour (never blue, the Laser Sword's). Slots past
+# any real gun's. They are exactly the three swords of the headset test of 2026-12-02, each the Laser Sword of 2026-12-01
+# (DeflectPivot mid-blade, scaled 2.3; Pivot and muzzle points the stock sword's) with one change:
+#   pivot fwd      Gun.pivot's transform ("Pivot") at mid-blade, everything under it moved back (nothing seen moves):
+#                  "red actually killed everyone with the tip ... with the majority of the lightsaber, they died"
+#   muzzle mid     the muzzle points (Gun.muzzle, Gun.trueMuzzle) at mid-blade: "the best at deflecting, I think"
+#   muzzle tip     the muzzle points at the tip: as muzzle mid
+# The Laser Sword now carries pivot fwd and muzzle tip together; these three are the fallback and the comparison.
+_LS = {k: v for k, v in GUNS[3].items() if k not in ('blade_colour', 'pivot_at', 'muzzle_at')}
 _V = dict(sound=dict(state='SFX_16', state_id=2856079964, reuse=True), test_variant=True)
 SABER_TEST_VARIANTS = [
     dict(_LS, slot=95, key='gun_lasersword_pivotfwd', name='Laser Sword (pivot fwd)', title='Laser Sword (pivot fwd)', mesh='LaserSword_pivotfwd_geo',

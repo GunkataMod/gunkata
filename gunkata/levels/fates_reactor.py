@@ -1,23 +1,22 @@
 """1. The reactor: a corridor of red laser gates, then a catwalk over the bottomless generator shaft.
 
 The corridor: steel walls 5.2 m out and a ceiling at 7 m, a gate frame at every obstacle and every few metres
-between. Each gate holds two curtains of red light that close from its pylons on a beat and open on the next,
-over and over as the player comes up, and are open by the time the player is eleven metres off; a gate with one
-of the game's pillars or bars in it opens to leave that part burning (the shell, fates_places, is the laser column
-or beam that stays). The shaft: the corridor opens onto a catwalk four metres either side of the lane, over a pit
-with no floor; the reactor's columns of light rise out of the dark either side, catwalks cross high overhead, the
-shaft's walls are tiers of lit galleries. On the drop the destroyers come rolling down the catwalk as wheels and
+between, its red emitters lit. Nothing in it moves: where one of the game's pillars or bars stands in a gate, its
+shell (fates_places) is a still pane of red glass in its emitters, the laser wall the player dodges; the curtains
+that once shut and opened across the whole gate are gone (they went missing after a pause-menu restart).
+The shaft: the corridor opens onto a catwalk four metres either side of the lane, over a pit with no floor; the
+reactor's columns of light rise out of the dark either side, catwalks cross high overhead, the shaft's walls are
+tiers of lit galleries. On the drop the destroyers come rolling down the catwalk as wheels and
 unfold where they stop. At the end of the shaft a blast door parts.
 """
 from math import cos, pi, radians, sin
 
 from ..modelkit import Node, Shape, euler
-from .fates_palette import AWAY, FULL, SPEED, TINY, awake, behind, passed
-from .fates_places import CATWALK, FIRST_SIGNAL
+from .fates_palette import AWAY, FULL, SPEED, TINY, behind, passed
+from .fates_places import CATWALK
 
 HALF, TOP = 5.2, 7.0                 # the corridor: walls and ceiling
 BAYS = 12                            # the corridor's bays, eight metres each, back from the mouth onto the shaft
-SHUT_AHEAD = 14.0                   # s before it opens that a gate shuts: the player is ~47 m off, past the draw depth
 PYLON = 4.55                         # a gate's pylons stand this far out
 SHAFT = 19.0                         # the shaft's walls: far off, so that either side of the catwalk is open dark
 DOOR_HALF = 6.0
@@ -65,20 +64,17 @@ def _corridor_floor(node, p):
         node.shape(p.white).box((0, .012, z), (HALF * 2 - .4, .02, .1))
 
 
-def gate(p, name, shuts, opens, flash):
-    # `shuts` None: the gate stands open from the start (it would open as the level starts); only its flash fires.
-    """A gate frame across the corridor: two pylons at +-PYLON, a lintel, and two curtains of red light that close
-    from the pylons toward the middle. -> (root, [(seconds, event id)]).
+def gate(node, p):
+    """A gate frame across the corridor, standing still: two pylons at +-PYLON with their red emitters lit, and a
+    lintel with its lit slot. No curtain and no script of any kind (docs/worlds.md, "Set pieces must survive a
+    restart"): the red light that stands in the corridor is the static see-through pane of each pillar and bar
+    (fates_places, 'Laser'), which the player dodges; nothing red spans the lane where the player runs through.
 
-    Three moments, each its own event (no script waits: docs/worlds.md, "Set pieces must survive a restart"): at
-    `shuts` the curtains stand shut (far down the hall), at `opens` they drop open as the player comes up, and at
-    `flash` (a beat after the player is through) the hum-flash shows behind. A curtain is two nodes: the outer one
-    rests open (thin to nothing at its pylon) and its `Shuts` event puts it at full width; the inner one rests at full
-    width and its `Opens` event thins it to nothing, for good. Each event puts a constant value, so applying one twice,
-    late, or after a run that stopped part-way gives the same picture; and whatever a previous run left, a curtain is
-    open once its `Opens` has fired, so a wall with no obstacle behind it never stands where the player runs."""
-    root = Node(name)
-    steel, laser, pale, black = root.shape(p.steel), root.shape(p.laser), root.shape(p.pale), root.shape(p.black)
+    It held two curtains of red glass that shut far down the hall and dropped open as the player came up, and a
+    hum-flash behind the player. In the headset (2026-12-01 and 12-02) the curtains were all missing after a pause-menu
+    restart, even with their props kept loaded; no cause was found, and the owner's call was to drop the moving red
+    walls. At contact the curtains had always stood open, so no obstacle lost its cover."""
+    steel, laser, pale, black = node.shape(p.steel), node.shape(p.laser), node.shape(p.pale), node.shape(p.black)
     for side in (-1, 1):
         x = side * PYLON
         steel.box((x + side * .2, TOP / 2, 0), (.6, TOP, .8))
@@ -88,29 +84,6 @@ def gate(p, name, shuts, opens, flash):
     steel.box((0, TOP - .4, 0), (PYLON * 2 + .8, .8, .8))
     pale.box((0, TOP - .82, -.2), (PYLON * 2 - 1.0, .05, .04))
     laser.box((0, TOP - .82, .0), (PYLON * 2 - 1.2, .04, .5))
-    off = (.001, 1, 1)
-    for side in (-1, 1):
-        letter = "L" if side < 0 else "R"
-        curtain = root.child(f'{name}Curtain{letter}', at=(side * (PYLON - .15), 0, 0), scale=off)
-        sheet = curtain.child(f'{name}Curtain{letter}Sheet')
-        if shuts is not None:
-            curtain.tween(name + 'Shuts', [('S', FULL, FULL, .01)])
-            sheet.tween(name + 'Opens', [('S', off, off, .01)])
-        across = -side * (PYLON - .15)
-        # A flat sheet of red light from floor to lintel height, as the film's are (it was twelve beams across, and
-        # read as lines): a deep red field, a brighter heart across its middle, bright edges at its emitters.
-        sheet.shape(p.veil).box((across / 2, 2.22, 0), (abs(across), 3.8, .03))
-        sheet.shape(p.haze).box((across / 2, 2.22, -.02), (abs(across), 2.9, .012))
-        for y in (.33, 4.11):
-            sheet.shape(p.laser).box((across / 2, y, -.006), (abs(across), .025, .036))
-    flare = root.child(name + 'Flash', at=(0, 2.2, .3), scale=.001)                  # the hum-flash behind the player
-    flare.shape(p.laser).box((0, 0, 0), (PYLON * 2 - .4, 4.2, .1))
-    flare.shape(p.pale).box((0, 0, -.06), (PYLON * 2 - .6, .2, .04))
-    flare.tween(name + 'Flash', [('S', TINY, FULL, .04), ('S', FULL, TINY, .25)])
-    events = [(round(flash, 4), name + 'Flash')]
-    if shuts is not None:
-        events = [(round(shuts, 4), name + 'Shuts'), (round(opens, 4), name + 'Opens')] + events
-    return root, events
 
 
 def gate_spots(chart, start, end, at_obstacles):
@@ -127,9 +100,9 @@ def gate_spots(chart, start, end, at_obstacles):
     return sorted(set(round(z, 2) for z in out if z < end - 1))
 
 
-def corridor(world, where, beat):
-    """The laser corridor from the start to the shaft. Gates close and open on the beat as the player comes up."""
-    p = world.p
+def corridor(world, where, beat=None):
+    """The laser corridor from the start to the shaft: steel bays, and a still gate frame at every obstacle and every
+    few metres between (`beat` is no longer used: nothing in the corridor moves)."""
     start, end = where['corridor']
     bay, floor_key = world.model('FatesCorridorBay', _corridor_bay), world.model('FatesCorridorFloor', _corridor_floor)
     # Eight-metre bays laid back from the mouth, so that the floor and the walls run right up to it.
@@ -141,32 +114,11 @@ def corridor(world, where, beat):
         z += 8.0
     rows = [float(row['time']) * SPEED + .5 for row in world.chart.beat_data() if row['obstacles']]
     gates = gate_spots(world.chart, 2.0, end, rows)
-    # Where and when the droids stand. A solid curtain hides what is beyond it, so there a gate opens before any droid
-    # behind it comes into view (2.5 s before he is shot), not only as the player comes up. A see-through curtain
-    # (red glass, fates_palette.GATES) shows him through it, as the film's walls show the duel beyond them: it opens
-    # as the player comes up, on the beat, and tools/check_sightlines.py does not count the glass as cover.
-    reach = {'Near': 4.0, 'Middle': 12.0, 'Far': 24.0}
-    droids = [] if p.see_through else [
-        (seconds, seconds * SPEED + reach[target['distance']] + float(target['enemyOffset'].split(',')[2]))
-        for seconds, row in world.chart.rows.items() for target in row['targets']]
-    for index, z in enumerate(gates):
-        # Every gate stands shut, a full-width curtain of red light, five or six of them receding down the hall. Each
-        # drops open on the beat when the player is about five metres off, and flashes a beat after the player is
-        # through.
-        reach_at = (z - 5.0) / SPEED
-        behind = [seconds - 2.5 for seconds, stands in droids if stands > z and (seconds - 2.5) * SPEED < z]
-        if behind:
-            reach_at = min(reach_at, *behind)
-        opens = max(.2, (round(reach_at / beat) if not behind or reach_at == (z - 5.0) / SPEED else int(reach_at / beat)) * beat)
-        closes = z / SPEED + beat
-        # It shuts when the player is still SHUT_AHEAD seconds of running from where it opens (beyond the draw
-        # depth), or at FIRST_SIGNAL for the gates near the start; the flash shows a beat after the player is through.
-        first = max(FIRST_SIGNAL, opens - SHUT_AHEAD)
-        name = f'FatesGate{index}'
-        # A gate that would open as the level starts stands open from the start: only its flash fires.
-        root, events = gate(p, name, first if opens >= FIRST_SIGNAL + .5 else None, opens, closes)
-        world.stage(root, None, events[0][0], 0, z, wake=8.0, until=awake(closes + 1.0))
-        world.events.extend(events)
+    # Every gate is a still frame, five or six of them receding down the hall; where one of the game's pillars or bars
+    # stands in it, that obstacle's shell is a pane of red glass in its own emitters (fates_places.shells).
+    frame = world.model('FatesGateFrame', gate)
+    for z in gates:
+        world.put(frame, 0, z)
     # The mouth of the corridor onto the shaft: a frame, and the floor running on into the catwalk.
     world.put(world.model('FatesShaftMouth', _mouth), 0, end)
     world.reactor_gates = gates                  # tier_catwalks keeps its doorways clear of the gates

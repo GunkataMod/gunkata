@@ -321,7 +321,7 @@ Both files are a function of the manifests alone: levels are sorted by folder na
 
 ## The public index
 
-The public index is a GitHub repository, `mikecerisano/gunkata-levels`, to be served by GitHub Pages. Everything that belongs in it is kept in this repository under `docs/index-repo/` (so that its workflows do not run here) and copied over: the workflows, the issue form, `CONTRIBUTING.md`, and the maintainer's scripts.
+The public index is a GitHub repository, `GunkataMod/gunkata-levels`, to be served by GitHub Pages. Everything that belongs in it is kept in this repository under `docs/index-repo/` (so that its workflows do not run here) and copied over: the workflows, the issue form, `CONTRIBUTING.md`, and the maintainer's scripts.
 
 ```text
 gunkata-levels/
@@ -339,7 +339,7 @@ gunkata-levels/
       …
 ```
 
-The published site is the `levels/` folder with `index.json`, `index.html` and `ratings.json` built into it. The app's built-in library address (`INDEX_URL` in `app/core/src/config.rs`, replaceable through the remote config in `app/remote-config.json`) is `https://mikecerisano.github.io/gunkata-levels/index.json`; it answers once the repository is public and Pages is switched on. Pages must be set to deploy from GitHub Actions (Settings > Pages > Source).
+The published site is the `levels/` folder with `index.json`, `index.html` and `ratings.json` built into it. The app's built-in library address (`INDEX_URL` in `app/core/src/config.rs`, replaceable through the remote config in `app/remote-config.json`) is `https://gunkatamod.github.io/gunkata-levels/index.json` (`https://mikecerisano.github.io/gunkata-levels/index.json` in app 0.3.1 and earlier); it answers once the repository is public and Pages is switched on. Pages must be set to deploy from GitHub Actions (Settings > Pages > Source).
 
 ### How a level gets in
 

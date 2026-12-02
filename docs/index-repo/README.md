@@ -1,6 +1,6 @@
 # Gunkata levels
 
-The level index for [Gunkata](https://github.com/mikecerisano/gunkata). Each folder under `levels/` is one level for Pistol Whip: the chart, scenery and set pieces, a manifest, a cover and preview frames.
+The level index for [Gunkata](https://github.com/GunkataMod/gunkata). Each folder under `levels/` is one level for Pistol Whip: the chart, scenery and set pieces, a manifest, a cover and preview frames.
 
 **Levels come without their song.** Each one links to the exact recording it was charted to. The Gunkata desktop app gets the song from that link, or takes a file you choose, checks that it is the same recording, lines up the start and builds the level for your headset. `tools/share_level.py install` in the main repository does the same from a terminal.
 
@@ -25,6 +25,7 @@ Each level has a rating thread (an issue labelled `level-rating`). Comment `Rati
 | `levels/<slug>/` | One level as `share_level.py pack` writes it |
 | `levels/index.json`, `levels/index.html` | The list the app and the web page read, built by `share_level.py index levels` |
 | `levels/ratings.json` | Averages and counts, built by `tools/ratings.py` from the rating threads |
+| `levels/app-config.json` | The Gunkata app's remote config at its second address (the app falls back to it when the copy in the Gunkata repository cannot be read). The same bytes as `app/remote-config.json` there: change both together |
 | `tools/intake.py`, `tools/review.py`, `tools/ratings.py` | The automatic intake of submissions; the maintainer's review commands; collecting ratings |
 | `tests/` | Offline tests of the intake (`python3 -m unittest discover -s tests`) |
 | `submitters.json` | Which GitHub account (login and numeric id) submitted each level, written by the Accept workflow; only that account updates a level without the maintainer's `replace`. Not published. |

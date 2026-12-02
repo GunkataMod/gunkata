@@ -29,7 +29,7 @@ on:
 permissions: {}
 
 env:
-  GUNKATA_REPOSITORY: mikecerisano/gunkata
+  GUNKATA_REPOSITORY: GunkataMod/gunkata
   GUNKATA_REF: GUNKATA_REF              # PLACEHOLDER: a full commit hash
 
 jobs:

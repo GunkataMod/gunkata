@@ -764,7 +764,7 @@ fn library_paths_cannot_leave_the_library() {
     let dir = tempfile::tempdir().unwrap();
     let mut env = Env { data: dir.path().into(), downloads: dir.path().join("Downloads"), settings: Settings::default(), remote: gunkata_core::remote::Remote::default() };
     assert!(env.public_library());
-    assert_eq!(env.library_source(), "https://mikecerisano.github.io/gunkata-levels/index.json");
+    assert_eq!(env.library_source(), "https://gunkatamod.github.io/gunkata-levels/index.json");
     env.settings.index_source = " /some/folder ".into();
     assert_eq!(env.library_source(), "/some/folder");
     env.settings.index_source.clear();
@@ -1739,7 +1739,7 @@ fn a_built_level_becomes_one_checked_submission_file() {
 
     // The form on the index repository is filled in; the person attaches the file and presses the button.
     let url = &made.issue_url;
-    assert!(url.starts_with("https://github.com/mikecerisano/gunkata-levels/issues/new?template=level-submission.yml&title=Submission%3A%20Kit%20Song%20-%20Arena"), "{url}");
+    assert!(url.starts_with("https://github.com/GunkataMod/gunkata-levels/issues/new?template=level-submission.yml&title=Submission%3A%20Kit%20Song%20-%20Arena"), "{url}");
     for part in ["&source_url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123", "&artist=Nobody%20%26%20Co", "&description=Two%20lines.%0AOf%20text.",
                  "&tags=Neon%20Grid", "&audio_declaration=No%20audio%20in%20the%20file"] {
         assert!(url.contains(part), "{part} in {url}");
@@ -2325,9 +2325,9 @@ fn the_config_comes_from_the_first_address_that_answers_then_the_kept_copy_then_
     let built_in = Remote::default();
     assert_eq!(remote::cached(&data), built_in);
     assert_eq!((built_in.repository_url.as_str(), built_in.index_url.as_str(), built_in.tip_url.as_str()),
-               ("https://github.com/mikecerisano/gunkata", "https://mikecerisano.github.io/gunkata-levels/index.json", ""));
-    assert_eq!(built_in.update_manifest(), "https://github.com/mikecerisano/gunkata/releases/latest/download/latest.json");
-    assert!(gunkata_core::config::CONFIG_URL.starts_with("https://raw.githubusercontent.com/mikecerisano/gunkata/main/") && gunkata_core::config::CONFIG_FALLBACK_URL.starts_with("https://"));
+               ("https://github.com/GunkataMod/gunkata", "https://gunkatamod.github.io/gunkata-levels/index.json", ""));
+    assert_eq!(built_in.update_manifest(), "https://github.com/GunkataMod/gunkata/releases/latest/download/latest.json");
+    assert!(gunkata_core::config::CONFIG_URL.starts_with("https://raw.githubusercontent.com/GunkataMod/gunkata/main/") && gunkata_core::config::CONFIG_FALLBACK_URL.starts_with("https://"));
 
     // 1. The first address answers: it wins, the second is not asked, and a copy is kept.
     let (found, how) = remote::refresh(&data, &urls);
@@ -2362,11 +2362,16 @@ fn the_config_comes_from_the_first_address_that_answers_then_the_kept_copy_then_
     let odd = remote::parse(br#"{"schema":1,"index_url":"http://plain.example.org/index.json","repository_url":"javascript:alert(1)","tip_url":"","update_url":"ftp://x","min_app_version":"soon","motd":7}"#).unwrap();
     assert_eq!(odd, built_in);
     assert!(remote::parse(br#"{"schema":2,"index_url":"https://x.example.org/index.json"}"#).is_none() && remote::parse(b"[]").is_none());
-    // The document in the repository is the built-in values, so publishing it changes nothing until it is edited.
+    // The document in the repository is the built-in values, so publishing it changes nothing until it is edited,
+    // except `min_app_version`: older apps read the same document and are asked to update. It must never ask the
+    // version being released (GUNKATA_RELEASE_VERSION while the tree still carries the previous number).
     let shipped = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../remote-config.json")).unwrap();
     // (It names the one switch that is on unless it says otherwise, so that turning it off is a one-word edit.)
     let mut shipped = remote::parse(&shipped).unwrap();
     assert!(shipped.packs_enabled() && built_in.packs_enabled() && shipped.features.remove("packs") == Some(true));
+    let releasing = std::env::var("GUNKATA_RELEASE_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
+    assert!(!shipped.too_old(&releasing), "remote-config.json asks {releasing} itself to update (min_app_version {})", shipped.min_app_version);
+    shipped.min_app_version.clear();
     assert_eq!(shipped, built_in);
     let off = remote::parse(br#"{"schema":1,"features":{"packs":false}}"#).unwrap();
     assert!(!off.packs_enabled());

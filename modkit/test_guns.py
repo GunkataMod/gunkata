@@ -64,7 +64,11 @@ class GunList(unittest.TestCase):
         # the headset, 2026-12-01: the DeflectPivot mid-blade, scaled 2.3, deflects along the whole blade "perfectly"; a
         # blade collider stopped blade deflection and killed nothing (gone). The default takes the first.
         self.assertEqual((sword['deflect_at'], sword['deflect_scale'], sword['blade_colour']), (0.58, 2.3, 'blue'))
-        for field in ('deflection_active', 'blade_collider', 'pivot_at', 'muzzle_at'):
+        # the headset, 2026-12-02: Gun.pivot mid-blade killed with the blade, the muzzle points mid-blade or at the tip
+        # deflected best; the final sword has the pivot and the tip together (the combination not yet played)
+        self.assertEqual((sword['pivot_at'], sword['muzzle_at']), (0.58, 1.0))
+        self.assertGreater(sword['muzzle_at'], sword['pivot_at'], 'the muzzle ahead of the pivot along the blade, as on every stock gun')
+        for field in ('deflection_active', 'blade_collider'):
             self.assertIsNone(sword.get(field), field)
         # the first gun is the entry --gun-entry has always built: nothing about it may move
         first = G.GUNS[0]
@@ -647,14 +651,17 @@ class SoundBank(unittest.TestCase):
 
 @unittest.skipUnless(KIT_RUNS, 'the kit needs numpy and UnityPy (modkit/requirements.txt)')
 class SaberTestVariants(unittest.TestCase):
-    """A headset test aid: three more Laser Swords, each testing where the game measures a strike from, never by default."""
+    """A headset test aid, never by default: the three Laser Swords played on 2026-12-02, beside the final one."""
 
     def test_each_variant_is_the_laser_sword_with_its_experiment(self):
         G = gun_module(); sword = G.gun_named('Laser Sword')
         piv, mid, tip = G.SABER_TEST_VARIANTS
         self.assertEqual([g['name'] for g in G.SABER_TEST_VARIANTS], ['Laser Sword (pivot fwd)', 'Laser Sword (muzzle mid)', 'Laser Sword (muzzle tip)'])
-        # each the Laser Sword (its deflect configuration too) with one change: where a strike may be measured from
+        # each the Laser Sword of 2026-12-01 (its deflect configuration too) with one change, as played on 2026-12-02;
+        # the final Laser Sword is the first and the third together, so the first alone is its fallback
         self.assertEqual([(g.get('pivot_at'), g.get('muzzle_at')) for g in (piv, mid, tip)], [(0.58, None), (None, 0.58), (None, 1.0)])
+        self.assertEqual((sword['pivot_at'], sword['muzzle_at']), (piv['pivot_at'], tip['muzzle_at']))
+        self.assertNotIn('blue', [g['blade_colour'] for g in G.SABER_TEST_VARIANTS])
         for g in G.SABER_TEST_VARIANTS:
             self.assertEqual((g['deflect_at'], g['deflect_scale'], g.get('blade_collider')), (0.58, 2.3, None))
         # four swords, four blade colours, so they tell apart in the case
@@ -766,7 +773,7 @@ class Builds(unittest.TestCase):
             for line in ('gun case: Boltgun, Magnum, Blaster, Laser Sword, Flintlock, Revolver), byte for byte', 'deep check: the 6961 objects of the kit\'s own packs', '860 gun case', '2 moving parts (gunkata_cock, gunkata_frizzen)', '3 moving parts (gunkata_hammer, gunkata_cylinder, gunkata_rounds)',
                          'BulletSpawn and TrueMuzzle at the gun\'s muzzle', 'state SFX_08, Magnum', 'state SFX_09, Blaster', 'state SFX_10, Flintlock', 'state SFX_11, Revolver', 'SFX_01 untouched',
                          'Texture2D', 'holds the render', 'Laser Sword: GunSkinUnlockData', 'type 4', 'Gun.deflectionActive 0 on the clone',
-                         "(moved: blade y 0.580), scale 2.30",
+                         "(moved: blade y 0.580), scale 2.30", 'transforms moved for pivot_at 0.58, muzzle_at 1.00',
                          'Laser Sword -> SFX_16', 'in 4 submeshes, no bones', 'WwiseStateReference', 'the 4 melee switches gained SFX_16 (Laser Sword)'):
                 self.assertIn(line, said)
             self.assertNotIn("(742, 'Mesh')", said, 'the default pistol keeps its mesh')
