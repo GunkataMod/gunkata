@@ -147,7 +147,7 @@ The [level library][library-repo] is curated: you submit from the app, and every
 
 - **You need to own Pistol Whip**: 1.6.0.2 from the Meta Quest Store (Quest in developer mode, USB cable), or 1.6.0.3 on Steam. The app checks for exactly those copies and does not work with others (sideloaded, repackaged or modified). This project gives no help obtaining the game any other way.
 - **Nothing of the game's, and no music.** The repository and the app contain no game files, no data copied from the game and no songs.
-- **Steam (PC VR) is supported, in the Windows app.** It finds Pistol Whip on Steam, sets it up, installs levels and restores the original, and it is in use in the community. Since 0.4.1 a level's see-through materials (glass, glows) are made on Steam as they are on Quest. That is checked against the Steam game's own files and in a Windows virtual machine; a report from a PC headset on how they look is still wanted. If glass or a glow looks wrong, turn on Settings > "Draw see-through materials solid". If you play it, please [open an issue][issues] and say what you saw. Details: [docs/steam.md](docs/steam.md).
+- **Steam (PC VR) is supported, in the Windows app.** It finds Pistol Whip on Steam, sets it up, installs levels and restores the original, and a player has reported that it works. Since 0.4.1 the two levels that would not install on Steam do, and a level's see-through materials (glass, glows) are made there as they are on Quest. That is checked against the Steam game's own files; a report from a PC headset on those two levels and on how the glass and glows look is still wanted. If glass or a glow looks wrong, turn on Settings > "Draw see-through materials solid". If you play it, please [open an issue][issues] and say what you saw. Details: [docs/steam.md](docs/steam.md).
 - **It changes your copy of the game.** "Restore original game" in the app puts your backup back; reinstalling the game on Quest, or "Verify integrity of game files" on Steam, also undoes it. Modifying the game may be against its terms; we do not know whether it puts an account at risk. You use it at your own risk.
 
 ## Status
@@ -156,7 +156,7 @@ Early, and honest about it:
 
 - **Tested by one player on one Quest 3** with Pistol Whip 1.6.0.2. The levels have been through several rounds of headset feedback; each round's newest changes have desktop checks only until the next headset session.
 - **The weapons** have been played in the headset.
-- **The kit** builds and verifies on a desktop for Quest and for Steam, and has been played on the Quest with everything in it. On Steam it is in use, but nobody has yet reported a full pass in a PC headset over every effect and weapon.
+- **The kit** builds and verifies on a desktop for Quest and for Steam, and has been played on the Quest with everything in it. On Steam a player has reported that it works; there is no report yet on the see-through materials or on every weapon.
 - **The app** runs on macOS (Apple silicon) and Windows (checked on a real Windows 11 machine). It has been driven against a real Quest 3. Linux has not been built, and Intel Macs are not supported.
 - **The automatic first draft** of a chart has been compared with the built-in charts at a desk and has never been played.
 - A game update will stop the kit and the sequence extraction until they are re-derived for the new version.

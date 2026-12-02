@@ -2,7 +2,7 @@
 
 The Windows app sets Gunkata up on a Steam copy of Pistol Whip and installs levels into it, the same way it does for a Quest, with no command line: it finds the game in Steam, checks it, sets Gunkata up with one button, installs library levels (with the song fetched from the level's link, and levels that bring their own enemies), removes them, and puts the original files back with one button. On macOS the app works with a Quest only.
 
-Steam is a supported platform, and it is in use in the community. What is and is not established: the kit is built and verified against the real Steam game's files, the whole route has run end to end on Windows in a virtual machine, and players have set the game up and installed levels with the app. What is still wanted is a report from a PC VR headset on how everything looks and feels, the see-through materials above all. What was tested, and how, is below.
+Steam is a supported platform, and a player has reported that it works. What is and is not established: the kit is built and verified against the real Steam game's files, the whole route has run end to end on Windows in a virtual machine, and a player set the game up with app 0.4.0, installed levels and played them (two levels, *Rebel Run* and *Fall to Darkness*, would not install then: fixed in 0.4.1). What is still wanted is a report from a PC VR headset on those two levels and on how the see-through materials look. What was tested, and how, is below.
 
 ## What you need
 
@@ -63,7 +63,7 @@ The app works only on a copy Steam installed in a Steam library and finished ins
 
 **The kit 0.10.0 default and the two levels with see-through materials** (2026-12-02, on a Mac, from a Steam 1.6.0.3 copy of the files, only read): `build` and `verify` (deep check included) of the default with the Rebel Run and Fall to Darkness packs pass: the six kit guns with the moving hammers and cylinder, the Laser Sword with its own sound set, the enemy packs, and five see-through materials, first as opaque stand-ins (a first fix, not released) and, since the Steam description names their sources, as real see-through clones that `verify` compares field by field with the Steam files' own materials; with `--opaque-see-through` the five stand-ins again. `patch` of a copy of the game folder with the same packs passes both ways, and `restore` puts the originals back. The Steam default build (no see-through packs) is byte for byte the same files as before (`sharedassets1.assets` `d6bcfcb0…`, `level1` `ecec0181…`, `Global.bnk` `a321a4e8…`). Before the first fix the same build stopped with the player's error. Every level's own pack is checked on both platforms by `modkit/test_level_packs.py` (built and verified when the game files are present).
 
-**Still wanted**: a full report from a PC VR headset. Players have set the game up and installed levels on Steam, but nobody has yet told us how culling, timing, the see-through materials and the new guns look and feel on PC. Reports are welcome as issues on the repository, with the game's log if something went wrong: `%USERPROFILE%\AppData\LocalLow\Cloudhead Games, Ltd_\Pistol Whip\Player.log`.
+**Still wanted**: more reports from PC VR headsets. A player has reported that Gunkata works on Steam, but nobody has yet told us how the see-through materials look there, or gone through every new gun. Reports are welcome as issues on the repository, with the game's log if something went wrong: `%USERPROFILE%\AppData\LocalLow\Cloudhead Games, Ltd_\Pistol Whip\Player.log`.
 
 ## For developers
 
