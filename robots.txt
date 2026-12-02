@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gunkatamod.github.io/gunkata/sitemap.xml
