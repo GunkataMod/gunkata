@@ -14,7 +14,7 @@ def poster(ctx):
     """The master, 1152 x 2048, as a float image."""
     W, H = hs.W, hs.H
     p = RP.Palette(True)
-    paints = pr.Paints(main='4E6A6E', glow='A8FFF0', packs=[pr.REPO / 'gunkata/levels/rapture/packs/sunkencity.splicers'])
+    paints = pr.Paints(main='4E6A6E', glow='A8FFF0', packs=[pr.REPO / 'gunkata/levels/rapture/packs/sunkencity.revellers'])
     GUARD, GIRL, NEAR, MIDT, FAR, WHALE, FLOOR = 1, 2, 3, 4, 5, 6, 7
     m = []
     g = G.guardian('Guard', p)

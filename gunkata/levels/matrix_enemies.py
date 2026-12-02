@@ -1,4 +1,4 @@
-"""The enemies of the level `matrix`: the enemy set "Agents", as an asset pack (docs/packs.md).
+"""The enemies of the level `matrix`: the enemy set "Enforcers", as an asset pack (docs/packs.md).
 
 The people of a simulated city who are turned against the player, and the machine that hunts there. Told apart by
 size and outline first: in the headset an enemy is a tinted silhouette, so each kind has one dominant paint over its
@@ -13,7 +13,7 @@ whole body and a glow element that contrasts with it.
                                  two lit magazine pouches on the belt count the two hits), a canteen, a bayonet; the
                                  long M16 with its carrying handle, tall front sight and slack sling. Dark navy. The
                                  helmet comes off. (It replaced a bulky armoured trooper that read as a robot.)
-    Agent     Heavy, four hits   the tallest and slimmest: a dark two-piece suit (the jacket's skirt flares over the
+    Suit      Heavy, four hits   the tallest and slimmest: a dark two-piece suit (the jacket's skirt flares over the
                                  hips, lapels down to one button), a white shirt and a narrow dark tie (the shirt is
                                  the glow, so the V at the neck is what lights), short slicked hair, narrow rimless
                                  dark glasses and a coiled earpiece wire from the right ear down into the collar; a
@@ -22,7 +22,7 @@ whole body and a glow element that contrasts with it.
                                  rectangular shield with a lit band across it.
     Rider     Mounted            a motorcycle policeman: white helmet, dark jacket and breeches, on a big police
                                  motorcycle with a tall screen, a fairing, panniers and blue and red lights.
-    Sentinel  FlyingBomb         the squid-like machine: a long armoured head with a cluster of red eyes on its face,
+    Hunter    FlyingBomb         the squid-like machine: a long armoured head with a cluster of red eyes on its face,
                                  grasping claws under it, and a ring of long jointed tentacles trailing behind.
 
 They fire bullets with a long trail: the set is based on the game's Normal set, whose round is a slug.
@@ -41,8 +41,8 @@ from .. import packkit
 from ..modelkit import Shape, euler
 from .matrix_palette import PACK_MATERIALS
 
-PACK_ID = 'overdrive.agents'
-SET = 'Agents'
+PACK_ID = 'overdrive.enforcers'
+SET = 'Enforcers'
 V = lambda *values: np.array(values, float)
 t = lambda point: tuple(float(value) for value in point)
 
@@ -178,7 +178,7 @@ def guard(group):
     with part(enemy, 'Head', packkit.GLOW) as shape:
         shape.box(t(cap + V(0, .015, .148)), (.05, .05, .012))                                      # the cap badge
     enemy.gun(*revolver())
-    enemy.detach('Head', impulse=(0, 3.0, -1.6), spin=7, variance=.5, mass=1.0, name='Agents_Guard_Cap_Detach')
+    enemy.detach('Head', impulse=(0, 3.0, -1.6), spin=7, variance=.5, mass=1.0, name='Enforcers_Guard_Cap_Detach')
     return enemy
 
 
@@ -291,7 +291,7 @@ def soldier(group):
         for sign in (-1, 1):
             shape.tube(t(head + V(sign * .13, .1, .0)), t(head + V(sign * .05, .0, .09)), .007, sides=3)   # the chin strap
     enemy.gun(*m16())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=6, variance=.5, mass=1.4, name='Agents_Soldier_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=6, variance=.5, mass=1.4, name='Enforcers_Soldier_Helmet_Detach')
     return enemy
 
 
@@ -367,7 +367,7 @@ def agent(group):
     suit(enemy, 'Suit')
     agent_head(enemy)
     enemy.gun(*big_pistol())
-    enemy.detach('Head', impulse=(0, 2.4, -1.2), spin=4, variance=.4, mass=1.4, name='Agents_Agent_Glasses_Detach')
+    enemy.detach('Head', impulse=(0, 2.4, -1.2), spin=4, variance=.4, mass=1.4, name='Enforcers_Suit_Glasses_Detach')
     enemy.mass_scale(1.6)
     return enemy
 
@@ -481,7 +481,7 @@ def rider(group):
     with part(enemy, 'Head', 'Lens') as shape:
         shape.box(t(helmet + V(0, -.02, .16)), (.22, .08, .02))
     motorcycle(enemy, 'White')
-    enemy.detach('Head', impulse=(0, 3.0, -1.6), spin=6, variance=.5, mass=1.2, name='Agents_Rider_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.0, -1.6), spin=6, variance=.5, mass=1.2, name='Enforcers_Rider_Helmet_Detach')
     return enemy
 
 
@@ -547,10 +547,10 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.1.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.2.0', author='Gunkata', license='MIT',
                              description='The people of a simulated city turned against the player, told apart by outline: a '
                                          'security guard in a peaked cap (one hit), a soldier in a flared helmet and web gear '
-                                         'with a long rifle (two), a tall agent in a dark suit and dark glasses (four), a riot policeman '
+                                         'with a long rifle (two), a tall enforcer in a dark suit and dark glasses (four), a riot policeman '
                                          'behind a tall shield, a motorcycle policeman and a squid-like hunting machine. '
                                          'They fire bullets.')
     group = pack.enemy_set(SET, based_on='Normal')

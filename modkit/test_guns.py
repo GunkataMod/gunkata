@@ -63,7 +63,7 @@ class GunList(unittest.TestCase):
         self.assertEqual(set(sword['sound']['melee']), set(G.MELEE_ORDER))
         # the headset, 2026-12-01: the DeflectPivot mid-blade, scaled 2.3, deflects along the whole blade "perfectly"; a
         # blade collider stopped blade deflection and killed nothing (gone). The default takes the first.
-        self.assertEqual((sword['deflect_at'], sword['deflect_scale'], sword['blade_colour']), (0.58, 2.3, 'green'))
+        self.assertEqual((sword['deflect_at'], sword['deflect_scale'], sword['blade_colour']), (0.58, 2.3, 'blue'))
         for field in ('deflection_active', 'blade_collider', 'pivot_at', 'muzzle_at'):
             self.assertIsNone(sword.get(field), field)
         # the first gun is the entry --gun-entry has always built: nothing about it may move
@@ -658,7 +658,7 @@ class SaberTestVariants(unittest.TestCase):
         for g in G.SABER_TEST_VARIANTS:
             self.assertEqual((g['deflect_at'], g['deflect_scale'], g.get('blade_collider')), (0.58, 2.3, None))
         # four swords, four blade colours, so they tell apart in the case
-        self.assertEqual([g['blade_colour'] for g in [sword] + G.SABER_TEST_VARIANTS], ['green', 'red', 'blue', 'yellow'])
+        self.assertEqual([g['blade_colour'] for g in [sword] + G.SABER_TEST_VARIANTS], ['blue', 'red', 'green', 'yellow'])
         same = ('base', 'obj', 'muzzle', 'icon')
         for variant in G.SABER_TEST_VARIANTS:
             self.assertEqual({k: variant[k] for k in same}, {k: sword[k] for k in same})

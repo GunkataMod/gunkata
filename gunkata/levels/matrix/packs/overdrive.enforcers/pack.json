@@ -1,11 +1,11 @@
 {
  "format": 1,
- "id": "overdrive.agents",
- "name": "Agents",
- "version": "1.1.0",
+ "id": "overdrive.enforcers",
+ "name": "Enforcers",
+ "version": "1.2.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "The people of a simulated city turned against the player, told apart by outline: a security guard in a peaked cap (one hit), a soldier in a flared helmet and web gear with a long rifle (two), a tall agent in a dark suit and dark glasses (four), a riot policeman behind a tall shield, a motorcycle policeman and a squid-like hunting machine. They fire bullets.",
+ "description": "The people of a simulated city turned against the player, told apart by outline: a security guard in a peaked cap (one hit), a soldier in a flared helmet and web gear with a long rifle (two), a tall enforcer in a dark suit and dark glasses (four), a riot policeman behind a tall shield, a motorcycle policeman and a squid-like hunting machine. They fire bullets.",
  "requires": {
   "game": "1.6.0.2",
   "kit": "0.8.0",
@@ -16,7 +16,7 @@
  },
  "provides": {
   "enemy_sets": [
-   "Agents"
+   "Enforcers"
   ],
   "prop_materials": [
    "(DoNotEdit)LiveMat_Paint_Marble",
@@ -28,62 +28,62 @@
   ]
  },
  "files": {
-  "meshes/agents_1sh_body.mesh": {
+  "meshes/enforcers_1sh_body.mesh": {
    "bytes": 36438,
    "sha256": "9d3cf62b41d3be41dc4c12f05cb0eb7b8920cf7d28040f9cb47ce52b1b683947"
   },
-  "meshes/agents_1sh_gun.mesh": {
+  "meshes/enforcers_1sh_gun.mesh": {
    "bytes": 2616,
    "sha256": "ebd44f6af42b7141ad3692ab0f0f1016cb3312a2c24df2471c25d98743f6938f"
   },
-  "meshes/agents_2sh_body.mesh": {
+  "meshes/enforcers_2sh_body.mesh": {
    "bytes": 73110,
    "sha256": "7378fd2196f2e2ab9e4005e91c0ecbcfd7457f57cdff88b61b396adc55e1c3d0"
   },
-  "meshes/agents_2sh_gun.mesh": {
+  "meshes/enforcers_2sh_gun.mesh": {
    "bytes": 9720,
    "sha256": "dfcb16ce7bef2f54e019c7adc055eb4caa02330a3a2376fbdc251e87839cee54"
   },
-  "meshes/agents_4sh_body.mesh": {
+  "meshes/enforcers_4sh_body.mesh": {
    "bytes": 45536,
    "sha256": "f6425f6aa459acb2411a78719c2cd1ad73aedbb6de3df8c9fc7dac1cf39d03e8"
   },
-  "meshes/agents_4sh_gun.mesh": {
+  "meshes/enforcers_4sh_gun.mesh": {
    "bytes": 2592,
    "sha256": "51b38843fb854135b41eecf6c5762fad531fdf8de9193e0fc696eb88b7ee5d97"
   },
-  "meshes/agents_flash.mesh": {
+  "meshes/enforcers_flash.mesh": {
    "bytes": 8424,
    "sha256": "f689c6f449d44018eda6b79069d2c0aad4c591d664598be59a0f7d4a66c76105"
   },
-  "meshes/agents_flyer_body.mesh": {
+  "meshes/enforcers_flyer_body.mesh": {
    "bytes": 61944,
    "sha256": "ed106a3084d14685b29bc5407452244340324af2dd2221a6eef75a3c67798540"
   },
-  "meshes/agents_mounted_body.mesh": {
+  "meshes/enforcers_mounted_body.mesh": {
    "bytes": 26148,
    "sha256": "0354cc103db0a09b51bd735d8bba28b97fee1f32fab784e17f826b4659dbcfcb"
   },
-  "meshes/agents_mounted_mount.mesh": {
+  "meshes/enforcers_mounted_mount.mesh": {
    "bytes": 19286,
    "sha256": "dea304d116a823d89704db0f7eb3d89780baf8872172bb1d1968df5fdd5a1edf"
   },
-  "meshes/agents_shield_body.mesh": {
+  "meshes/enforcers_shield_body.mesh": {
    "bytes": 34632,
    "sha256": "486af2a06777f7e73e8462c79cda4ab3d449bf2ab8c8195534224847edccf61c"
   },
-  "meshes/agents_shield_gun.mesh": {
+  "meshes/enforcers_shield_gun.mesh": {
    "bytes": 4224,
    "sha256": "2255454af14d99a0930a7132ae52550ad191868bc38a50db6f7d22e52888fa11"
   },
-  "meshes/agents_shield_shield.mesh": {
+  "meshes/enforcers_shield_shield.mesh": {
    "bytes": 6816,
    "sha256": "5388e3d3f78233f1ebbb0e8a6533f20d85c01417ada10776adb82361261669e5"
   }
  },
  "enemy_sets": [
   {
-   "name": "Agents",
+   "name": "Enforcers",
    "based_on": "Normal",
    "materials": [
     {
@@ -258,12 +258,12 @@
     }
    ],
    "meshes": {
-    "Agents_1SH_body": {
-     "file": "meshes/agents_1sh_body.mesh",
+    "Enforcers_1SH_body": {
+     "file": "meshes/enforcers_1sh_body.mesh",
      "float": "f4",
      "vertices": 1290,
      "triangles": 698,
-     "unity_name": "enm_Agents_1SH_geo",
+     "unity_name": "enm_Enforcers_1SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -297,12 +297,12 @@
       }
      ]
     },
-    "Agents_1SH_gun": {
-     "file": "meshes/agents_1sh_gun.mesh",
+    "Enforcers_1SH_gun": {
+     "file": "meshes/enforcers_1sh_gun.mesh",
      "float": "f4",
      "vertices": 96,
      "triangles": 52,
-     "unity_name": "EnemyGun_Agents_1SH",
+     "unity_name": "EnemyGun_Enforcers_1SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -310,12 +310,12 @@
       }
      ]
     },
-    "Agents_2SH_body": {
-     "file": "meshes/agents_2sh_body.mesh",
+    "Enforcers_2SH_body": {
+     "file": "meshes/enforcers_2sh_body.mesh",
      "float": "f4",
      "vertices": 2610,
      "triangles": 1310,
-     "unity_name": "enm_Agents_2SH_geo",
+     "unity_name": "enm_Enforcers_2SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -353,12 +353,12 @@
       }
      ]
     },
-    "Agents_2SH_gun": {
-     "file": "meshes/agents_2sh_gun.mesh",
+    "Enforcers_2SH_gun": {
+     "file": "meshes/enforcers_2sh_gun.mesh",
      "float": "f4",
      "vertices": 360,
      "triangles": 180,
-     "unity_name": "EnemyGun_Agents_2SH",
+     "unity_name": "EnemyGun_Enforcers_2SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -366,12 +366,12 @@
       }
      ]
     },
-    "Agents_4SH_body": {
-     "file": "meshes/agents_4sh_body.mesh",
+    "Enforcers_4SH_body": {
+     "file": "meshes/enforcers_4sh_body.mesh",
      "float": "f4",
      "vertices": 1616,
      "triangles": 856,
-     "unity_name": "enm_Agents_4SH_geo",
+     "unity_name": "enm_Enforcers_4SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -421,12 +421,12 @@
       }
      ]
     },
-    "Agents_4SH_gun": {
-     "file": "meshes/agents_4sh_gun.mesh",
+    "Enforcers_4SH_gun": {
+     "file": "meshes/enforcers_4sh_gun.mesh",
      "float": "f4",
      "vertices": 96,
      "triangles": 48,
-     "unity_name": "EnemyGun_Agents_4SH",
+     "unity_name": "EnemyGun_Enforcers_4SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -434,12 +434,12 @@
       }
      ]
     },
-    "Agents_Shield_body": {
-     "file": "meshes/agents_shield_body.mesh",
+    "Enforcers_Shield_body": {
+     "file": "meshes/enforcers_shield_body.mesh",
      "float": "f4",
      "vertices": 1224,
      "triangles": 672,
-     "unity_name": "enm_Agents_Shield_geo",
+     "unity_name": "enm_Enforcers_Shield_geo",
      "bones": [
       "Head",
       "Hips",
@@ -469,12 +469,12 @@
       }
      ]
     },
-    "Agents_Shield_gun": {
-     "file": "meshes/agents_shield_gun.mesh",
+    "Enforcers_Shield_gun": {
+     "file": "meshes/enforcers_shield_gun.mesh",
      "float": "f4",
      "vertices": 156,
      "triangles": 80,
-     "unity_name": "EnemyGun_Agents_Shield",
+     "unity_name": "EnemyGun_Enforcers_Shield",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -482,12 +482,12 @@
       }
      ]
     },
-    "Agents_Shield_shield": {
-     "file": "meshes/agents_shield_shield.mesh",
+    "Enforcers_Shield_shield": {
+     "file": "meshes/enforcers_shield_shield.mesh",
      "float": "f4",
      "vertices": 252,
      "triangles": 128,
-     "unity_name": "EnemyShield_Agents_Shield",
+     "unity_name": "EnemyShield_Enforcers_Shield",
      "submeshes": [
       {
        "material": "role:glow",
@@ -499,12 +499,12 @@
       }
      ]
     },
-    "Agents_Mounted_body": {
-     "file": "meshes/agents_mounted_body.mesh",
+    "Enforcers_Mounted_body": {
+     "file": "meshes/enforcers_mounted_body.mesh",
      "float": "f4",
      "vertices": 924,
      "triangles": 508,
-     "unity_name": "enm_Agents_Mounted_geo",
+     "unity_name": "enm_Enforcers_Mounted_geo",
      "bones": [
       "Head",
       "Hips",
@@ -542,12 +542,12 @@
       }
      ]
     },
-    "Agents_Mounted_mount": {
-     "file": "meshes/agents_mounted_mount.mesh",
+    "Enforcers_Mounted_mount": {
+     "file": "meshes/enforcers_mounted_mount.mesh",
      "float": "f4",
      "vertices": 686,
      "triangles": 356,
-     "unity_name": "enm_Agents_Mounted_mount_geo",
+     "unity_name": "enm_Enforcers_Mounted_mount_geo",
      "bones": [
       "Spine2"
      ],
@@ -574,12 +574,12 @@
       }
      ]
     },
-    "Agents_Flyer_body": {
-     "file": "meshes/agents_flyer_body.mesh",
+    "Enforcers_Flyer_body": {
+     "file": "meshes/enforcers_flyer_body.mesh",
      "float": "f4",
      "vertices": 2208,
      "triangles": 1124,
-     "unity_name": "enm_Agents_Flyer_geo",
+     "unity_name": "enm_Enforcers_Flyer_geo",
      "bones": [
       "Head"
      ],
@@ -598,12 +598,12 @@
       }
      ]
     },
-    "Agents_flash": {
-     "file": "meshes/agents_flash.mesh",
+    "Enforcers_flash": {
+     "file": "meshes/enforcers_flash.mesh",
      "float": "f4",
      "vertices": 324,
      "triangles": 108,
-     "unity_name": "EnemyMuzzleFlashMesh_Agents",
+     "unity_name": "EnemyMuzzleFlashMesh_Enforcers",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -616,13 +616,13 @@
     {
      "slot": "Normal",
      "base": "henchman_1sh",
-     "prefab_name": "Enemy_Agents_1SH",
-     "ragdoll_name": "Ragdoll_Enemy_Agents_1SH",
+     "prefab_name": "Enemy_Enforcers_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Enforcers_1SH",
      "scale": 0.95,
-     "mesh": "Agents_1SH_body",
+     "mesh": "Enforcers_1SH_body",
      "gun": {
       "mode": "main",
-      "mesh": "Agents_1SH_gun",
+      "mesh": "Enforcers_1SH_gun",
       "muzzle": [
        0.0,
        0.06,
@@ -633,7 +633,7 @@
       "detach": [
        {
         "bone": "Head",
-        "name": "Agents_Guard_Cap_Detach",
+        "name": "Enforcers_Guard_Cap_Detach",
         "impulse": [
          0.0,
          3.0,
@@ -649,12 +649,12 @@
     {
      "slot": "Tough",
      "base": "henchman_2sh",
-     "prefab_name": "Enemy_Agents_2SH",
-     "ragdoll_name": "Ragdoll_Enemy_Agents_2SH",
-     "mesh": "Agents_2SH_body",
+     "prefab_name": "Enemy_Enforcers_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Enforcers_2SH",
+     "mesh": "Enforcers_2SH_body",
      "gun": {
       "mode": "main",
-      "mesh": "Agents_2SH_gun",
+      "mesh": "Enforcers_2SH_gun",
       "muzzle": [
        0.0,
        0.06,
@@ -665,7 +665,7 @@
       "detach": [
        {
         "bone": "Head",
-        "name": "Agents_Soldier_Helmet_Detach",
+        "name": "Enforcers_Soldier_Helmet_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -681,13 +681,13 @@
     {
      "slot": "Heavy",
      "base": "henchman_4sh",
-     "prefab_name": "Enemy_Agents_4SH",
-     "ragdoll_name": "Ragdoll_Enemy_Agents_4SH",
+     "prefab_name": "Enemy_Enforcers_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Enforcers_4SH",
      "scale": 1.18,
-     "mesh": "Agents_4SH_body",
+     "mesh": "Enforcers_4SH_body",
      "gun": {
       "mode": "main",
-      "mesh": "Agents_4SH_gun",
+      "mesh": "Enforcers_4SH_gun",
       "muzzle": [
        0.0,
        0.065,
@@ -698,7 +698,7 @@
       "detach": [
        {
         "bone": "Head",
-        "name": "Agents_Agent_Glasses_Detach",
+        "name": "Enforcers_Suit_Glasses_Detach",
         "impulse": [
          0.0,
          2.4,
@@ -715,20 +715,20 @@
     {
      "slot": "Shield",
      "base": "henchman_shield",
-     "prefab_name": "Enemy_Agents_Shield",
-     "ragdoll_name": "Ragdoll_Enemy_Agents_Shield",
+     "prefab_name": "Enemy_Enforcers_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Enforcers_Shield",
      "scale": 1.05,
-     "mesh": "Agents_Shield_body",
+     "mesh": "Enforcers_Shield_body",
      "gun": {
       "mode": "main",
-      "mesh": "Agents_Shield_gun",
+      "mesh": "Enforcers_Shield_gun",
       "muzzle": [
        0.0,
        0.07,
        0.35
       ]
      },
-     "shield": "Agents_Shield_shield",
+     "shield": "Enforcers_Shield_shield",
      "static_materials": {
       "body": "Riot",
       "shield_glow": "Visor"
@@ -737,15 +737,15 @@
     {
      "slot": "Mounted",
      "base": "robot_mounted",
-     "prefab_name": "Enemy_Agents_Mounted",
-     "ragdoll_name": "Ragdoll_Enemy_Agents_Mounted",
-     "mesh": "Agents_Mounted_body",
-     "mount": "Agents_Mounted_mount",
+     "prefab_name": "Enemy_Enforcers_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Enforcers_Mounted",
+     "mesh": "Enforcers_Mounted_body",
+     "mount": "Enforcers_Mounted_mount",
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Agents_Rider_Helmet_Detach",
+        "name": "Enforcers_Rider_Helmet_Detach",
         "impulse": [
          0.0,
          3.0,
@@ -761,10 +761,10 @@
     {
      "slot": "FlyingBomb",
      "base": "flying_skull",
-     "prefab_name": "Enemy_Agents_Flyer",
-     "ragdoll_name": "Ragdoll_Enemy_Agents_Flyer",
+     "prefab_name": "Enemy_Enforcers_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Enforcers_Flyer",
      "scale": 1.5,
-     "mesh": "Agents_Flyer_body"
+     "mesh": "Enforcers_Flyer_body"
     }
    ],
    "shots": {
@@ -778,8 +778,8 @@
       "trail_radius": 0.55,
       "trail_z": -0.1
      },
-     "mesh_name": "AgentsRound",
-     "prefab_name": "EnemyProjectile_Agents"
+     "mesh_name": "EnforcersRound",
+     "prefab_name": "EnemyProjectile_Enforcers"
     },
     "cheap": {
      "shape": {
@@ -788,13 +788,13 @@
       "length": 1.8,
       "tip_z": 0.05
      },
-     "mesh_name": "AgentsRoundCheap",
-     "prefab_name": "EnemyProjectileCheap_Agents"
+     "mesh_name": "EnforcersRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Enforcers"
     },
     "flash": {
-     "mesh": "Agents_flash",
-     "material_name": "MuzzleFlash_Agents",
-     "prefab_name": "EnemyMuzzleFlash_Agents",
+     "mesh": "Enforcers_flash",
+     "material_name": "MuzzleFlash_Enforcers",
+     "prefab_name": "EnemyMuzzleFlash_Enforcers",
      "gradient": [
       [
        1.0,

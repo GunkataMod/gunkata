@@ -16,7 +16,7 @@ phone booth stands in the lane with its phone ringing.
 
 The chart is in `matrix_chart.py`; the places in `matrix_places.py`; what moves in `matrix_stage.py`; the models in
 `matrix_models.py` (and the vehicles and figures in `matrix_vehicles.py`); the enemies in `matrix_enemies.py` (the
-pack in `matrix/packs/overdrive.agents/`). Units are metres and seconds; the player is at z = 3 t.
+pack in `matrix/packs/overdrive.enforcers/`). Units are metres and seconds; the player is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=QQsf8wRiEoc
 # (the audio file this was charted to is 285.4 s and starts with the music; no start offset is assumed)

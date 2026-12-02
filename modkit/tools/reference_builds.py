@@ -7,7 +7,7 @@
 Builds, with the kit's command line (`build`, then `verify` for the default), each set of packs that
 `reference_builds.by_packs` of modkit/known_builds.json names, and with --steam the default for the Steam build.
 The kit's own packs are found by id; any other pack is found in modkit/examples/ by its pack.json id, or given as
---pack ID=PATH (a level's pack, e.g. ringassault.covenant=local-scenes/<level>.packs/ringassault.covenant). A set
+--pack ID=PATH (a level's pack, e.g. ringassault.raiders=local-scenes/<level>.packs/ringassault.raiders). A set
 whose packs cannot be found is reported and left as it is.
 
 It prints old -> new for each build. With --write it records the results in known_builds.json: the new hashes in

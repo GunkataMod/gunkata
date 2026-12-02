@@ -1,25 +1,25 @@
-"""The enemies of the level `fates`: the enemy set "Droids", as an asset pack (docs/packs.md).
+"""The enemies of the level `fates`: the enemy set "Automatons", as an asset pack (docs/packs.md).
 
 A droid army, every kind told apart by outline first (in the headset an enemy is a tinted silhouette: one dominant
 paint per kind, and glow parts that contrast with it). On the game's robot skeletons:
 
-    battle droid      Normal, one hit    the thinnest thing in the level: limbs like rods, a narrow flat chest with
+    rodframe          Normal, one hit    the thinnest thing in the level: limbs like rods, a narrow flat chest with
                                          a box of a backpack behind it, a thin neck thrust forward and a long
                                          snout of a head that hangs down at the end of it, long flat feet. Sand.
                                          One lit eye each side of the head. Head, pack and forearm come away.
-    super droid       Tough, two hits    a barrel: a chest that swells to the shoulders and hides any neck, a
+    bulwark           Tough, two hits    a barrel: a chest that swells to the shoulders and hides any neck, a
                                          small head sunk in the top of it, forearms as thick as the chest is
                                          narrow at the waist, a blaster in the right wrist, wide feet. Dark blue.
                                          Two lamps in the chest. Both forearms come away.
-    destroyer         Heavy, four hits   not a man at all: three thin legs splayed into claws (one behind), a
+    crawler           Heavy, four hits   not a man at all: three thin legs splayed into claws (one behind), a
                                          hunched shell curved over from the back of the hips to a head carried
                                          low in front, two arms that end in twin cannons. Copper. Four lights
                                          down the ridge of its back. Head and both cannons come away.
-    shielded destroyer Shield            the destroyer behind its bubble shield: a blue dome a metre and a half
+    shielded crawler  Shield            the destroyer behind its bubble shield: a blue dome a metre and a half
                                          across carried in front of it.
-    probe             FlyingBomb         a small black ball with one red eye, two hooked vanes and three legs
+    seeker            FlyingBomb         a small black ball with one red eye, two hooked vanes and three legs
                                          that hang under it.
-    bike droid        Mounted            a battle droid standing on a one-seat flying platform: twin engine pods
+    rider             Mounted            a battle droid standing on a one-seat flying platform: twin engine pods
                                          side by side under its feet, a post to a yoke with two cannons forward.
 
 They fire red bolts: the set is based on the game's Robots set, whose bolt can be tinted (docs/packs.md, "Shots").
@@ -36,8 +36,8 @@ import numpy as np
 from .. import packkit
 from ..modelkit import Shape, euler
 
-PACK_ID = 'duelfates.droids'
-SET = 'Droids'
+PACK_ID = 'duelfates.automatons'
+SET = 'Automatons'
 V = lambda *values: np.array(values, float)
 t = lambda point: tuple(float(value) for value in point)
 
@@ -146,9 +146,9 @@ def battle_droid(enemy, paint, detach=True):
             ball(shape, snout + V(sign * .08, .02, .03), (.022, .026, .026), sides=5, bands=2)   # an eye each side
     enemy.gun(rifle())
     if detach:
-        enemy.detach('Head', impulse=(.4, 3.4, -1.6), spin=9, variance=.5, mass=.6, name='Droids_B1_Head_Detach')
-        enemy.detach('Spine1', impulse=(-.6, 2.6, -2.4), spin=6, variance=.5, mass=1.0, name='Droids_B1_Pack_Detach')
-        enemy.detach('RightForeArm', impulse=(2.0, 2.0, -.6), spin=8, variance=.5, mass=.5, name='Droids_B1_Arm_Detach')
+        enemy.detach('Head', impulse=(.4, 3.4, -1.6), spin=9, variance=.5, mass=.6, name='Automatons_Rodframe_Head_Detach')
+        enemy.detach('Spine1', impulse=(-.6, 2.6, -2.4), spin=6, variance=.5, mass=1.0, name='Automatons_Rodframe_Pack_Detach')
+        enemy.detach('RightForeArm', impulse=(2.0, 2.0, -.6), spin=8, variance=.5, mass=.5, name='Automatons_Rodframe_Arm_Detach')
     return snout
 
 
@@ -194,9 +194,9 @@ def super_droid(enemy, paint):
         for x in (-.08, .08):
             shape.box((x, float(chest[1]) + .03, float(chest[2]) + .25), (.06, .06, .03))
     enemy.gun(wrist_cannon())
-    enemy.detach('LeftForeArm', impulse=(-2.4, 2.4, -.8), spin=7, variance=.5, mass=1.2, name='Droids_B2_ArmL_Detach')
-    enemy.detach('RightForeArm', impulse=(2.4, 2.4, -.8), spin=7, variance=.5, mass=1.2, name='Droids_B2_ArmR_Detach')
-    enemy.detach('Head', impulse=(0, 3.2, -1.2), spin=6, variance=.5, mass=.8, name='Droids_B2_Head_Detach')
+    enemy.detach('LeftForeArm', impulse=(-2.4, 2.4, -.8), spin=7, variance=.5, mass=1.2, name='Automatons_Bulwark_ArmL_Detach')
+    enemy.detach('RightForeArm', impulse=(2.4, 2.4, -.8), spin=7, variance=.5, mass=1.2, name='Automatons_Bulwark_ArmR_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.2), spin=6, variance=.5, mass=.8, name='Automatons_Bulwark_Head_Detach')
     return enemy
 
 
@@ -387,9 +387,9 @@ def destroyer(enemy, paint, lights=True, detach=True):
             ball(shape, V(0, .74, -.44), (.04, .045, .02), sides=6, bands=2)
     enemy.gun(stub_gun())
     if detach:
-        enemy.detach('Head', impulse=(0, 3.0, 1.4), spin=8, variance=.5, mass=.6, name='Droids_Destroyer_Head_Detach')
-        enemy.detach('LeftShoulder', impulse=(-2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Droids_Destroyer_GunL_Detach')
-        enemy.detach('RightShoulder', impulse=(2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Droids_Destroyer_GunR_Detach')
+        enemy.detach('Head', impulse=(0, 3.0, 1.4), spin=8, variance=.5, mass=.6, name='Automatons_Crawler_Head_Detach')
+        enemy.detach('LeftShoulder', impulse=(-2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Automatons_Crawler_GunL_Detach')
+        enemy.detach('RightShoulder', impulse=(2.4, 2.0, .4), spin=7, variance=.5, mass=1.0, name='Automatons_Crawler_GunR_Detach')
         enemy.mass_scale(1.6)
     return enemy
 
@@ -470,16 +470,16 @@ def bike_droid(group):
     enemy = group.enemy('Mounted', 'robot_mounted', scale=1.0)
     battle_droid(enemy, 'Sand', detach=False)
     bike(enemy, 'Rust')
-    enemy.detach('Head', impulse=(0, 3.4, -1.2), spin=8, variance=.5, mass=.6, name='Droids_Bike_Head_Detach')
+    enemy.detach('Head', impulse=(0, 3.4, -1.2), spin=8, variance=.5, mass=.6, name='Automatons_Rider_Head_Detach')
     return enemy
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.3.0', author='Gunkata', license='MIT',
-                             description='A droid army told apart by outline: a rod-thin sand battle droid with a snouted head '
-                                         '(one hit), a dark blue barrel-chested super droid with club forearms (two), a copper '
-                                         'three-legged destroyer with twin arm cannons (four), the destroyer behind a blue bubble '
-                                         'shield, a small black probe with a red eye, and a battle droid on a one-seat flying '
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.4.0', author='Gunkata', license='MIT',
+                             description='A machine army told apart by outline: a rod-thin sand rodframe with a snouted head '
+                                         '(one hit), a dark blue barrel-chested bulwark with club forearms (two), a copper '
+                                         'three-legged crawler with twin arm cannons (four), the crawler behind a blue bubble '
+                                         'shield, a small black seeker with a red eye, and a rodframe on a one-seat flying '
                                          'platform. They fire red bolts.')
     group = pack.enemy_set(SET, based_on='Robots')
     # The laser walls' panes (scenery). See-through (fates_palette.GATES = 'glass'): a sheet of red glass, half its

@@ -1,11 +1,11 @@
 {
  "format": 1,
- "id": "ringassault.covenant",
- "name": "Covenant",
- "version": "1.1.0",
+ "id": "ringassault.raiders",
+ "name": "Raiders",
+ "version": "1.2.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "Alien invaders told apart by outline: a short orange Grunt with a pyramid tank on its back (one hit), a tall blue Elite with a swept helmet, four open mandibles and legs bent the other way (two), a grey-brown ape of a Brute with long arms (four), a thin teal Jackal behind a round energy shield, a violet rider on a hover bike, and a floating one-eyed monitor. They fire fat green-white plasma bolts.",
+ "description": "Alien raiders told apart by outline: a short orange runt with a pyramid tank on its back (one hit), a tall blue champion with a swept helmet, four open mandibles and legs bent the other way (two), a grey-brown ape of a bruiser with long arms (four), a thin teal quillback behind a round energy shield, a violet rider on a hover bike, and a floating one-eyed orb. They fire fat green-white plasma bolts.",
  "requires": {
   "game": "1.6.0.2",
   "kit": "0.8.0",
@@ -15,70 +15,70 @@
  },
  "provides": {
   "enemy_sets": [
-   "Covenant"
+   "Raiders"
   ]
  },
  "files": {
-  "meshes/covenant_1sh_body.mesh": {
+  "meshes/raiders_1sh_body.mesh": {
    "bytes": 49688,
    "sha256": "e6e16604f4f42739baac389d9cfbf3e53dc48582eeb6dc7bf0b3351f7c4b6046"
   },
-  "meshes/covenant_1sh_gun.mesh": {
+  "meshes/raiders_1sh_gun.mesh": {
    "bytes": 6336,
    "sha256": "0e62acd198431797be4e1b0d373f5fead3324438c1775f564b25f9c8aca0a896"
   },
-  "meshes/covenant_2sh_body.mesh": {
+  "meshes/raiders_2sh_body.mesh": {
    "bytes": 67938,
    "sha256": "f461a02c6110757a45db9419eb8026733a943240be68f47a06f7964cecb7b01c"
   },
-  "meshes/covenant_2sh_gun.mesh": {
+  "meshes/raiders_2sh_gun.mesh": {
    "bytes": 7368,
    "sha256": "98c50135da9a53fb76ddbe2750a60e7db927075ffa33f50adb32585e1d9c7f10"
   },
-  "meshes/covenant_4sh_body.mesh": {
+  "meshes/raiders_4sh_body.mesh": {
    "bytes": 93812,
    "sha256": "5363cef8dbd45a378fb5826250485bb3e8ebe856c94f1b46090bcdd0aa6798fb"
   },
-  "meshes/covenant_4sh_gun.mesh": {
+  "meshes/raiders_4sh_gun.mesh": {
    "bytes": 5928,
    "sha256": "391295747a3cc109f5e6d6f04310b715cfc772513c86999fbcd7a742f42561da"
   },
-  "meshes/covenant_flash.mesh": {
+  "meshes/raiders_flash.mesh": {
    "bytes": 10920,
    "sha256": "b6b77491dcb0e83192248b0d4c624afce98da6853592b092b1c2f061b6e9f928"
   },
-  "meshes/covenant_flyer_body.mesh": {
+  "meshes/raiders_flyer_body.mesh": {
    "bytes": 13836,
    "sha256": "37b5a82262ce9cbcf89f2ba48ca79cb181b4284a07d48165ca1a56ca382aac38"
   },
-  "meshes/covenant_mounted_body.mesh": {
+  "meshes/raiders_mounted_body.mesh": {
    "bytes": 53998,
    "sha256": "bfc903090360e8f138e58001d927cc94b092f491ad6c58124b926984e257837e"
   },
-  "meshes/covenant_mounted_gun.mesh": {
+  "meshes/raiders_mounted_gun.mesh": {
    "bytes": 7368,
    "sha256": "98c50135da9a53fb76ddbe2750a60e7db927075ffa33f50adb32585e1d9c7f10"
   },
-  "meshes/covenant_mounted_mount.mesh": {
+  "meshes/raiders_mounted_mount.mesh": {
    "bytes": 26612,
    "sha256": "1aa132106160fd47aaab17543443554812356f83e073515bc0f1cbc701cdf34b"
   },
-  "meshes/covenant_shield_body.mesh": {
+  "meshes/raiders_shield_body.mesh": {
    "bytes": 43970,
    "sha256": "fef8ed6ed99d4cb8b534a15368d1e02f115e86d20cfa2d0ae10c5df1389d068e"
   },
-  "meshes/covenant_shield_gun.mesh": {
+  "meshes/raiders_shield_gun.mesh": {
    "bytes": 6336,
    "sha256": "0e62acd198431797be4e1b0d373f5fead3324438c1775f564b25f9c8aca0a896"
   },
-  "meshes/covenant_shield_shield.mesh": {
+  "meshes/raiders_shield_shield.mesh": {
    "bytes": 25704,
    "sha256": "4789a4733c7c0a5f86906a1a3e1efa5083fc0791ceee27eaa5053ee4f4fe4473"
   }
  },
  "enemy_sets": [
   {
-   "name": "Covenant",
+   "name": "Raiders",
    "based_on": "Robots",
    "materials": [
     {
@@ -178,12 +178,12 @@
     }
    ],
    "meshes": {
-    "Covenant_1SH_body": {
-     "file": "meshes/covenant_1sh_body.mesh",
+    "Raiders_1SH_body": {
+     "file": "meshes/raiders_1sh_body.mesh",
      "float": "f4",
      "vertices": 1760,
      "triangles": 948,
-     "unity_name": "enm_Covenant_1SH_geo",
+     "unity_name": "enm_Raiders_1SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -220,12 +220,12 @@
       }
      ]
     },
-    "Covenant_1SH_gun": {
-     "file": "meshes/covenant_1sh_gun.mesh",
+    "Raiders_1SH_gun": {
+     "file": "meshes/raiders_1sh_gun.mesh",
      "float": "f4",
      "vertices": 232,
      "triangles": 128,
-     "unity_name": "EnemyGun_Covenant_1SH",
+     "unity_name": "EnemyGun_Raiders_1SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -233,12 +233,12 @@
       }
      ]
     },
-    "Covenant_2SH_body": {
-     "file": "meshes/covenant_2sh_body.mesh",
+    "Raiders_2SH_body": {
+     "file": "meshes/raiders_2sh_body.mesh",
      "float": "f4",
      "vertices": 2418,
      "triangles": 1248,
-     "unity_name": "enm_Covenant_2SH_geo",
+     "unity_name": "enm_Raiders_2SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -274,12 +274,12 @@
       }
      ]
     },
-    "Covenant_2SH_gun": {
-     "file": "meshes/covenant_2sh_gun.mesh",
+    "Raiders_2SH_gun": {
+     "file": "meshes/raiders_2sh_gun.mesh",
      "float": "f4",
      "vertices": 270,
      "triangles": 148,
-     "unity_name": "EnemyGun_Covenant_2SH",
+     "unity_name": "EnemyGun_Raiders_2SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -287,12 +287,12 @@
       }
      ]
     },
-    "Covenant_4SH_body": {
-     "file": "meshes/covenant_4sh_body.mesh",
+    "Raiders_4SH_body": {
+     "file": "meshes/raiders_4sh_body.mesh",
      "float": "f4",
      "vertices": 3332,
      "triangles": 1752,
-     "unity_name": "enm_Covenant_4SH_geo",
+     "unity_name": "enm_Raiders_4SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -328,12 +328,12 @@
       }
      ]
     },
-    "Covenant_4SH_gun": {
-     "file": "meshes/covenant_4sh_gun.mesh",
+    "Raiders_4SH_gun": {
+     "file": "meshes/raiders_4sh_gun.mesh",
      "float": "f4",
      "vertices": 216,
      "triangles": 124,
-     "unity_name": "EnemyGun_Covenant_4SH",
+     "unity_name": "EnemyGun_Raiders_4SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -341,12 +341,12 @@
       }
      ]
     },
-    "Covenant_Shield_body": {
-     "file": "meshes/covenant_shield_body.mesh",
+    "Raiders_Shield_body": {
+     "file": "meshes/raiders_shield_body.mesh",
      "float": "f4",
      "vertices": 1562,
      "triangles": 820,
-     "unity_name": "enm_Covenant_Shield_geo",
+     "unity_name": "enm_Raiders_Shield_geo",
      "bones": [
       "Head",
       "Hips",
@@ -376,12 +376,12 @@
       }
      ]
     },
-    "Covenant_Shield_gun": {
-     "file": "meshes/covenant_shield_gun.mesh",
+    "Raiders_Shield_gun": {
+     "file": "meshes/raiders_shield_gun.mesh",
      "float": "f4",
      "vertices": 232,
      "triangles": 128,
-     "unity_name": "EnemyGun_Covenant_Shield",
+     "unity_name": "EnemyGun_Raiders_Shield",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -389,12 +389,12 @@
       }
      ]
     },
-    "Covenant_Shield_shield": {
-     "file": "meshes/covenant_shield_shield.mesh",
+    "Raiders_Shield_shield": {
+     "file": "meshes/raiders_shield_shield.mesh",
      "float": "f4",
      "vertices": 948,
      "triangles": 492,
-     "unity_name": "EnemyShield_Covenant_Shield",
+     "unity_name": "EnemyShield_Raiders_Shield",
      "submeshes": [
       {
        "material": "role:body",
@@ -406,12 +406,12 @@
       }
      ]
     },
-    "Covenant_Mounted_body": {
-     "file": "meshes/covenant_mounted_body.mesh",
+    "Raiders_Mounted_body": {
+     "file": "meshes/raiders_mounted_body.mesh",
      "float": "f4",
      "vertices": 1918,
      "triangles": 1008,
-     "unity_name": "enm_Covenant_Mounted_geo",
+     "unity_name": "enm_Raiders_Mounted_geo",
      "bones": [
       "Head",
       "Hips",
@@ -447,12 +447,12 @@
       }
      ]
     },
-    "Covenant_Mounted_gun": {
-     "file": "meshes/covenant_mounted_gun.mesh",
+    "Raiders_Mounted_gun": {
+     "file": "meshes/raiders_mounted_gun.mesh",
      "float": "f4",
      "vertices": 270,
      "triangles": 148,
-     "unity_name": "EnemyGun_Covenant_Mounted",
+     "unity_name": "EnemyGun_Raiders_Mounted",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -460,12 +460,12 @@
       }
      ]
     },
-    "Covenant_Mounted_mount": {
-     "file": "meshes/covenant_mounted_mount.mesh",
+    "Raiders_Mounted_mount": {
+     "file": "meshes/raiders_mounted_mount.mesh",
      "float": "f4",
      "vertices": 956,
      "triangles": 452,
-     "unity_name": "enm_Covenant_Mounted_mount_geo",
+     "unity_name": "enm_Raiders_Mounted_mount_geo",
      "bones": [
       "Spine2"
      ],
@@ -484,12 +484,12 @@
       }
      ]
     },
-    "Covenant_Flyer_body": {
-     "file": "meshes/covenant_flyer_body.mesh",
+    "Raiders_Flyer_body": {
+     "file": "meshes/raiders_flyer_body.mesh",
      "float": "f4",
      "vertices": 492,
      "triangles": 256,
-     "unity_name": "enm_Covenant_Flyer_geo",
+     "unity_name": "enm_Raiders_Flyer_geo",
      "bones": [
       "Head"
      ],
@@ -504,12 +504,12 @@
       }
      ]
     },
-    "Covenant_flash": {
-     "file": "meshes/covenant_flash.mesh",
+    "Raiders_flash": {
+     "file": "meshes/raiders_flash.mesh",
      "float": "f4",
      "vertices": 420,
      "triangles": 140,
-     "unity_name": "EnemyMuzzleFlashMesh_Covenant",
+     "unity_name": "EnemyMuzzleFlashMesh_Raiders",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -522,19 +522,19 @@
     {
      "slot": "Normal",
      "base": "robot_1sh",
-     "prefab_name": "Enemy_Covenant_1SH",
-     "ragdoll_name": "Ragdoll_Enemy_Covenant_1SH",
+     "prefab_name": "Enemy_Raiders_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Raiders_1SH",
      "scale": 0.75,
-     "mesh": "Covenant_1SH_body",
+     "mesh": "Raiders_1SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Covenant_1SH_gun"
+      "mesh": "Raiders_1SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Spine1",
-        "name": "Covenant_Grunt_Tank_Detach",
+        "name": "Raiders_Runt_Tank_Detach",
         "impulse": [
          0.0,
          3.4,
@@ -550,19 +550,19 @@
     {
      "slot": "Tough",
      "base": "robot_2sh",
-     "prefab_name": "Enemy_Covenant_2SH",
-     "ragdoll_name": "Ragdoll_Enemy_Covenant_2SH",
+     "prefab_name": "Enemy_Raiders_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Raiders_2SH",
      "scale": 1.12,
-     "mesh": "Covenant_2SH_body",
+     "mesh": "Raiders_2SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Covenant_2SH_gun"
+      "mesh": "Raiders_2SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Covenant_Elite_Helmet_Detach",
+        "name": "Raiders_Champion_Helmet_Detach",
         "impulse": [
          0.0,
          3.4,
@@ -574,7 +574,7 @@
        },
        {
         "bone": "LeftShoulder",
-        "name": "Covenant_Elite_PlateL_Detach",
+        "name": "Raiders_Champion_PlateL_Detach",
         "impulse": [
          -2.2,
          2.4,
@@ -586,7 +586,7 @@
        },
        {
         "bone": "RightShoulder",
-        "name": "Covenant_Elite_PlateR_Detach",
+        "name": "Raiders_Champion_PlateR_Detach",
         "impulse": [
          2.2,
          2.4,
@@ -602,19 +602,19 @@
     {
      "slot": "Heavy",
      "base": "robot_4sh",
-     "prefab_name": "Enemy_Covenant_4SH",
-     "ragdoll_name": "Ragdoll_Enemy_Covenant_4SH",
+     "prefab_name": "Enemy_Raiders_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Raiders_4SH",
      "scale": 1.08,
-     "mesh": "Covenant_4SH_body",
+     "mesh": "Raiders_4SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Covenant_4SH_gun"
+      "mesh": "Raiders_4SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Spine1",
-        "name": "Covenant_Brute_Strap_Detach",
+        "name": "Raiders_Bruiser_Strap_Detach",
         "impulse": [
          0.8,
          2.2,
@@ -626,7 +626,7 @@
        },
        {
         "bone": "Neck",
-        "name": "Covenant_Brute_Helmet_Detach",
+        "name": "Raiders_Bruiser_Helmet_Detach",
         "impulse": [
          0.0,
          3.0,
@@ -643,15 +643,15 @@
     {
      "slot": "Shield",
      "base": "robot_shield",
-     "prefab_name": "Enemy_Covenant_Shield",
-     "ragdoll_name": "Ragdoll_Enemy_Covenant_Shield",
+     "prefab_name": "Enemy_Raiders_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Raiders_Shield",
      "scale": 0.95,
-     "mesh": "Covenant_Shield_body",
+     "mesh": "Raiders_Shield_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Covenant_Shield_gun"
+      "mesh": "Raiders_Shield_gun"
      },
-     "shield": "Covenant_Shield_shield",
+     "shield": "Raiders_Shield_shield",
      "static_materials": {
       "body": "Teal",
       "shield_glow": "ShieldCyan"
@@ -660,20 +660,20 @@
     {
      "slot": "Mounted",
      "base": "robot_mounted",
-     "prefab_name": "Enemy_Covenant_Mounted",
-     "ragdoll_name": "Ragdoll_Enemy_Covenant_Mounted",
+     "prefab_name": "Enemy_Raiders_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Raiders_Mounted",
      "scale": 1.06,
-     "mesh": "Covenant_Mounted_body",
+     "mesh": "Raiders_Mounted_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Covenant_Mounted_gun"
+      "mesh": "Raiders_Mounted_gun"
      },
-     "mount": "Covenant_Mounted_mount",
+     "mount": "Raiders_Mounted_mount",
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Covenant_Rider_Helmet_Detach",
+        "name": "Raiders_Rider_Helmet_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -689,9 +689,9 @@
     {
      "slot": "FlyingBomb",
      "base": "flying_skull",
-     "prefab_name": "Enemy_Covenant_Flyer",
-     "ragdoll_name": "Ragdoll_Enemy_Covenant_Flyer",
-     "mesh": "Covenant_Flyer_body"
+     "prefab_name": "Enemy_Raiders_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Raiders_Flyer",
+     "mesh": "Raiders_Flyer_body"
     }
    ],
    "shots": {
@@ -700,21 +700,21 @@
       "kind": "radial",
       "scale": 2.0
      },
-     "mesh_name": "CovenantRound",
-     "prefab_name": "EnemyProjectile_Covenant"
+     "mesh_name": "RaidersRound",
+     "prefab_name": "EnemyProjectile_Raiders"
     },
     "cheap": {
      "shape": {
       "kind": "radial",
       "scale": 2.0
      },
-     "mesh_name": "CovenantRoundCheap",
-     "prefab_name": "EnemyProjectileCheap_Covenant"
+     "mesh_name": "RaidersRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Raiders"
     },
     "flash": {
-     "mesh": "Covenant_flash",
-     "material_name": "MuzzleFlash_Covenant",
-     "prefab_name": "EnemyMuzzleFlash_Covenant",
+     "mesh": "Raiders_flash",
+     "material_name": "MuzzleFlash_Raiders",
+     "prefab_name": "EnemyMuzzleFlash_Raiders",
      "gradient": [
       [
        1.0,
@@ -734,7 +734,7 @@
      ]
     },
     "tint": {
-     "material_name": "EnemyBolt_Covenant",
+     "material_name": "EnemyBolt_Raiders",
      "base": [
       0.5,
       1.0,

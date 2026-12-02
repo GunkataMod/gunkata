@@ -25,7 +25,7 @@ level's colours fade to black (an act of the lighting family, halo.py) and a bla
 from math import atan2, cos, degrees, radians, sin, sqrt
 
 from ..modelkit import Node, euler
-from . import halo_covenant as C, halo_unsc as U
+from . import halo_raiders as C, halo_allies as U
 from .halo_cues import legs
 from .halo_palette import AWAY, FULL, SPEED, TINY
 

@@ -10,8 +10,8 @@ with a hologram of the ring; and out into a snow canyon, under a four-legged wal
         --accents local-scenes/halo.accents.json
 
 The chart is in `halo_chart.py`; the places in `halo_places.py`; what moves in `halo_stage.py`; the models in
-`halo_unsc.py`, `halo_covenant.py` and `halo_relics.py`; the enemies in `halo_enemies.py` (the pack in
-`halo/packs/ringassault.covenant/`). Units are metres and seconds; the player is at z = 3 t.
+`halo_allies.py`, `halo_raiders.py` and `halo_relics.py`; the enemies in `halo_enemies.py` (the pack in
+`halo/packs/ringassault.raiders/`). Units are metres and seconds; the player is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=wDAy4VsvEWM
 # (the audio file this was charted to is 238.3 s and starts with the music; no start offset is assumed)

@@ -1113,7 +1113,7 @@ def main(argv=None):
                   'kit/pw_menus.py). Off by default; Quest 1.6.0.2 only.')
     p.add_argument('--menus-on-top', action='store_true', help=menus_help)
     saber_help = ('HEADSET TEST AID, not a release: add three more Laser Swords after the kit\'s guns, "Laser Sword (pivot fwd)" '
-                  '(red: the Gun\'s pivot transform mid-blade, nothing seen moves), "Laser Sword (muzzle mid)" (blue: the muzzle '
+                  '(red: the Gun\'s pivot transform mid-blade, nothing seen moves), "Laser Sword (muzzle mid)" (green: the muzzle '
                   'points mid-blade) and "Laser Sword (muzzle tip)" (yellow: at the tip), to tell whether a strike with the blade '
                   'kills when the game measures it from one of those points.')
     p.add_argument('--saber-test-variants', action='store_true', help=saber_help)

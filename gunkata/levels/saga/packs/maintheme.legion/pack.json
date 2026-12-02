@@ -1,11 +1,11 @@
 {
  "format": 1,
- "id": "maintheme.imperials",
- "name": "Imperials",
- "version": "2.3.0",
+ "id": "maintheme.legion",
+ "name": "Legion",
+ "version": "2.4.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "An empire's soldiers, sculpted from the films' costumes and told apart by outline: a white armoured trooper with the domed, frowning helmet and shoulder bells (one hit), a taller fighter pilot in black with breather hoses and a lit chest box (two), a tall crimson guard in a floor-length robe and cape with a pointed face plate and a pike (four), a snow trooper with a brimmed helmet, cowl and skirt behind a blast shield, a scout on a speeder bike and a floating probe droid. They fire red bolts.",
+ "description": "A legion of an empire, told apart by outline: a white armoured legionary with a domed, frowning helmet and shoulder bells (one hit), a taller aviator in black with breather hoses and a lit chest box (two), a tall crimson warden in a floor-length robe and cape with a pointed face plate and a pike (four), a frost guard with a brimmed helmet, cowl and skirt behind a blast shield, an outrider on a hover bike and a floating seeker machine. They fire red bolts.",
  "requires": {
   "game": "1.6.0.2",
   "kit": "0.10.0",
@@ -17,7 +17,7 @@
  },
  "provides": {
   "enemy_sets": [
-   "Imperials"
+   "Legion"
   ],
   "prop_materials": [
    "(DoNotEdit)LiveMat_Paint_RobeBrown",
@@ -34,66 +34,66 @@
   ]
  },
  "files": {
-  "meshes/imperials_1sh_body.mesh": {
+  "meshes/legion_1sh_body.mesh": {
    "bytes": 136126,
    "sha256": "513e67e91a3ec118a4645f02089d1593327a55a7b59bcfb8903a270c33d5c1e3"
   },
-  "meshes/imperials_1sh_gun.mesh": {
+  "meshes/legion_1sh_gun.mesh": {
    "bytes": 10416,
    "sha256": "9af09a55adbdc176385eff6e30f3e94204d529320b245149b766a4b42976f9be"
   },
-  "meshes/imperials_2sh_body.mesh": {
+  "meshes/legion_2sh_body.mesh": {
    "bytes": 110854,
    "sha256": "3e64034a33cd28e16c96f3951c8f939680e25bb6c6d7a60068407985d086a003"
   },
-  "meshes/imperials_2sh_gun.mesh": {
+  "meshes/legion_2sh_gun.mesh": {
    "bytes": 2616,
    "sha256": "fe4a414d22dfccbad6c599bbc2b101c9d6e75af6e7c3bbf0020ccadde634688d"
   },
-  "meshes/imperials_4sh_body.mesh": {
+  "meshes/legion_4sh_body.mesh": {
    "bytes": 68182,
    "sha256": "22f36d2ca9870be77b2ed22c04edf7e94ced7a4b2f0cc0d20e476476940dc967"
   },
-  "meshes/imperials_4sh_gun.mesh": {
+  "meshes/legion_4sh_gun.mesh": {
    "bytes": 3600,
    "sha256": "6052fad3fe9f96ef64120dfadf9f33155282ddf379a2f1cc51f967b0dd5c0e2e"
   },
-  "meshes/imperials_flash.mesh": {
+  "meshes/legion_flash.mesh": {
    "bytes": 8424,
    "sha256": "6dd72d2929c40c0a2c1c2c327000f4d84e47c15c2c1bd9f545836725c6aa39d5"
   },
-  "meshes/imperials_flyer_body.mesh": {
+  "meshes/legion_flyer_body.mesh": {
    "bytes": 54216,
    "sha256": "dc608b1a3c8035d6424caf0dd0fe7f1a16821fa15db943e159f376820bb5e358"
   },
-  "meshes/imperials_mounted_body.mesh": {
+  "meshes/legion_mounted_body.mesh": {
    "bytes": 88006,
    "sha256": "11b0307f564050eb81bbb3369a429954c57d9b4614a011b2085cda63a9939bbc"
   },
-  "meshes/imperials_mounted_gun.mesh": {
+  "meshes/legion_mounted_gun.mesh": {
    "bytes": 2616,
    "sha256": "fe4a414d22dfccbad6c599bbc2b101c9d6e75af6e7c3bbf0020ccadde634688d"
   },
-  "meshes/imperials_mounted_mount.mesh": {
+  "meshes/legion_mounted_mount.mesh": {
    "bytes": 24440,
    "sha256": "c553e06a97f6dc27785614ad88bcbdaeec1a089271b4989176ec60f56e5a6f46"
   },
-  "meshes/imperials_shield_body.mesh": {
+  "meshes/legion_shield_body.mesh": {
    "bytes": 83560,
    "sha256": "f7d8759a7febf4606917f6b60561bebc991ce510cdf691913c7fbdf88f030ef8"
   },
-  "meshes/imperials_shield_gun.mesh": {
+  "meshes/legion_shield_gun.mesh": {
    "bytes": 10416,
    "sha256": "9af09a55adbdc176385eff6e30f3e94204d529320b245149b766a4b42976f9be"
   },
-  "meshes/imperials_shield_shield.mesh": {
+  "meshes/legion_shield_shield.mesh": {
    "bytes": 7464,
    "sha256": "81fb1be0f46bc9dcfb5d1349123bf00fa5489af400face31ad4ddfcc347735f5"
   }
  },
  "enemy_sets": [
   {
-   "name": "Imperials",
+   "name": "Legion",
    "based_on": "Robots",
    "materials": [
     {
@@ -226,12 +226,12 @@
     }
    ],
    "meshes": {
-    "Imperials_1SH_body": {
-     "file": "meshes/imperials_1sh_body.mesh",
+    "Legion_1SH_body": {
+     "file": "meshes/legion_1sh_body.mesh",
      "float": "f4",
      "vertices": 4834,
      "triangles": 2546,
-     "unity_name": "enm_Imperials_1SH_geo",
+     "unity_name": "enm_Legion_1SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -273,12 +273,12 @@
       }
      ]
     },
-    "Imperials_1SH_gun": {
-     "file": "meshes/imperials_1sh_gun.mesh",
+    "Legion_1SH_gun": {
+     "file": "meshes/legion_1sh_gun.mesh",
      "float": "f4",
      "vertices": 384,
      "triangles": 200,
-     "unity_name": "EnemyGun_Imperials_1SH",
+     "unity_name": "EnemyGun_Legion_1SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -286,12 +286,12 @@
       }
      ]
     },
-    "Imperials_2SH_body": {
-     "file": "meshes/imperials_2sh_body.mesh",
+    "Legion_2SH_body": {
+     "file": "meshes/legion_2sh_body.mesh",
      "float": "f4",
      "vertices": 3934,
      "triangles": 2084,
-     "unity_name": "enm_Imperials_2SH_geo",
+     "unity_name": "enm_Legion_2SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -345,12 +345,12 @@
       }
      ]
     },
-    "Imperials_2SH_gun": {
-     "file": "meshes/imperials_2sh_gun.mesh",
+    "Legion_2SH_gun": {
+     "file": "meshes/legion_2sh_gun.mesh",
      "float": "f4",
      "vertices": 96,
      "triangles": 52,
-     "unity_name": "EnemyGun_Imperials_2SH",
+     "unity_name": "EnemyGun_Legion_2SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -358,12 +358,12 @@
       }
      ]
     },
-    "Imperials_4SH_body": {
-     "file": "meshes/imperials_4sh_body.mesh",
+    "Legion_4SH_body": {
+     "file": "meshes/legion_4sh_body.mesh",
      "float": "f4",
      "vertices": 2422,
      "triangles": 1272,
-     "unity_name": "enm_Imperials_4SH_geo",
+     "unity_name": "enm_Legion_4SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -402,12 +402,12 @@
       }
      ]
     },
-    "Imperials_4SH_gun": {
-     "file": "meshes/imperials_4sh_gun.mesh",
+    "Legion_4SH_gun": {
+     "file": "meshes/legion_4sh_gun.mesh",
      "float": "f4",
      "vertices": 132,
      "triangles": 72,
-     "unity_name": "EnemyGun_Imperials_4SH",
+     "unity_name": "EnemyGun_Legion_4SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -415,12 +415,12 @@
       }
      ]
     },
-    "Imperials_Shield_body": {
-     "file": "meshes/imperials_shield_body.mesh",
+    "Legion_Shield_body": {
+     "file": "meshes/legion_shield_body.mesh",
      "float": "f4",
      "vertices": 2968,
      "triangles": 1560,
-     "unity_name": "enm_Imperials_Shield_geo",
+     "unity_name": "enm_Legion_Shield_geo",
      "bones": [
       "Head",
       "Hips",
@@ -458,12 +458,12 @@
       }
      ]
     },
-    "Imperials_Shield_gun": {
-     "file": "meshes/imperials_shield_gun.mesh",
+    "Legion_Shield_gun": {
+     "file": "meshes/legion_shield_gun.mesh",
      "float": "f4",
      "vertices": 384,
      "triangles": 200,
-     "unity_name": "EnemyGun_Imperials_Shield",
+     "unity_name": "EnemyGun_Legion_Shield",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -471,12 +471,12 @@
       }
      ]
     },
-    "Imperials_Shield_shield": {
-     "file": "meshes/imperials_shield_shield.mesh",
+    "Legion_Shield_shield": {
+     "file": "meshes/legion_shield_shield.mesh",
      "float": "f4",
      "vertices": 276,
      "triangles": 140,
-     "unity_name": "EnemyShield_Imperials_Shield",
+     "unity_name": "EnemyShield_Legion_Shield",
      "submeshes": [
       {
        "material": "role:body",
@@ -488,12 +488,12 @@
       }
      ]
     },
-    "Imperials_Mounted_body": {
-     "file": "meshes/imperials_mounted_body.mesh",
+    "Legion_Mounted_body": {
+     "file": "meshes/legion_mounted_body.mesh",
      "float": "f4",
      "vertices": 3130,
      "triangles": 1626,
-     "unity_name": "enm_Imperials_Mounted_geo",
+     "unity_name": "enm_Legion_Mounted_geo",
      "bones": [
       "Head",
       "Hips",
@@ -535,12 +535,12 @@
       }
      ]
     },
-    "Imperials_Mounted_gun": {
-     "file": "meshes/imperials_mounted_gun.mesh",
+    "Legion_Mounted_gun": {
+     "file": "meshes/legion_mounted_gun.mesh",
      "float": "f4",
      "vertices": 96,
      "triangles": 52,
-     "unity_name": "EnemyGun_Imperials_Mounted",
+     "unity_name": "EnemyGun_Legion_Mounted",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -548,12 +548,12 @@
       }
      ]
     },
-    "Imperials_Mounted_mount": {
-     "file": "meshes/imperials_mounted_mount.mesh",
+    "Legion_Mounted_mount": {
+     "file": "meshes/legion_mounted_mount.mesh",
      "float": "f4",
      "vertices": 872,
      "triangles": 440,
-     "unity_name": "enm_Imperials_Mounted_mount_geo",
+     "unity_name": "enm_Legion_Mounted_mount_geo",
      "bones": [
       "Spine2"
      ],
@@ -568,12 +568,12 @@
       }
      ]
     },
-    "Imperials_Flyer_body": {
-     "file": "meshes/imperials_flyer_body.mesh",
+    "Legion_Flyer_body": {
+     "file": "meshes/legion_flyer_body.mesh",
      "float": "f4",
      "vertices": 1920,
      "triangles": 1036,
-     "unity_name": "enm_Imperials_Flyer_geo",
+     "unity_name": "enm_Legion_Flyer_geo",
      "bones": [
       "Head"
      ],
@@ -592,12 +592,12 @@
       }
      ]
     },
-    "Imperials_flash": {
-     "file": "meshes/imperials_flash.mesh",
+    "Legion_flash": {
+     "file": "meshes/legion_flash.mesh",
      "float": "f4",
      "vertices": 324,
      "triangles": 108,
-     "unity_name": "EnemyMuzzleFlashMesh_Imperials",
+     "unity_name": "EnemyMuzzleFlashMesh_Legion",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -610,18 +610,18 @@
     {
      "slot": "Normal",
      "base": "robot_1sh",
-     "prefab_name": "Enemy_Imperials_1SH",
-     "ragdoll_name": "Ragdoll_Enemy_Imperials_1SH",
-     "mesh": "Imperials_1SH_body",
+     "prefab_name": "Enemy_Legion_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Legion_1SH",
+     "mesh": "Legion_1SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Imperials_1SH_gun"
+      "mesh": "Legion_1SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Imperials_Trooper_Helmet_Detach",
+        "name": "Legion_Legionary_Helmet_Detach",
         "impulse": [
          0.0,
          3.4,
@@ -637,19 +637,19 @@
     {
      "slot": "Tough",
      "base": "robot_2sh",
-     "prefab_name": "Enemy_Imperials_2SH",
-     "ragdoll_name": "Ragdoll_Enemy_Imperials_2SH",
+     "prefab_name": "Enemy_Legion_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Legion_2SH",
      "scale": 1.14,
-     "mesh": "Imperials_2SH_body",
+     "mesh": "Legion_2SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Imperials_2SH_gun"
+      "mesh": "Legion_2SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Imperials_Pilot_Helmet_Detach",
+        "name": "Legion_Aviator_Helmet_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -665,19 +665,19 @@
     {
      "slot": "Heavy",
      "base": "robot_4sh",
-     "prefab_name": "Enemy_Imperials_4SH",
-     "ragdoll_name": "Ragdoll_Enemy_Imperials_4SH",
+     "prefab_name": "Enemy_Legion_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Legion_4SH",
      "scale": 1.14,
-     "mesh": "Imperials_4SH_body",
+     "mesh": "Legion_4SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Imperials_4SH_gun"
+      "mesh": "Legion_4SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Imperials_Guard_Helmet_Detach",
+        "name": "Legion_Warden_Helmet_Detach",
         "impulse": [
          0.0,
          3.0,
@@ -689,7 +689,7 @@
        },
        {
         "bone": "Spine1",
-        "name": "Imperials_Guard_Mantle_Detach",
+        "name": "Legion_Warden_Mantle_Detach",
         "impulse": [
          0.6,
          2.4,
@@ -706,15 +706,15 @@
     {
      "slot": "Shield",
      "base": "robot_shield",
-     "prefab_name": "Enemy_Imperials_Shield",
-     "ragdoll_name": "Ragdoll_Enemy_Imperials_Shield",
+     "prefab_name": "Enemy_Legion_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Legion_Shield",
      "scale": 1.05,
-     "mesh": "Imperials_Shield_body",
+     "mesh": "Legion_Shield_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Imperials_Shield_gun"
+      "mesh": "Legion_Shield_gun"
      },
-     "shield": "Imperials_Shield_shield",
+     "shield": "Legion_Shield_shield",
      "static_materials": {
       "body": "Night",
       "shield_glow": "Visor"
@@ -723,20 +723,20 @@
     {
      "slot": "Mounted",
      "base": "robot_mounted",
-     "prefab_name": "Enemy_Imperials_Mounted",
-     "ragdoll_name": "Ragdoll_Enemy_Imperials_Mounted",
+     "prefab_name": "Enemy_Legion_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Legion_Mounted",
      "scale": 1.1,
-     "mesh": "Imperials_Mounted_body",
+     "mesh": "Legion_Mounted_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Imperials_Mounted_gun"
+      "mesh": "Legion_Mounted_gun"
      },
-     "mount": "Imperials_Mounted_mount",
+     "mount": "Legion_Mounted_mount",
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Imperials_Rider_Helmet_Detach",
+        "name": "Legion_Outrider_Helmet_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -752,9 +752,9 @@
     {
      "slot": "FlyingBomb",
      "base": "flying_skull",
-     "prefab_name": "Enemy_Imperials_Flyer",
-     "ragdoll_name": "Ragdoll_Enemy_Imperials_Flyer",
-     "mesh": "Imperials_Flyer_body"
+     "prefab_name": "Enemy_Legion_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Legion_Flyer",
+     "mesh": "Legion_Flyer_body"
     }
    ],
    "shots": {
@@ -763,21 +763,21 @@
       "kind": "radial",
       "scale": 1.4
      },
-     "mesh_name": "ImperialsRound",
-     "prefab_name": "EnemyProjectile_Imperials"
+     "mesh_name": "LegionRound",
+     "prefab_name": "EnemyProjectile_Legion"
     },
     "cheap": {
      "shape": {
       "kind": "radial",
       "scale": 1.4
      },
-     "mesh_name": "ImperialsRoundCheap",
-     "prefab_name": "EnemyProjectileCheap_Imperials"
+     "mesh_name": "LegionRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Legion"
     },
     "flash": {
-     "mesh": "Imperials_flash",
-     "material_name": "MuzzleFlash_Imperials",
-     "prefab_name": "EnemyMuzzleFlash_Imperials",
+     "mesh": "Legion_flash",
+     "material_name": "MuzzleFlash_Legion",
+     "prefab_name": "EnemyMuzzleFlash_Legion",
      "gradient": [
       [
        1.0,
@@ -797,7 +797,7 @@
      ]
     },
     "tint": {
-     "material_name": "EnemyBolt_Imperials",
+     "material_name": "EnemyBolt_Legion",
      "base": [
       1.0,
       0.12,

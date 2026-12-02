@@ -1,4 +1,4 @@
-"""The enemies of the level `pirates`: the enemy set "CursedCrew", as an asset pack (docs/packs.md).
+"""The enemies of the level `pirates`: the enemy set "DrownedCrew", as an asset pack (docs/packs.md).
 
 A cursed pirate crew, every kind told apart by outline first (in the headset an enemy is a tinted silhouette: one
 dominant paint per kind, and glow parts that contrast with it). On the game's henchman skeletons, the rider on the
@@ -12,7 +12,7 @@ robot's mounted skeleton:
                                        with a plume swept back off it, a coat whose skirts flare out to the knee,
                                        wide turned-back cuffs, tall boots with folded tops, a cutlass in its
                                        scabbard on the left hip, a beard. Crimson. Two lit buttons. The hat flies.
-    Davy Jones      Heavy, four hits   the captain of the ghost ship as in the second and third films: an octopus's
+    sea captain     Heavy, four hits   the captain of the ghost ship as in the second and third films: an octopus's
                                        head whose mantle sweeps back from under a wide crusted tricorn with its
                                        corners drawn into horns, no nose, a beard of long tentacles to the belt that
                                        curl at the ends, a high collar, a long barnacled coat to the shins, a great
@@ -45,8 +45,8 @@ import numpy as np
 from .. import packkit
 from ..modelkit import Shape, euler
 
-PACK_ID = 'blacktide.cursedcrew'
-SET = 'CursedCrew'
+PACK_ID = 'blacktide.drownedcrew'
+SET = 'DrownedCrew'
 V = lambda *values: np.array(values, float)
 t = lambda point: tuple(float(value) for value in point)
 
@@ -218,7 +218,7 @@ def deckhand(enemy, paint, detach=True):
         eyes(shape, cranium)
     enemy.gun(flintlock(), muzzle=MUZZLE)
     if detach:
-        enemy.detach('Head', impulse=(.3, 3.6, -1.6), spin=10, variance=.5, mass=.5, name='CursedCrew_Skull_Detach')
+        enemy.detach('Head', impulse=(.3, 3.6, -1.6), spin=10, variance=.5, mass=.5, name='DrownedCrew_Skull_Detach')
     return cranium
 
 
@@ -312,7 +312,7 @@ def officer(enemy, paint):
             shape.plate([t(plume + V(-.02 * k, .02 * k, -.07 * k)), t(plume + V(-.03 - .02 * k, .07 + .03 * k, -.1 - .07 * k)),
                          t(plume + V(-.05 - .02 * k, .03 + .02 * k, -.14 - .07 * k))], .01)
     enemy.gun(flintlock(.3), muzzle=(0, .05, .34))
-    enemy.detach('Neck', impulse=(.6, 3.8, -1.2), spin=9, variance=.5, mass=.4, name='CursedCrew_Hat_Detach')
+    enemy.detach('Neck', impulse=(.6, 3.8, -1.2), spin=9, variance=.5, mass=.4, name='DrownedCrew_Hat_Detach')
     return enemy
 
 
@@ -343,7 +343,7 @@ def tentacle(root, length, spread, forward, curl, turns=1.0):
     return points
 
 
-def davy_jones(enemy, paint, beard='Squid', lit=True):
+def sea_captain(enemy, paint, beard='Squid', lit=True):
     """Heavy: Davy Jones, captain of the ghost ship, as in the second and third films. Everything that tells him
     is sculpted: the octopus head whose mantle sweeps back from under the hat, the beard of long tentacles of
     different lengths that hangs to the belt and curls at the ends, no nose, the wide tricorn crusted over with its
@@ -523,13 +523,13 @@ def davy_jones(enemy, paint, beard='Squid', lit=True):
         for at, size in (((-.12, .1, .14), .035), ((.16, .08, .02), .04), ((-.05, .14, -.1), .03), ((.08, .12, .2), .03)):
             barnacle(shape, crown + V(*at), size)
     enemy.gun(blunderbuss(), muzzle=(0, .06, .52))
-    enemy.detach('LeftHand', impulse=(-2.6, 2.4, -.6), spin=7, variance=.5, mass=1.4, name='CursedCrew_Claw_Detach')
-    enemy.detach('Neck', impulse=(.4, 3.8, -1.4), spin=8, variance=.5, mass=.6, name='CursedCrew_CaptainHat_Detach')
+    enemy.detach('LeftHand', impulse=(-2.6, 2.4, -.6), spin=7, variance=.5, mass=1.4, name='DrownedCrew_Claw_Detach')
+    enemy.detach('Neck', impulse=(.4, 3.8, -1.4), spin=8, variance=.5, mass=.6, name='DrownedCrew_CaptainHat_Detach')
     enemy.mass_scale(1.6)
     return enemy
 
 
-brute = davy_jones          # the name pirates_crowd knows the heavy's figure by
+brute = sea_captain         # the name pirates_crowd knows the heavy's figure by
 
 
 # ---------------------------------------------------------------- the hatch bearer
@@ -663,7 +663,7 @@ def rider(group):
     enemy = group.enemy('Mounted', 'robot_mounted', scale=1.18)
     deckhand(enemy, 'Bone', detach=False)
     sea_beast(enemy, 'Abyss')
-    enemy.detach('Head', impulse=(0, 3.4, -1.2), spin=8, variance=.5, mass=.5, name='CursedCrew_RiderSkull_Detach')
+    enemy.detach('Head', impulse=(0, 3.4, -1.2), spin=8, variance=.5, mass=.5, name='DrownedCrew_RiderSkull_Detach')
     return enemy
 
 
@@ -690,8 +690,8 @@ def bomb(group):
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.1.0', author='Gunkata', license='MIT',
-                             description='A cursed pirate crew told apart by outline: a bandanaed skeleton deckhand in a torn shirt '
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.2.0', author='Gunkata', license='MIT',
+                             description='A drowned pirate crew told apart by outline: a bandanaed skeleton deckhand in a torn shirt '
                                          '(one hit), a crimson officer in a tricorn and long coat with a cutlass (two), the tentacle-bearded sea '
                                          'captain in a horned hat with a crab claw (four), a '
                                          'sailor behind a hatch grating, a skeleton riding a sea beast, and a lit powder bomb. '
@@ -711,7 +711,7 @@ def enemy_pack():
     group.glow('Lens', (0, 0, 0))                             # the dark round them: drawn unlit, black
     deckhand(group.enemy('Normal', 'henchman_1sh', scale=1.0), 'Bone')
     officer(group.enemy('Tough', 'henchman_2sh', scale=1.08), 'Crimson')
-    davy_jones(group.enemy('Heavy', 'henchman_4sh', scale=1.15), 'Kelp')
+    sea_captain(group.enemy('Heavy', 'henchman_4sh', scale=1.15), 'Kelp')
     bearer = group.enemy('Shield', 'henchman_shield', scale=1.0)
     sailor(bearer, 'Tar')
     bearer.shield(*hatch_grating())

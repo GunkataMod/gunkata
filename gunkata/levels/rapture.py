@@ -27,7 +27,7 @@ Caravan Palace's "Clash", 127 BPM, electro swing played straight. A journey thro
 The chart is in `rapture_chart.py`; the frame (World, ground, shells, platforms) in `rapture_places.py`; the
 places in `rapture_world.py`; what moves in `rapture_stage.py`; the models in `rapture_models.py`,
 `rapture_interiors.py`, `rapture_guardian.py`, `rapture_heart.py` and `rapture_crowd.py`; the enemies in
-`rapture_enemies.py` (the pack in `rapture/packs/sunkencity.splicers/`). Units are metres and seconds; the player
+`rapture_enemies.py` (the pack in `rapture/packs/sunkencity.revellers/`). Units are metres and seconds; the player
 is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=yebo5ILBMC0

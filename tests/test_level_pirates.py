@@ -614,9 +614,9 @@ class PiratesLevelTests(unittest.TestCase):
     def test_the_default_build_brings_its_own_enemies_and_the_stock_build_does_not(self):
         from gunkata.scenes import LEVEL_PACKS
         level = self.pirates.LEVEL
-        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('CursedCrew', 'Normal'))
-        self.assertEqual(LEVEL_PACKS[KEY], ('pirates/packs/blacktide.cursedcrew',))
-        self.assertEqual(self.stage.enemy_set, 'CursedCrew')
+        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('DrownedCrew', 'Normal'))
+        self.assertEqual(LEVEL_PACKS[KEY], ('pirates/packs/blacktide.drownedcrew',))
+        self.assertEqual(self.stage.enemy_set, 'DrownedCrew')
         _, stage, _ = song_scene(KEY, FULL, modkit=False)
         self.assertEqual(stage.enemy_set, 'Normal')
 

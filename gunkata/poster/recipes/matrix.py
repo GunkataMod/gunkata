@@ -18,12 +18,12 @@ def poster(ctx):
     paints = pr.Paints(main='3E6C5A', glow='B0FFC4', packs=[pr.REPO / 'gunkata/levels/matrix/packs'])
     AGENT, TOWER, FAR, HELI, GROUND, BOOTH = 1, 2, 3, 4, 5, 6
     m = []
-    m += pr.pack_enemy(pr.REPO / 'gunkata/levels/matrix/packs/overdrive.agents', 'Agents', 'ChuckNorris',
+    m += pr.pack_enemy(pr.REPO / 'gunkata/levels/matrix/packs/overdrive.enforcers', 'Enforcers', 'ChuckNorris',
                        at=(.2, 0, 3.9), yaw=162, layer=AGENT, glow=(120, 255, 160))
     for mm in m:
-        if mm.name == 'Agents:Lens':
+        if mm.name == 'Enforcers:Lens':
             mm.colour[:] = (210, 255, 220); mm.emissive[:] = 1.0
-        if mm.name == 'Agents:Skin':
+        if mm.name == 'Enforcers:Skin':
             mm.emissive[:] = .25; mm.colour[:] = (40, 70, 50)
     for x, z, yaw, layer in ((-11, 26, 18, TOWER), (12, 30, 168, TOWER), (-16, 60, 30, FAR), (18, 70, 150, FAR), (2, 95, 95, FAR)):
         n = Node('t'); M.glass_tower(n, p, wide=10, high=70, long=26)

@@ -1,11 +1,11 @@
 {
  "format": 1,
- "id": "duelfates.droids",
- "name": "Droids",
- "version": "1.3.0",
+ "id": "duelfates.automatons",
+ "name": "Automatons",
+ "version": "1.4.0",
  "author": "Gunkata",
  "license": "MIT",
- "description": "A droid army told apart by outline: a rod-thin sand battle droid with a snouted head (one hit), a dark blue barrel-chested super droid with club forearms (two), a copper three-legged destroyer with twin arm cannons (four), the destroyer behind a blue bubble shield, a small black probe with a red eye, and a battle droid on a one-seat flying platform. They fire red bolts.",
+ "description": "A machine army told apart by outline: a rod-thin sand rodframe with a snouted head (one hit), a dark blue barrel-chested bulwark with club forearms (two), a copper three-legged crawler with twin arm cannons (four), the crawler behind a blue bubble shield, a small black seeker with a red eye, and a rodframe on a one-seat flying platform. They fire red bolts.",
  "requires": {
   "game": "1.6.0.2",
   "kit": "0.10.0",
@@ -17,7 +17,7 @@
  },
  "provides": {
   "enemy_sets": [
-   "Droids"
+   "Automatons"
   ],
   "prop_materials": [
    "(DoNotEdit)LiveMat_Flat_LaserVeil",
@@ -27,66 +27,66 @@
   ]
  },
  "files": {
-  "meshes/droids_1sh_body.mesh": {
+  "meshes/automatons_1sh_body.mesh": {
    "bytes": 36932,
    "sha256": "4c9720e1f2fa3510f7bad4630a4944fdc601f2a549fc7415b6bf1240255da9b3"
   },
-  "meshes/droids_1sh_gun.mesh": {
+  "meshes/automatons_1sh_gun.mesh": {
    "bytes": 3576,
    "sha256": "dc5154b4bd62ddec27caf02070cd42267d32f18964b1ac41c7d4d4f6d0843bcd"
   },
-  "meshes/droids_2sh_body.mesh": {
+  "meshes/automatons_2sh_body.mesh": {
    "bytes": 38642,
    "sha256": "a4bd16a25dd3fc86de03c83c37b5a8c43d0160dc5156fa38ce2785b62cbfac66"
   },
-  "meshes/droids_2sh_gun.mesh": {
+  "meshes/automatons_2sh_gun.mesh": {
    "bytes": 4584,
    "sha256": "1705c34c7f0ea936aa048fbeae8673519fffc3a26ba7ae188bc5e545d3c0822d"
   },
-  "meshes/droids_4sh_body.mesh": {
+  "meshes/automatons_4sh_body.mesh": {
    "bytes": 120324,
    "sha256": "562f4b381f63204de18dcc33cdf54329c9c3390dcac906cf0cefafe5ead36677"
   },
-  "meshes/droids_4sh_gun.mesh": {
+  "meshes/automatons_4sh_gun.mesh": {
    "bytes": 648,
    "sha256": "e00bc128a0652f89590a119eb08961327045aad0741114339b6a2b669ce4489d"
   },
-  "meshes/droids_flash.mesh": {
+  "meshes/automatons_flash.mesh": {
    "bytes": 8424,
    "sha256": "26da6f155d3a4c5e0e05dc24c11f9a95a900be7290608c9788ba864e85e6c3af"
   },
-  "meshes/droids_flyer_body.mesh": {
+  "meshes/automatons_flyer_body.mesh": {
    "bytes": 8984,
    "sha256": "fb05507c220cbd032e9c211543746bcf5009fcc82d8a815ccac0e1d39cb13bf8"
   },
-  "meshes/droids_mounted_body.mesh": {
+  "meshes/automatons_mounted_body.mesh": {
    "bytes": 36932,
    "sha256": "4c9720e1f2fa3510f7bad4630a4944fdc601f2a549fc7415b6bf1240255da9b3"
   },
-  "meshes/droids_mounted_gun.mesh": {
+  "meshes/automatons_mounted_gun.mesh": {
    "bytes": 3576,
    "sha256": "dc5154b4bd62ddec27caf02070cd42267d32f18964b1ac41c7d4d4f6d0843bcd"
   },
-  "meshes/droids_mounted_mount.mesh": {
+  "meshes/automatons_mounted_mount.mesh": {
    "bytes": 15128,
    "sha256": "ce7321b3919ba922a71e27aeea789b8c6dbbf28936c8a9de0404fb74b8027f7a"
   },
-  "meshes/droids_shield_body.mesh": {
+  "meshes/automatons_shield_body.mesh": {
    "bytes": 117936,
    "sha256": "cbd01e8eafa4e938d7685010bfd0a4da5068ee1c59e7f243a4dbbd7039592663"
   },
-  "meshes/droids_shield_gun.mesh": {
+  "meshes/automatons_shield_gun.mesh": {
    "bytes": 648,
    "sha256": "e00bc128a0652f89590a119eb08961327045aad0741114339b6a2b669ce4489d"
   },
-  "meshes/droids_shield_shield.mesh": {
+  "meshes/automatons_shield_shield.mesh": {
    "bytes": 62088,
    "sha256": "61beed1605415ec48fd45a65ed8b6cd02d44c4f97c80b74d50777586ded9d6f1"
   }
  },
  "enemy_sets": [
   {
-   "name": "Droids",
+   "name": "Automatons",
    "based_on": "Robots",
    "materials": [
     {
@@ -164,12 +164,12 @@
     }
    ],
    "meshes": {
-    "Droids_1SH_body": {
-     "file": "meshes/droids_1sh_body.mesh",
+    "Automatons_1SH_body": {
+     "file": "meshes/automatons_1sh_body.mesh",
      "float": "f4",
      "vertices": 1316,
      "triangles": 672,
-     "unity_name": "enm_Droids_1SH_geo",
+     "unity_name": "enm_Automatons_1SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -200,12 +200,12 @@
       }
      ]
     },
-    "Droids_1SH_gun": {
-     "file": "meshes/droids_1sh_gun.mesh",
+    "Automatons_1SH_gun": {
+     "file": "meshes/automatons_1sh_gun.mesh",
      "float": "f4",
      "vertices": 132,
      "triangles": 68,
-     "unity_name": "EnemyGun_Droids_1SH",
+     "unity_name": "EnemyGun_Automatons_1SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -213,12 +213,12 @@
       }
      ]
     },
-    "Droids_2SH_body": {
-     "file": "meshes/droids_2sh_body.mesh",
+    "Automatons_2SH_body": {
+     "file": "meshes/automatons_2sh_body.mesh",
      "float": "f4",
      "vertices": 1370,
      "triangles": 732,
-     "unity_name": "enm_Droids_2SH_geo",
+     "unity_name": "enm_Automatons_2SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -248,12 +248,12 @@
       }
      ]
     },
-    "Droids_2SH_gun": {
-     "file": "meshes/droids_2sh_gun.mesh",
+    "Automatons_2SH_gun": {
+     "file": "meshes/automatons_2sh_gun.mesh",
      "float": "f4",
      "vertices": 168,
      "triangles": 92,
-     "unity_name": "EnemyGun_Droids_2SH",
+     "unity_name": "EnemyGun_Automatons_2SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -261,12 +261,12 @@
       }
      ]
     },
-    "Droids_4SH_body": {
-     "file": "meshes/droids_4sh_body.mesh",
+    "Automatons_4SH_body": {
+     "file": "meshes/automatons_4sh_body.mesh",
      "float": "f4",
      "vertices": 4308,
      "triangles": 2104,
-     "unity_name": "enm_Droids_4SH_geo",
+     "unity_name": "enm_Automatons_4SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -292,12 +292,12 @@
       }
      ]
     },
-    "Droids_4SH_gun": {
-     "file": "meshes/droids_4sh_gun.mesh",
+    "Automatons_4SH_gun": {
+     "file": "meshes/automatons_4sh_gun.mesh",
      "float": "f4",
      "vertices": 24,
      "triangles": 12,
-     "unity_name": "EnemyGun_Droids_4SH",
+     "unity_name": "EnemyGun_Automatons_4SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -305,12 +305,12 @@
       }
      ]
     },
-    "Droids_Shield_body": {
-     "file": "meshes/droids_shield_body.mesh",
+    "Automatons_Shield_body": {
+     "file": "meshes/automatons_shield_body.mesh",
      "float": "f4",
      "vertices": 4224,
      "triangles": 2056,
-     "unity_name": "enm_Droids_Shield_geo",
+     "unity_name": "enm_Automatons_Shield_geo",
      "bones": [
       "Head",
       "Hips",
@@ -336,12 +336,12 @@
       }
      ]
     },
-    "Droids_Shield_gun": {
-     "file": "meshes/droids_shield_gun.mesh",
+    "Automatons_Shield_gun": {
+     "file": "meshes/automatons_shield_gun.mesh",
      "float": "f4",
      "vertices": 24,
      "triangles": 12,
-     "unity_name": "EnemyGun_Droids_Shield",
+     "unity_name": "EnemyGun_Automatons_Shield",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -349,12 +349,12 @@
       }
      ]
     },
-    "Droids_Shield_shield": {
-     "file": "meshes/droids_shield_shield.mesh",
+    "Automatons_Shield_shield": {
+     "file": "meshes/automatons_shield_shield.mesh",
      "float": "f4",
      "vertices": 2316,
      "triangles": 1084,
-     "unity_name": "EnemyShield_Droids_Shield",
+     "unity_name": "EnemyShield_Automatons_Shield",
      "submeshes": [
       {
        "material": "role:body",
@@ -366,12 +366,12 @@
       }
      ]
     },
-    "Droids_Flyer_body": {
-     "file": "meshes/droids_flyer_body.mesh",
+    "Automatons_Flyer_body": {
+     "file": "meshes/automatons_flyer_body.mesh",
      "float": "f4",
      "vertices": 320,
      "triangles": 164,
-     "unity_name": "enm_Droids_Flyer_geo",
+     "unity_name": "enm_Automatons_Flyer_geo",
      "bones": [
       "Head"
      ],
@@ -386,12 +386,12 @@
       }
      ]
     },
-    "Droids_Mounted_body": {
-     "file": "meshes/droids_mounted_body.mesh",
+    "Automatons_Mounted_body": {
+     "file": "meshes/automatons_mounted_body.mesh",
      "float": "f4",
      "vertices": 1316,
      "triangles": 672,
-     "unity_name": "enm_Droids_Mounted_geo",
+     "unity_name": "enm_Automatons_Mounted_geo",
      "bones": [
       "Head",
       "Hips",
@@ -422,12 +422,12 @@
       }
      ]
     },
-    "Droids_Mounted_gun": {
-     "file": "meshes/droids_mounted_gun.mesh",
+    "Automatons_Mounted_gun": {
+     "file": "meshes/automatons_mounted_gun.mesh",
      "float": "f4",
      "vertices": 132,
      "triangles": 68,
-     "unity_name": "EnemyGun_Droids_Mounted",
+     "unity_name": "EnemyGun_Automatons_Mounted",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -435,12 +435,12 @@
       }
      ]
     },
-    "Droids_Mounted_mount": {
-     "file": "meshes/droids_mounted_mount.mesh",
+    "Automatons_Mounted_mount": {
+     "file": "meshes/automatons_mounted_mount.mesh",
      "float": "f4",
      "vertices": 536,
      "triangles": 288,
-     "unity_name": "enm_Droids_Mounted_mount_geo",
+     "unity_name": "enm_Automatons_Mounted_mount_geo",
      "bones": [
       "Spine2"
      ],
@@ -455,12 +455,12 @@
       }
      ]
     },
-    "Droids_flash": {
-     "file": "meshes/droids_flash.mesh",
+    "Automatons_flash": {
+     "file": "meshes/automatons_flash.mesh",
      "float": "f4",
      "vertices": 324,
      "triangles": 108,
-     "unity_name": "EnemyMuzzleFlashMesh_Droids",
+     "unity_name": "EnemyMuzzleFlashMesh_Automatons",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -473,18 +473,18 @@
     {
      "slot": "Normal",
      "base": "robot_1sh",
-     "prefab_name": "Enemy_Droids_1SH",
-     "ragdoll_name": "Ragdoll_Enemy_Droids_1SH",
-     "mesh": "Droids_1SH_body",
+     "prefab_name": "Enemy_Automatons_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Automatons_1SH",
+     "mesh": "Automatons_1SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Droids_1SH_gun"
+      "mesh": "Automatons_1SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Droids_B1_Head_Detach",
+        "name": "Automatons_Rodframe_Head_Detach",
         "impulse": [
          0.4,
          3.4,
@@ -496,7 +496,7 @@
        },
        {
         "bone": "Spine1",
-        "name": "Droids_B1_Pack_Detach",
+        "name": "Automatons_Rodframe_Pack_Detach",
         "impulse": [
          -0.6,
          2.6,
@@ -508,7 +508,7 @@
        },
        {
         "bone": "RightForeArm",
-        "name": "Droids_B1_Arm_Detach",
+        "name": "Automatons_Rodframe_Arm_Detach",
         "impulse": [
          2.0,
          2.0,
@@ -524,19 +524,19 @@
     {
      "slot": "Tough",
      "base": "robot_2sh",
-     "prefab_name": "Enemy_Droids_2SH",
-     "ragdoll_name": "Ragdoll_Enemy_Droids_2SH",
+     "prefab_name": "Enemy_Automatons_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Automatons_2SH",
      "scale": 1.1,
-     "mesh": "Droids_2SH_body",
+     "mesh": "Automatons_2SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Droids_2SH_gun"
+      "mesh": "Automatons_2SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "LeftForeArm",
-        "name": "Droids_B2_ArmL_Detach",
+        "name": "Automatons_Bulwark_ArmL_Detach",
         "impulse": [
          -2.4,
          2.4,
@@ -548,7 +548,7 @@
        },
        {
         "bone": "RightForeArm",
-        "name": "Droids_B2_ArmR_Detach",
+        "name": "Automatons_Bulwark_ArmR_Detach",
         "impulse": [
          2.4,
          2.4,
@@ -560,7 +560,7 @@
        },
        {
         "bone": "Head",
-        "name": "Droids_B2_Head_Detach",
+        "name": "Automatons_Bulwark_Head_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -576,19 +576,19 @@
     {
      "slot": "Heavy",
      "base": "robot_4sh",
-     "prefab_name": "Enemy_Droids_4SH",
-     "ragdoll_name": "Ragdoll_Enemy_Droids_4SH",
+     "prefab_name": "Enemy_Automatons_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Automatons_4SH",
      "scale": 1.1,
-     "mesh": "Droids_4SH_body",
+     "mesh": "Automatons_4SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Droids_4SH_gun"
+      "mesh": "Automatons_4SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Droids_Destroyer_Head_Detach",
+        "name": "Automatons_Crawler_Head_Detach",
         "impulse": [
          0.0,
          3.0,
@@ -600,7 +600,7 @@
        },
        {
         "bone": "LeftShoulder",
-        "name": "Droids_Destroyer_GunL_Detach",
+        "name": "Automatons_Crawler_GunL_Detach",
         "impulse": [
          -2.4,
          2.0,
@@ -612,7 +612,7 @@
        },
        {
         "bone": "RightShoulder",
-        "name": "Droids_Destroyer_GunR_Detach",
+        "name": "Automatons_Crawler_GunR_Detach",
         "impulse": [
          2.4,
          2.0,
@@ -629,15 +629,15 @@
     {
      "slot": "Shield",
      "base": "robot_shield",
-     "prefab_name": "Enemy_Droids_Shield",
-     "ragdoll_name": "Ragdoll_Enemy_Droids_Shield",
+     "prefab_name": "Enemy_Automatons_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Automatons_Shield",
      "scale": 1.05,
-     "mesh": "Droids_Shield_body",
+     "mesh": "Automatons_Shield_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Droids_Shield_gun"
+      "mesh": "Automatons_Shield_gun"
      },
-     "shield": "Droids_Shield_shield",
+     "shield": "Automatons_Shield_shield",
      "static_materials": {
       "body": "Copper",
       "shield_glow": "Bubble"
@@ -646,26 +646,26 @@
     {
      "slot": "FlyingBomb",
      "base": "flying_skull",
-     "prefab_name": "Enemy_Droids_Flyer",
-     "ragdoll_name": "Ragdoll_Enemy_Droids_Flyer",
-     "mesh": "Droids_Flyer_body"
+     "prefab_name": "Enemy_Automatons_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Automatons_Flyer",
+     "mesh": "Automatons_Flyer_body"
     },
     {
      "slot": "Mounted",
      "base": "robot_mounted",
-     "prefab_name": "Enemy_Droids_Mounted",
-     "ragdoll_name": "Ragdoll_Enemy_Droids_Mounted",
-     "mesh": "Droids_Mounted_body",
+     "prefab_name": "Enemy_Automatons_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Automatons_Mounted",
+     "mesh": "Automatons_Mounted_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Droids_Mounted_gun"
+      "mesh": "Automatons_Mounted_gun"
      },
-     "mount": "Droids_Mounted_mount",
+     "mount": "Automatons_Mounted_mount",
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Droids_Bike_Head_Detach",
+        "name": "Automatons_Rider_Head_Detach",
         "impulse": [
          0.0,
          3.4,
@@ -685,21 +685,21 @@
       "kind": "radial",
       "scale": 1.6
      },
-     "mesh_name": "DroidsRound",
-     "prefab_name": "EnemyProjectile_Droids"
+     "mesh_name": "AutomatonsRound",
+     "prefab_name": "EnemyProjectile_Automatons"
     },
     "cheap": {
      "shape": {
       "kind": "radial",
       "scale": 1.6
      },
-     "mesh_name": "DroidsRoundCheap",
-     "prefab_name": "EnemyProjectileCheap_Droids"
+     "mesh_name": "AutomatonsRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Automatons"
     },
     "flash": {
-     "mesh": "Droids_flash",
-     "material_name": "MuzzleFlash_Droids",
-     "prefab_name": "EnemyMuzzleFlash_Droids",
+     "mesh": "Automatons_flash",
+     "material_name": "MuzzleFlash_Automatons",
+     "prefab_name": "EnemyMuzzleFlash_Automatons",
      "gradient": [
       [
        1.0,
@@ -719,7 +719,7 @@
      ]
     },
     "tint": {
-     "material_name": "EnemyBolt_Droids",
+     "material_name": "EnemyBolt_Automatons",
      "base": [
       1.0,
       0.12,

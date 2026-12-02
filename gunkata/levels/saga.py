@@ -15,7 +15,7 @@ white core, a ring of fire sweeping past, fighters home in a V; then black as th
 
 The chart is in `saga_chart.py`; the places in `saga_world.py`; what moves in `saga_stage.py`; the sky in
 `saga_sky.py`; the models in `saga_models.py`; the enemies in `saga_enemies.py` (the pack in
-`saga/packs/maintheme.imperials/`). Units are metres and seconds; the player is at z = 3 t.
+`saga/packs/maintheme.legion/`). Units are metres and seconds; the player is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=E38UQ-YhKYI
 # (the audio file this was charted to is 196.9 s and starts with the music; no start offset is assumed)

@@ -1,8 +1,8 @@
 {
  "format": 1,
- "id": "sunkencity.splicers",
- "name": "Splicers",
- "version": "1.1.0",
+ "id": "sunkencity.revellers",
+ "name": "Revellers",
+ "version": "1.2.0",
  "author": "Gunkata",
  "license": "MIT",
  "description": "The masked citizens of a sunken art-deco city and the machines that guard it: a hunched thug in a rabbit mask and ragged evening wear (one hit), a gunman in a fedora and trench coat with a drum-fed gun (two), a diving-suit guardian with a porthole helmet and a great drill (four), a bird-masked citizen behind a bulkhead hatch, a rider on a security turret on wheels and a flying security bot. They fire orange-gold bolts.",
@@ -16,7 +16,7 @@
  },
  "provides": {
   "enemy_sets": [
-   "Splicers"
+   "Revellers"
   ],
   "prop_materials": [
    "(DoNotEdit)LiveMat_Paint_DecoTeal",
@@ -30,66 +30,66 @@
   ]
  },
  "files": {
-  "meshes/splicers_1sh_body.mesh": {
+  "meshes/revellers_1sh_body.mesh": {
    "bytes": 72274,
    "sha256": "45010f7db4356c5237b9843316788f4525a92e44658069aa41a6fcea36df1558"
   },
-  "meshes/splicers_1sh_gun.mesh": {
+  "meshes/revellers_1sh_gun.mesh": {
    "bytes": 6192,
    "sha256": "d240293a18709fc3d0c9407b7f32b36c665d091a593cee3063457950a3d06c35"
   },
-  "meshes/splicers_2sh_body.mesh": {
+  "meshes/revellers_2sh_body.mesh": {
    "bytes": 45980,
    "sha256": "b22739dd3cbe8490ed77d31b06b8941a05a7f103a88c985cef51b63350140e08"
   },
-  "meshes/splicers_2sh_gun.mesh": {
+  "meshes/revellers_2sh_gun.mesh": {
    "bytes": 12480,
    "sha256": "d5f6eb3d6583090250fb2246ac26107cb7b0c467e8e75146e0663bcc3fea61f3"
   },
-  "meshes/splicers_4sh_body.mesh": {
+  "meshes/revellers_4sh_body.mesh": {
    "bytes": 134964,
    "sha256": "6bd6a664ca9d07c8c5ca9459764941b498ec587bb8d3290bc4db6abf704702ac"
   },
-  "meshes/splicers_4sh_gun.mesh": {
+  "meshes/revellers_4sh_gun.mesh": {
    "bytes": 4752,
    "sha256": "bf650ec01135fce5cf2690e73043c405093a74aa49ef4f229ab1d90094160c7e"
   },
-  "meshes/splicers_flash.mesh": {
+  "meshes/revellers_flash.mesh": {
    "bytes": 10296,
    "sha256": "0b9a4f0f442648c9be9d6ed1507a7eb69619929769a640dec4f21597cb9817fd"
   },
-  "meshes/splicers_flyer_body.mesh": {
+  "meshes/revellers_flyer_body.mesh": {
    "bytes": 13908,
    "sha256": "3dd6b519c99e0f8c8efe97985086cbb0c781023ed682dd68b6a54ca82759c2e6"
   },
-  "meshes/splicers_mounted_body.mesh": {
+  "meshes/revellers_mounted_body.mesh": {
    "bytes": 57122,
    "sha256": "20d829161a1d70850317f85e8de8c3b70244af0e24ab6ebcf4459fbdd0fac1f4"
   },
-  "meshes/splicers_mounted_gun.mesh": {
+  "meshes/revellers_mounted_gun.mesh": {
    "bytes": 6192,
    "sha256": "d240293a18709fc3d0c9407b7f32b36c665d091a593cee3063457950a3d06c35"
   },
-  "meshes/splicers_mounted_mount.mesh": {
+  "meshes/revellers_mounted_mount.mesh": {
    "bytes": 42666,
    "sha256": "570830bc6dfa414ce88404f609e8799bb16fa33150f5b57483b6b85aa9812c96"
   },
-  "meshes/splicers_shield_body.mesh": {
+  "meshes/revellers_shield_body.mesh": {
    "bytes": 57068,
    "sha256": "bff2e69e633af7efc7bd4eb43c02b84274bf2aef30a92a6c4df8c3c2990f5e32"
   },
-  "meshes/splicers_shield_gun.mesh": {
+  "meshes/revellers_shield_gun.mesh": {
    "bytes": 6192,
    "sha256": "d240293a18709fc3d0c9407b7f32b36c665d091a593cee3063457950a3d06c35"
   },
-  "meshes/splicers_shield_shield.mesh": {
+  "meshes/revellers_shield_shield.mesh": {
    "bytes": 28608,
    "sha256": "86f1f14bb29c5526f712a2445acfb53c908c7b90be75a5af88609f2442e0f2ae"
   }
  },
  "enemy_sets": [
   {
-   "name": "Splicers",
+   "name": "Revellers",
    "based_on": "Robots",
    "materials": [
     {
@@ -190,12 +190,12 @@
     }
    ],
    "meshes": {
-    "Splicers_1SH_body": {
-     "file": "meshes/splicers_1sh_body.mesh",
+    "Revellers_1SH_body": {
+     "file": "meshes/revellers_1sh_body.mesh",
      "float": "f4",
      "vertices": 2566,
      "triangles": 1354,
-     "unity_name": "enm_Splicers_1SH_geo",
+     "unity_name": "enm_Revellers_1SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -233,12 +233,12 @@
       }
      ]
     },
-    "Splicers_1SH_gun": {
-     "file": "meshes/splicers_1sh_gun.mesh",
+    "Revellers_1SH_gun": {
+     "file": "meshes/revellers_1sh_gun.mesh",
      "float": "f4",
      "vertices": 228,
      "triangles": 120,
-     "unity_name": "EnemyGun_Splicers_1SH",
+     "unity_name": "EnemyGun_Revellers_1SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -246,12 +246,12 @@
       }
      ]
     },
-    "Splicers_2SH_body": {
-     "file": "meshes/splicers_2sh_body.mesh",
+    "Revellers_2SH_body": {
+     "file": "meshes/revellers_2sh_body.mesh",
      "float": "f4",
      "vertices": 1628,
      "triangles": 880,
-     "unity_name": "enm_Splicers_2SH_geo",
+     "unity_name": "enm_Revellers_2SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -281,12 +281,12 @@
       }
      ]
     },
-    "Splicers_2SH_gun": {
-     "file": "meshes/splicers_2sh_gun.mesh",
+    "Revellers_2SH_gun": {
+     "file": "meshes/revellers_2sh_gun.mesh",
      "float": "f4",
      "vertices": 456,
      "triangles": 256,
-     "unity_name": "EnemyGun_Splicers_2SH",
+     "unity_name": "EnemyGun_Revellers_2SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -294,12 +294,12 @@
       }
      ]
     },
-    "Splicers_4SH_body": {
-     "file": "meshes/splicers_4sh_body.mesh",
+    "Revellers_4SH_body": {
+     "file": "meshes/revellers_4sh_body.mesh",
      "float": "f4",
      "vertices": 4788,
      "triangles": 2544,
-     "unity_name": "enm_Splicers_4SH_geo",
+     "unity_name": "enm_Revellers_4SH_geo",
      "bones": [
       "Head",
       "Hips",
@@ -335,12 +335,12 @@
       }
      ]
     },
-    "Splicers_4SH_gun": {
-     "file": "meshes/splicers_4sh_gun.mesh",
+    "Revellers_4SH_gun": {
+     "file": "meshes/revellers_4sh_gun.mesh",
      "float": "f4",
      "vertices": 174,
      "triangles": 96,
-     "unity_name": "EnemyGun_Splicers_4SH",
+     "unity_name": "EnemyGun_Revellers_4SH",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -348,12 +348,12 @@
       }
      ]
     },
-    "Splicers_Shield_body": {
-     "file": "meshes/splicers_shield_body.mesh",
+    "Revellers_Shield_body": {
+     "file": "meshes/revellers_shield_body.mesh",
      "float": "f4",
      "vertices": 2024,
      "triangles": 1078,
-     "unity_name": "enm_Splicers_Shield_geo",
+     "unity_name": "enm_Revellers_Shield_geo",
      "bones": [
       "Head",
       "Hips",
@@ -387,12 +387,12 @@
       }
      ]
     },
-    "Splicers_Shield_gun": {
-     "file": "meshes/splicers_shield_gun.mesh",
+    "Revellers_Shield_gun": {
+     "file": "meshes/revellers_shield_gun.mesh",
      "float": "f4",
      "vertices": 228,
      "triangles": 120,
-     "unity_name": "EnemyGun_Splicers_Shield",
+     "unity_name": "EnemyGun_Revellers_Shield",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -400,12 +400,12 @@
       }
      ]
     },
-    "Splicers_Shield_shield": {
-     "file": "meshes/splicers_shield_shield.mesh",
+    "Revellers_Shield_shield": {
+     "file": "meshes/revellers_shield_shield.mesh",
      "float": "f4",
      "vertices": 1052,
      "triangles": 560,
-     "unity_name": "EnemyShield_Splicers_Shield",
+     "unity_name": "EnemyShield_Revellers_Shield",
      "submeshes": [
       {
        "material": "role:body",
@@ -417,12 +417,12 @@
       }
      ]
     },
-    "Splicers_Mounted_body": {
-     "file": "meshes/splicers_mounted_body.mesh",
+    "Revellers_Mounted_body": {
+     "file": "meshes/revellers_mounted_body.mesh",
      "float": "f4",
      "vertices": 2030,
      "triangles": 1062,
-     "unity_name": "enm_Splicers_Mounted_geo",
+     "unity_name": "enm_Revellers_Mounted_geo",
      "bones": [
       "Head",
       "Hips",
@@ -456,12 +456,12 @@
       }
      ]
     },
-    "Splicers_Mounted_gun": {
-     "file": "meshes/splicers_mounted_gun.mesh",
+    "Revellers_Mounted_gun": {
+     "file": "meshes/revellers_mounted_gun.mesh",
      "float": "f4",
      "vertices": 228,
      "triangles": 120,
-     "unity_name": "EnemyGun_Splicers_Mounted",
+     "unity_name": "EnemyGun_Revellers_Mounted",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -469,12 +469,12 @@
       }
      ]
     },
-    "Splicers_Mounted_mount": {
-     "file": "meshes/splicers_mounted_mount.mesh",
+    "Revellers_Mounted_mount": {
+     "file": "meshes/revellers_mounted_mount.mesh",
      "float": "f4",
      "vertices": 1506,
      "triangles": 836,
-     "unity_name": "enm_Splicers_Mounted_mount_geo",
+     "unity_name": "enm_Revellers_Mounted_mount_geo",
      "bones": [
       "Spine2"
      ],
@@ -493,12 +493,12 @@
       }
      ]
     },
-    "Splicers_Flyer_body": {
-     "file": "meshes/splicers_flyer_body.mesh",
+    "Revellers_Flyer_body": {
+     "file": "meshes/revellers_flyer_body.mesh",
      "float": "f4",
      "vertices": 492,
      "triangles": 268,
-     "unity_name": "enm_Splicers_Flyer_geo",
+     "unity_name": "enm_Revellers_Flyer_geo",
      "bones": [
       "Head"
      ],
@@ -517,12 +517,12 @@
       }
      ]
     },
-    "Splicers_flash": {
-     "file": "meshes/splicers_flash.mesh",
+    "Revellers_flash": {
+     "file": "meshes/revellers_flash.mesh",
      "float": "f4",
      "vertices": 396,
      "triangles": 132,
-     "unity_name": "EnemyMuzzleFlashMesh_Splicers",
+     "unity_name": "EnemyMuzzleFlashMesh_Revellers",
      "submeshes": [
       {
        "material": "stock:keep",
@@ -535,19 +535,19 @@
     {
      "slot": "Normal",
      "base": "robot_1sh",
-     "prefab_name": "Enemy_Splicers_1SH",
-     "ragdoll_name": "Ragdoll_Enemy_Splicers_1SH",
+     "prefab_name": "Enemy_Revellers_1SH",
+     "ragdoll_name": "Ragdoll_Enemy_Revellers_1SH",
      "scale": 0.97,
-     "mesh": "Splicers_1SH_body",
+     "mesh": "Revellers_1SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Splicers_1SH_gun"
+      "mesh": "Revellers_1SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Splicers_Thug_Mask_Detach",
+        "name": "Revellers_Thug_Mask_Detach",
         "impulse": [
          0.0,
          3.4,
@@ -563,19 +563,19 @@
     {
      "slot": "Tough",
      "base": "robot_2sh",
-     "prefab_name": "Enemy_Splicers_2SH",
-     "ragdoll_name": "Ragdoll_Enemy_Splicers_2SH",
+     "prefab_name": "Enemy_Revellers_2SH",
+     "ragdoll_name": "Ragdoll_Enemy_Revellers_2SH",
      "scale": 1.05,
-     "mesh": "Splicers_2SH_body",
+     "mesh": "Revellers_2SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Splicers_2SH_gun"
+      "mesh": "Revellers_2SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Splicers_Gunman_Hat_Detach",
+        "name": "Revellers_Gunman_Hat_Detach",
         "impulse": [
          0.0,
          3.6,
@@ -591,19 +591,19 @@
     {
      "slot": "Heavy",
      "base": "robot_4sh",
-     "prefab_name": "Enemy_Splicers_4SH",
-     "ragdoll_name": "Ragdoll_Enemy_Splicers_4SH",
+     "prefab_name": "Enemy_Revellers_4SH",
+     "ragdoll_name": "Ragdoll_Enemy_Revellers_4SH",
      "scale": 1.3,
-     "mesh": "Splicers_4SH_body",
+     "mesh": "Revellers_4SH_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Splicers_4SH_gun"
+      "mesh": "Revellers_4SH_gun"
      },
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Splicers_Guardian_Helmet_Detach",
+        "name": "Revellers_Guardian_Helmet_Detach",
         "impulse": [
          0.0,
          3.0,
@@ -615,7 +615,7 @@
        },
        {
         "bone": "RightHand",
-        "name": "Splicers_Guardian_Drill_Detach",
+        "name": "Revellers_Guardian_Drill_Detach",
         "impulse": [
          2.2,
          1.6,
@@ -632,14 +632,14 @@
     {
      "slot": "Shield",
      "base": "robot_shield",
-     "prefab_name": "Enemy_Splicers_Shield",
-     "ragdoll_name": "Ragdoll_Enemy_Splicers_Shield",
-     "mesh": "Splicers_Shield_body",
+     "prefab_name": "Enemy_Revellers_Shield",
+     "ragdoll_name": "Ragdoll_Enemy_Revellers_Shield",
+     "mesh": "Revellers_Shield_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Splicers_Shield_gun"
+      "mesh": "Revellers_Shield_gun"
      },
-     "shield": "Splicers_Shield_shield",
+     "shield": "Revellers_Shield_shield",
      "static_materials": {
       "body": "Steel"
      }
@@ -647,20 +647,20 @@
     {
      "slot": "Mounted",
      "base": "robot_mounted",
-     "prefab_name": "Enemy_Splicers_Mounted",
-     "ragdoll_name": "Ragdoll_Enemy_Splicers_Mounted",
+     "prefab_name": "Enemy_Revellers_Mounted",
+     "ragdoll_name": "Ragdoll_Enemy_Revellers_Mounted",
      "scale": 1.05,
-     "mesh": "Splicers_Mounted_body",
+     "mesh": "Revellers_Mounted_body",
      "gun": {
       "mode": "swap",
-      "mesh": "Splicers_Mounted_gun"
+      "mesh": "Revellers_Mounted_gun"
      },
-     "mount": "Splicers_Mounted_mount",
+     "mount": "Revellers_Mounted_mount",
      "death": {
       "detach": [
        {
         "bone": "Head",
-        "name": "Splicers_Rider_Mask_Detach",
+        "name": "Revellers_Rider_Mask_Detach",
         "impulse": [
          0.0,
          3.2,
@@ -676,9 +676,9 @@
     {
      "slot": "FlyingBomb",
      "base": "flying_skull",
-     "prefab_name": "Enemy_Splicers_Flyer",
-     "ragdoll_name": "Ragdoll_Enemy_Splicers_Flyer",
-     "mesh": "Splicers_Flyer_body"
+     "prefab_name": "Enemy_Revellers_Flyer",
+     "ragdoll_name": "Ragdoll_Enemy_Revellers_Flyer",
+     "mesh": "Revellers_Flyer_body"
     }
    ],
    "shots": {
@@ -687,21 +687,21 @@
       "kind": "radial",
       "scale": 1.3
      },
-     "mesh_name": "SplicersRound",
-     "prefab_name": "EnemyProjectile_Splicers"
+     "mesh_name": "RevellersRound",
+     "prefab_name": "EnemyProjectile_Revellers"
     },
     "cheap": {
      "shape": {
       "kind": "radial",
       "scale": 1.3
      },
-     "mesh_name": "SplicersRoundCheap",
-     "prefab_name": "EnemyProjectileCheap_Splicers"
+     "mesh_name": "RevellersRoundCheap",
+     "prefab_name": "EnemyProjectileCheap_Revellers"
     },
     "flash": {
-     "mesh": "Splicers_flash",
-     "material_name": "MuzzleFlash_Splicers",
-     "prefab_name": "EnemyMuzzleFlash_Splicers",
+     "mesh": "Revellers_flash",
+     "material_name": "MuzzleFlash_Revellers",
+     "prefab_name": "EnemyMuzzleFlash_Revellers",
      "gradient": [
       [
        1.0,
@@ -721,7 +721,7 @@
      ]
     },
     "tint": {
-     "material_name": "EnemyBolt_Splicers",
+     "material_name": "EnemyBolt_Revellers",
      "base": [
       1.0,
       0.55,

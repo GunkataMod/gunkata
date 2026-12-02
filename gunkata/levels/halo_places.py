@@ -6,14 +6,14 @@ bays, a control room; then out into a snow canyon. Every place lines the route w
 inside nine metres of the lane (the fog is close), and keeps tall things out of the columns enemies use.
 
 Conventions (docs/worlds.md): a thing beside the lane has its face on +x and is placed on the left as it is, on the
-right with a yaw of 180. The models of machines and landscape are in halo_unsc, halo_covenant and halo_relics.
+right with a yaw of 180. The models of machines and landscape are in halo_allies, halo_raiders and halo_relics.
 """
 from math import cos, floor, pi, radians, sin
 
 from ..modelkit import Node, euler
 from ..obstacle_shells import CENTRES, UNDERSIDE
 from . import placement
-from . import halo_covenant as C, halo_relics as R, halo_unsc as U
+from . import halo_raiders as C, halo_relics as R, halo_allies as U
 from .halo_palette import SPEED, entry
 
 SEA = -11.0                          # the shore: water to the left of this on the beach

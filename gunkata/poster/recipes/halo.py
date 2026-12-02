@@ -4,7 +4,7 @@ armed car charging in front; flat violet silhouettes on an orange-to-violet grad
 import math
 import numpy as np
 from gunkata.modelkit import Node
-from gunkata.levels import halo_covenant as C, halo_unsc as U, halo_relics as R
+from gunkata.levels import halo_raiders as C, halo_allies as U, halo_relics as R
 from gunkata.levels.halo_palette import Palette
 
 from .. import fonts, render as pr, style as hs
@@ -16,7 +16,7 @@ def poster(ctx):
     W, H = 1152, 2048
     p = Palette(True)
     MAIN, FOG, GLOW = '6B3F92', 'B8643C', 'FFB866'
-    paints = pr.Paints(main=MAIN, glow=GLOW, packs=[pr.REPO / 'gunkata/levels/halo/packs/ringassault.covenant'])
+    paints = pr.Paints(main=MAIN, glow=GLOW, packs=[pr.REPO / 'gunkata/levels/halo/packs/ringassault.raiders'])
     rock_paints = pr.Paints(main='5A3A6E', glow=GLOW)
     FG, MID, BACK, SKY, FAR, SNOW, SHIP = 1, 2, 3, 4, 5, 6, 7
 

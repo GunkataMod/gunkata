@@ -256,6 +256,19 @@ class PackKitTests(unittest.TestCase):
         self.assertEqual(packkit.load_pack(beside / 'example.sentinel-squad').sha256, packkit.load_pack(TEST_PACK).sha256)
         self.assertIsNone(packkit.copy_beside(packkit.resolve((), 'Programs'), self.scratch / 'Other.zip'))
 
+    def test_the_levels_own_packs_carry_no_franchise_names(self):
+        # The owner's rule: a pack's public names (id, set, description, file, prefab and detach names) stay generic;
+        # the models may still be modelled after anything, and comments in the builders may say what.
+        words = ('covenant', 'grunt', 'elite', 'brute', 'jackal', 'monitor', 'imperial', 'trooper', 'speeder', 'droid',
+                 'destroyer', 'b1_', 'b2_', 'agent', 'cursed', 'davy', 'jones', 'dutchman', 'kraken', 'splicer', 'big daddy')
+        packs = sorted((ROOT / 'gunkata' / 'levels').glob('*/packs/*/pack.json'))
+        self.assertGreaterEqual(len(packs), 7)
+        for path in packs:
+            text = (path.parent.name + ' ' + path.read_text()).lower()
+            text += ' '.join(entry.name.lower() for entry in path.parent.rglob('*'))
+            for word in words:
+                self.assertNotIn(word, text, f'{path.parent.name}: "{word}"')
+
     def test_the_scaffolded_enemies_build(self):
         from gunkata.levels.scaffold import scaffold_enemies
 

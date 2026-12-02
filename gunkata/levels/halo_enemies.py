@@ -1,29 +1,29 @@
-"""The enemies of the level `halo`: the enemy set "Covenant", as an asset pack (docs/packs.md).
+"""The enemies of the level `halo`: the enemy set "Raiders", as an asset pack (docs/packs.md).
 
 Six outlines on the game's robot skeletons, told apart by size and outline first (in the headset an enemy
 is a tinted silhouette: one dominant paint per kind, and a glow element that contrasts with it):
 
-    Grunt     Normal, one hit    the lowest: the prefab is scaled to 0.75 (hit capsules and all), the body hangs to
+    Runt      Normal, one hit    the lowest: the prefab is scaled to 0.75 (hit capsules and all), the body hangs to
                                  the knees so only stumpy flared shins show, a big ball of a head sits low and
                                  forward between two shoulder humps with a lit breathing mask, and a pyramid of a
                                  tank rides on the back, point up and back. Orange. The tank comes away.
-    Elite     Tough, two hits    the tallest, lean: broad angular shoulder plates sloping down and back over a
+    Champion  Tough, two hits    the tallest, lean: broad angular shoulder plates sloping down and back over a
                                  narrow waist, legs drawn bent the other way (knee ahead of the joint, shin swept
                                  back to a raised hock, a shank forward to a two-toed hoof), head carried forward on
                                  a curved neck under a helmet swept far back, four open mandibles with lit strips.
                                  Blue. Helmet and both shoulder plates come away.
-    Brute     Heavy, four hits   an ape, with no shoulder armour and nothing pointing up: barrel chest and gut,
+    Bruiser   Heavy, four hits   an ape, with no shoulder armour and nothing pointing up: barrel chest and gut,
                                  shoulders sloping from a low hump into very long thick arms and huge fists, a small
                                  head low and forward with a jutting jaw, a ragged fur kilt over the thighs so the
                                  bowed legs look short, flat feet. Grey-brown, a dull red strap with four studs.
                                  The strap and the helmet plate come away.
-    Jackal    Shield             a thin bird: keeled chest carried forward, long neck, long beaked head with a fan
+    Quillback Shield             a thin bird: keeled chest carried forward, long neck, long beaked head with a fan
                                  of quills swept back, thin bent legs on three-toed feet, and a round energy
                                  shield a metre across with a firing notch. Teal, the shield a fixed cyan.
     Rider     Mounted            an Elite-built pilot in a one-seat hover bike (the mount, where the stock set has a
                                  horse): a fat rounded cowl that hides the legs, a short wing each side swept
                                  forward to a rounded pod, a lit belly. Violet.
-    Monitor   FlyingBomb         a floating metal shell, rounded and a little cube-like, with one big blue eye in a
+    Orb       FlyingBomb         a floating metal shell, rounded and a little cube-like, with one big blue eye in a
                                  ring and three small fins.
 
 Nothing shatters into cubes: every kind drops as the game's own ragdoll, and the pieces named above break off it.
@@ -48,8 +48,8 @@ import numpy as np
 from .. import packkit
 from ..modelkit import Shape, euler
 
-PACK_ID = 'ringassault.covenant'
-SET = 'Covenant'
+PACK_ID = 'ringassault.raiders'
+SET = 'Raiders'
 V = lambda *values: np.array(values, float)
 t = lambda point: tuple(float(value) for value in point)
 MUZZLE = (0, .07, .22)          # where the stock robot guns have their muzzle, in the gun's own frame
@@ -257,7 +257,7 @@ def grunt(group):
         for sign in (-1, 1):
             shape.box(t(centre + V(sign * .1, .07, .225)), (.07, .04, .03))
     enemy.gun(plasma_pistol())
-    enemy.detach('Spine1', impulse=(0, 3.4, -2.6), spin=8, variance=.5, mass=1.0, name='Covenant_Grunt_Tank_Detach')
+    enemy.detach('Spine1', impulse=(0, 3.4, -2.6), spin=8, variance=.5, mass=1.0, name='Raiders_Runt_Tank_Detach')
     return enemy
 
 
@@ -298,9 +298,9 @@ def elite(group):
             shape.tube(t(elbow * .25 + wrist * .75), t(elbow * .1 + wrist * .9), .06, sides=6)
     elite_head(enemy, 'Blue')
     enemy.gun(plasma_rifle())
-    enemy.detach('Head', impulse=(0, 3.4, -1.4), spin=7, variance=.5, mass=1.5, name='Covenant_Elite_Helmet_Detach')
-    enemy.detach('LeftShoulder', impulse=(-2.2, 2.4, -.8), spin=6, variance=.5, mass=1.2, name='Covenant_Elite_PlateL_Detach')
-    enemy.detach('RightShoulder', impulse=(2.2, 2.4, -.8), spin=6, variance=.5, mass=1.2, name='Covenant_Elite_PlateR_Detach')
+    enemy.detach('Head', impulse=(0, 3.4, -1.4), spin=7, variance=.5, mass=1.5, name='Raiders_Champion_Helmet_Detach')
+    enemy.detach('LeftShoulder', impulse=(-2.2, 2.4, -.8), spin=6, variance=.5, mass=1.2, name='Raiders_Champion_PlateL_Detach')
+    enemy.detach('RightShoulder', impulse=(2.2, 2.4, -.8), spin=6, variance=.5, mass=1.2, name='Raiders_Champion_PlateR_Detach')
     return enemy
 
 
@@ -392,8 +392,8 @@ def brute(group):
                     for z, w, y0, y1 in ((.13, .1, .1, .15), (.0, .12, .12, .2), (-.2, .09, .1, .2))])
         shape.plate([t(centre + V(0, .17, .1)), t(centre + V(0, .27, -.02)), t(centre + V(0, .25, -.2)), t(centre + V(0, .17, -.22))], .06)
     enemy.gun(brute_shot())
-    enemy.detach('Spine1', impulse=(.8, 2.2, 2.0), spin=5, variance=.5, mass=1.0, name='Covenant_Brute_Strap_Detach')
-    enemy.detach('Neck', impulse=(0, 3.0, -1.2), spin=7, variance=.5, mass=1.0, name='Covenant_Brute_Helmet_Detach')
+    enemy.detach('Spine1', impulse=(.8, 2.2, 2.0), spin=5, variance=.5, mass=1.0, name='Raiders_Bruiser_Strap_Detach')
+    enemy.detach('Neck', impulse=(0, 3.0, -1.2), spin=7, variance=.5, mass=1.0, name='Raiders_Bruiser_Helmet_Detach')
     enemy.mass_scale(1.8)
     return enemy
 
@@ -533,7 +533,7 @@ def rider(group):
     elite_head(enemy, 'Violet')
     hover_bike(enemy, 'Violet')
     enemy.gun(plasma_rifle())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.5, name='Covenant_Rider_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.5, name='Raiders_Rider_Helmet_Detach')
     return enemy
 
 
@@ -573,11 +573,11 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, 'Covenant', version='1.1.0', author='Gunkata', license='MIT',
-                             description='Alien invaders told apart by outline: a short orange Grunt with a pyramid tank on its back '
-                                         '(one hit), a tall blue Elite with a swept helmet, four open mandibles and legs bent the other '
-                                         'way (two), a grey-brown ape of a Brute with long arms (four), a thin teal Jackal behind a '
-                                         'round energy shield, a violet rider on a hover bike, and a floating one-eyed monitor. They '
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.2.0', author='Gunkata', license='MIT',
+                             description='Alien raiders told apart by outline: a short orange runt with a pyramid tank on its back '
+                                         '(one hit), a tall blue champion with a swept helmet, four open mandibles and legs bent the other '
+                                         'way (two), a grey-brown ape of a bruiser with long arms (four), a thin teal quillback behind a '
+                                         'round energy shield, a violet rider on a hover bike, and a floating one-eyed orb. They '
                                          'fire fat green-white plasma bolts.')
     group = pack.enemy_set(SET, based_on='Robots')
     # One paint over the whole body of each kind, far apart in hue; the glows are what contrasts.

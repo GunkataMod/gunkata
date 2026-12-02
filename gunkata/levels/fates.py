@@ -15,7 +15,7 @@ round the player and the picture goes to black.
 The chart is in `fates_chart.py`; the frame (world, ground, shells, platforms) in `fates_places.py`; the places
 and their set pieces in `fates_reactor.py`, `fates_sea.py` and `fates_lava.py`; the rank of droids in
 `fates_crowd.py`; the helmet in `fates_finale.py`; the enemies in `fates_enemies.py` (the pack in
-`fates/packs/duelfates.droids/`). Units are metres and seconds; the player is at z = 3 t.
+`fates/packs/duelfates.automatons/`). Units are metres and seconds; the player is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=5JwMLB3aJu0
 # (the audio file this was charted to is 202.5 s and starts with the music; no start offset is assumed)

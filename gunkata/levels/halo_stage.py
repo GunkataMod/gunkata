@@ -11,7 +11,7 @@ from math import asin, atan2, cos, degrees, radians, sin, sqrt
 
 from ..modelkit import Node, euler
 from ..obstacle_shells import UNDERSIDE
-from . import halo_covenant as C, halo_places as L, halo_relics as R, halo_unsc as U
+from . import halo_raiders as C, halo_places as L, halo_relics as R, halo_allies as U
 from .halo_cues import legs
 from .halo_palette import AWAY, FULL, SPEED, TINY
 

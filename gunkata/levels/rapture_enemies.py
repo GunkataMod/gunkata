@@ -1,4 +1,4 @@
-"""The enemies of the level `rapture`: the enemy set "Splicers", as an asset pack (docs/packs.md).
+"""The enemies of the level `rapture`: the enemy set "Revellers", as an asset pack (docs/packs.md).
 
 The people of a sunken art-deco city, 1960, gone mad behind masquerade masks, and the machines that still guard it.
 Told apart by size and outline first: in the headset an enemy is a tinted silhouette, so each kind has one dominant
@@ -44,8 +44,8 @@ import numpy as np
 from .. import packkit
 from ..modelkit import Shape, euler
 
-PACK_ID = 'sunkencity.splicers'
-SET = 'Splicers'
+PACK_ID = 'sunkencity.revellers'
+SET = 'Revellers'
 V = lambda *values: np.array(values, float)
 t = lambda point: tuple(float(value) for value in point)
 FACE = euler(x=90)            # turns a dome about +y into one about +z (a cap that faces the player)
@@ -291,7 +291,7 @@ def thug(group):
     scalp(enemy, 'Plum', centre)
     rabbit_mask(enemy, 'Mask', centre)
     enemy.gun(revolver())
-    enemy.detach('Head', impulse=(0, 3.4, -1.4), spin=8, variance=.5, mass=.8, name='Splicers_Thug_Mask_Detach')
+    enemy.detach('Head', impulse=(0, 3.4, -1.4), spin=8, variance=.5, mass=.8, name='Revellers_Thug_Mask_Detach')
     return enemy
 
 
@@ -364,7 +364,7 @@ def gunman(group):
     gunman_body(enemy, 'Olive')
     fedora(enemy, 'Olive')
     enemy.gun(drum_gun())
-    enemy.detach('Head', impulse=(0, 3.6, -1.2), spin=9, variance=.5, mass=.9, name='Splicers_Gunman_Hat_Detach')
+    enemy.detach('Head', impulse=(0, 3.6, -1.2), spin=9, variance=.5, mass=.9, name='Revellers_Gunman_Hat_Detach')
     return enemy
 
 
@@ -506,8 +506,8 @@ def guardian(group):
     guardian_body(enemy, 'Brass')
     diving_helmet(enemy, 'Brass')
     enemy.gun(rivet_gun())
-    enemy.detach('Head', impulse=(0, 3.0, -1.0), spin=4, variance=.4, mass=3.0, name='Splicers_Guardian_Helmet_Detach')
-    enemy.detach('RightHand', impulse=(2.2, 1.6, .4), spin=5, variance=.4, mass=2.5, name='Splicers_Guardian_Drill_Detach')
+    enemy.detach('Head', impulse=(0, 3.0, -1.0), spin=4, variance=.4, mass=3.0, name='Revellers_Guardian_Helmet_Detach')
+    enemy.detach('RightHand', impulse=(2.2, 1.6, .4), spin=5, variance=.4, mass=2.5, name='Revellers_Guardian_Drill_Detach')
     enemy.mass_scale(2.4)
     return enemy
 
@@ -598,7 +598,7 @@ def rider(group):
     cat_mask(enemy, 'Mask', centre)
     turret_carriage(enemy, 'Steel')
     enemy.gun(revolver())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=.8, name='Splicers_Rider_Mask_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=.8, name='Revellers_Rider_Mask_Detach')
     return enemy
 
 
@@ -643,7 +643,7 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.1.0', author='Gunkata', license='MIT',
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.2.0', author='Gunkata', license='MIT',
                              description='The masked citizens of a sunken art-deco city and the machines that guard it: a '
                                          'hunched thug in a rabbit mask and ragged evening wear (one hit), a gunman in a fedora '
                                          'and trench coat with a drum-fed gun (two), a diving-suit guardian with a porthole '

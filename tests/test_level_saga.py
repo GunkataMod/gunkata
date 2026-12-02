@@ -408,7 +408,7 @@ class SagaLevelTests(unittest.TestCase):
         pack = em.load_pack(Path(saga_enemies.__file__).parent / 'saga' / 'packs' / saga_enemies.PACK_ID)
         em.register_pack(pack)
         kinds = {slot: kind for kind, slot in em.SLOT_OF_TYPE.items()}
-        high = {slot: max(float(tri[..., 1].max()) for tri, _, _ in em.enemy_model('Imperials', kinds[slot]))
+        high = {slot: max(float(tri[..., 1].max()) for tri, _, _ in em.enemy_model('Legion', kinds[slot]))
                 for slot in ('Normal', 'Tough', 'Heavy')}
         self.assertGreater(high['Tough'] / high['Normal'], 1.18)
         self.assertLess(high['Tough'], high['Heavy'])
@@ -460,9 +460,9 @@ class SagaLevelTests(unittest.TestCase):
     def test_the_default_build_brings_its_own_enemies_and_the_stock_build_does_not(self):
         from gunkata.scenes import LEVEL_PACKS
         level = self.saga.LEVEL
-        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Imperials', 'Robots'))
-        self.assertEqual(LEVEL_PACKS[KEY], ('saga/packs/maintheme.imperials',))
-        self.assertEqual(self.stage.enemy_set, 'Imperials')
+        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Legion', 'Robots'))
+        self.assertEqual(LEVEL_PACKS[KEY], ('saga/packs/maintheme.legion',))
+        self.assertEqual(self.stage.enemy_set, 'Legion')
         _, stage, _ = song_scene(KEY, FULL, modkit=False)
         self.assertEqual(stage.enemy_set, 'Robots')
 

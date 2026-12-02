@@ -10,7 +10,7 @@ it is and on the right turned 180). Metres; y up. Materials come only from a `Pa
 from math import cos, pi, radians, sin
 
 from ..modelkit import Node, euler
-from .halo_covenant import _beam, _loft
+from .halo_raiders import _beam, _loft
 from .saga_palette import Palette
 
 # -- attachment points -------------------------------------------------------------------------------------------

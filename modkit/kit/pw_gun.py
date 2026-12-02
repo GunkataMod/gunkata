@@ -120,7 +120,7 @@ GUNS = [
          sound=dict(state='SFX_09', state_id=2872857540, root=558452882, synth='blaster',
                     own={'reload': {'synth': 'blaster reload'}})),
     dict(slot=3, key='gun_lasersword', name='Laser Sword', title='Laser Sword', obj='lasersword.obj', mesh='LaserSword_geo',
-         player='Player Gun (Laser Sword)', display='Display Laser Sword (Inert)', muzzle=None, icon=None, base='sword', blade_colour='green',
+         player='Player Gun (Laser Sword)', display='Display Laser Sword (Inert)', muzzle=None, icon=None, base='sword', blade_colour='blue',
          deflect_at=0.58, deflect_scale=2.3,       # deflects along the whole blade (the headset, 2026-12-01: "perfectly")
          # its own sound set on a state no stock weapon has (gun_sounds.py: LASERSWORD_*); its DeflectPivot in the middle
          # of the blade, scaled 2.3 (the stock flag 0)
@@ -164,7 +164,7 @@ SABER_TEST_VARIANTS = [
     dict(_LS, slot=95, key='gun_lasersword_pivotfwd', name='Laser Sword (pivot fwd)', title='Laser Sword (pivot fwd)', mesh='LaserSword_pivotfwd_geo',
          player='Player Gun (Laser Sword pivotfwd)', display='Display Laser Sword pivotfwd (Inert)', blade_colour='red', pivot_at=0.58, **_V),
     dict(_LS, slot=96, key='gun_lasersword_muzzlemid', name='Laser Sword (muzzle mid)', title='Laser Sword (muzzle mid)', mesh='LaserSword_muzzlemid_geo',
-         player='Player Gun (Laser Sword muzzlemid)', display='Display Laser Sword muzzlemid (Inert)', blade_colour='blue', muzzle_at=0.58, **_V),
+         player='Player Gun (Laser Sword muzzlemid)', display='Display Laser Sword muzzlemid (Inert)', blade_colour='green', muzzle_at=0.58, **_V),
     dict(_LS, slot=97, key='gun_lasersword_muzzletip', name='Laser Sword (muzzle tip)', title='Laser Sword (muzzle tip)', mesh='LaserSword_muzzletip_geo',
          player='Player Gun (Laser Sword muzzletip)', display='Display Laser Sword muzzletip (Inert)', blade_colour='yellow', muzzle_at=1.0, **_V),
 ]
@@ -217,7 +217,7 @@ def sword_material_list(gun):
     return [('Gunkata_LaserSword_Core', 'glow', core), ('Gunkata_LaserSword_Sleeve', 'glass', sleeve), ('Gunkata_LaserSword_Button', 'glow', BUTTON_RGBA)]
 
 
-SWORD_MATERIALS = sword_material_list({})          # the blue blade: what 0.10.0's first Laser Sword had
+SWORD_MATERIALS = sword_material_list({})          # the blue blade: the Laser Sword's (the owner's final choice, 2026-12-02)
 
 
 def base_of(gun):

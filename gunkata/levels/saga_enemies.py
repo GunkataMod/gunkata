@@ -1,36 +1,36 @@
-"""The enemies of the level `saga`: the enemy set "Imperials", as an asset pack (docs/packs.md).
+"""The enemies of the level `saga`: the enemy set "Legion", as an asset pack (docs/packs.md).
 
 One set serves all three places (the desert, the ice world, the forest moon), so every kind is a soldier of the
 same empire, each modelled from photographs of the film costumes. In the headset an enemy is a tinted silhouette
 with only its glow parts in true colour, so every face is sculpted (recesses, ridges, parts standing proud) rather
 than painted, the dark lenses and slits are the pack's black glow colour, and the kinds differ first in outline.
 
-    Trooper   Normal, one hit    slim white plates over a black body glove, every joint a dark gap: the domed
+    Legionary Normal, one hit    slim white plates over a black body glove, every joint a dark gap: the domed
                                  helmet with its dark brow band, teardrop lenses set back under the brow, the
                                  downturned frown of the grille, the chin vent between two aerators, ear caps and a
                                  flared lower edge; shoulder bells, stepped chest plate, back pack, abdomen plate with
                                  its lit buttons, belt boxes and the detonator across the back, one knee plate; the
                                  short rifle with scope and side magazine. White. The helmet comes away.
-    Pilot     Tough, two hits    the fighter pilot, all black where the trooper is white, and a head taller (the
+    Aviator   Tough, two hits    the fighter pilot, all black where the trooper is white, and a head taller (the
                                  bigger base at full size): the deep helmet with its ridge from brow to nape, big
                                  angular smoked lenses and the breather at the chin, two ribbed hoses looping out to
                                  the chest box, the flak vest, flared gauntlets, tall boots, a pistol. No lit eyes: its
                                  light is the chest box's panel of white and blue squares, three switches in the
                                  level's glow and a red button. The helmet comes away. (Until 2.1.0 this tier was the
                                  scout; in the headset it read as another trooper, so the scout now only rides.)
-    Guard     Heavy, four hits   the tallest and widest: a floor-length robe flaring at the hem, the cape over the
+    Warden    Heavy, four hits   the tallest and widest: a floor-length robe flaring at the hem, the cape over the
                                  shoulders and down the back, long sleeves; the helmet's smooth crown, the ridge over
                                  a narrow dark slit and the long face plate that narrows to a point on the chest; a
                                  pike. Crimson. The helmet and the cape's shoulders come away.
-    Shield    Shield             the snow trooper of the ice world: the bowl of a helmet with its brim flaring round
+    Frostguard Shield            the snow trooper of the ice world: the bowl of a helmet with its brim flaring round
                                  the sides and back, a short face plate with dark lenses, the cloth cowl, one
                                  pauldron, a big pack, the chest box with its lights, a skirt to the shins; behind a
                                  tall hexagonal blast shield with a lit vision slot.
-    Rider     Mounted            a scout on a speeder bike (black jumpsuit, white breastplate and bells, the brimmed,
+    Outrider  Mounted            a scout on a speeder bike (black jumpsuit, white breastplate and bells, the brimmed,
                                  long-snouted helmet, as the film's bike riders): a long slim body tapering to the nose, the rounded engine
                                  with its flaps, saddle, handlebars and pedals, two long rods out front to the
                                  upright steering vanes, a lit drive at the tail.
-    Probe     FlyingBomb         a probe droid: a flattened head ringed with round lenses (one lit), aerials, a short
+    Seeker    FlyingBomb         a probe droid: a flattened head ringed with round lenses (one lit), aerials, a short
                                  neck, a ribbed drum of a body and five jointed arms hanging under it.
 
 They shoot red bolts: the set is based on the game's Robots set, the only one whose bolt can be tinted.
@@ -48,8 +48,8 @@ import numpy as np
 from .. import packkit
 from ..modelkit import Shape, euler
 
-PACK_ID = 'maintheme.imperials'
-SET = 'Imperials'
+PACK_ID = 'maintheme.legion'
+SET = 'Legion'
 V = lambda *values: np.array(values, float)
 t = lambda point: tuple(float(value) for value in point)
 
@@ -426,8 +426,8 @@ def guard(group):
     boots(enemy, 'Glove', wide=.12, long=.28)
     guard_helmet(enemy, P)
     enemy.gun(pike())
-    enemy.detach('Head', impulse=(0, 3.0, -1.2), spin=6, variance=.5, mass=1.6, name='Imperials_Guard_Helmet_Detach')
-    enemy.detach('Spine1', impulse=(.6, 2.4, -1.4), spin=4, variance=.5, mass=1.4, name='Imperials_Guard_Mantle_Detach')
+    enemy.detach('Head', impulse=(0, 3.0, -1.2), spin=6, variance=.5, mass=1.6, name='Legion_Warden_Helmet_Detach')
+    enemy.detach('Spine1', impulse=(.6, 2.4, -1.4), spin=4, variance=.5, mass=1.4, name='Legion_Warden_Mantle_Detach')
     enemy.mass_scale(1.8)
     return enemy
 
@@ -447,7 +447,7 @@ def trooper(group, detail='full'):
     trooper_body(enemy, 'White')
     trooper_helmet(enemy, 'White')
     enemy.gun(e11())
-    enemy.detach('Head', impulse=(0, 3.4, -1.6), spin=7, variance=.5, mass=1.0, name='Imperials_Trooper_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.4, -1.6), spin=7, variance=.5, mass=1.0, name='Legion_Legionary_Helmet_Detach')
     return enemy
 
 
@@ -664,7 +664,7 @@ def pilot(group):
     pilot_body(enemy, 'Night')
     pilot_helmet(enemy, 'Night')
     enemy.gun(hold_out())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.2, name='Imperials_Pilot_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.2, name='Legion_Aviator_Helmet_Detach')
     return enemy
 
 
@@ -827,7 +827,7 @@ def rider(group):
     scout_helmet(enemy, 'White')
     speeder(enemy, 'Steel')
     enemy.gun(hold_out())
-    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.0, name='Imperials_Rider_Helmet_Detach')
+    enemy.detach('Head', impulse=(0, 3.2, -1.4), spin=7, variance=.5, mass=1.0, name='Legion_Outrider_Helmet_Detach')
     return enemy
 
 
@@ -883,13 +883,13 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='2.3.0', author='Gunkata', license='MIT',
-                             description='An empire\'s soldiers, sculpted from the films\' costumes and told apart by outline: a white '
-                                         'armoured trooper with the domed, frowning helmet and shoulder bells (one hit), a taller fighter '
-                                         'pilot in black with breather hoses and a lit chest box (two), a tall crimson guard in a '
-                                         'floor-length robe and cape with a pointed face plate and a pike (four), a snow trooper with a '
-                                         'brimmed helmet, cowl and skirt behind a blast shield, a scout on a speeder bike and a floating '
-                                         'probe droid. They fire red bolts.')
+    pack = packkit.EnemyPack(PACK_ID, SET, version='2.4.0', author='Gunkata', license='MIT',
+                             description='A legion of an empire, told apart by outline: a white armoured legionary with a domed, '
+                                         'frowning helmet and shoulder bells (one hit), a taller aviator in black with breather hoses '
+                                         'and a lit chest box (two), a tall crimson warden in a floor-length robe and cape with a '
+                                         'pointed face plate and a pike (four), a frost guard with a brimmed helmet, cowl and skirt '
+                                         'behind a blast shield, an outrider on a hover bike and a floating seeker machine. They fire '
+                                         'red bolts.')
     group = pack.enemy_set(SET, based_on='Robots')
     pack.prop_material('paint', 'RobeBrown', (.22, .13, .06))        # the desert scavengers' robes (scenery)
     pack.prop_material('paint', 'RustBrown', (.36, .17, .07))        # the ore-crawler's rusted hull (scenery)

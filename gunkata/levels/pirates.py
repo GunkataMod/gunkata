@@ -18,7 +18,7 @@ the song's last blow: the sea over the eyes, green, bubbles, black).
 The chart is in `pirates_chart.py`; the frame (world, ground, shells, platforms) in `pirates_places.py`; the places
 and their set pieces in `pirates_port.py`, `pirates_cave.py`, `pirates_deck.py` and `pirates_beast.py`; the black
 ship in `pirates_ships.py`; the moon and the lightning in `pirates_sky.py`; the crew as scenery in
-`pirates_crowd.py`; the enemies in `pirates_enemies.py` (the pack in `pirates/packs/blacktide.cursedcrew/`).
+`pirates_crowd.py`; the enemies in `pirates_enemies.py` (the pack in `pirates/packs/blacktide.drownedcrew/`).
 Units are metres and seconds; the player is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=Ff1DoJghzLM

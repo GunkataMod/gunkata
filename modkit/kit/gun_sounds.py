@@ -34,7 +34,7 @@ Where the sounds come from
   * The Laser Sword's sounds (a melee weapon: swing, hit, ignition when it comes out, the Deflector's impact) are
     synthesised here from nothing: no recording, nothing from any film or game. Three candidates for the swing, the
     hit and the ignition, two for the impact; LASERSWORD_SWING, _HIT, _IGNITE and _IMPACT name the ones a build uses
-    (candidate A of each). NOT APPROVED BY EAR.
+    (swing A, hit kind 2, ignition A, impact A: the owner's final choice, 2026-12-02, by ear on the files).
   The reload files of the Magnum and the Boltgun are stored 150 cents sharp: the game plays every pistol reload 150 cents down (+-100 at random).
   Nothing here is taken from Pistol Whip or from any other game.
 
@@ -534,7 +534,7 @@ synth_revolver_reload = make_recorded_reload(REVOLVER_RELOAD)
 # MeleeVelocity, the game's swing-speed parameter, crossfades the swing's heavy, light and medium layers (in the
 # template's blend container, which the copy keeps); the blade layer always plays. Three candidates of each event,
 # darker and older (B), the classic (A), brighter and more aggressive (C); LASERSWORD_SWING, _HIT, _IGNITE and _IMPACT
-# name the ones a build uses. NOT APPROVED BY EAR: candidate A of each until the owner has chosen.
+# name the ones a build uses: the owner's final choice (2026-12-02), swing A, ignition A, hit kind 2, impact (deflection) A.
 # And the containers' levels (Volume and MakeUpGain on the way, also read from the bank: LASERSWORD_GAME_DB): the swing's
 # heavy layer plays 9 dB above the others, so it is stored 9 dB lower; the swap plays its stereo sample 16 dB below its
 # mono one, so the whole ignition goes into the mono sample (played at 0 dB) and the stereo one carries the same
@@ -585,7 +585,7 @@ LASERSWORD_FITS = {
 }
 # FITS END
 LASERSWORD_SWING, LASERSWORD_IGNITE = 'A', 'A'          # the owner's choice, by ear on the files (round three)
-LASERSWORD_HIT, LASERSWORD_IMPACT = '2', 'A'           # round four: NOT APPROVED BY EAR (the hit's kind is the owner's to choose)
+LASERSWORD_HIT, LASERSWORD_IMPACT = '2', 'A'           # round four: the owner's final choice (2026-12-02): hit kind 2, deflect A
 _beds = {}
 
 

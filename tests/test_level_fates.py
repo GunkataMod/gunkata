@@ -553,7 +553,7 @@ class FatesLevelTests(unittest.TestCase):
 
     def fates_pack(self):
         from pathlib import Path
-        return json.loads((Path(self.fates.__file__).parent / 'fates' / 'packs' / 'duelfates.droids' / 'pack.json').read_text())
+        return json.loads((Path(self.fates.__file__).parent / 'fates' / 'packs' / 'duelfates.automatons' / 'pack.json').read_text())
 
     def test_the_doors_are_open_before_anyone_beyond_them_runs(self):
         for name, (z, opens) in (('door', self.what['door']), ('hatch', self.what['hatch'])):
@@ -683,9 +683,9 @@ class FatesLevelTests(unittest.TestCase):
     def test_the_default_build_brings_its_own_enemies_and_the_stock_build_does_not(self):
         from gunkata.scenes import LEVEL_PACKS
         level = self.fates.LEVEL
-        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Droids', 'Robots'))
-        self.assertEqual(LEVEL_PACKS[KEY], ('fates/packs/duelfates.droids',))
-        self.assertEqual(self.stage.enemy_set, 'Droids')
+        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Automatons', 'Robots'))
+        self.assertEqual(LEVEL_PACKS[KEY], ('fates/packs/duelfates.automatons',))
+        self.assertEqual(self.stage.enemy_set, 'Automatons')
         _, stage, _ = song_scene(KEY, FULL, modkit=False)
         self.assertEqual(stage.enemy_set, 'Robots')
 

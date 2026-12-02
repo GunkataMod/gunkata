@@ -758,9 +758,9 @@ class HaloLevelTests(unittest.TestCase):
     def test_the_default_build_brings_its_own_enemies_and_the_stock_build_does_not(self):
         from gunkata.scenes import LEVEL_PACKS
         level = self.halo.LEVEL
-        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Covenant', 'Robots'))
-        self.assertEqual(LEVEL_PACKS[KEY], ('halo/packs/ringassault.covenant',))
-        self.assertEqual(self.stage.enemy_set, 'Covenant')
+        self.assertEqual((level.modkit_enemy_set, level.enemy_set), ('Raiders', 'Robots'))
+        self.assertEqual(LEVEL_PACKS[KEY], ('halo/packs/ringassault.raiders',))
+        self.assertEqual(self.stage.enemy_set, 'Raiders')
         _, stage, _ = song_scene(KEY, FULL, modkit=False)
         self.assertEqual(stage.enemy_set, 'Robots')
 
