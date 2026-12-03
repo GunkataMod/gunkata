@@ -6,6 +6,6 @@
  "api_base": "",
  "features": {"packs": true},
  "min_app_version": "0.4.0",
- "motd": "",
+ "motd": "All nine levels have been rebuilt to play more like the built-in ones: enemies appear on the beat, sections build, and each level has its own moves. Open the Library and send them to your headset again.",
  "update_url": ""
 }
