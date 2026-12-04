@@ -46,18 +46,23 @@ class GridArrivals(unittest.TestCase):
     def test_each_dropped_heavy_falls_out_of_a_pod_overhead(self):
         drops = [(float(row["time"]), t) for row in self.chart.beat_data() for t in row["targets"]
                  if t["enemySequence"] == "__RobotLand"]
-        self.assertEqual([t["enemyType"] for _, t in drops], ["ChuckNorris"] * 4)
+        # Round 6: a Near Tough over the disc arena (bar 13), the heavy in the half-valley (33), the carrier's Tough (49).
+        self.assertEqual([t["enemyType"] for _, t in sorted(drops, key=lambda d: d[0])], ["Tough", "ChuckNorris", "Tough"])
+        self.assertEqual([round(self.chart.beat_at(s), 2) for s, _ in sorted(drops, key=lambda d: d[0])], [50, 130, 196])
         hovering = [p for p in self.chart.arrivals["pods"] if p[4]]
         self.assertEqual(sorted(round(p[0], 2) for p in hovering), sorted(round(s, 2) for s, _ in drops))
         for seconds, x, y, z, hover, _ in hovering:
             self.assertGreaterEqual(hover, 4.4)      # the sequence starts 4.4 m above where it lands
 
-    def test_runner_pods_land_where_the_run_starts(self):
-        runners = [p for p in self.chart.arrivals["pods"] if not p[4] and not p[2]]
-        self.assertEqual([p[1] for p in runners], [-11.0, 11.0])
-        for seconds, *_ in runners:
-            # Open before the first lean of the level's first shots is over.
-            self.assertLess(seconds, 19.5)
+    def test_every_landing_pod_opens_round_an_enemy_written_there(self):
+        # Round 6 has no runner pods (its runners come in from the side); every pod that lands opens on the moment
+        # an enemy is written in its column and row: the disc arena's pods, then the carrier's two escorts on the pylons.
+        landing = [p for p in self.chart.arrivals["pods"] if not p[4]]
+        self.assertEqual(len(landing), 12)
+        rows = self.chart.beat_data()
+        for seconds, x, y, *_ in landing:
+            at = {t["placement"] for r in rows if abs(float(r["time"]) - seconds) < .02 for t in r["targets"]}
+            self.assertIn(f"{round(x / 3)},{round(y / 4)}", at, f"nobody in the pod at {seconds:.2f}s")
 
     def test_crews_stand_on_the_wings_of_a_ship_that_has_landed(self):
         crew = sorted(self.chart.on_scenery, key=lambda spot: spot[2])
@@ -93,14 +98,21 @@ class GridArrivals(unittest.TestCase):
         at = self.chart.time
         strikes = sorted(round(float(row["time"]), 2) for row in self.chart.beat_data() for t in row["targets"]
                          if t["enemyType"] == "Shield" and float(row["time"]) > 92)
-        self.assertEqual(strikes, [round(at(b), 2) for b in (184, 184, 192, 195, 202, 202)])
+        # Round 6: both hands as it arrives (184), a punch on the open side of each fin (192, 195); no strike at the
+        # end, where a Tough either side goes with the core (202).
+        self.assertEqual(strikes, [round(at(b), 2) for b in (184, 184, 192, 195)])
         plan = self.chart.arrivals
         busy = {round(float(row["time"]), 2) for row in self.chart.beat_data() if row["targets"] or row["obstacles"]}
-        hits = {round(h[0], 2) for h in self.chart.hits}
+        hits = {round(h[0], 2): h for h in self.chart.hits}
         for seconds, side, ahead in plan["bolts"]:
-            self.assertNotIn(round(seconds, 2), hits)     # the guns fire in the rests
+            # The guns never fire on a strike; the one shot on a bolt is its answer, one up on the pylon (190).
+            hit = hits.get(round(seconds, 2))
+            self.assertTrue(hit is None or (hit[1] != "s" and round(self.chart.beat_at(seconds)) == 190), seconds)
             self.assertGreaterEqual(ahead, 9)
-        self.assertAlmostEqual(plan["core"], at(202))      # the last strike
+        self.assertTrue(any(h[1] != "s" and h[3] > 0 for h in self.chart.hits if abs(h[0] - at(190)) < .01))
+        self.assertAlmostEqual(plan["core"], at(202))
+        self.assertEqual(sorted((h[1], h[2] > 0) for h in self.chart.hits if abs(h[0] - at(202)) < .01),
+                         [("t", False), ("t", True)])
         self.assertTrue(busy)
         for stage in self.stages.values():
             placed = _placed(stage)
@@ -178,113 +190,98 @@ class GridArrivals(unittest.TestCase):
             if any(first - 1 < at < until for at in floor_wide):
                 self.assertGreaterEqual(abs(lane), 6.9)        # a metre outside whoever stands in column 2
 
-    def test_the_chart_is_a_duel_of_one_verb_passages(self):
-        """The level's identity (docs/patterns.md): a shooting level, its punches in three blocks that grow."""
+    def test_the_chart_is_a_duel_of_passages_round_the_turn(self):
+        """The level's identity, round 6 (gunkata/levels/r5/derezzed.py, its plan): the light-cycle duel at speed with
+        a body. Each passage has one verb; the TURN (a lean on the snare carrying one on its open side, then the gun
+        drawn back across to the pillar's side) is the signature; the WALL closes the two big body passages; the
+        punches are one block in the escape lane and the carrier's answers."""
         c = self.chart
+        self.assertEqual(c.pop_lead, 0)                       # pop-ins appear on the beat they are written on
         hits = [(round(c.beat_at(h[0]), 2), h) for h in c.hits]
         guards = [(beat, h[2]) for beat, h in hits if h[1] == "s"]
-        # Punch runs are cells on the kick (docs/patterns.md, "Feel"): the stutter two, two, then a pair a beat
-        # apart, wider (left, right, left wide, right wide); the escape lane one lean-punch cell a bar three times
-        # (an outer pillar on the kick, guards on the next beat and the bar's last), the third ending on both
-        # hands on the snare; the carrier's six.
-        self.assertEqual([b for b, _ in guards], [102, 104, 106, 107, 139, 141, 143, 145, 147, 149, 149,
-                                                  184, 184, 192, 195, 202, 202])
-        self.assertEqual([x > 0 for b, x in guards if b < 110], [False, True, False, True])
-        self.assertEqual(sorted({round(abs(x) * 3, 1) for b, x in guards if b < 110}), [.5, .8])      # two widths
-        self.assertTrue(all(x == 0 for b, x in guards if 138 < b < 149))
+        # Strikes: 13 (11 to 15), in two blocks: the escape lane (bars 35-37: an outer pillar on each bar's kick,
+        # three guards after it, the middle one leaning to the lean's far side) and the carrier (184, 192, 195).
+        self.assertTrue(11 <= len(guards) <= 15, len(guards))
+        self.assertEqual([b for b, _ in guards], [139, 140, 141, 143, 144, 145, 147, 148, 149, 184, 184, 192, 195])
         self.assertTrue(all(b == int(b) for b, _ in guards))                 # every strike on a whole beat
-        # Each run is handed to a shot on the side of its last strike, up high where no guard covers it,
-        # and the stutter has one shot between its strikes; nobody else shoots inside a run.
-        shots = {b: h for b, h in hits if h[1] != "s"}
-        self.assertEqual(sorted(b for b in shots if 101 < b < 110), [105, 109])
-        self.assertGreater(shots[109][2], 0)
-        self.assertFalse([b for b in shots if 138 < b < 151])
-        self.assertGreater(shots[151][2], 0)
-        self.assertTrue(all(shots[b][3] > 0 for b in (105, 109, 151)))
-        # Round 4 (the light-cycle turn): the body moves where the drums play. From the drop to the break every
-        # dodge is on a whole beat (the kick or the snare), the only ones in the bar the drums stop are the
-        # gunship's footwork (100, 101), the outer pillar before each backbeat guard stays (clear of the centred
-        # guards' path), and so do the ducks under the ships (116, 124).
+        self.assertEqual([x for b, x in guards if b in (139, 141, 143, 145, 147, 148)], [0] * 6)
+        self.assertEqual([x > 0 for b, x in guards if b in (140, 144, 149)], [False, True, True])
+        self.assertFalse([b for b, h in hits if 137 < b < 152 and h[1] != "s"])     # the block is all fists
         rows = [r for r in c.beat_data() if r["obstacles"] or r["dynamicObstacles"]]
-        dodges = sorted({round(c.beat_at(float(r["time"])), 2) for r in rows})
-        loud = [b for b in dodges if 66 <= b <= 160]
-        self.assertEqual(loud, [67, 71, 73, 75, 78, 85, 89, 93, 97, 100, 101, 111, 115, 116, 118, 123, 124, 125,
-                                127, 138, 142, 146, 153, 156])
-        self.assertTrue(all(b == int(b) for b in loud))
-        self.assertFalse([b for b in loud if 98 <= b < 102 and b not in (100, 101)])
-        self.assertEqual({o["placement"] for r in rows if 138 <= c.beat_at(float(r["time"])) <= 149
-                          for o in r["obstacles"]}, {"EvenMoreLeft", "EvenMoreRight"})
-        # Rest where the drums are gone: the drumless head (bars 6-16) has at most a move a bar, two whole empty
-        # bars (30-33, 54-57) and the bar before the drop holds nothing to shoot; the break (bars 41-46) is
-        # footwork with a few carried, and nothing at all 174-179 but the heavy's air.
-        self.assertLessEqual(len([b for b in dodges if 22 <= b < 66]), 11)
-        self.assertFalse([b for b in dodges if 30 <= b < 34 or 54 <= b < 58])
-        self.assertFalse([b for b, h in hits if 62 <= b < 66])
-        self.assertLessEqual(len([b for b in dodges if 161 <= b < 184]), 5)
-        # The turn: each statement is a lean on a snare carrying an enemy on its open side, then the shots walk
-        # across, the last on the pillar's side within a beat and a half: at the drop (the rider is the last),
-        # twice in the arena, four times as the duel's cell (one per bar of the repeated drum bar), on the
-        # loudest bar and twice in the tension peak.
-        pillar_side = {}
+        pillar = {}
         for r in rows:
             for o in r["obstacles"]:
-                pillar_side[round(c.beat_at(float(r["time"])), 2)] = -1 if "Left" in o["placement"] else 1
-        for lean in (67, 71, 75, 85, 89, 93, 97, 127, 153, 156):
-            side = pillar_side[lean]
+                pillar[round(c.beat_at(float(r["time"])), 2)] = o["placement"]
+        self.assertEqual([pillar[b] for b in (138, 142, 146)], ["EvenMoreLeft", "EvenMoreRight", "EvenMoreLeft"])
+        # The body's passages: the launch slalom (bars 1-5), the turn's four leans (21-24), the viaduct under the
+        # ships with its WALL (28-32), the escape lane's pillars, the data trench with its WALL (42-45), the fins.
+        dodges = sorted({round(c.beat_at(float(r["time"])), 2) for r in rows})
+        self.assertEqual(dodges, [3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 85, 89, 93, 97, 115, 116, 117,
+                                  118, 119, 123, 124, 125, 126, 127, 128, 138, 142, 146, 166, 168, 169, 170, 171,
+                                  172, 174, 175, 176, 177, 178, 179, 180, 181, 191, 194, 200])
+        compound = sorted(round(c.beat_at(float(r["time"])), 2) for r in rows
+                          if len(r["obstacles"]) + len(r["dynamicObstacles"]) > 1)
+        self.assertEqual(compound, [15, 17, 126, 128, 170, 178, 180])
+        # The WALL each way, a duck between (32), and a duck after each (45).
+        for wall in ((126, 128), (178, 180)):
+            self.assertEqual({pillar[b] for b in wall}, {"EvenMoreLeft", "EvenMoreRight"})
+        self.assertEqual([pillar[b] for b in (127, 179, 181)], ["Center"] * 3)
+        # The TURN: a lean carrying one on its open side, then within a beat and a half one on the pillar's side:
+        # four times in the club (21-24) and with fists at the fins (191, 194).
+        for lean in (85, 89, 93, 97, 191, 194):
+            side = -1 if "Left" in pillar[lean] else 1
             carried = [h for b, h in hits if b == lean and h[1] != "s"]
             self.assertTrue(carried and all(h[2] * side < 0 for h in carried), lean)
             self.assertTrue([b for b, h in hits if lean < b <= lean + 1.5 and h[2] * side > 0], lean)
-        # Compound dodges (a pillar with a bar, two pillars): on the snare or kick of the slalom, the head's close,
-        # the build's last bar, the turn's end, the loudest bars and the break's close.
-        compound = sorted(round(c.beat_at(float(r["time"])), 2) for r in rows
-                          if len(r["obstacles"]) + len(r["dynamicObstacles"]) > 1)
-        self.assertEqual(compound, [13, 34, 62, 78, 118, 182])
-        # The speed: streams of four shots half a beat apart (the duel's cell is the same stream on the same beats
-        # of four bars, alternate sides), and near Toughs from alternate sides at the peak; then the heavy on the
-        # one kick of the half-valley and a whole bar of air.
+        self.assertEqual([pillar[b] for b in (85, 89, 93, 97)], ["Left", "Right", "Left", "Right"])
+        # Round the falling plate (200) the lean carries one on its open side and the stream walks in to the centre.
+        self.assertEqual([(b, h[2] > 0) for b, h in hits if 200 <= b < 202], [(200, True), (201, True), (201.5, False)])
+        self.assertEqual(pillar[200], "Left")
+        # The fill cell: half-beat streams of four walking in (38, 39).
         shots = sorted({b for b, h in hits if h[1] != "s"})
         streams = [b for b in shots if all(b + .5 * i in shots for i in range(4))]
-        self.assertEqual(streams, [85, 89, 93, 97, 153, 156])
-        self.assertEqual([pillar_side[b] for b in (85, 89, 93, 97)], [-1, 1, -1, 1])
-        rush = [(b, h[2]) for b, h in hits if h[1] == "t" and 126 <= b <= 131]
-        self.assertEqual([x > 0 for _, x in rush], [True, False])
-        self.assertEqual([b for b, h in hits if h[1] == "c" and 126 <= b < 138], [130])
-        self.assertFalse([b for b, _ in hits if 130 < b < 138])
+        self.assertTrue({152, 155} <= set(streams), streams)
+        # Rests: bar 6 empty as the drums leave, 16 empty before the drop, nothing in the gunship's bar (25) after
+        # the turn's last on its downbeat, and the half-valley (33-34) only the heavy and one patient far one.
+        self.assertFalse([b for b, _ in hits if 22 <= b < 26 or 62 <= b < 66 or 98 < b < 102])
+        self.assertEqual([(b, h[1]) for b, h in hits if 130 <= b < 138], [(130, "c"), (136, "n")])
+        # At most 30% of the shooters fire early (levels/r5 temper_early).
+        shooters = [t for r in c.beat_data() for t in r["targets"] if t["enemyType"] != "Shield"]
+        early = sum(t["enemySequence"] == "BeatSpawn_Stationary_Early" for t in shooters)
+        self.assertLessEqual(early, .3 * len(shooters))
 
-        # The body works at least as hard as round 3's chart: strikes, leans and squats a minute.
+        # Body work: strikes, leans and squats a minute, measured 39.4 (round 4's was 44.6: round 6 concentrates it).
         def workout(chart):
             data = chart.beat_data()
             body = sum(len(r["obstacles"]) + len(r["dynamicObstacles"]) for r in data)
             body += sum(t["enemyType"] == "Shield" for r in data for t in r["targets"])
             return body / (DURATION / 60)
 
-        from gunkata.scenes import derezzed_chart_r3
+        self.assertGreaterEqual(workout(c), 39.0)
 
-        self.assertGreaterEqual(workout(c), workout(derezzed_chart_r3(DURATION)))
-
-    def test_the_round_3_chart_still_builds(self):
-        """One line reverts the level (DEREZZED_CHART = 'r3' in gunkata/scenes.py): the old chart still builds."""
+    def test_the_round_4_chart_still_builds(self):
+        """GUNKATA_DEREZZED_CHART=r4 reverts the level to the chart before round 5/6: it still builds."""
+        import os
         from unittest import mock
 
-        from gunkata.scenes import derezzed_chart_r3
-
-        old = derezzed_chart_r3(DURATION)
-        self.assertEqual(len(old.beat_data()), len({r["time"] for r in old.beat_data()}))
-        with mock.patch("gunkata.scenes.DEREZZED_CHART", "r3"):
+        with mock.patch.dict(os.environ, {"GUNKATA_DEREZZED_CHART": "r4"}):
+            old = derezzed_chart(DURATION)
             chart, stage, _ = song_scene("derezzed", DURATION, modkit=True)
-        self.assertFalse(derezzed_chart(DURATION).beat_data() == chart["beat_data"])
+        self.assertEqual(len(old.beat_data()), len({r["time"] for r in old.beat_data()}))
+        self.assertEqual(old.beat_data(), chart["beat_data"])
+        self.assertFalse(self.chart.beat_data() == chart["beat_data"])
         self.assertIn("GridRecognizer", {m["key"] for m in stage.art["propsDictionary"]})
 
-    def test_the_ending_answers_the_last_strike_and_lets_out_into_the_arcade(self):
+    def test_the_ending_answers_the_core_and_lets_out_into_the_arcade(self):
         """The ride into the portal and out into the arcade (gunkata/grid_portal.py): nothing to shoot or dodge
-        after the last strike, the white closes round the eye a beat before the final hit, drains away on it
+        after the core goes (a Tough either side, 202), the white closes round the eye a beat before the final hit, drains away on it
         to the arcade, which stands to the end; every script of the ending is short and has no wait in it."""
         import json
         import re
 
         at, finale = self.chart.time, self.chart.finale
         last = max(float(row["time"]) for row in self.chart.beat_data() if row["targets"] or row["obstacles"])
-        self.assertAlmostEqual(last, at(202))                          # the last guards, both hands
+        self.assertAlmostEqual(last, at(202))                          # the last Toughs, one each side
         self.assertAlmostEqual(finale["strike"], at(202))
         self.assertAlmostEqual(finale["white"], at(205))
         self.assertAlmostEqual(finale["hit"], at(206))                 # the final hit, 103.17 s

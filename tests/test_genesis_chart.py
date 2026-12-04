@@ -1,12 +1,15 @@
 """The hotel's chart: the brawler's level (docs/patterns.md, "Choosing an identity").
 
-From the drop on: punch sequences of mostly centred guards on the stomp, and since round 4 the body on the
-funk backbeat woven through them (gunkata/hotel_chart.py): leans on the snare carrying a target or a guard,
-compound dodges, a shot across the body. These tests hold that identity and the chart events the hotel's set
-pieces hang on; the round-3 chart (`genesis_chart_r3`) must still build.
+The default chart is round 5, second pass (gunkata/levels/r5/genesis.py, its PLAN table): fists in short cells
+on the drum fills and the funk (FISTS ON THE DRUM FILL at 70, 74, 78, 86), the gun given whole passages of its own,
+the body in four passages (the stomp and corridor 27-41, the slalom 51-57, the fills 70-86, the garage 103-113)
+and resting from the impact to the blast, ending on both hands. These tests hold that identity and the chart events
+the hotel's set pieces hang on; the round-4 chart (GUNKATA_GENESIS_CHART=r4) and round 3 must still build.
 """
+import os
 import re
 import unittest
+from unittest import mock
 
 from gunkata.scenes import DOWNBEATS, GENESIS_BLAST, GENESIS_CHANDELIER, GENESIS_DROP, genesis_chart, genesis_chart_r3
 
@@ -17,7 +20,22 @@ def m(beat):
     return GENESIS_DROP + beat
 
 
+def B(bar, beat=1.0):
+    """The beat index of a score-sheet bar (bar 1 = beat 3) and a 1-based beat in it."""
+    return 4 * bar - 1 + (beat - 1)
+
+
+def bar_beat(chart, seconds):
+    """(score-sheet bar, 1-based beat) of a moment, to the nearest quarter beat: bar 1 is beat 3
+    (gunkata/levels/r5/genesis.py)."""
+    b = round(chart.beat_at(seconds) * 4) / 4
+    return int((b - 3) // 4 + 1), (b - 3) % 4 + 1
+
+
 class GenesisIdentityTests(unittest.TestCase):
+    """Round 5, second pass: the brawler's level, its fists on the drum fills and the funk, the gun with whole
+    passages of its own, the body in four passages (the plan in gunkata/levels/r5/genesis.py)."""
+
     @classmethod
     def setUpClass(cls):
         cls.chart = genesis_chart(DURATION)
@@ -37,18 +55,27 @@ class GenesisIdentityTests(unittest.TestCase):
                 groups.append([at])
         return groups
 
-    def test_strikes_come_in_runs_mostly_centred(self):
-        per_minute = len(self.strikes) * 60 / DURATION
-        self.assertGreater(per_minute, 20)                       # within 15% of the 23.5 before hand-offs came back
-        in_long = sum(len(run) for run in self.runs() if len(run) >= 4)
-        lone = sum(len(run) == 1 for run in self.runs())
-        self.assertGreaterEqual(in_long / len(self.strikes), .75)
-        self.assertLessEqual(lone / len(self.strikes), .1)      # a lone strike answers a heavy (melee median 11%)
-        # One bare signature run of eight or more (the garage), the rest short enough to be handed to shots.
-        self.assertGreaterEqual(max(len(run) for run in self.runs(moments=True)), 8)
-        self.assertLessEqual(sum(len(run) >= 10 for run in self.runs(moments=True)), 1)
+    def test_strikes_come_in_short_fist_cells_mostly_centred(self):
+        # 54 guards (13.8 a minute), within 15%: fists in cells of three or four on the drum hits, handed to shots.
+        self.assertTrue(46 <= len(self.strikes) <= 62, len(self.strikes))
+        runs = self.runs(moments=True)
+        self.assertLessEqual(sum(len(run) == 1 for run in runs), 2)        # the lean-punches of 32 and 110
+        in_cells = sum(len(run) for run in self.runs() if len(run) >= 3)
+        self.assertGreaterEqual(in_cells / len(self.strikes), .85)
+        self.assertTrue(all(len(run) <= 4 for run in runs[:-1]))           # cells, not long runs ...
+        self.assertEqual(len(runs[-1]), 7)                                  # ... but the stutter that ends it
         centre = sum(abs(x) < .01 for at, kind, x, *_ in self.chart.hits if kind == 's')
         self.assertGreaterEqual(centre / len(self.strikes), .4)
+
+    def test_the_strike_blocks_are_where_the_plan_puts_them(self):
+        # The drop (19, 21), the stomp (28-32), the fists ending Fists (50), the horn stabs (58, 60), FISTS ON THE
+        # DRUM FILL (70, 74, 78, 86), the last stabs and the clap (103-107), the lean-punch and the stutter (110-113).
+        starts = [bar_beat(self.chart, run[0])[0] for run in self.runs(moments=True)]
+        self.assertEqual(starts, [19, 21, 28, 30, 32, 50, 58, 60, 70, 74, 78, 86, 103, 104, 107, 110, 111])
+        # The gun's own passages have no fists: the lobby, the funk groove, the corridor, the bar's slalom and
+        # build, the service corridors.
+        for first, last in ((1, 18), (23, 27), (35, 49), (51, 57), (61, 69), (87, 102)):
+            self.assertFalse([s for s in self.strikes if first <= bar_beat(self.chart, s)[0] <= last], (first, last))
 
     def test_guards_are_never_closer_than_the_guard_margin(self):
         moments = sorted({round(at, 4) for at in self.strikes})
@@ -59,59 +86,62 @@ class GenesisIdentityTests(unittest.TestCase):
         for at, kind, x, *_ in self.chart.hits:
             if kind == 's':
                 hands.setdefault(round(at, 3), []).append('C' if abs(x) < .01 else 'L' if x < 0 else 'R')
-        patterns = set()
+        patterns = []
         for run in self.runs(moments=True):
-            if len(run) >= 4:
-                patterns.add(''.join('D' if len(hands[at]) == 2 else hands[at][0] for at in run))
-        self.assertGreaterEqual(len(patterns), 6)
+            if len(run) >= 3:
+                patterns.append(''.join('D' if len(hands[at]) == 2 else hands[at][0] for at in run))
+        self.assertGreaterEqual(len(set(patterns)), 8)
         # No same hand twice a beat apart: the second guard runs in hidden behind the first (charting.md, "Guards").
         self.assertFalse(any('LL' in p or 'RR' in p for p in patterns))
-        self.assertTrue(any('DCC' in p or 'CCD' in p for p in patterns))                         # both hands as a cadence
-        self.assertTrue(any('LRLR' in p for p in patterns))                                      # alternating
-        self.assertTrue(any('CCCC' in p for p in patterns))                                      # a centre run
+        self.assertTrue(patterns[0].startswith('D'))                     # the drop: both hands
+        self.assertTrue(patterns[-1].endswith('D'))                      # and both hands to end it: "Fists"
+        self.assertEqual(patterns.count('CLRC'), 2)                      # the fill's four, at 78 and 86
 
-    def test_the_body_joins_the_fists(self):
-        # Round 4 (docs/patterns.md, "What the tens do"): the brawler keeps its punches (75 strikes or more, round 3
-        # had 87) and the body works with them instead of in blocks of one verb: compound dodges, leans that punch.
-        self.assertGreaterEqual(len(self.strikes), 75)
+    def test_the_body_works_in_four_passages_and_rests_in_the_valley(self):
+        # The sway into the drop (15-17), the stomp and the corridor (27-41), the slalom (53-57), the fills (74-85),
+        # the garage (104-110); nothing to dodge from the impact to the blast (87-103).
         dodges = [(at, row['obstacles']) for at, row in self.chart.rows.items() if row['obstacles']]
+        self.assertTrue(45 <= len(dodges) <= 55, len(dodges))
+        for at, _ in dodges:
+            bar = bar_beat(self.chart, at)[0]
+            self.assertTrue(any(a <= bar <= b for a, b in ((15, 17), (27, 41), (53, 57), (74, 85), (104, 110))), bar)
         compound = sum(len(obstacles) > 1 for _, obstacles in dodges)
-        self.assertGreaterEqual(compound / len(dodges), .1)                 # a pillar with a bar, two pillars
-        lean_punches = 0
-        for at, kind, x, *_ in self.chart.hits:
-            if kind == 's':
-                lean_punches += any(abs(t - at) < .02 and any(
-                    ('Left' in o.get('placement', '')) == (x > 0) and o['type'] == 'Sidestep' for o in obstacles)
-                    for t, obstacles in dodges)
-        self.assertGreaterEqual(lean_punches, 3)                            # a guard on the side the body leans to
+        self.assertGreaterEqual(compound / len(dodges), .1)                 # a pillar with a bar, the gates
         line, _ = self.chart.texture(DOWNBEATS['genesis'])
         one, mixed = (int(share) for share in re.findall(r'(\d+)% ', line[0]))
+        self.assertGreaterEqual(one, 35)
         self.assertLessEqual(mixed, 12)                # woven, but a four-bar block still has a main verb
 
-    def test_the_body_leans_on_the_backbeat(self):
-        # From the drop to the impact the kit plays kick on 1 and 3, snare on 2 and 4: the dodges land on the snare.
-        loop = [at for at, row in self.chart.rows.items()
-                if row['obstacles'] and self.chart.time(m(0)) - .01 <= at < self.chart.time(m(288))]
-        beats = [self.chart.beat_at(at) - GENESIS_DROP for at in loop]
-        on_snare = sum(abs(b - round(b)) < .05 and round(b) % 2 == 1 for b in beats)
-        self.assertGreaterEqual(len(loop), 40)
-        self.assertGreaterEqual(on_snare / len(loop), .7)
+    def test_the_corridor_leans_on_the_backbeat(self):
+        # Close quarters, bars 36-40: every lean on the snare (beat 2 or 4), each carrying somebody up close.
+        leans = [at for at, row in self.chart.rows.items() if row['obstacles'] and 36 <= bar_beat(self.chart, at)[0] <= 40]
+        self.assertEqual(len(leans), 8)
+        for at in leans:
+            self.assertIn(bar_beat(self.chart, at)[1], (2, 4))
+        carried = [at for at in leans if any(abs(h[0] - at) < .02 and h[1] != 's' for h in self.chart.hits)]
+        self.assertGreaterEqual(len(carried), 4)
 
     def test_the_corridor_cell_repeats(self):
-        # Close quarters, bars 36-40: one bar five times running (alternate bars mirrored), a door on the kick of the
-        # first four (round 4 polish: the review's bars 39-40 repeat 37-38 exactly).
-        def bar(start):
+        # Close quarters: one bar three times running (36-38, the middle one mirrored), then the exit varies it
+        # (39, 40); a guest-room door flung open on the kick of 36-39, alternate walls.
+        def shape(bar):
             out = []
             for at, row in self.chart.rows.items():
                 for o in row['obstacles']:
-                    out.append((round(self.chart.beat_at(at) - m(start), 2), o['placement']))
-            return sorted(b for b in out if 0 <= b[0] < 4)
-        shapes = [bar(start) for start in (68, 72, 76, 80, 84)]
-        self.assertEqual(shapes[0], shapes[2])
-        self.assertEqual(shapes[2], shapes[4])
-        self.assertEqual(shapes[1], shapes[3])
-        self.assertEqual([round(self.chart.beat_at(t + self.chart.pop_lead * self.chart.unit)) - GENESIS_DROP
-                          for t, _, _ in self.chart.doors[:4]], [68, 72, 76, 80])
+                    b, beat = bar_beat(self.chart, at)
+                    if b == bar:
+                        out.append((beat, o['placement']))
+            return sorted(out)
+
+        flip = {'Left': 'Right', 'Right': 'Left'}
+        self.assertEqual(shape(36), [(2, 'Left'), (4, 'Right')])
+        self.assertEqual(shape(38), shape(36))
+        self.assertEqual(shape(37), [(beat, flip[p]) for beat, p in shape(36)])
+        self.assertNotEqual(shape(39), shape(37))
+        self.assertNotEqual(shape(40), shape(38))
+        self.assertEqual([bar_beat(self.chart, t + self.chart.pop_lead * self.chart.unit) for t, _, _ in self.chart.doors],
+                         [(36, 1), (37, 1), (38, 1), (39, 1)])
+        self.assertEqual([side for _, side, _ in self.chart.doors], [1, -1, 1, -1])
 
     def test_the_body_still_works_between_the_brawls(self):
         lines, flags = self.chart.workout()
@@ -119,12 +149,32 @@ class GenesisIdentityTests(unittest.TestCase):
         text = '\n'.join(lines)
         squats = float(text.split(' squats/min')[0].split()[-1])
         leans = float(text.split(' leans/min')[0].split()[-1])
-        self.assertGreaterEqual(squats, 1.4)
-        self.assertGreaterEqual(leans, 3.5)
+        self.assertGreaterEqual(squats, 2.2)                                # 2.6 measured
+        self.assertGreaterEqual(leans, 9.5)                                 # 11.2 measured
         self.assertNotIn('? unbalanced', text)
+
+    def test_pop_ins_appear_on_their_beat_and_few_fire_early(self):
+        self.assertEqual(self.chart.pop_lead, 0)
+        shooters = [t for row in self.chart.rows.values() for t in row['targets'] if t['enemyType'] != 'Shield']
+        early = sum(t['enemySequence'] == 'BeatSpawn_Stationary_Early' for t in shooters)
+        self.assertLessEqual(early / len(shooters), .3)
+
+    def test_the_chart_reports_no_problems(self):
+        _, problems = self.chart.report()
+        self.assertEqual(problems, [])
 
 
 class GenesisPreviousChartTests(unittest.TestCase):
+    def test_the_round_4_chart_still_builds_through_its_switch(self):
+        # GUNKATA_GENESIS_CHART=r4 plays the chart before this one (gunkata/hotel_chart.py): it must still build clean.
+        with mock.patch.dict(os.environ, {'GUNKATA_GENESIS_CHART': 'r4'}):
+            chart = genesis_chart(DURATION)
+        _, problems = chart.report()
+        self.assertEqual(problems, [])
+        self.assertEqual(chart.pop_lead, 1)
+        self.assertEqual(sum(kind == 's' for _, kind, *_ in chart.hits), 84)
+        self.assertEqual(len(chart.doors), 4)
+
     def test_the_round_3_chart_still_builds(self):
         # GENESIS_CHART = 'r3' in gunkata/scenes.py plays it again: it must still build clean.
         chart = genesis_chart_r3(DURATION)
@@ -160,10 +210,13 @@ class GenesisFeelTests(unittest.TestCase):
         moved = sum(any(abs(float(v)) > .05 for v in t['enemyOffset'].split(',')[:3]) for t in targets)
         self.assertGreaterEqual(moved / len(targets), .4)
 
-    def test_side_doors_are_column_one_runners(self):
-        self.assertGreaterEqual(len(self.chart.side_doors), 5)
+    def test_two_side_doors_send_column_one_runners(self):
+        # Round 5 keeps two: the left one on beat 4 of the drop's second bar (20), the right one on the chorus (29).
+        self.assertEqual([(bar_beat(self.chart, start + 1.25), side) for start, side, _ in self.chart.side_doors],
+                         [((20, 4), -1), ((29, 1), 1)])
         for start, side, z in self.chart.side_doors:
-            self.assertIn(side, (-1, 1))
+            arrives = [h for h in self.chart.hits if abs(h[0] - start - 1.25) < .02 and h[1] != 's']
+            self.assertEqual([round(h[2]) for h in arrives], [side])
 
 
 class GenesisSetPieceTests(unittest.TestCase):
@@ -196,24 +249,83 @@ class GenesisSetPieceTests(unittest.TestCase):
                 self.assertEqual(row, 0, at)
                 self.assertLessEqual(abs(x), 1.5, at)
 
+    def bars(self, first, last):
+        """Every hit from bar `first` to bar `last`, both included."""
+        return [h for h in self.chart.hits if first <= bar_beat(self.chart, h[0])[0] <= last]
+
+    def dodges(self, first, last):
+        return [(bar_beat(self.chart, at), row['obstacles']) for at, row in sorted(self.chart.rows.items())
+                if row['obstacles'] and first <= bar_beat(self.chart, at)[0] <= last]
+
     def test_fists_the_side_blast_and_the_skylight_wall(self):
-        tough, = self.cues(m(112))
+        tough, = self.cues(m(112))                                               # bar 47: the side blast's Tough
         self.assertEqual((tough[1], round(tough[2])), ('t', -1))
-        self.assertFalse([h for h in self.chart.hits
-                          if self.chart.time(m(110)) - .01 <= h[0] <= self.chart.time(m(111)) + .01])
-        self.assertEqual(len(self.cues(m(127))), 3)
-        self.assertFalse([s for s in self.strikes if 0 < self.chart.time(m(127)) - s < .28])
-        heavy, = self.cues(m(92))
+        blast = self.chart.time(m(111))
+        self.assertFalse([h for h in self.chart.hits if abs(h[0] - blast) < .2])     # the wall goes in a gap
+        self.assertFalse([h for h in self.chart.hits if blast - .01 <= h[0] < self.chart.time(m(112)) - .01
+                          and h[2] < -.5])                                       # and nobody else on its side
+        self.assertEqual(len(self.cues(B(51))), 3)                               # bar 51: the roof light's three
+        self.assertFalse([s for s in self.strikes if 0 < self.chart.time(B(51)) - s < .28])
+        heavy, = self.cues(m(93))                                                # bar 42: the breach's heavy
+        self.assertEqual(heavy[1], 'c')
+        self.assertEqual(sorted(round(x, 2) for _, kind, x, *_ in self.bars(50, 50) if kind == 's'), [-.17, 0, .17])
+
+    def test_the_slalom_grows_on_the_doubled_snare(self):
+        # Bars 51-57: two on the galleries in the bars between (52, 54), the doubled snare taken with a lean and a
+        # duck (53, 55); the dodges grow three, four, four, and a gate on the last snare ends it (57).
+        for bar in (52, 54):
+            up = self.bars(bar, bar)
+            self.assertEqual(len(up), 2)
+            self.assertTrue(all(row == 1 for *_, row, _ in up))
+        self.assertFalse(self.dodges(51, 52))
+        counts = [len(self.dodges(53, 53)), len(self.dodges(54, 55)), len(self.dodges(56, 57))]
+        self.assertEqual(counts, [3, 4, 4])
+        for bar in (53, 55):
+            (_, beat), obstacles = self.dodges(bar, bar)[-1]
+            self.assertEqual(beat, 3.75)
+            self.assertEqual(sorted(o['type'] for o in obstacles), ['LimboTall', 'Sidestep'])
+        (_, beat), gate = self.dodges(57, 57)[-1]
+        self.assertEqual((beat, sorted(o['placement'] for o in gate)), (3.75, ['EvenMoreLeft', 'EvenMoreRight']))
+        self.assertFalse([h for h in self.bars(51, 57) if h[1] == 's'])          # the gun's and the body's, no fists
+
+    def test_the_gun_alone_builds_to_the_chandelier(self):
+        # Bars 61-66: shots only, no fist and no dodge; after the last stab (65, beat 2.75) the chandelier's pillar
+        # has the lane alone until the stream out from under it (67).
+        self.assertFalse([h for h in self.bars(61, 66) if h[1] == 's'])
+        self.assertFalse(self.dodges(58, 69))
+        self.assertEqual(bar_beat(self.chart, self.chart.time(m(GENESIS_CHANDELIER))), (66, 3))
+        self.assertEqual([o['type'] for o in self.obstacles(m(GENESIS_CHANDELIER))], ['Sidestep'])   # rising, alone
+        last = self.chart.time(B(65, 2.75))
+        self.assertTrue(self.cues(B(65, 2.75)))
+        self.assertFalse([h for h in self.chart.hits if last + .05 < h[0] < self.chart.time(B(67)) - .05])
+        self.assertEqual(len(self.bars(67, 68)), 10)                             # the stream across and back
+        tank, = self.cues(m(232))                                                # bar 77
+        self.assertEqual(tank[1], 'c')
+        heavy, = self.cues(m(280))                                               # bar 89
         self.assertEqual(heavy[1], 'c')
 
-    def test_the_bar_chandelier_and_gallery_heavies(self):
-        # The riser climbs to the last kick before the drums drop out; then the chandelier has the lane alone.
-        self.assertFalse([h for h in self.chart.hits if self.chart.time(m(184.5)) <= h[0] < self.chart.time(m(192))])
-        self.assertEqual([o['type'] for o in self.obstacles(m(GENESIS_CHANDELIER))], ['Sidestep'])
-        tank, = self.cues(m(232))
-        self.assertEqual(tank[1], 'c')
-        heavy, = self.cues(m(280))
-        self.assertEqual(heavy[1], 'c')
+    def test_fists_on_the_drum_fill_grow(self):
+        # FISTS ON THE DRUM FILL, the level's own figure: the fill's hits in bars 70, 74, 78 and 86, the cell growing
+        # in count (three, three, four, four) and in what leads into it (a lean on 74's kick; 78 and 86 add the kick).
+        hits = {bar: [beat for (b, beat) in (bar_beat(self.chart, at) for at in self.strikes) if b == bar]
+                for bar in (70, 74, 78, 82, 86)}
+        self.assertEqual(hits, {70: [2, 2.75, 4], 74: [2, 3.25, 4], 78: [1, 2, 2.75, 4], 82: [], 86: [1, 2, 3.25, 4]})
+        self.assertEqual([b for b, _ in self.dodges(74, 74)], [(74, 1)])
+        # 82: the fill as dodges, a gate on its last snare.
+        self.assertEqual([b for b, _ in self.dodges(82, 82)], [(82, 2), (82, 2.75), (82, 4)])
+
+    def test_the_helicopter_fight(self):
+        # Its two bursts walk the glass in bars 85 and 89: nobody to strike under either; the corridor's sway and
+        # shoot comes back under it (83-84), the fill's four between the bursts (86), the pair on the impact.
+        self.assertFalse([h for h in self.bars(82, 85) if h[1] == 's'])
+        self.assertFalse([h for h in self.bars(87, 90) if h[1] == 's'])
+        sway = self.dodges(83, 84)
+        self.assertEqual([b for b, _ in sway], [(83, 2), (83, 4), (84, 2), (84, 4)])
+        for at, row in self.chart.rows.items():
+            if row['obstacles'] and bar_beat(self.chart, at)[0] in (83, 84) and bar_beat(self.chart, at)[1] == 2:
+                self.assertTrue(any(abs(h[0] - at) < .02 and h[1] != 's' for h in self.chart.hits))
+        impact = self.cues(m(288))
+        self.assertEqual(sorted(round(x) for _, _, x, *_ in impact), [-1, 1])
 
     def targets(self, start, end):
         """(beat after the drop, kind, distance, row) of every target due from m(start) up to m(end).
@@ -231,7 +343,7 @@ class GenesisSetPieceTests(unittest.TestCase):
         return sorted(out)
 
     def test_the_drop_lands_on_a_punch(self):
-        # Round 3: the drop is a guard for each hand on its downbeat, and nothing can be shot before it.
+        # The drop is a guard for each hand on its downbeat, and nothing can be shot before it.
         hands = self.cues(m(0))
         self.assertEqual(len(hands), 2)
         self.assertTrue(all(kind == 's' for _, kind, *_ in hands))
@@ -243,80 +355,52 @@ class GenesisSetPieceTests(unittest.TestCase):
                 continue
             appears = at - (lead if seq.startswith(('BeatSpawn', '__Robot')) else 1.25)
             self.assertGreaterEqual(appears, drop, at)          # no shooter in view during the bar before the drop
-        # Two more strikes on the snare and the kick, then the shooting: a wall on beat 5.
+        # Fists on K S K, then the room answers on the bass's 2.75 (three, bar 20), fists again (21), then five (22).
         self.assertEqual([len(self.cues(m(b), 's')) for b in (1, 2)], [1, 1])
-        self.assertEqual(len([h for h in self.cues(m(4)) if h[1] != 's']), 3)
+        self.assertEqual(len([h for h in self.cues(m(5.75)) if h[1] != 's']), 3)
+        self.assertEqual([len(self.cues(m(b), 's')) for b in (8, 9, 10)], [1, 1, 1])
+        self.assertEqual(len([h for h in self.bars(22, 22) if h[1] != 's']), 4)
         self.assertFalse([h for h in self.chart.hits if h[1] != 's' and abs(h[0] - drop) < .7])
 
-    def test_the_bar_builds_with_the_drums(self):
-        # Bars 51-54: the stomp goes on under the roof light's three (round 4 polish: no longer empty): a Tough at arm's
-        # length on its kick, the backbeat lean once (one up on a gallery on an outer pillar's open side, one across
-        # on the kick), then the slalom has the lane, nobody to shoot.
-        self.assertEqual([(b, kind, distance, row) for b, kind, distance, row in self.targets(128, 144)],
-                         [(130, 'Tough', 'Near', 0), (133, 'Normal', 'Middle', 1), (134, 'Normal', 'Middle', 1)])
-        self.assertFalse(self.targets(135, 144))
-        self.assertEqual([o['placement'] for o in self.obstacles(m(133))], ['EvenMoreRight'])
-        self.assertGreaterEqual(len([b for b in range(128, 144) if self.obstacles(m(b))]), 8)
-        # Bars 55-58: a pair up on the galleries, then the floor joins them, then the heavies; the enemies a bar climb.
-        up, both = self.targets(144, 148), self.targets(148, 152)
-        self.assertTrue(all(row == 1 for *_, row in up))
-        self.assertEqual({row for *_, row in both}, {0, 1})
-        counts = [len(self.targets(bar, bar + 4)) for bar in (144, 148, 152, 156)]
-        self.assertEqual(counts, sorted(counts))
-        self.assertLess(counts[0], counts[-1])
-        # The heavies out of the lifts, each answered by a strike, and both hands on the crash ending it.
-        for bar in (152, 156):
-            kinds = [k for _, k, _, _ in self.targets(bar, bar + 4)]
-            self.assertIn('ChuckNorris', kinds)
-            self.assertIn('Shield', kinds)
-        self.assertEqual(len(self.cues(m(159), 's')), 2)
-        self.assertFalse([h for h in self.chart.hits if self.chart.time(m(159)) + .05 < h[0] < self.chart.time(m(161)) - .05])
+    def test_the_bar_before_the_drop_is_empty(self):
+        self.assertFalse(self.bars(18, 18))
+        self.assertFalse(self.dodges(18, 18))
 
-    def test_the_riser_closes_in_before_the_chandelier(self):
-        # Bars 64-65: up on the gallery, then the floor, a guard on the kick, and both hands on the last kick
-        # before the drums drop out (the shelf's snare between has no strike); denser than the bar before it.
-        climb = self.targets(180, 185)
-        self.assertEqual([b for b, k, _, _ in climb if k != 'Shield'], [180, 181])
-        self.assertEqual([row for _, k, _, row in climb if k != 'Shield'], [1, 0])
-        self.assertEqual([b for b, k, _, _ in climb if k == 'Shield'], [182, 184, 184])
-        self.assertGreater(len(climb), len(self.targets(176, 180)))
-
-    def test_the_helicopter_fight(self):
-        # Nobody to strike while its first burst walks in or the lean away from it; the last strikes start
-        # after its second burst; the pair on the impact.
-        self.assertFalse([s for s in self.strikes if self.chart.time(m(262.5)) <= s <= self.chart.time(m(266))])
-        self.assertFalse([s for s in self.strikes if self.chart.time(m(276)) <= s < self.chart.time(m(284))])
-        self.assertEqual(len([s for s in self.strikes if self.chart.time(m(284)) - .01 <= s < self.chart.time(m(288))]),
-                         4)
-        impact = self.cues(m(288))
-        self.assertEqual(sorted(round(x) for _, _, x, *_ in impact), [-1, 1])
-
-    def test_the_garage_is_a_brawl_with_footwork_at_its_loudest(self):
-        start, end = self.chart.time(m(GENESIS_BLAST)), DURATION
-        garage = [h for h in self.chart.hits if start <= h[0] < end]
-        self.assertGreaterEqual(sum(kind == 's' for _, kind, *_ in garage) / len(garage), .85)
-        leans = [at for at, row in self.chart.rows.items() if 225 < at < 228.5 and row['obstacles']]
+    def test_the_garage_brawls_on_the_claps_and_ends_on_both_hands(self):
+        # 105-108: fists on the claps (half a beat late), the claps as arrivals stepping out at you, a burst of three.
+        claps = {bar: [beat for (b, beat) in (bar_beat(self.chart, at) for at in self.strikes) if b == bar]
+                 for bar in (105, 107)}
+        self.assertEqual(claps, {105: [2.5, 4.5], 107: [1.5, 2.5, 4.5]})
+        self.assertFalse([h for h in self.bars(106, 106) + self.bars(108, 108) if h[1] == 's'])
+        self.assertEqual(len(self.cues(B(108, 1.5))), 3)
+        # 109-113: the knees on the drop-out, a lean each way (the second a lean and a punch) a second apart, the
+        # heavy where the tempo breaks, fists on the stutter's kicks and both hands on the last.
+        leans = [at for at, row in self.chart.rows.items() if 225 < at < 228.5
+                 and any(o['type'] == 'Sidestep' for o in row['obstacles'])]
         self.assertEqual(len(leans), 2)
-        # Round 4 polish: from the clap's last on everything sits on the quarter-beat grid, the two leans a second
-        # apart, and nothing to shoot in the second after the lean-punch.
+        self.assertGreaterEqual(leans[1] - leans[0], .9)
+        self.assertEqual(len([h for h in self.cues(442.5) if h[1] == 's']), 1)
         late = [h for h in self.chart.hits if h[0] > 224]
         self.assertTrue(all(abs(self.chart.beat_at(h[0]) * 4 - round(self.chart.beat_at(h[0]) * 4)) < .01 for h in late))
-        self.assertGreaterEqual(leans[1] - leans[0], .9)
         self.assertFalse([h for h in late if h[1] != 's' and 0 < h[0] - leans[1] < 1.0])
+        self.assertEqual([h[1] for h in late if h[0] > leans[1] + .1 and h[1] != 's'], ['c'])
+        stutter = [at for at in self.strikes if at > self.chart.time(444.6)]
+        self.assertEqual(len(stutter), 8)
+        last = [h for h in self.chart.hits if h[0] > max(self.strikes) - .01]
+        self.assertEqual(sorted(x > 0 for _, kind, x, *_ in last if kind == 's'), [False, True])
+        self.assertEqual(len(last), 2)
 
-    def test_the_service_corridors_lean_once_a_hit(self):
-        # Round 4 polish: the breather keeps the backbeat lean at its sparest: one lean on each of four single drum
-        # hits, the first and third carrying a Tough at arm's length on the body's side, the others toward the
-        # steel door that opens on the body's side.
-        start, end = self.chart.time(m(296)), self.chart.time(m(340))
-        leans = [(at, row) for at, row in sorted(self.chart.rows.items()) if start <= at < end and row['obstacles']]
-        self.assertEqual(len(leans), 4)
-        for at, row in leans:
-            pillar = -1 if 'Left' in row['obstacles'][0]['placement'] else 1
-            here = [h for h in self.chart.hits if abs(h[0] - at) < .02 and h[1] != 's']
-            here += [(t, 'door', side) for t, side, _ in self.chart.service_doors
-                     if abs(t + self.chart.pop_lead * self.chart.unit - at) < .02]
-            self.assertTrue(here and all(h[2] * pillar < 0 for h in here), at)
+    def test_the_body_rests_through_the_impact_and_the_service_corridors(self):
+        # 87-103: nothing to dodge from the helicopter's ropes to the blast's duck; patient targets that never fire
+        # on the voice's swells (97, 98, 100, 101), Toughs out of steel doors on the kick after the stabs (96, 100).
+        self.assertFalse(self.dodges(86, 103))
+        patient = [bar_beat(self.chart, h[0]) for h in self.chart.hits if h[4] == 'BeatSpawn_Stationary_NoFire']
+        self.assertEqual(patient, [(97, 2), (98, 2), (100, 2), (101, 2)])
+        self.assertEqual([(bar_beat(self.chart, t + self.chart.pop_lead * self.chart.unit), side)
+                          for t, side, _ in self.chart.service_doors], [((96, 4.5), 1), ((100, 4.5), -1)])
+        self.assertFalse([h for h in self.bars(88, 102) if h[1] == 's'])
+        duck = self.obstacles(m(GENESIS_BLAST))
+        self.assertEqual([o['type'] for o in duck], ['LimboShort'])
 
 
 if __name__ == '__main__':

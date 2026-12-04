@@ -63,7 +63,9 @@ class HotelDressingTests(unittest.TestCase):
             self.assertIn(z, rooms)
             row, = [row for row in chart.beat_data() if abs(float(row['time']) - appears) < 1e-4]
             target, = row['targets']
-            self.assertEqual(target['enemySequence'], 'BeatSpawn_Stationary')
+            # A pop-in (it appears in the doorway): one that stands, or one that steps out toward the lane (`brss`).
+            self.assertIn(target['enemySequence'], ('BeatSpawn_Stationary', 'BeatSpawn_Stationary_Early',
+                                                    'BeatSpawn_Run_Shoot_Stop'))
             offset = [float(v) for v in target['enemyOffset'].split(',')]
             self.assertAlmostEqual(appears * 3 + 12 + offset[2], z, places=3)   # in front of that door
             self.assertLess(abs(side * 3 + offset[0]), 4.7)                     # and not inside the wall
@@ -93,8 +95,8 @@ class HotelDressingTests(unittest.TestCase):
         stops = chart.stunts['bike']
         row, = [row for row in chart.beat_data() if abs(float(row['time']) - stops) < 1e-4]
         rider, = row['targets']
-        self.assertEqual(rider['enemySequence'], 'BeatSpawn_Stationary')        # appears as the bike stops
-        self.assertAlmostEqual(stops, chart.time(13), places=4)                 # and is shot a beat later
+        self.assertTrue(rider['enemySequence'].startswith('BeatSpawn_Stationary'))   # appears as the bike stops
+        self.assertAlmostEqual(stops, chart.time(14 - chart.pop_lead), places=4)    # and is shot on beat 14
         _, stunts = hotel_plan(chart, GENESIS_DROP, GENESIS_BLAST, HOTEL)
         _, z, side = stunts['bike']
         offset = [float(v) for v in rider['enemyOffset'].split(',')]

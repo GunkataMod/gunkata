@@ -35,9 +35,9 @@ BARS = {'detector': 8, 'drop1': 14, 'police': 22, 'snares': 30, 'agents': 38, 'c
 
 
 
-# Which chart LEVEL plays: 'r4' (round 4: the bend, the tens' craft) or 'r3' (the chart the owner played before it).
-# One line to revert.
-CHART = 'r4'
+# Which chart LEVEL plays: 'r6' (the passage rework: one lead and one cell a passage, pop-ins on the beat), 'r5' (its
+# first take), 'r4' (round 4: the bend, the tens' craft) or 'r3'. One line to revert; GUNKATA_MATRIX_CHART overrides it.
+CHART = 'r6'
 
 
 def matrix_chart(duration):

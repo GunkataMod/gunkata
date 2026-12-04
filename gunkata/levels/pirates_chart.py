@@ -266,7 +266,7 @@ CHART = 'r4'
 
 
 def pirates_chart(duration):
-    if os.environ.get('GUNKATA_PIRATES_CHART') == 'r5':       # the round-5 trial chart: a separate build
+    if os.environ.get('GUNKATA_PIRATES_CHART', 'r5') == 'r5':     # the chart the level plays; GUNKATA_PIRATES_CHART=r4 builds the one before
         from .r5.pirates import chart as _r5
         from .r5 import temper_early
         _c = _r5(duration)

@@ -287,7 +287,7 @@ CHART = 'r4'
 
 def saga_chart(duration):
     """The level's chart: the one `CHART` names."""
-    if os.environ.get('GUNKATA_SAGA_CHART') == 'r5':       # the round-5 trial chart: a separate build
+    if os.environ.get('GUNKATA_SAGA_CHART', 'r5') == 'r5':     # the chart the level plays; GUNKATA_SAGA_CHART=r4 builds the one before
         from .r5.saga import chart as _r5
         from .r5 import temper_early
         _c = _r5(duration)

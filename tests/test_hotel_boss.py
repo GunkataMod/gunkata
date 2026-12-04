@@ -114,17 +114,21 @@ class HotelBossTest(unittest.TestCase):
                     self.assertTrue(any(abs(fired[event] - at) < .02 for _, (at, _, _) in shots), node)
 
     def test_rappel_roof_light_is_over_the_two_who_drop(self):
+        # The two Toughs down the helicopter's ropes come through the gallery's last roof light, on beat 4 of bar 87
+        # (the beat before the second burst's pillar, m + 275).
         m = GENESIS_DROP
         lead = self.chart.pop_lead
-        seconds = self.chart.time(m + 276 - lead)
+        seconds = self.chart.time(m + 275 - lead)
         self.assertTrue(any(abs(at - (seconds - .28)) < 1e-6 for at, _ in self.chart.skylights))
+        dropped = [h for h in self.chart.hits if abs(h[0] - self.chart.time(m + 275)) < .02]
+        self.assertEqual(sorted((kind, round(x)) for _, kind, x, *_ in dropped), [('t', -1), ('t', 1)])
         boss = self.stunts['heli_boss']
         over = [key for key in boss['keys'] if key[2] > 10 and abs(key[1]) < 3]
         self.assertTrue(over and over[0][0] < seconds < over[-1][0])             # it is over the roof as they drop
 
     def test_service_doors_open_behind_the_toughs(self):
         doors = self.chart.service_doors
-        self.assertEqual([side for _, side, _ in doors], [-1, 1])
+        self.assertEqual([side for _, side, _ in doors], [1, -1])          # bar 96 on the right, bar 100 on the left
         placed = {m[0]['name']: m[0]['point'] for m in self.active if m[0]['name'].startswith('HotelServiceDoor')}
         self.assertEqual(len(placed), 2)
         for (at, side, z), point in zip(doors, placed.values()):

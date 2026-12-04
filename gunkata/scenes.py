@@ -17,7 +17,7 @@ SONGS = {
 }
 # Each level's own version. It is not part of the title: it goes into the share manifest
 # (`tools/share_level.py pack --level-version`), so a level keeps its name and its slug when it is revised.
-VERSIONS = {'derezzed': '1.0.0', 'genesis': '1.0.0', 'emperor': '1.0.0'}
+VERSIONS = {'derezzed': '3.0.0', 'genesis': '3.0.0', 'emperor': '3.0.0'}
 # Fantasy is the knights, shield maidens and demons, and is known to load in a custom scene on Quest.
 ENEMY_SETS = {'derezzed': 'Robots', 'genesis': 'Normal', 'emperor': 'Fantasy'}
 # Rocks is the one obstacle set whose pillars and bars can rise at the last moment, which a prop
@@ -78,7 +78,7 @@ DEREZZED_CHART = 'r4'
 
 
 def derezzed_chart(duration, version=None):
-    if os.environ.get('GUNKATA_DEREZZED_CHART') == 'r5':       # the round-5 trial chart: a separate build
+    if os.environ.get('GUNKATA_DEREZZED_CHART', 'r5') == 'r5':     # the chart the level plays; GUNKATA_DEREZZED_CHART=r4 builds the one before
         from .levels.r5.derezzed import chart as _r5
         from .levels.r5 import temper_early
         _c = _r5(duration)
@@ -620,7 +620,7 @@ GENESIS_CHART = 'r4'
 
 
 def genesis_chart(duration):
-    if os.environ.get('GUNKATA_GENESIS_CHART') == 'r5':       # the round-5 trial chart: a separate build
+    if os.environ.get('GUNKATA_GENESIS_CHART', 'r5') == 'r5':     # the chart the level plays; GUNKATA_GENESIS_CHART=r4 builds the one before
         from .levels.r5.genesis import chart as _r5
         from .levels.r5 import temper_early
         _c = _r5(duration)
@@ -1007,7 +1007,7 @@ EMPEROR_CHART = 'r4'
 
 
 def emperor_chart(duration, modkit=False):
-    if os.environ.get('GUNKATA_EMPEROR_CHART') == 'r5':       # the round-5 trial chart: a separate build
+    if os.environ.get('GUNKATA_EMPEROR_CHART', 'r5') == 'r5':     # the chart the level plays; GUNKATA_EMPEROR_CHART=r4 builds the one before
         from .levels.r5.emperor import chart as _r5
         from .levels.r5 import temper_early
         _c = _r5(duration, modkit)
