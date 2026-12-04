@@ -156,7 +156,7 @@ def chart(duration):
     ramp(23, 3, 'n+1', 'bsE')
     ramp(24, 1, 'n+1', 'bsE')
     P(24, '. n-1:bs&n-2^ . .')
-    P(25, 'n-2^:bsE&n+1:bs@-.3,1.5&n+2^ . . . . . . . . . . . . . n-1:bsE@-.5,0 .', step=.25)
+    P(25, 'n-2^:bsE&n+1:bs@-.3,1.5&n+2^ . . . . . . . . . . . . . n-1:bsE@-1.0,0 .', step=.25)
     c.side_entry = False                            # the near rush charges down the street, as the wall's runners do
     P(26, 'tN+1@-.8,0 tN-1@1.0,2.0 tN+1@-.8,1.0 nN-1:rfs@1.0,2.5')     # (a Normal last: the wall is a beat later)
 
@@ -205,7 +205,7 @@ def chart(duration):
     P(49, '. t-1 nN0 t+1')
     P(50, '. t-2^:stE . t+2^:stE')
     P(51, 'n-1:bsE n+1 nN-1:bsE nN+1:bs')     # (no raised ones: by the falling walker no emplacement is built)
-    P(52, '. nN-1&nN+1&n+2:bsE . .')
+    P(52, '. nN-1&nN+1&n+2:bsE@-.4,-2.2 . .')
     # ---- 53-55. The second walker falls across the lane on the loudest bar: the wall on its side, the body held
     # away; nobody may stand in its wreck; 54 empty (the generator goes up); the duck under its keel (55).
     P(53, '|L |L |FL .', step=.5)

@@ -287,8 +287,6 @@ class SagaLevelTests(unittest.TestCase):
         self.assertLessEqual(len(outside) / minutes, 2.05, outside)
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
-    # REAL FAULT: bar 26 beat 2, the near rush's Tough runner (tN-1@1.0,2.0) runs in within 2 m of the trooper still due at bar 25 beat 4.5 (n-1:bsE@-.5,0).
-    @unittest.expectedFailure
     def test_nobody_arrives_where_somebody_still_stands(self):
         self.assertEqual(bunches(self.chart)['same spot'], [])
 
@@ -325,8 +323,6 @@ class SagaLevelTests(unittest.TestCase):
                 self.assertTrue(carried or padded, (x, y, z))
         self.assertEqual(self.chart.perches, [])
 
-    # REAL FAULT: 8 of 43 raised enemies stand on bare pads (19%, limit 10%), 6 of them in the forest where none may: the folk (81-82) and the bunker (87-89).
-    @unittest.expectedFailure
     def test_every_raised_enemy_stands_on_architecture_or_at_worst_a_platform(self):
         """The architecture of each place (saga_works) carries the raised enemies: a roof terrace and the street's
         gateway, the emplacements of the trench line, the folk's platforms and walkways, the landing platform. A bare
@@ -558,8 +554,6 @@ class SagaLevelTests(unittest.TestCase):
         self.assertGreaterEqual(self.kit.KEEL_LOW, UNDERSIDE['LimboTall'])     # nothing drawn lower than the bar's underside
         self.assertLess(self.kit.KEEL_LOW - UNDERSIDE['LimboTall'], .05)       # and the keel is where the bar is: fair
 
-    # REAL FAULT: bar 52 beat 2, a trooper (n+2:bsE) stands at x 5.6, 4 m short of the fallen walker's middle, 1.4 s before it falls there.
-    @unittest.expectedFailure
     def test_nobody_stands_where_the_second_walker_falls(self):
         from gunkata.obstacle_shells import UNDERSIDE
         start, circle, falls = self.what['toppler']

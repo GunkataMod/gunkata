@@ -95,12 +95,14 @@ def _screen(node, p, sx, x0, x1, z, low=DECK, high=7.2):
         M.porthole(node, p, (sx * (mid + .7), low + 1.5, z - .15), 'z', .42, glass=p.neon_teal)
 
 
-def gate(node, p, bridge=False, deep=2.0, screens=(), sign=True, post=POST, collar=True):
+def gate(node, p, bridge=False, deep=2.0, screens=(), sign=True, post=POST, collar=True, end=None):
     """A bulkhead gate across the glass gallery (in the x-y plane, facing -z): the riveted collar round the glass,
     two deco pylons framing the lane (2.65 to 3.25 m out), and either a brass lintel with a sunburst over the
     opening (4.4 m clear) or, with `bridge`, a footbridge at 4 m across the whole gallery on the pylons and two
     piers at the glass. The bridge's front lip is open and lit (nothing in front of a figure's feet), a thin rail
-    runs along its back edge, and a riveted screen rises behind it on each side in `screens` (-1, 1)."""
+    runs along its back edge, and a riveted screen rises behind it on each side in `screens` (-1, 1).
+    With `end` (a bridge only) the deck is a landing out from one side's glass, its open end at x `end` (negative:
+    the left side), on that side's pylon and pier: it reaches over the lane only as far as its figure needs."""
     teal, brass, steel, glow, black = (node.shape(m) for m in (p.teal, p.brass, p.steel, p.amber, p.black))
     if collar:
         _collar(node, p)
@@ -119,26 +121,35 @@ def gate(node, p, bridge=False, deep=2.0, screens=(), sign=True, post=POST, coll
         return node
     half = arch_x(DECK) - .08
     back = deep / 2
-    steel.box((0, DECK - .15, 0), (half * 2, .3, deep))                                   # the deck
-    brass.box((0, DECK - .02, 0), (half * 2, .04, deep - .1))                             # its brass treads
+    x0, x1 = (-half, half) if end is None else (-half, end) if end < 0 else (end, half)
+    c, w = (x0 + x1) / 2, x1 - x0
+    steel.box((c, DECK - .15, 0), (w, .3, deep))                                          # the deck
+    brass.box((c, DECK - .02, 0), (w, .04, deep - .1))                                    # its brass treads
     for z in (-back + .2, back - .2):
-        teal.box((0, DECK - .5, z), (half * 2 - .2, .4, .25))                            # girders under it
-    glow.box((0, DECK - .33, -back - .01), (half * 2 - .3, .06, .03))                     # the lit lip
-    brass.box((0, DECK - .2, -back - .02), (half * 2, .08, .04))
+        teal.box((c, DECK - .5, z), (w - .2, .4, .25))                                   # girders under it
+    glow.box((c, DECK - .33, -back - .01), (w - .3, .06, .03))                            # the lit lip
+    brass.box((c, DECK - .2, -back - .02), (w, .08, .04))
+    if end is not None:                                                                   # the open end: lit, a brass cap
+        sx = 1 if end < 0 else -1
+        glow.box((end + sx * .01, DECK - .33, 0), (.03, .06, deep - .3))
+        brass.box((end + sx * .02, DECK - .2, 0), (.04, .08, deep))
     for sx in (-1, 1):
+        if end is not None and sx * end > 0:
+            continue
         _pylon(node, p, sx * post, DECK - .3, z=back - .45, lamp=False)                   # the pylons, under its back half
         x = sx * (half - .4)
         teal.box((x, (DECK - .3) / 2, 0), (.7, DECK - .3, deep * .7))                     # piers at the glass
         brass.box((x, .2, 0), (.8, .4, deep * .75))
         for k in range(3):                                                                # stepped brackets under the ends
             brass.box((x - sx * (.55 + k * .28), DECK - .65 - k * .3, 0), (.36, .4, deep * .6))
-    for k in range(int(half * 2 / 1.5) + 1):                                              # the back rail: thin posts
-        x = -half + .2 + k * (half * 2 - .4) / int(half * 2 / 1.5)
+    n = max(1, int(w / 1.5))
+    for k in range(n + 1):                                                                # the back rail: thin posts
+        x = x0 + .2 + k * (w - .4) / n
         brass.tube((x, DECK, back - .08), (x, DECK + 1.0, back - .08), .03, sides=4)
-    brass.tube((-half + .2, DECK + 1.0, back - .08), (half - .2, DECK + 1.0, back - .08), .04, sides=4)
+    brass.tube((x0 + .2, DECK + 1.0, back - .08), (x1 - .2, DECK + 1.0, back - .08), .04, sides=4)
     for sx in screens:
         _screen(node, p, sx, min(post, POST) + .45, half - .1, back - .15)
-    if sign:                                                                              # the station's sign, hung from the collar
+    if sign and end is None:                                                                              # the station's sign, hung from the collar
         zs = min(back - .3, .3)
         black.box((0, 7.6, zs), (3.6, .9, .1))
         brass.box((0, 7.6, zs - .06), (3.8, 1.05, .04), taper=(1, 1))
@@ -445,18 +456,22 @@ def fit(world, where, chart, what):
     # (chart.gallery_frames): rapture_chart_r4 does both.
     gates = []
     spec = getattr(chart, 'gallery_gates', None) or R3_GATES
-    for z, bridge, screens, deep, post, *optional in spec:
+    # A seventh item `end` makes a bridge a landing out from one side's glass to x `end` (gate's `end`).
+    for z, bridge, screens, deep, post, *more in spec:
+        optional, end = (list(more) + [False, None][len(more):])[:2]
         if not where['dive'][0] < z < where['city'][1]:
             continue
-        if optional and optional[0] and not frame_clear(z, post):
+        if optional and not frame_clear(z, post):
             continue
-        name = world.model(f'RaptureGate{"Bridge" if bridge else "Frame"}{"".join("L" if s < 0 else "R" for s in screens)}{int(deep * 10)}{int(post * 10)}',
-                           gate, bridge=bridge, deep=deep or 2.0, screens=screens, post=post)
+        tag = '' if end is None else f'End{int(round(end * 10))}'
+        name = world.model(f'RaptureGate{"Bridge" if bridge else "Frame"}{"".join("L" if s < 0 else "R" for s in screens)}{int(deep * 10)}{int(post * 10)}{tag}',
+                           gate, bridge=bridge, deep=deep or 2.0, screens=screens, post=post, end=end)
         world.put(name, 0, z)
         gates.append(z)
         if bridge:
             half = arch_x(DECK) - .1
-            world.deck(-half, half, z - deep / 2, z + deep / 2, DECK)
+            x0, x1 = (-half, half) if end is None else (-half, end) if end < 0 else (end, half)
+            world.deck(x0, x1, z - deep / 2, z + deep / 2, DECK)
 
     city0 = where['city'][0]
     pillars = [float(row['time']) * SPEED + .5 for row in chart.beat_data() for o in row['obstacles']]

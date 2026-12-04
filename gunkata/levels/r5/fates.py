@@ -57,10 +57,15 @@ def chart(duration):
             for token in tokens.split('&'):
                 c._token(c.bar(bar) + float(pos), token, False)
 
-    def run(bar, pos, col, kind='n', dist='M', seq=None):
+    def run(bar, pos, col, kind='n', dist='M', seq=None, aside=None):
         """A runner that comes straight down its own column (the corridor's walls, the gallery's ribs and the works'
-        buildings stand where a runner from the side would start)."""
-        c.foe(c.bar(bar) + pos, col, 0, kind, dist, seq, yaw=180)
+        buildings stand where a runner from the side would start). `aside`: (dx, dz), a centre runner set off to one
+        side of the catwalk at the depth the cycle gave him, its turn in the cycle of offsets kept."""
+        if aside:
+            c.foe(c.bar(bar) + pos, col, 0, kind, dist, seq, yaw=180, dx=aside[0], dz=aside[1])
+            c.skip_offsets(1)
+        else:
+            c.foe(c.bar(bar) + pos, col, 0, kind, dist, seq, yaw=180)
 
     # ================================================================ 1. THE REACTOR
     # ---- 1-8. LEAD: the choir's phrases, no drums. CELL: hold a lean through the phrase, down on its swell. AXIS:
@@ -112,7 +117,7 @@ def chart(duration):
     c.section('First drop', c.bar(29))
     Q(29, '0:s0 1.5:s- 2.5:s0')
     Q(30, '1:n+1^:bsE 2:t0:bs 3:n-2^:stE')
-    Q(31, '0:n+2:stE 1.25:nN+1:bsE 2:t-1^:bsE'); run(31, 3, 0)
+    Q(31, '0:n+2:stE 1.25:nN+1:bsE 2:t-1^:bsE'); run(31, 3, 0, aside=(-1.8, -.5))
     Q(32, '0:s0 2:s+ 2.75:s0')
 
     # ---- 33-36. LEAD: the hats' drive, the bass's off-beats. CELL (two bars): a destroyer rolls in on 1, the tier
@@ -140,7 +145,7 @@ def chart(duration):
     run(41, 0, 0); Q(41, '1.25:n-2:bsE 2:t+1:bs 3:n-1:bsE')
     Q(42, '0.5:nN+1:bsE 1.75:n+2^:stE 2.5:n-2:bs')
     Q(43, '0:t-1^:bsE 1.5:nF0:bsE 2.25:n+1:bsE')
-    Q(44, '1:n-2:bsE 3:n+2^:bsE'); run(44, 2, 0)
+    Q(44, '1:n-2:bsE 3:n+2^:bsE'); run(44, 2, 0, aside=(1.2, -1.5))
     # ---- 45-47. LEAD: the snare build, every eighth. CELL: the duel on 3+3+2 over the stream (0, 1.5, 3 twice): at
     # 147 BPM this IS Majesty 30's figure at Majesty's speed (its sixteenths, 0.19 s apart, are our eighths; written in
     # our sixteenths its 0.5-beat gaps would be 0.20 s, under the build's 0.28 s floor for guards); then the fill's

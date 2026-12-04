@@ -18,10 +18,6 @@ def planned():
 
 
 class HotelGalleryTests(unittest.TestCase):
-    # REAL FAULT: two raised pop-ins of the round-5 chart are left on pole perches: bar 16 beat 4 `n-2^:bsE` (z 115.33,
-    # just past the end of the lobby's left gallery at 115.2) and bar 32 beat 4 `n+1^:bsE` (z 211.29, ~1 m short of the
-    # ballroom bridge that carries bar 33's three).
-    @unittest.expectedFailure
     def test_every_raised_spot_stands_on_the_hotel_not_on_a_pole(self):
         chart, spots, _, spec = planned()
         self.assertTrue(spots)
@@ -33,8 +29,8 @@ class HotelGalleryTests(unittest.TestCase):
         from gunkata.hotel_galleries import BOX_EDGE, EDGE, LIP, TOP
 
         chart, spots, _, spec = planned()
-        # Every spot the hotel carries (a spot left on a perch is the test above's fault, not a deck's).
-        self.assertGreaterEqual(len(chart.on_scenery), len(spots) - 2)
+        # Every spot the hotel carries.
+        self.assertGreaterEqual(len(chart.on_scenery), len(spots))
         for x, y, z in chart.on_scenery:
             self.assertAlmostEqual(y, TOP)
             if abs(x) >= 4.5:

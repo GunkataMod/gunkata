@@ -262,9 +262,12 @@ def chart(duration):
             '9n-1^:bsE&b0&n0:bsE 10b+1 11|ER&nN-1:bs 12.75n+1:bsE 14s+ 14.75s- 16s0')
     at(119, '1b0 2b-1 3b+1 4b0 5b-1 6b+1 7c0')
 
-    # The dive's gates, each built only where it hides nobody; plain frames round the dive's pillars likewise.
+    # The dive's gates, each built only where it hides nobody; plain frames round the dive's pillars likewise. The
+    # two up on the footbridges (9, 10) stand on landings out from the glass on their own side (59.45 left, 65.12
+    # right), each reaching to x 1.6 only, so neither landing stands in front of the other's figure.
     from ..rapture_galleryfit import POST, WIDE
-    c.gallery_gates = ((58.5, True, (), 2.0, WIDE, True), (96.1, True, (1,), 2.0, POST, True),
+    c.gallery_gates = ((59.45, True, (), 2.0, WIDE, False, -1.6), (65.12, True, (), 2.0, POST, False, 1.6),
+                       (96.1, True, (1,), 2.0, POST, True),
                        (158.1, False, (), 0, POST, True), (193.3, True, (-1, 1), 2.0, WIDE, True))
     c.gallery_frames = True
     c.gallery_runs_clear = True

@@ -162,7 +162,8 @@ def chart(duration):
     at(38, 2.5, 'tF-1^^:stE')
     P(39, 'm-:rideBeat . tF+1^^ n+1 m+:rideBeat . nF-2^^:bsN .')
     at(40, 3.5, 'n-2^:stE')
-    P(41, 'n-2 . . . . n-1 tF-1^^:stE .', step=.5)       # the kick cell, stated: a runner on the 1 and on the 3-and
+    P(41, 'n-2 . . . . . tF-1^^:stE .', step=.5)         # the kick cell, stated: a runner on the 1 and on the 3-and,
+    c.foe(c.bar(41, 3.5), -1, 0, 'n', 'M', dz=2.5)         # the 3-and runs in 2.5 m deeper, clear of the 1's spot
     P(42, 'n+2 . . . . n+2^^:bsE t+2^:stE .', step=.5)      # the 1 runs in, out of a doorway; the 3-and up over him
     P(43, 'n-2 . . . . n-2^^:bsE . .', step=.5)      # the 3-and up high
     P(44, 'n+2^ . . .')        # (nothing on the left, nothing late: 45's bar)
@@ -318,7 +319,10 @@ def chart(duration):
     P(123, '. |R |R&n-2^ . |FR&n-2^^ . |FR&n-1^ .')          # held, then squeezed further left, shooting up on the left
     P(125, '. c0 . . . . . nF-2^:bsE')
     at(125, 4.5, 'n+2^:bsE')                     # a Brute on the road, air, then up either side
-    at(126, 2.5, 'tF0^^:stE')
+    # The Tough high over the middle: 6.5 m nearer and 1 m right of where its phrase offset put him (dx -.5, dz 1.3), so
+    # he stands on a bridge of the builders short of where the walker crosses the lane (no bridge may cross the route
+    # under its hull), and the flyer that has just overtaken (RingFlyer4) does not cover him on his beat.
+    c.foe(c.bar(126, 2.5), 0, 2, 't', 'F', 'stE', dx=.5, dz=-5.2)
     P(127, 'n-1^:bsE . s0 . . . s-- .', step=.5)
     P(128, '. . s0 . . s++ . .', step=.5)
     P(129, 'tF-2^:stE . nN-1:bsE . . . n-2^ .', step=.5)

@@ -803,6 +803,10 @@ def forest_works(world, what):
         hi = max(r[2] for r in pad_group) + 2.0
         if hi - lo < 8.0:
             lo, hi = (lo + hi) / 2 - 4.0, (lo + hi) / 2 + 4.0
+        # The battle's ground (the scout walker's fall and its margin) ends just short of the first trooper here: the
+        # platform starts where it ends rather than giving way to it altogether.
+        if lo < walker_z[1] < min(r[2] for r in pad_group) - 1.0 and hi - walker_z[1] >= 8.0:
+            lo = walker_z[1] + .05
         edge = min(abs(r[0]) for r in pad_group) - LEDGE
         high = pad_group[0][1]
         if not blocked(-1, lo, hi, 20.0):
@@ -967,8 +971,12 @@ def forest_works(world, what):
                 continue
             # A landing out over the lane from the ring for a trooper there whose far side is blocked.
             for x, y, z in over:
-                if abs(z - zc) < 3.4 and blocked(-side, z - 2, z + 2) and not world.carried(x, y, z):
-                    name = world.model(f'SagaWorksLanding{round(edge - abs(x) + LEDGE + 1.2, 1)}', log_walkway, x0=-(edge + 1.2),
+                if abs(z - zc) < 4.0 - .3 and blocked(-side, z - 2, z + 2) and not world.carried(x, y, z):
+                    # Its root runs back onto the ring's deck: past the deck's rim where the walkway's nearer edge
+                    # (towards the trunk) crosses it, with a lashing's overlap.
+                    dz = max(0.0, abs(z - zc) - .3)
+                    root = max(edge + 1.2, edge + 4.0 - (16.0 - min(dz, 3.9) ** 2) ** .5 + .45)
+                    name = world.model(f'SagaWorksLanding{round(root - abs(x) + LEDGE, 1)}', log_walkway, x0=-root,
                                        x1=-(abs(x) - LEDGE), high=high, rail=False)
                     world.put(name, 0, z - .3, yaw=0 if side < 0 else 180) if side < 0 else world.put(name, 0, z + .9, yaw=180)
                     world.foot(x, y, z, name)

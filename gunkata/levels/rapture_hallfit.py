@@ -282,22 +282,27 @@ def bust_on_plinth(node, p):
 
 
 # ---------------------------------------------------------------- theatre boxes
-def theatre_box(node, p, deep=3.6, long=2.6):
+def theatre_box(node, p, deep=3.6, long=2.6, consoles=True, columns=False):
     """A deep box of the theatre (face on +x, the box reaching out `deep` from the wall): a gilt floor edge, red
     velvet parapets at its two sides only (its front is open, nothing before the feet), gilt posts at the front
-    corners holding a draped valance high over it, consoles under it, a curtained doorway at the back."""
+    corners holding a draped valance high over it, consoles under it (none over the grand stair), a curtained
+    doorway at the back; with `columns`, a box reaching far out over the foyer stands on two velvet columns under
+    its front corners, and its parapets stop a metre short of its front, in front of nobody's legs."""
     red, gold, glow, black = node.shape(p.red), node.shape(p.brass), node.shape(p.amber), node.shape(p.black)
     h = long / 2
+    side = deep - 1.05 if deep > 4.0 else deep
     _b(gold, 0, deep, Y - THICK, Y, -h, h)
     _b(red, .1, deep - .1, Y - THICK - .06, Y - THICK, -h + .1, h - .1)
     _b(glow, deep - .04, deep + .04, Y - THICK - .1, Y - THICK - .06, -h + .15, h - .15)
     for sz in (-1, 1):
-        _b(red, 0, deep, Y, Y + .9, sz * h - .08 if sz > 0 else -h, sz * h if sz > 0 else -h + .08)
-        _b(gold, 0, deep, Y + .9, Y + .98, (h - .1) if sz > 0 else -h, h if sz > 0 else (-h + .1))
+        _b(red, 0, side, Y, Y + .9, sz * h - .08 if sz > 0 else -h, sz * h if sz > 0 else -h + .08)
+        _b(gold, 0, side, Y + .9, Y + .98, (h - .1) if sz > 0 else -h, h if sz > 0 else (-h + .1))
         gold.tube((deep - .06, Y, sz * (h - .05)), (deep - .06, Y + 3.2, sz * (h - .05)), .05, sides=5)
         glow.dome((deep - .06, Y + 1.4, sz * (h - .05)), (.1, .14, .1), sides=6, bands=2, sweep=180)
-        for k in range(3):                                                      # a console under each side
+        for k in range(3 if consoles else 0):                                   # a console under each side
             _b(gold, 0, 1.4 - k * .4, Y - THICK - .35 - k * .45, Y - THICK - k * .45, sz * (h - .3) - .1, sz * (h - .3) + .1)
+        if columns:
+            column(node.child(f'{node.name}Column{sz + 1}', at=(deep - .35, 0, sz * (h - .35))), p, high=Y - THICK, wide=.45)
     _b(red, 0, deep + .1, Y + 3.2, Y + 3.7, -h, h)                              # the valance
     for k in range(5):
         gold.box((deep + .06, Y + 3.15, -h + .3 + k * (long - .6) / 4), (.04, .2, .3))
@@ -421,12 +426,7 @@ def arcade(world, where, chart):
 
 # ---------------------------------------------------------------- the theatre
 def theatre(world, where, chart):
-    a = where['theatre'][0]
-    boxes = [(1, 355.0, 5.2), (-1, 357.2, 5.5), (-1, 382.6, 5.5)]
-    for k, (side, z, edge) in enumerate(boxes):
-        deep = FACE - edge
-        world.side(world.model(f'RaptureHFBox{deep:.1f}', theatre_box, deep=deep), side, FACE, z)
-        world.deck(*sorted((side * FACE, side * edge)), z - 1.3, z + 1.3)
+    a, b = where['theatre']
     # Two landing bridges across the foyer from the grand stairs' landings (rapture_world.theatre places the stairs).
     rects = [(-5.4, 6.4, 364.2, 366.6), (-4.6, 5.4, 395.0, 397.4)]
     build_decks(world, rects, top='wood')
@@ -434,12 +434,36 @@ def theatre(world, where, chart):
         _put_column(world, x, z, 'RaptureHFColumnVelvet')
     for x, z in ((5.3, 365.6), (4.8, 396.5)):
         _urn(world, x, z)
-    # Who comes from where: the box's curtained doorway, the landings.
-    pops = {round(z): (t, x, z) for t, x, y, z in _pops(chart) if y > 3 and a < z < where['theatre'][1]}
-    for k, (key, start) in enumerate(((355, (8.5, 355.0)), (357, (-8.5, 357.2)), (383, (-8.5, 382.6)), (365, (-6.8, 365.4)), (396, (6.8, 396.0)))):
-        if key in pops:
-            t, x, z = pops[key]
-            enters(world, 350 + k, t, x, z, [start, (x, z)], y=Y, kind=('gunman', 'bird', 'thug')[k % 3])
+    # A box out from the wall behind every other figure up in the theatre, reaching to just past its feet (its edge
+    # 0.45 m nearer the lane than the figure, no nearer than 5.5 m from the middle); one reaching far out over the
+    # foyer stands on two velvet columns; one over a grand stair has no consoles down into the steps.
+    stairs = [(-1, a + 22.9), (1, a + 56.7)]                 # rapture_world.theatre's grand stairs: side, z (foot at -6)
+    pops = [(t, x, z) for t, x, y, z in _pops(chart) if y > 3 and a < z < b]
+    k = 0
+    for x, y, z in sorted(chart.raised, key=lambda s: s[2]):
+        if not a < z < b or world.on_deck(x, y, z):
+            continue
+        side = 1 if x > 0 else -1
+        edge = min(5.5, round(abs(x) - .45, 1))
+        deep, zb = round(FACE - edge, 2), round(z, 1)
+        over_stair = any(s == side and zs - 6.5 < zb + 1.3 and zb - 1.3 < zs + 2.5 for s, zs in stairs)
+        up = {(round(rx, 2), round(rz, 2)) for rx, _, rz in chart.raised}
+        columns = deep > 4.0 and all(abs(side * (edge + .35) - sx) > 1.0 or abs(zb + dz - sz) > 1.0 for sx, sz in world.spots
+                                     if (round(sx, 2), round(sz, 2)) not in up for dz in (-.95, .95))
+        name = f'RaptureHFBox{deep:.2f}{"" if not over_stair else "S"}{"C" if columns else ""}'
+        world.side(world.model(name, theatre_box, deep=deep, consoles=not over_stair, columns=columns), side, FACE, zb)
+        world.deck(*sorted((side * FACE, side * edge)), zb - 1.3, zb + 1.3)
+        # Who comes out onto it: through the box's curtained doorway.
+        for t, px, pz in pops:
+            if abs(px - x) < .1 and abs(pz - z) < .2:
+                enters(world, 350 + k, t, x, z, [(side * 8.5, zb), (x, z)], y=Y, kind=('gunman', 'bird', 'thug')[k % 3])
+                k += 1
+    # Who comes from the landings.
+    for t, x, z in pops:
+        for zs, start in ((365, (-6.8, 365.4)), (396, (6.8, 396.0))):
+            if round(z) == zs and world.on_deck(x, Y, z):
+                enters(world, 350 + k, t, x, z, [start, (x, z)], y=Y, kind=('gunman', 'bird', 'thug')[k % 3])
+                k += 1
 
 
 # ---------------------------------------------------------------- the promenade, the flood tunnel
@@ -450,13 +474,21 @@ def promenade(world, where, chart, what):
     zr = 430.0
     _wall_bays(world, -1, a - 1.5, end - 4.2, holes=(413.5, 418.5, 422.3, 435.0, 440.3, 446.4), upper=(438.7, 443.5, 449.2), tag='PL')
     _wall_bays(world, 1, a - 1.5, end - 4.2, holes=(416.3, 420.0), keep=((z_bar - 8, z_bar + 3),), tag='PR')
+    # The balcony over the guardian's doorway runs on along the wall past its far pylon to whoever stands up there
+    # beyond it (a second slab, clear of the wall so no corbels hang into the doorway; one more rod holds its end).
+    on = [(x, z) for x, y, z in chart.raised if x > 3.0 and 443.9 < z < 448.0]
     rects = [(-FACE, -EDGE, 430.0, 452.0), (-EDGE, -3.45, 437.6, 439.8), (-EDGE, -4.05, 441.7, 445.2), (-EDGE, -2.65, 448.2, 450.2),
              (3.25, FACE, 441.9, 443.9)]
+    rods = (442.05, 443.75)
+    if on:
+        far = max(z for _, z in on)
+        rects.append((3.25, FACE - .02, 443.9, round(far + .75, 2)))
+        rods += (round(far + .6, 2),)
     build_decks(world, rects)
     for x, z in ((-3.7, 437.75), (-3.7, 439.65), (-4.3, 441.85), (-4.3, 445.05), (-2.9, 448.35), (-2.9, 450.05)):
         _put_column(world, x, z)
     # Over the guardian's doorway on the right: the wall above it and the balcony hung from it on rods.
-    world.put(world.model('RaptureHFGuardianPortal', _portal, z0=-4.0, z1=4.0, mid=z_bar - 2.0), 0, z_bar - 2.0)
+    world.put(world.model(f'RaptureHFGuardianPortal{len(rods)}', _portal, z0=-4.0, z1=4.0, mid=z_bar - 2.0, rods=rods), 0, z_bar - 2.0)
     for x, z in ((-5.3, 439.2), (-4.4, 449.6), (5.0, 443.3), (4.5, 460.6), (-1.3, 459.9)):
         _urn(world, x, z)
     world.put(world.model('RaptureHFCrates', crates), -7.6, 441.6, yaw=90)
@@ -470,7 +502,9 @@ def promenade(world, where, chart, what):
     world.put(world.model('RaptureHFGatehouse', gatehouse), 0, 458.1)
     world.deck(-5.0, 5.0, 458.1, 461.4)
     # In the glass tunnel: a platform on the right and a catwalk across.
-    rects = [(5.05, 8.1, 468.4, 470.8), (-7.8, 7.8, 472.6, 475.3)]
+    # (the catwalk's near edge comes forward to take whoever stands at its front: 0.45 m before the nearest of them)
+    front = min([472.6] + [round(z - .45, 2) for x, y, z in chart.raised if y > 3 and abs(x) < 7.4 and 471.6 < z < 473.0])
+    rects = [(5.05, 8.1, 468.4, 470.8), (-7.8, 7.8, front, 475.3)]
     build_decks(world, rects, top='steel')
     world.put(world.model('RaptureHFFloodStays', lambda node, p_: [                    # hung from the ribs, propped from the glass
         node.shape(p_.brass).tube((x, Y, z), (x * .85, 8.0, z), .04, sides=4) for x, z in ((-7.5, 4.4), (-7.5, 6.7), (7.5, 4.4), (7.5, 6.7))] + [
@@ -486,13 +520,14 @@ def promenade(world, where, chart, what):
             enters(world, 400 + k, t, x, z, legs + [(x, z)], kind=('thug', 'gunman')[k % 2])
     high = [((-3.9, 438.7), [(-8.5, 438.7)]), ((-4.5, 443.5), [(-8.5, 443.5)]), ((-3.0, 449.2), [(-8.5, 449.2)]),
             ((3.6, 442.9), [(8.5, 442.9)]), ((0.0, 458.6), [(0.0, 461.2)]), ((3.6, 460.8), [(3.6, 461.2)])]
+    high += [((x, z), [(8.5, 442.9), (5.6, 443.6)]) for x, z in on]          # out of the balcony's door, along it
     for k, ((x, z), legs) in enumerate(high):
         t = find(x, z, Y)
         if t is not None:
             enters(world, 410 + k, t, x, z, legs + [(x, z)], y=Y, kind=('gunman', 'thug', 'bird')[k % 3])
 
 
-def _portal(node, p, z0=-4.0, z1=4.0, mid=441.4):
+def _portal(node, p, z0=-4.0, z1=4.0, mid=441.4, rods=(442.05, 443.75)):
     """Over the dark doorway the guardian comes out of (right wall, open below 3.7 m): the wall above it, pylons at
     its ends, and a balcony hung from the wall on brass rods (nothing stands in its doorway or on its lunge)."""
     teal, brass, glow, black = node.shape(p.teal), node.shape(p.brass), node.shape(p.amber), node.shape(p.black)
@@ -504,8 +539,8 @@ def _portal(node, p, z0=-4.0, z1=4.0, mid=441.4):
         _chevrons(glow, FACE - .27, 2.0, z, .3, axis='x', count=4)
     _b(brass, FACE - .1, FACE, Y - .45, Y - .25, z0, z1)
     _b(black, FACE - .02, FACE, Y + .05, Y + 2.6, 442.9 - mid - .7, 442.9 - mid + .7)
-    for z in (442.05 - mid, 443.75 - mid):
-        brass.tube((3.35, Y, z), (FACE - .1, 8.2, z), .04, sides=4)
+    for z in rods:
+        brass.tube((3.35, Y, z - mid), (FACE - .1, 8.2, z - mid), .04, sides=4)
     for k in range(5):
         a = radians(20 + k * 35)
         glow.box((0, 0, 0), (.03, .9, .08), rot=euler(x=90 - (20 + k * 35)), at=(FACE - .05, Y + 3.2 + sin(a) * .9, 442.9 - mid + cos(a) * .9))

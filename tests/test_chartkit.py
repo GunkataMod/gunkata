@@ -106,10 +106,7 @@ class SceneTests(unittest.TestCase):
                 elif track == "genesis":
                     # The hotel stands its raised enemies on galleries, opera boxes and bridges built from the
                     # chart's spots (gunkata/hotel_galleries.py, tests/test_hotel_galleries.py): no pole perch.
-                    # KNOWN FAULT: the reworked chart leaves two on poles (bar 16 beat 4, just past the lobby
-                    # gallery's end; bar 32 beat 4, short of the ballroom bridge). tests/test_hotel_galleries.py
-                    # holds the expected failure; make this 0 again when they are moved.
-                    self.assertLessEqual(perch_count, 2)
+                    self.assertEqual(perch_count, 0)
                 else:
                     self.assertGreaterEqual(perch_count, raised * .6)
                 # Enemies that fire a quarter second after appearing are capped at 30% of the shooters

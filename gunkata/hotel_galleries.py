@@ -81,7 +81,15 @@ def _bands(row):
         else:
             edges[column] = by_column.get(0, sum(by_column.values()) / len(by_column))
     span = {-1: (-EDGE, -1.5), 0: (-1.5, 1.5), 1: (1.5, EDGE)}
-    return [(span[c][0], span[c][1], edges[c] - LIP, edges[c] - LIP + BRIDGE_DEEP) for c in (-1, 0, 1)]
+    bands = [(span[c][0], span[c][1], edges[c] - LIP, edges[c] - LIP + BRIDGE_DEEP) for c in (-1, 0, 1)]
+    # A figure in front of another in the same column: the strip steps out to it, LIP in front of its feet, and
+    # runs back to the strip of the one behind (no parapet between them: `_bridge` leaves it out).
+    for column in (-1, 0, 1):
+        zs = sorted(s[2] for s in inner if round(s[0] / 3) == column)
+        for near, behind in zip(zs, zs[1:]):
+            if behind - near > .05:
+                bands.append((span[column][0], span[column][1], near - LIP, behind - LIP))
+    return bands
 
 
 def _merge(intervals, gap):
@@ -156,7 +164,7 @@ def claim(chart, plan):
             if abs(s[0]) >= 4.5:
                 side = 1 if s[0] > 0 else -1
                 figures.append({'room': name, 'side': side, 'z': s[2]})
-                needs.setdefault((name, side), []).append((s[2] - 2.5, s[2] + 2.0))
+                needs.setdefault((name, side), []).append((s[2] - 2.5, s[2] + 2.0, s[2]))
                 claimed.append(s)
             elif not bridge:
                 side = 1 if s[0] > 0 else -1
@@ -167,7 +175,13 @@ def claim(chart, plan):
     galleries = []
     for (name, side), spans in needs.items():
         _, z0, z1 = next(r for r in _rooms(plan) if r[0] == name)
-        spans = [(max(a, z0 + .3), min(b, z1 - .1)) for a, b in spans]
+        # A gallery stops 0.1 m short of the room's end, unless a figure stands in the doorway to the next room
+        # (the rooms meet 0.8 m past it): then its end runs on to 0.35 m past the figure's feet.
+        def end(span):
+            if len(span) > 2:
+                return min(span[1], max(z1 - .1, min(span[2] + .35, z1 + .7)))
+            return min(span[1], z1 - .1)
+        spans = [(max(span[0], z0 + .3), end(span)) for span in spans]
         # Three or more on one side of a room: one gallery the length of the room between them; fewer: balconies.
         merged = _merge(spans, 1000.0 if len(spans) >= 3 else 9.0)
         for a, b in _cut(merged, side_holes[side]):
@@ -301,6 +315,8 @@ def _bridge(name, bands, p):
         root.shape(p.red).box((mid, TOP - .04, (near + far) / 2), (wide, .08, deep))
         root.shape(p.gold).box((mid, (UNDER + TOP) / 2, near + .03), (wide, TOP - UNDER, .06))
         root.shape(GLOW).box((mid, UNDER - .04, near + .12), (wide - .1, .05, .06))
+        if any(b[:2] == (x0, x1) and abs(b[2] - far) < .01 for b in bands):
+            continue                    # a stepped strip: the deck runs on to the figure behind, no parapet between
         root.shape(p.bone).box((mid, TOP + .55, far - .13), (wide, 1.1, .26))              # parapet behind them
         root.shape(p.gold).box((mid, TOP + 1.14, far - .13), (wide + .02, .08, .32))
         root.shape(p.gold).box((mid, UNDER - .15, far - .3), (wide, .3, .2))               # girder under the far edge

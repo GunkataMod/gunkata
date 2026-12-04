@@ -353,7 +353,7 @@ def guard_spawns(chart):
 # (name, side, from, to, high, windows, spires). The control centre faces the gatehouse walkway; the pump station
 # feeds the collection arm; the outbuildings line the river where the barge breaks away (the right stays open for it).
 BLOCKS = (('FatesControlCentre', -1, 26.0, 63.0, 13.0, 'band', 2),
-          ('FatesPumpStation', -1, 64.0, 88.0, 7.5, 'slits', 0),
+          ('FatesPumpStation', -1, 64.0, 89.5, 7.5, 'slits', 0),   # to 89.5: 100 b1.5's droid stands on its balcony
           ('FatesCollector', 1, 66.0, 90.0, 6.5, 'slits', 0),
           ('FatesWorkshop0', -1, 90.0, 102.0, 6.0, 'slits', 0),
           ('FatesWorkshop1', -1, 106.0, 122.0, 7.0, 'band', 0))
@@ -414,6 +414,23 @@ def facility(world, where, keep=(), rank=None, overhead_until=None):
     # 2. Droids 8 m up stand on collector towers; those over the middle columns on walkways (or, where nothing may
     # cross the lane, on kerb towers).
     towers = 0
+
+    def kerb_tower(x, y, z, side):
+        nonlocal towers
+        name = f'FatesKerbTower{towers}'
+        towers += 1
+        node = Node(name)
+        face = abs(x) + .6
+        passage = None
+        for rx, rz, sx, sz in runs:
+            if side * rx > 0 and side * sx > face and z < rz < z + 3.6:
+                passage = rz - z + .6
+        _kerb_tower(node, p, passage=passage, flip=side > 0)
+        world.models[name] = node
+        world.side(name, side, face, z - .6)
+        world.footing(x, y, z, name)
+        footprints.append((z - .5, z + 3.5, side, face, face + 4.0))
+
     for x, y, z in sorted(raised, key=lambda r: -r[1]):          # the towers' tops first: their galleries take the rest
         if world.carried(x, y, z):
             continue
@@ -445,22 +462,14 @@ def facility(world, where, keep=(), rank=None, overhead_until=None):
             world.side(name, side, abs(x) + .4, z)
             world.footing(x, y, z, name)
             footprints.append((z - 1.0, z + 1.0, side, abs(x) - .4, abs(x) + 1.2))
+        elif abs(y - DECK) < .3 and abs(abs(x) - 6.0) < .35:
+            # A droid in column ±2 where no block's balcony carries him (no block on that side there, or he stands
+            # within a metre of its end): a kerb tower of the works of his own, its deck out over the kerb to his feet.
+            kerb_tower(x, y, z, side)
         elif abs(y - DECK) < .3 and abs(x) < 4.6:
             over = (rank and rank[0] - 2 < z < rank[1] + 2) or (overhead_until and z > overhead_until)
             if over:
-                name = f'FatesKerbTower{towers}'
-                towers += 1
-                node = Node(name)
-                face = abs(x) + .6
-                passage = None
-                for rx, rz, sx, sz in runs:
-                    if side * rx > 0 and side * sx > face and z < rz < z + 3.6:
-                        passage = rz - z + .6
-                _kerb_tower(node, p, passage=passage, flip=side > 0)
-                world.models[name] = node
-                world.side(name, side, face, z - .6)
-                world.footing(x, y, z, name)
-                footprints.append((z - .5, z + 3.5, side, face, face + 4.0))
+                kerb_tower(x, y, z, side)
                 continue
             # A walkway from whatever stands at each end: a block's balcony face, a tower, or a stair tower of its own.
             ends = []

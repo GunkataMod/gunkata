@@ -504,9 +504,6 @@ class HaloLevelTests(unittest.TestCase):
             type(self)._bunched = bunches(self.chart)
         return type(self)._bunched
 
-    # REAL FAULT: bar 41 beat 1 (55.25 s): the runner on the 1 (column -2) is run through by the 3-and runner (column
-    # -1, due 56.11 s), who runs in from the left along the same depth and crosses its spot as it is due.
-    @unittest.expectedFailure
     def test_no_shooter_is_covered_by_or_arrives_on_another(self):
         # Nobody the player must shoot is behind a guard who is still coming, or behind anybody due later (take 2
         # had thirty: a shooter in the centre, or on a guard's own side, one beat before that guard arrives).
@@ -542,9 +539,6 @@ class HaloLevelTests(unittest.TestCase):
         self.assertLessEqual(on_pads / len(asked), .1)
         self.assertEqual(self.chart.perches, [])                  # the level stands its own: nothing is left to perches.py
 
-    # REAL FAULT: bar 126 beat 2.5 (173.0 s): the Far Tough two rows up over the lane's centre (`tF0^^:stE`) stands on a
-    # bare grav pad in the canyon (x -0.5, y 8, z 544.6): the world has no architecture for it there.
-    @unittest.expectedFailure
     def test_no_bare_pad_in_the_landing_zone_or_the_canyon(self):
         for name, x, y, z in [(m['name'], *(float(v) for v in m['point'].split(',')[:3])) for m in self.world.static]:
             if name == 'RingGravPad':

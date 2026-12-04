@@ -247,18 +247,20 @@ def bridge(node, p, x0, x1, deep=2.4, rail=True):
     pale.box((c, DECK - .66, 0), (.4, .04, .4))
 
 
-def balcony(node, p, long=2.6):
-    """A balcony out from the right gallery to x 3.1 (built in place): a grating deck on an edge beam, a lit lip,
-    two tie rods up to the bank's cornice."""
+def balcony(node, p, long=2.6, x0=3.1, x1=LIP_R + .1, anchor=(BANK, BANK_TOP - .3)):
+    """A balcony out from the right gallery to x `x0` (built in place): a grating deck on an edge beam, a lit lip,
+    two tie rods up to the bank's cornice. Placed with a yaw of 180 it is a balcony out from the pit gallery on the
+    left (x1 then the pit gallery's lip, `anchor` the top of the screen behind its cable rack)."""
     steel, black, cyan = (node.shape(m) for m in (p.steel, p.black, p.cyan))
-    x0, x1 = 3.1, LIP_R + .1
     steel.box(((x0 + x1) / 2, DECK - .1, 0), (x1 - x0, .2, long))
-    for z in (-.7, 0.0, .7):
+    z = -long / 2 + .6
+    while z < long / 2 - .3:
         black.box(((x0 + x1) / 2, DECK + .004, z), (x1 - x0 - .1, .01, .05))
+        z += .7
     steel.box((x0 + .08, DECK - .36, 0), (.16, .32, long))
     cyan.box((x0 - .01, DECK - .12, 0), (.02, .06, long))
     for sz in (-1, 1):
-        steel.tube((x0 + .15, DECK, sz * (long / 2 - .1)), (BANK, BANK_TOP - .3, sz * (long / 2 - .1)), .05, sides=4)
+        steel.tube((x0 + .15, DECK, sz * (long / 2 - .1)), (anchor[0], anchor[1], sz * (long / 2 - .1)), .05, sides=4)
 
 
 def core_ring(node, p):
@@ -505,6 +507,32 @@ def fit(world, where, chart, what):
         rail = zb < ride
         world.put(world.model(f'RaptureBridge{int(x1 * 10)}{"" if rail else "Low"}', bridge, LIP_L - .1, x1, rail=rail), 0, zb)
         world.deck(PIT_BACK if gallery_from is not None and left_gallery(zb) else LIP_L - .1, x1, zb - 1.2, zb + 1.2)   # it joins the pit gallery
+    # Balconies: out from the right gallery for whoever stands further in than its lip, out from the pit gallery's
+    # lip for whoever stands further in than that; each reaches 0.45 m past its figure's feet (no less far than
+    # x 3.1 on the right), and figures within 3 m of each other along the lane share one. Each deck joins its
+    # gallery's, so it is registered out to the gallery's back.
+    lone = [e for e in raised if e['z'] >= opens and not any(abs(e['z'] - zb) < .7 for zb in bridges)]
+    for side, wants in ((1, [e for e in lone if e['x'] > 0 and e['x'] - .35 < LIP_R]),
+                        (-1, [e for e in lone if e['x'] < 0 and e['x'] + .35 > LIP_L and gallery_from is not None and left_gallery(e['z'])])):
+        groups = []
+        for e in sorted(wants, key=lambda e: e['z']):
+            if groups and e['z'] - groups[-1][-1]['z'] < 3.0:
+                groups[-1].append(e)
+            else:
+                groups.append([e])
+        for group in groups:
+            z0, z1 = min(e['z'] for e in group) + .2 - 1.3, max(e['z'] for e in group) + .2 + 1.3
+            reach = round(min([3.1 if side > 0 else 9.0] + [abs(e['x']) - .45 for e in group]), 2)
+            long, mid = round(z1 - z0, 2), (z0 + z1) / 2
+            if side > 0:
+                name = 'RaptureBalcony' if (reach, long) == (3.1, 2.6) else f'RaptureBalcony{int(reach * 100)}_{int(long * 100)}'
+                world.put(world.model(name, balcony, long=long, x0=reach), 0, mid)
+                world.deck(reach, BANK, z0, z1)
+            else:
+                name = f'RapturePitBalcony{int(reach * 100)}_{int(long * 100)}'
+                world.put(world.model(name, balcony, long=long, x0=reach, x1=-LIP_L + .1, anchor=(-PIT_BACK - .05, DECK + 2.75)),
+                          0, mid, yaw=180)
+                world.deck(PIT_BACK, -reach, z0, z1)
     for e in raised:
         x, z = e['x'], e['z']
         kind = KIND.get(e['kind'], 'thug')
@@ -518,12 +546,12 @@ def fit(world, where, chart, what):
         elif x < 0:                                                    # the pit gallery: from behind a cabinet on it
             if not left_gallery(z):
                 continue
+            if x + .35 > LIP_L:                                       # out on its balcony: along it from the gallery
+                _figure(world, name, e['appears'], x, DECK, z, [((LIP_L - 1.2 - x, 0, .3), .8), ((0, 0, 0), 0)], kind)
+                continue
             world.put(world.model('RaptureJunctionBox', junction_box), x - 1.7, z + .7, y=DECK)
             _figure(world, name, e['appears'], x, DECK, z, [((-1.6, 0, 2.1), .9), ((0, 0, 0), 0)], kind)
         else:
-            if x - .35 < LIP_R:                                       # further in than the lip: a balcony
-                world.put(world.model('RaptureBalcony', balcony), 0, z + .2)
-                world.deck(3.1, LIP_R + .1, z + .2 - 1.3, z + .2 + 1.3)
             world.side(world.model('RaptureGalleryDoor', gallery_door), 1, BANK, z + .9)
             _figure(world, name, e['appears'], x, DECK, z, [((BANK - .3 - x, 0, .9), .9), ((0, 0, 0), 0)], kind)
 

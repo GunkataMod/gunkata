@@ -730,6 +730,15 @@ def matrix_chart_r6(duration):
                     x, y, z = c.perches[-1]
                     c.perches[-1] = (x, y, z + shift)
 
+    def deepen(bar, beat, dz):
+        """Stand the floor enemy just written on `bar`, `beat` at `dz` instead of where the crowd's cycle put him
+        (he keeps his turn in it, so everybody after him stays put), and keep _finish from putting him back."""
+        target = c.rows[round(c.time(c.bar(bar, beat)), 5)]['targets'][-1]
+        offset = target['enemyOffset'].split(',')
+        offset[2] = f'{dz:g}'
+        target['enemyOffset'] = ','.join(offset)
+        k.shuffled[:] = [pair for pair in k.shuffled if pair[1] is not target]
+
     deal = [0]
     stagger = (0.0, 1.2, -.8, 1.8, .5)       # the cars at 12 and 24 m stand a little nearer or further, like traffic
 
@@ -809,6 +818,7 @@ def matrix_chart_r6(duration):
     c.section('Agents', c.bar(38))
     P(38, '. n-1^:bs n0:rfs . . . nN+1 . . n+1^:bs n0:rfs . . . n-1^:bs .', step=.5)
     lift(38, 1, 't-1'); lift(39, 3, 't+1')
+    deepen(39, 3, 1.5)                                  # (2.4 m deeper: 40's Near agent runs in down his column)
     P(40, 'nN-1&nN+1 n+1^:bs . . c0 . nF+1:bsE n-1')
     P(42, '. n-1^:bs n0:rfs . . . nN+1 . . n+1^:bs . . . . . .', step=.5, mirror=True)
     lift(42, 1, 't+1'); lift(43, 3, 't-1')
@@ -831,6 +841,7 @@ def matrix_chart_r6(duration):
     foe(c.bar(52), 0, 0, 'c', 'M', dz=-1.5)                           # (at -0.6 his run began in 55's column)
     at(52, 2.5, 'n-1^:bsE'); at(52, 3.5, 'n+1^:bsE')                  # the toms
     P(53, 'n-1:bsE n+1^:bsE t+1:bsE .')
+    deepen(53, 3, -1.0)                                 # (a metre nearer: clear of the elevator doors that blow on 54)
 
     # ---- 54-57. The drums stop; the tune alone. The doors blow (54: a breath), then the body keeps the pulse the
     # drums dropped, the gun holstered: a sway each way under the voice in the elevator lobby (55), again as the

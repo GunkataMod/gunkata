@@ -448,9 +448,6 @@ class PiratesLevelTests(unittest.TestCase):
         self.assertLessEqual(len(outside) / minutes, 2.05, outside)
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
-    # REAL FAULT: four shooters are a quarter or more behind a later enemy on their own beat (17.4, 71.4, 78.4, 97.3)
-    # and one runner (79.2) runs in through the spot of a shooter still standing (78.4).
-    @unittest.expectedFailure
     def test_no_shooter_is_hidden_behind_somebody_due_later_or_arrived_on(self):
         found = self._bunches()
         self.assertEqual(found['covered'], [])

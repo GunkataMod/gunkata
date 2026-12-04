@@ -411,8 +411,6 @@ class RaptureLevelTests(unittest.TestCase):
             points = [p for _, tri in self.world.models[name].world_triangles() for p in tri]
             self.assertGreater(min(p[1] for p in points), -.5, name)
 
-    # REAL FAULT: 13 of round 5's 34 raised enemies stand on bare pads on stalks, not architecture (bars 9, 10, 61-66, 77, 81, 102, 115, 117).
-    @unittest.expectedFailure
     def test_raised_enemies_stand_on_the_places_architecture_not_on_pads(self):
         # Galleries, bridges, boxes, catwalks registered by rapture_galleryfit, _hallfit and _corefit: no pad on a
         # stalk is left (docs/layout.md, "Raised enemies stand on architecture"; was 26 of 32 on pads).

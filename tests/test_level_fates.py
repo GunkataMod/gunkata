@@ -409,8 +409,6 @@ class FatesLevelTests(unittest.TestCase):
         self.assertEqual([group for group in found['crowd'] if not all(at in guards and in_duel(at) for at in group)], [])
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
-    # REAL FAULT: a runner down the centre (31 b4, 44 b3) is a quarter or more behind the duel's first guard (32 b1, 45 b1) when it is due.
-    @unittest.expectedFailure
     def test_no_shooter_is_covered_by_somebody_dealt_with_later(self):
         self.assertEqual(self.found()['covered'], [])
 
@@ -430,8 +428,6 @@ class FatesLevelTests(unittest.TestCase):
             self.assertTrue(self.world.carried(x, y, z) or padded, (x, y, z))
         self.assertEqual(self.chart.perches, [])
 
-    # REAL FAULT: three raised droids of the lava works (93 b4 t+2^, 100 b1.5 n-2^, 109 b1 n+2^) stand on bare FatesLavaPads, not on the facility.
-    @unittest.expectedFailure
     def test_no_raised_droid_stands_on_a_bare_pad(self):
         pads = [(member['name'], tuple(float(v) for v in member['point'].split(',')[:3])) for member in self.world.static
                 if member['name'] in ('FatesReactorPad', 'FatesSeaPad', 'FatesLavaPad')]
@@ -453,7 +449,7 @@ class FatesLevelTests(unittest.TestCase):
                  'FatesCollectorTower', 'FatesKerbTower')
         lava = [(x, y, z) for x, y, z in self.chart.raised if start < z < end]
         self.assertGreaterEqual(len(lava), 12)
-        # (Every one of them on the facility: test_no_raised_droid_stands_on_a_bare_pad, a known fault in round 5.)
+        # (Every one of them on the facility: test_no_raised_droid_stands_on_a_bare_pad.)
         on = [spot for spot in lava if str(self.world.carried(*spot)).startswith(names)]
         self.assertGreaterEqual(len(on), 15)
         self.assertGreaterEqual(len({str(self.world.carried(*spot)).rstrip('0123456789') for spot in on}), 5)
@@ -506,7 +502,10 @@ class FatesLevelTests(unittest.TestCase):
         # Between the corridor and the blast door the only floor is the catwalk, four metres either side of the lane.
         start, end = self.where['shaft']
         for seconds, x, y, z, target in self.enemies():
-            if start < z < end and y < .5 and target['enemyType'] in ('Normal', 'Tough', 'ChuckNorris') and x:
+            # (A runner of column 0 comes straight down the catwalk; set off to one side of it, clear of a duel's guards
+            # (31 b4, 44 b3), he still runs on the catwalk, not over the pit.)
+            straight = target['placement'].split(',')[0] == '0' and abs(x) < self.places.CATWALK - .3
+            if start < z < end and y < .5 and target['enemyType'] in ('Normal', 'Tough', 'ChuckNorris') and x and not straight:
                 # a pop-in, or a droid standing there as you come (stE): nobody runs
                 self.assertTrue(target['enemySequence'].startswith('BeatSpawn') or target['enemySequence'] == 'Stationary_Early',
                                 f'{seconds:.2f}s runs in over the pit')

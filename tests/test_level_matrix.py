@@ -129,8 +129,6 @@ class MatrixLevelTests(unittest.TestCase):
             self.assertFalse(shaft[0] <= z < shaft[1] + 1, f'{seconds:.2f}s')
             self.assertFalse(gap[0] - .5 < z < gap[1] + .5, f'{seconds:.2f}s')
 
-    # REAL FAULT: the Tough of bar 53 beat 3 (92.12 s, column +1, Middle) stands 0.63 m short of the elevator wall, inside the metre kept clear before the doors that blow a bar later.
-    @unittest.expectedFailure
     def test_nobody_stands_within_a_metre_of_the_elevator_doors(self):
         doors = self.where['shaft'][0]
         for seconds, x, y, z, target in self.enemies():
@@ -246,8 +244,6 @@ class MatrixLevelTests(unittest.TestCase):
         self.assertLessEqual(len(outside) / minutes, 2.05, outside)
         self.assertLessEqual(len(found['guard and shooter']) / minutes, 5.35, found['guard and shooter'])
 
-    # REAL FAULT: the lift soldier (Tough, 39 beat 3, 67.60 s, column +1) is covered, within 2 m, by the Near agent of 40's downbeat running in down the same column.
-    @unittest.expectedFailure
     def test_nobody_is_covered_by_or_on_the_spot_of_anybody_else(self):
         found = bunches(self.chart)
         bombs = {round(t, 2) for t, kind, *_ in self.chart.hits if kind == 'b'}

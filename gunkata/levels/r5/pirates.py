@@ -142,7 +142,8 @@ def chart(duration):
     P(14, 'n-1:bsE . n-2^:bsE t-1^:bsE')
     P(15, 't+1:walk . n+2^ n+1^:bsE')
     P(16, 'n-1:bsE&n-2^:bsE . t-1^:bsE .')
-    P(17, 'n+1 . t0^ n0:bsE')                          # the centre gate: the aim rests there into the stabs
+    P(17, 'n+1 . t0^ .')                               # the centre gate: the aim rests there into the stabs
+    fixed(17, 3, 0, dx=-2.0)                             # (2 m left of the gate: the guard of 18.1 runs in down the centre)
     # ---- 18-21. LEAD: the orchestra's stabs (beat 1 and 3 of each bar, the kick under most). CELL: a blow on each
     # stab the drums play, mostly centred; the last on the pickup (20, 1+TT: the snare). AXIS: width. ENDING: handed
     # out on 21.1.
@@ -271,7 +272,7 @@ def chart(duration):
     fixed(70, 2, -1, 1, dx=-.5, dz=1.5)
     # ---- 71-74. LEAD: the stabs again, wider, and on the drums' thirds (72.1+T, the tom). ENDING: out on 74.1.
     P(71, 's- . s0 .')
-    extra(71, 3, 1)
+    extra(71, 3, 1, dz=6.0)                            # (6 m deeper: clear of the s++ guard of 72.1 as it runs in)
     P(72, 's++ . . .')
     at(72, 1 + T, 's--')
     P(73, 'n+1^:bsE . s0 .')
@@ -287,7 +288,7 @@ def chart(duration):
     P(77, 'n+1^:bsE n+2^:bsE t+1^:bsE t-1^:bsE')
     P(78, 's0 . . .')
     at(78, 1 + TT, 's+')
-    extra(78, 3, -1)
+    extra(78, 3, -1, dz=-4.0)                          # (4 m nearer: clear of the boarder of 79.2 running in)
 
     # ---- 79-82. LEAD: the snare on every beat, the bass climbing. Two boarders run in (79); the SWAY returns, grown
     # in depth and in placement: a lean carrying its boarder (80), the right lean late on the last third (81: the
@@ -339,7 +340,7 @@ def chart(duration):
     at(93, 1 + T, 'n-1^:bsE')                          # the lookout before the arms
     at(96, 3, 'n+1^:bsE')                              # the masts on the left, the gun on the right
     P(97, 'n+1^:bsE . . s++')                          # a blow on the high side
-    extra(97, 2, 1, dz=1.0)
+    extra(97, 2, 1, dz=8.0)                            # (7 m deeper: clear of the s++ guard of 97.4 as it runs in)
     P(98, '|L&n+1:bsE . . t+1^:bsE')
     # ---- 99-101. The last volley (a boarder each side Near, in front of the forecastle break that would hide
     # anyone beyond it, then the break's edge on the toms' ripple), then the crane's duel returns on the beast's back
