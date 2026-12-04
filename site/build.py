@@ -33,7 +33,7 @@ SITE = 'https://gunkatamod.github.io/gunkata/'                      # this page,
 LIBRARY_SITE = 'https://gunkatamod.github.io/gunkata-levels/'       # the library's page
 
 # The release. PLACEHOLDER until the release exists: `--check` fails while it is 'X.Y.Z'.
-VERSION = '0.4.1'
+VERSION = '0.4.2'
 DOWNLOAD_MAC = f'{REPO}/releases/download/v{VERSION}/Gunkata-{VERSION}-macos-aarch64.dmg'
 DOWNLOAD_WINDOWS = f'{REPO}/releases/download/v{VERSION}/Gunkata-{VERSION}-windows-x64-setup.exe'
 

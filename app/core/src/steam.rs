@@ -988,14 +988,19 @@ pub fn list_levels(system: &dyn System) -> Result<Vec<crate::device::InstalledLe
         for entry in entries.flatten().filter(|entry| entry.path().is_dir()) {
             let name = entry.file_name().to_string_lossy().to_string();
             let text = std::fs::read_to_string(entry.path().join("level.pw")).unwrap_or_default();
-            levels.push(crate::device::installed_from_level(&name, "mix", &text));
+            let mut level = crate::device::installed_from_level(&name, "mix", &text);
+            // The folder the game unpacked it into: written at import, which is at or after the level's arrival.
+            level.arrived = crate::device::arrival_of(&entry.path());
+            levels.push(level);
         }
     }
     if let Ok(entries) = std::fs::read_dir(&zip) {
         for entry in entries.flatten().filter(|entry| entry.path().is_file()) {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.to_ascii_lowercase().ends_with(".zip") {
-                levels.push(crate::device::installed_from_level(&name, "zip", ""));
+                let mut level = crate::device::installed_from_level(&name, "zip", "");
+                level.arrived = crate::device::arrival_of(&entry.path());
+                levels.push(level);
             }
         }
     }

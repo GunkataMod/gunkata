@@ -1,6 +1,6 @@
 [package]
 name = "gunkata-core"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 description = "Everything the Gunkata app does that is not a window: adb, the level library, installs, the mod kit."
 license = "MIT"

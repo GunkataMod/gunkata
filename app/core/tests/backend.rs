@@ -1749,6 +1749,35 @@ fn when_no_link_gives_the_song_the_failure_lists_every_link_and_the_way_round_it
 }
 
 #[test]
+fn the_version_a_level_was_sent_as_is_listed_with_it_and_forgotten_when_it_is_gone() {
+    use gunkata_core::target::Target;
+    let Some(fixture) = fixture() else { return };
+    let world = install_world(fixture);
+    let adb = world.adb();
+    let quest = gunkata_core::target::Quest { adb: &adb };
+    // A level copied there by hand (or by an app from before the record) has no known version.
+    put_level(&world, "Gunkata-stock-song-arena", "Stock Song - Arena", "");
+    let listed = quest.list_installed(&world.env).unwrap();
+    assert_eq!(listed.iter().map(|level| level.version.as_str()).collect::<Vec<_>>(), [""]);
+    assert!(listed[0].arrived.is_some(), "the imported folder's time is read");
+    // Sent by this app: the library's version is remembered for this headset and listed.
+    let request = install::Request { slug: "stock-song-arena".into(), audio: fixture.join("right.wav"), serial: SERIAL.into(), replace_existing: true, ..Default::default() };
+    run_install(&world, &request).0.unwrap();
+    let listed = quest.list_installed(&world.env).unwrap();
+    assert_eq!(listed.iter().map(|level| (level.name.as_str(), level.version.as_str())).collect::<Vec<_>>(), [("Gunkata-stock-song-arena.zip", "1.0.0")]);
+    // When it arrived is read from the headset's folder (the ZIP waiting for import here), for copies with no record.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    assert!(listed[0].arrived.is_some_and(|arrived| (now - arrived).abs() < 600), "{:?}", listed[0].arrived);
+    assert_eq!(gunkata_core::versions::load(&world.env.data, SERIAL).levels["gunkata-stock-song-arena"].slug, "stock-song-arena");
+    // Removed (in the game, or on the Installed page): the record goes with it at the next look.
+    device::remove_level(&adb, "Gunkata-stock-song-arena.zip", "zip").unwrap();
+    assert!(quest.list_installed(&world.env).unwrap().is_empty());
+    assert!(gunkata_core::versions::load(&world.env.data, SERIAL).levels.is_empty());
+    put_level(&world, "Gunkata-stock-song-arena", "Stock Song - Arena", "");
+    assert_eq!(quest.list_installed(&world.env).unwrap()[0].version, "", "a copy put back by other means is not given the old version");
+}
+
+#[test]
 fn backup_links_are_read_from_the_manifest_and_left_out_of_an_index_without_them() {
     let manifest = serde_json::json!({ "format": library::FORMAT, "slug": "a", "title": "A", "duration_seconds": 285.2, "song": { "title": "Song", "artist": "Band" },
         "source": { "kind": "link", "url": "https://example.org/a" }, "release": "Album version",
@@ -2504,6 +2533,10 @@ fn the_config_comes_from_the_first_address_that_answers_then_the_kept_copy_then_
     let releasing = std::env::var("GUNKATA_RELEASE_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
     assert!(!shipped.too_old(&releasing), "remote-config.json asks {releasing} itself to update (min_app_version {})", shipped.min_app_version);
     shipped.min_app_version.clear();
+    // The message of the day and the notes are edited live (a line to every install, no release needed): they are
+    // not part of what the app is built with either.
+    shipped.motd.clear();
+    shipped.notes = None;
     assert_eq!(shipped, built_in);
     let off = remote::parse(br#"{"schema":1,"features":{"packs":false}}"#).unwrap();
     assert!(!off.packs_enabled());

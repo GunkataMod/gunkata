@@ -14,6 +14,7 @@ the music stops and ambushes out of them (see `rapture_chart`). Enemies arrive t
 stages: citizens come out of shop doors in the arcade and drop through ceiling hatches in the halls. The helpers
 below record where and when; the stage reads them.
 """
+import os
 import re
 
 from ..chartkit import Chart
@@ -89,6 +90,12 @@ CHART = 'r4'
 
 def rapture_chart(duration):
     """The chart the level plays (CHART selects it)."""
+    if os.environ.get('GUNKATA_RAPTURE_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .r5.rapture import chart as _r5
+        from .r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     return {'r3': rapture_chart_r3, 'r4': rapture_chart_r4}[CHART](duration)
 
 

@@ -26,6 +26,7 @@ pub mod submit;
 pub mod target;
 pub mod tools;
 pub mod update;
+pub mod versions;
 pub mod welcome;
 
 use std::path::PathBuf;

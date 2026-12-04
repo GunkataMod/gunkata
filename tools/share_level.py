@@ -333,6 +333,7 @@ def source_problem(source):
 
 MAX_BACKUP_SOURCES = 5
 MAX_RELEASE_CHARS = 200
+MAX_RELEASE_NOTES_CHARS = 1000     # the app's library::MAX_RELEASE_NOTES
 
 
 def release_problem(release):
@@ -342,6 +343,53 @@ def release_problem(release):
     if any(ord(character) < 32 or ord(character) == 127 for character in release):
         return 'release contains a control character'
     return None
+
+
+def release_notes_problem(notes):
+    """Why the optional ``release_notes`` (what changed in this version of the level, which parts to try again) are
+    not usable, or None. Line breaks are allowed; other control characters are not."""
+    if not isinstance(notes, str) or not notes.strip() or len(notes) > MAX_RELEASE_NOTES_CHARS:
+        return f'release_notes must be text of 1 to {MAX_RELEASE_NOTES_CHARS} characters'
+    if any((ord(character) < 32 and character != '\n') or ord(character) == 127 for character in notes):
+        return 'release_notes contains a control character other than a line break'
+    return None
+
+
+def updated_problem(updated):
+    """Why the optional ``updated`` (the day this version of the level was published, YYYY-MM-DD) is not usable, or None."""
+    if not isinstance(updated, str) or not DATE.fullmatch(updated):
+        return 'updated must be a date as YYYY-MM-DD'
+    try:
+        import datetime
+        datetime.date.fromisoformat(updated)
+    except ValueError:
+        return f'updated is not a real date: {updated}'
+    return None
+
+
+def clean_updated(updated):
+    """``--updated`` as written into a manifest; today's date when not given."""
+    if updated is None:
+        import datetime
+        return datetime.date.today().isoformat()
+    updated = str(updated).strip()
+    problem = updated_problem(updated)
+    if problem:
+        raise ShareError('bad_date', problem + '.')
+    return updated
+
+
+def clean_release_notes(notes):
+    """``--release-notes`` as written into a manifest: trimmed, Windows line breaks made plain; None for none."""
+    if notes is None:
+        return None
+    notes = notes.replace('\r\n', '\n').strip()
+    if not notes:
+        return None
+    problem = release_notes_problem(notes)
+    if problem:
+        raise ShareError('bad_release_notes', problem + '.')
+    return notes
 
 
 def backup_sources_problem(backups, source=None):
@@ -1290,7 +1338,7 @@ def make_poster(path):
 def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=None, previews=True,
          preview_times=None, preview_models=True,
          ffmpeg=None, overwrite=False, sequences=None, source_url=None, start_offset_hint=None, no_source=False,
-         backup_urls=(), release_note=None, description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
+         backup_urls=(), release_note=None, release_notes=None, updated=None, description=None, tags=(), added=None, include_audio=False, audio_file=None, licence=None,
          licence_note=None, fingerprint_data=None, level_version=None, for_index=False, packs_dir=None,
          poster=None, no_poster=False):
     """Write OUTDIR/<slug>/ for one level. Returns the folder.
@@ -1303,7 +1351,9 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
     ``packs_dir`` (default: beside the ZIP, ``Name.packs/``), checked with the mod kit's reader and copied to
     ``packs/<id>/``; an invalid, missing or different pack stops the pack before anything is written.
 
-    ``level_version`` is the level's own version (``1.0.0`` when not given). ``for_index`` applies the
+    ``level_version`` is the level's own version (``1.0.0`` when not given); ``release_notes`` says in a few lines
+    what changed in it (optional, shown by the app under "Update available"). ``updated`` is the day this version
+    was published, YYYY-MM-DD (today when not given): the app compares it with when an installed copy arrived. ``for_index`` applies the
     public index's rule that a level must need the mod kit: a stock-game level is refused.
 
     ``fingerprint_data`` is a fingerprint computed elsewhere with the same definition (the desktop app's);
@@ -1321,6 +1371,8 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
     release_note = release_note.strip() if release_note else None
     if release_note and release_problem(release_note):
         raise ShareError('bad_release', release_problem(release_note) + '.')
+    release_notes = clean_release_notes(release_notes)
+    updated = clean_updated(updated)
     tags = clean_tags(tags)
     level_version = DEFAULT_LEVEL_VERSION if level_version is None else str(level_version).strip()
     if not LEVEL_VERSION.fullmatch(level_version):
@@ -1442,6 +1494,8 @@ def pack(level_zip, outdir, *, song_title=None, artist=None, mapper=None, slug=N
         'slug': folder.name,
         'title': title,
         'version': level_version,
+        **({'release_notes': release_notes} if release_notes else {}),
+        'updated': updated,
         'description': description if description is not None else level.get('description', ''),
         'song': {'title': song_title or guessed_song, 'artist': artist or level.get('songArtist', '')},
         **({'release': release_note} if release_note else {}),
@@ -1514,12 +1568,14 @@ def read_manifest(folder):
     return manifest
 
 
-def set_source(folder, url=None, start_offset_hint=None, *, add_backups=(), remove_backups=(), clear_backups=False):
+def set_source(folder, url=None, start_offset_hint=None, *, add_backups=(), remove_backups=(), clear_backups=False,
+               release_notes=None, updated=None):
     """Record the link to the charted recording, and its backup links, in a folder that is already packed.
 
     ``url`` replaces the primary link (None keeps it). ``add_backups`` are "URL [SECONDS]" texts or (url, hint)
     pairs appended to the backups; ``remove_backups`` are URLs taken out; ``clear_backups`` drops them all
-    first. Nothing else changes.
+    first. ``release_notes`` replaces the level's release notes; an empty text takes them out. ``updated`` sets the
+    day this version was published (YYYY-MM-DD). Nothing else changes.
     """
     manifest = read_manifest(folder)
     if url is not None:
@@ -1541,6 +1597,21 @@ def set_source(folder, url=None, start_offset_hint=None, *, add_backups=(), remo
         # Beside source, where a person reading the manifest looks for it.
         manifest = {key: value for pair in manifest.items()
                     for key, value in ([pair, ('backup_sources', made)] if pair[0] == 'source' else [pair])}
+    if release_notes is not None:
+        notes = clean_release_notes(release_notes)
+        manifest.pop('release_notes', None)
+        if notes:
+            # Beside version, which they are about.
+            manifest = {key: value for pair in manifest.items()
+                        for key, value in ([pair, ('release_notes', notes)] if pair[0] == 'version' else [pair])}
+            manifest.setdefault('release_notes', notes)
+    if updated is not None:
+        day = clean_updated(updated)
+        manifest.pop('updated', None)
+        anchor = 'release_notes' if 'release_notes' in manifest else 'version'
+        manifest = {key: value for pair in manifest.items()
+                    for key, value in ([pair, ('updated', day)] if pair[0] == anchor else [pair])}
+        manifest.setdefault('updated', day)
     write_manifest(folder, manifest)
     return manifest
 
@@ -2027,6 +2098,8 @@ def build_index(directory, title='Gunkata levels'):
             'source': manifest.get('source'),
             **({'backup_sources': manifest['backup_sources']} if manifest.get('backup_sources') else {}),
             **({'release': manifest['release']} if manifest.get('release') else {}),
+            **({'release_notes': manifest['release_notes']} if manifest.get('release_notes') else {}),
+            **({'updated': manifest['updated']} if manifest.get('updated') else {}),
             'tags': manifest.get('tags', []), 'added': manifest.get('added'),
             'workout': manifest.get('workout'), 'page': f'index.html#{path.name}',
             'audio_included': bool(manifest['audio'].get('included')),
@@ -2225,6 +2298,10 @@ def _check_manifest(manifest, folder_name, bad, strict=False, skip=None):
             bad('bad_source', f'{problem}.')
     if 'release' in manifest and release_problem(manifest['release']):
         bad('manifest_value', release_problem(manifest['release']) + '.')
+    if 'release_notes' in manifest and release_notes_problem(manifest['release_notes']):
+        bad('manifest_value', release_notes_problem(manifest['release_notes']) + '.')
+    if 'updated' in manifest and updated_problem(manifest['updated']):
+        bad('manifest_value', updated_problem(manifest['updated']) + '.')
     tags = manifest['tags']
     if len(tags) > MAX_TAGS or len(set(tags)) != len(tags) \
             or not all(TAG.fullmatch(tag) and len(tag) <= 24 for tag in tags):
@@ -3070,10 +3147,15 @@ def main(argv=None):
                         'that upload\'s start-offset hint.')
     p.add_argument('--release-note', help='Which release of the song the level was charted to, in a few words '
                                           '(an album, a year, "radio edit"). Shown to players looking for it.')
+    p.add_argument('--release-notes', help=f'What changed in this version of the level and which parts to try again, '
+                                           f'in a few lines (at most {MAX_RELEASE_NOTES_CHARS} characters). Shown in '
+                                           'the app beside "Update available".')
     p.add_argument('--no-source', action='store_true', help='Pack without a link, for local use only.')
     p.add_argument('--description', help='Replaces the description in level.pw.')
     p.add_argument('--tag', action='append', default=[], help='A world or theme tag; repeat for several.')
     p.add_argument('--added', help='The date the level entered the library, YYYY-MM-DD.')
+    p.add_argument('--updated', help='The day this version of the level is published, YYYY-MM-DD (default: today). '
+                                     'The app offers "Update" to copies installed before it.')
     p.add_argument('--include-audio', action='store_true',
                    help='Host the audio beside the level. Only with --licence and --licence-note.')
     p.add_argument('--audio-file', type=Path, help='The file to host instead of the level\'s own audio (Ogg or MP3).')
@@ -3106,6 +3188,8 @@ def main(argv=None):
                    help='Add a backup link (another upload of the same recording); repeat for several.')
     p.add_argument('--remove-backup-url', action='append', default=[], metavar='URL', help='Take a backup link out.')
     p.add_argument('--clear-backups', action='store_true', help='Take every backup link out.')
+    p.add_argument('--release-notes', help='Replace the release notes (what changed in this version); "" takes them out.')
+    p.add_argument('--updated', help='The day this version of the level was published, YYYY-MM-DD.')
     for name, text in (('install', 'Add your own audio to a shared level.'),
                        ('check', 'Only compare your audio with a shared level; write nothing.')):
         p = commands.add_parser(name, help=text)
@@ -3142,10 +3226,13 @@ def main(argv=None):
             print(json.dumps(report) if as_json else '\n'.join(describe_validation(report)))
             return 0 if report['ok'] else 1
         if args.command == 'set-source':
-            if not (args.source_url or args.backup_url or args.remove_backup_url or args.clear_backups):
-                raise ShareError('bad_source', 'Give --source-url, --backup-url, --remove-backup-url or --clear-backups.')
+            if not (args.source_url or args.backup_url or args.remove_backup_url or args.clear_backups
+                    or args.release_notes is not None or args.updated is not None):
+                raise ShareError('bad_source', 'Give --source-url, --backup-url, --remove-backup-url, --clear-backups, '
+                                               '--release-notes or --updated.')
             manifest = set_source(args.folder, args.source_url, args.start_offset_hint, add_backups=args.backup_url,
-                                  remove_backups=args.remove_backup_url, clear_backups=args.clear_backups)
+                                  remove_backups=args.remove_backup_url, clear_backups=args.clear_backups,
+                                  release_notes=args.release_notes, updated=args.updated)
             print(f"{args.folder}: source is now {manifest['source']['url'] if manifest['source'] else 'none'}")
             for backup in manifest.get('backup_sources') or []:
                 print(f"  backup: {backup['url']}")
@@ -3162,7 +3249,7 @@ def main(argv=None):
                           preview_times=args.preview_times, preview_models=not args.stand_ins,
                           ffmpeg=args.ffmpeg, overwrite=args.overwrite, sequences=args.sequences,
                           source_url=args.source_url, start_offset_hint=args.start_offset_hint,
-                          backup_urls=args.backup_url, release_note=args.release_note, no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
+                          backup_urls=args.backup_url, release_note=args.release_note, release_notes=args.release_notes, updated=args.updated, no_source=args.no_source, description=args.description, tags=args.tag, added=args.added,
                           include_audio=args.include_audio, audio_file=args.audio_file, licence=args.licence,
                           licence_note=args.licence_note, level_version=args.level_version, for_index=args.index,
                           packs_dir=args.packs_dir, poster=args.poster, no_poster=args.no_poster,

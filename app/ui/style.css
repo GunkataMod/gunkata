@@ -115,6 +115,11 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 .stars { color: var(--warn); }
 .tag.theme { background: #26303a; color: var(--text); }
 .tag.good { background: #1f3a2a; color: var(--good); }
+/* "Installed" or "Update available" on a library card: a tag over the poster's top corner. */
+.tag.update { background: #3d2f22; color: var(--warn); }
+.poster .tag.badge { position: absolute; top: 8px; left: 8px; margin: 0; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+/* A level's release notes keep the line breaks they were written with. */
+.release-notes { white-space: pre-wrap; }
 .link { user-select: all; -webkit-user-select: all; }
 .bar { height: 10px; border-radius: 5px; background: #11151a; border: 1px solid var(--line); overflow: hidden; margin: 4px 0 10px; }
 .bar .fill { height: 100%; background: var(--accent); transition: width .2s; }
@@ -142,6 +147,9 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 .banner .row { margin: 0; }
 .banner .notes { white-space: pre-wrap; margin: 10px 0 2px; max-height: 220px; overflow-y: auto; color: var(--muted); font-size: 13px; }
 .banner .motd { color: var(--muted); }
+.banner .library-notes { margin: 8px 0 2px; }
+.banner .library-notes .notes { max-height: 160px; }
+.banner .library-notes .row { margin-top: 8px; }
 .reason { font-size: 13px; color: var(--muted); }
 .activity { position: sticky; top: -26px; z-index: 5; background: #1b2530; border: 1px solid #35506b; border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; max-width: 980px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
 .activity .row { margin: 0; }

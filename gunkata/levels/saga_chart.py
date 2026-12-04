@@ -6,6 +6,7 @@ snare together on every beat). A shot is written on a kick or a note and a strik
 what the world stages: down the ore-crawler's ramp, up out of the trenches, out of the walker's belly, round the
 trunks on speeder bikes, out of the bunker's door. The helpers below record where and when; the stage reads them.
 """
+import os
 from ..chartkit import Chart
 
 BPM, OFFSET = 128, 0.023
@@ -286,6 +287,12 @@ CHART = 'r4'
 
 def saga_chart(duration):
     """The level's chart: the one `CHART` names."""
+    if os.environ.get('GUNKATA_SAGA_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .r5.saga import chart as _r5
+        from .r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     return (saga_chart_r4 if CHART == 'r4' else saga_chart_r3)(duration)
 
 

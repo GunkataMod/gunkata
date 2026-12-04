@@ -83,6 +83,8 @@ struct Overview {
     packs_enabled: bool,
     /// The Steam copy of the game can be used here (the Windows app). Elsewhere the app says only that Windows has it.
     steam_supported: bool,
+    /// From the remote config: news about the library, shown once per id (`settings.notes_seen`). None: nothing.
+    notes: Option<remote::Notes>,
 }
 
 /// Whether this start is the first one ever, decided once in `main` before anything writes to the data folder.
@@ -101,7 +103,7 @@ async fn overview(first: State<'_, FirstLaunch>) -> Result<Overview> {
                       song_cache_dir: fetcher::cache_dir(&env.data).to_string_lossy().to_string(), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
                       licences: submit::LICENCES.to_vec(), welcome, licences_url: config::licences_url(&remote.repository_url),
                       update_required: remote.too_old(VERSION), packs_enabled: remote.packs_enabled(), repository_url: remote.repository_url, tip_url: remote.tip_url,
-                      motd: remote.motd, api_base: remote.api_base, features: remote.features, steam_supported: steam::supported(),
+                      motd: remote.motd, api_base: remote.api_base, features: remote.features, steam_supported: steam::supported(), notes: remote.notes,
                       settings: env.settings, version: VERSION })
     }).await
 }

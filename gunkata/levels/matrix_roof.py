@@ -521,6 +521,17 @@ def plant(world, where, clear=()):
     under_heli = lambda z: any(a - 10 <= z <= b for a, b in clear)
 
     # The plant screens' corridor, round the guards of the kung-fu block.
+    # One block only: a chart with several strike passages on the roof would stretch one corridor across all of
+    # them, longer than a model stays drawn (it would vanish with the player still inside). The corridor goes round
+    # the block with the most guards; guards more than 15 m apart are different blocks.
+    if guards:
+        blocks, run = [], []
+        for f in sorted(guards, key=lambda f: f.spawn[1]):
+            if run and f.spawn[1] - run[-1].spawn[1] > 15.0:
+                blocks.append(run); run = []
+            run.append(f)
+        blocks.append(run)
+        guards = max(blocks, key=len)
     lane = None
     if guards:
         first = min(f.spawn[1] for f in guards)

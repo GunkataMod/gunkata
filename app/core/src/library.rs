@@ -122,6 +122,14 @@ pub struct LevelEntry {
     /// Which release of the song the level was charted to, in the submitter's words (an album, a year). Optional.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub release: Option<String>,
+    /// What changed in this version of the level, in the submitter's words: a few lines at most. Optional, and
+    /// like `release` not written back when absent, so an index without it reads in every app as before.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_notes")]
+    pub release_notes: Option<String>,
+    /// The day this version of the level was published, YYYY-MM-DD. Optional (levels packed before it have none).
+    /// For an installed copy with no recorded version, the window compares it with when the copy arrived.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_day")]
+    pub updated: Option<String>,
     pub tags: Vec<String>,
     /// The date the level entered the library, YYYY-MM-DD.
     pub added: Option<String>,
@@ -170,6 +178,37 @@ impl LevelEntry {
         }
         line
     }
+}
+
+/// Release notes in an index: anything that is not text is read as none, so one odd entry cannot stop the library.
+fn lenient_notes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_str().and_then(release_notes))
+}
+
+/// A date as YYYY-MM-DD with a month of 1 to 12 and a day of 1 to 31.
+pub fn is_day(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    let number = |part: &str, digits: usize| (part.len() == digits && part.bytes().all(|byte| byte.is_ascii_digit())).then(|| part.parse::<u32>().unwrap_or(0));
+    matches!((parts.as_slice(), parts.first().and_then(|year| number(year, 4))), ([_, month, day], Some(_))
+        if number(month, 2).is_some_and(|month| (1..=12).contains(&month)) && number(day, 2).is_some_and(|day| (1..=31).contains(&day)))
+}
+
+/// `updated` in an index: a day, else none, so one odd entry cannot stop the library.
+fn lenient_day<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_str().filter(|day| is_day(day)).map(String::from))
+}
+
+/// The most characters of a level's release notes the app shows (tools/share_level.py, MAX_RELEASE_NOTES_CHARS).
+pub const MAX_RELEASE_NOTES: usize = 1000;
+
+/// A level's release notes as the app shows them: trimmed, line breaks kept, other control characters left out,
+/// at most `MAX_RELEASE_NOTES` characters. None when nothing is left.
+pub fn release_notes(text: &str) -> Option<String> {
+    let kept: String = text.trim().chars().filter(|c| *c == '\n' || !c.is_control()).take(MAX_RELEASE_NOTES).collect();
+    let kept = kept.trim().to_string();
+    (!kept.is_empty()).then_some(kept)
 }
 
 /// Minutes and whole seconds, as `4:45`.
@@ -357,6 +396,8 @@ pub fn entry_from_manifest(folder_name: &str, manifest: &serde_json::Value) -> O
         source: serde_json::from_value(manifest["source"].clone()).ok().flatten(),
         backup_sources: serde_json::from_value(manifest["backup_sources"].clone()).unwrap_or_default(),
         release: manifest["release"].as_str().filter(|release| !release.trim().is_empty()).map(String::from),
+        release_notes: manifest["release_notes"].as_str().and_then(release_notes),
+        updated: manifest["updated"].as_str().filter(|day| is_day(day)).map(String::from),
         tags: serde_json::from_value(manifest["tags"].clone()).unwrap_or_default(),
         added: manifest["added"].as_str().map(String::from),
         workout: serde_json::from_value(manifest["workout"].clone()).ok().flatten(),
@@ -661,4 +702,44 @@ pub fn prepare_level(source: &Source, entry: &LevelEntry, cache: &Path) -> Resul
         }
     }
     Ok(folder)
+}
+
+#[cfg(test)]
+mod release_notes_tests {
+    use super::*;
+
+    #[test]
+    fn release_notes_are_read_from_a_manifest_and_an_index_and_left_out_when_absent() {
+        let manifest = serde_json::json!({ "format": FORMAT, "slug": "a", "title": "A", "version": "1.1.0",
+            "release_notes": "  Fixed the drop at 1:10.\nTry the second half again.\u{7}  ", "files": { "level": "l.zip", "level_sha256": "0".repeat(64) } });
+        let entry = entry_from_manifest("a", &manifest).unwrap();
+        assert_eq!(entry.release_notes.as_deref(), Some("Fixed the drop at 1:10.\nTry the second half again."));
+        assert_eq!(serde_json::to_value(&entry).unwrap()["release_notes"], "Fixed the drop at 1:10.\nTry the second half again.");
+        let plain = entry_from_manifest("a", &serde_json::json!({ "format": FORMAT, "slug": "a", "title": "A", "release_notes": "   ",
+            "files": { "level": "l.zip", "level_sha256": "0".repeat(64) } })).unwrap();
+        assert_eq!(plain.release_notes, None);
+        assert!(serde_json::to_value(&plain).unwrap().get("release_notes").is_none(), "an index this app writes is as before");
+        // In an index: text is read, anything else is none, and the library still opens.
+        let index = |notes: &str| format!(r#"{{"format":{FORMAT},"title":"T","levels":[{{"slug":"a","title":"A","manifest":"a/manifest.json","level":"a/l.zip"{notes}}}]}}"#);
+        assert_eq!(parse_index(index(r#","release_notes":"Faster ending.""#).as_bytes()).unwrap().levels[0].release_notes.as_deref(), Some("Faster ending."));
+        assert_eq!(parse_index(index(r#","release_notes":7"#).as_bytes()).unwrap().levels[0].release_notes, None);
+        assert_eq!(parse_index(index("").as_bytes()).unwrap().levels[0].release_notes, None);
+        assert_eq!(release_notes(&"x".repeat(MAX_RELEASE_NOTES + 50)).unwrap().len(), MAX_RELEASE_NOTES);
+    }
+
+    #[test]
+    fn the_day_a_version_was_published_is_read_when_it_is_a_date() {
+        let manifest = |updated: serde_json::Value| serde_json::json!({ "format": FORMAT, "slug": "a", "title": "A", "updated": updated,
+            "files": { "level": "l.zip", "level_sha256": "0".repeat(64) } });
+        assert_eq!(entry_from_manifest("a", &manifest("2026-12-05".into())).unwrap().updated.as_deref(), Some("2026-12-05"));
+        for odd in [serde_json::json!("2026-13-01"), serde_json::json!("5 Dec"), serde_json::json!(20261205), serde_json::Value::Null] {
+            assert_eq!(entry_from_manifest("a", &manifest(odd.clone())).unwrap().updated, None, "{odd}");
+        }
+        let plain = entry_from_manifest("a", &serde_json::json!({ "format": FORMAT, "slug": "a", "title": "A", "files": { "level": "l.zip", "level_sha256": "0".repeat(64) } })).unwrap();
+        assert!(serde_json::to_value(&plain).unwrap().get("updated").is_none());
+        let index = |updated: &str| format!(r#"{{"format":{FORMAT},"title":"T","levels":[{{"slug":"a","title":"A","manifest":"a/manifest.json","level":"a/l.zip"{updated}}}]}}"#);
+        assert_eq!(parse_index(index(r#","updated":"2026-12-05""#).as_bytes()).unwrap().levels[0].updated.as_deref(), Some("2026-12-05"));
+        assert_eq!(parse_index(index(r#","updated":true"#).as_bytes()).unwrap().levels[0].updated, None);
+        assert_eq!(parse_index(index("").as_bytes()).unwrap().levels[0].updated, None);
+    }
 }

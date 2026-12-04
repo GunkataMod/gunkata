@@ -260,3 +260,83 @@ test('the recording a level needs, its links in the order they are tried, and li
   assert.deepEqual(View.splitLines(' a \r\n\n b\n'), ['a', 'b']);
   assert.deepEqual(View.splitLines(undefined), []);
 });
+
+test('versions compare number by number, and text that is not a version says nothing', () => {
+  assert.equal(View.compareVersions('1.10.0', '1.9.0'), 1);
+  assert.equal(View.compareVersions('1.0.0', '1.0.1'), -1);
+  assert.equal(View.compareVersions('1.2', '1.2.0'), 0);
+  assert.equal(View.compareVersions(' 2.0.0 ', 'v2.0.0'), 0);
+  for (const odd of ['', null, undefined, '1.0.0-beta', '1.0.0.0', 'one', '1..0']) assert.equal(View.compareVersions(odd, '1.0.0'), null, String(odd));
+});
+
+test('a library level is "Update available" only when both versions are known and the library\'s is newer', () => {
+  const level = { slug: 'a', version: '1.2.0' };
+  const copy = (version, extra) => Object.assign({ name: 'Gunkata-a', stem: 'a', older: false, version }, extra || {});
+  assert.deepEqual(View.installedState(level, []), { state: 'none', installed: '', available: '1.2.0', updated: '' });
+  assert.deepEqual(View.installedState(level, null), { state: 'none', installed: '', available: '1.2.0', updated: '' }, 'not known yet: nothing said');
+  assert.deepEqual(View.installedState(level, [copy('1.0.0')]), { state: 'update', installed: '1.0.0', available: '1.2.0', updated: '' });
+  assert.deepEqual(View.installedState(level, [copy('1.2.0')]), { state: 'installed', installed: '1.2.0', available: '1.2.0', updated: '' });
+  assert.equal(View.installedState(level, [copy('1.3.0')]).state, 'installed', 'a newer copy than the library (a test build) is not an update');
+  // Copied by hand, by another tool, or by an app before versions were remembered: installed, version not known, never "update".
+  assert.deepEqual(View.installedState(level, [copy('')]), { state: 'installed', installed: '', available: '1.2.0', updated: '' });
+  assert.equal(View.installedState({ slug: 'a' }, [copy('1.0.0')]).state, 'installed', 'a library level without a version');
+  // An older copy next to the current one: the newest known version counts.
+  assert.equal(View.installedState(level, [copy('', { name: 'WhipFit-a-v3', older: true }), copy('1.2.0')]).state, 'installed');
+  assert.equal(View.installedState(level, [copy('1.0.0', { stem: 'b' })]).state, 'none', 'another level');
+  const levels = [level, { slug: 'b', version: '2.0.0' }, { slug: 'c', version: '1.0.0' }];
+  const installed = [copy('1.0.0'), copy('2.0.0', { stem: 'b' }), copy('', { stem: 'c' })];
+  assert.deepEqual(View.levelsWithUpdates(levels, installed).map((item) => item.slug), ['a']);
+  assert.deepEqual(View.installedText(View.installedState(level, [copy('1.0.0')]), false),
+    { word: 'Update available', kind: 'warn', detail: 'Version 1.2.0 is in the library; version 1.0.0 is on your headset.' });
+  assert.equal(View.installedText(View.installedState(level, [copy('')]), true).detail, 'It is in your game.');
+  assert.equal(View.installedText(View.installedState(level, []), false), null);
+  assert.equal(View.updatesLine(1), '1 of your levels has a newer version.');
+  assert.equal(View.updatesLine(3), '3 of your levels have a newer version.');
+});
+
+test('the library can show only some levels by their slugs', () => {
+  const levels = [{ slug: 'a' }, { slug: 'b' }, { slug: 'c' }];
+  assert.deepEqual(View.filterLevels(levels, { slugs: ['c', 'a', 'gone'] }).map((l) => l.slug), ['a', 'c']);
+  assert.deepEqual(View.filterLevels(levels, { slugs: null }).map((l) => l.slug), ['a', 'b', 'c']);
+  assert.deepEqual(View.filterLevels(levels, { slugs: [] }).map((l) => l.slug), []);
+});
+
+test('notes are shown until their id has been closed, and only when they say something', () => {
+  const notes = { id: '2026-12-levels-2', title: 'New versions', body: 'Two levels were fixed.', levels: ['a'] };
+  assert.equal(View.notesToShow(notes, ''), notes);
+  assert.equal(View.notesToShow(notes, '2026-12-levels-2'), null);
+  assert.equal(View.notesToShow(notes, '2026-11-levels-1'), notes, 'a new id is shown although older notes were closed');
+  assert.equal(View.notesToShow(null, ''), null, 'a remote config without notes: nothing');
+  assert.equal(View.notesToShow(undefined, undefined), null);
+  assert.equal(View.notesToShow({ id: '', title: 'x' }, ''), null);
+  assert.equal(View.notesToShow({ id: 'x', title: '', body: '' }, ''), null);
+});
+
+test('a copy with no recorded version is out of date only when it arrived more than a day before the version was published', () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  // Published on 5 Dec: the cut is the start of 4 Dec, UTC.
+  assert.equal(View.arrivedBefore(at('2026-12-03T23:59:59Z'), '2026-12-05'), true);
+  assert.equal(View.arrivedBefore(at('2026-12-04T00:00:00Z'), '2026-12-05'), false, 'the day before counts as the same day');
+  assert.equal(View.arrivedBefore(at('2026-12-04T23:30:00Z'), '2026-12-05'), false, 'a time-zone difference is no update');
+  assert.equal(View.arrivedBefore(at('2026-12-06T08:00:00Z'), '2026-12-05'), false);
+  for (const [seconds, day] of [[null, '2026-12-05'], [undefined, '2026-12-05'], [0, '2026-12-05'], [at('2026-01-01T00:00:00Z'), ''],
+    [at('2026-01-01T00:00:00Z'), null], [at('2026-01-01T00:00:00Z'), '5 Dec 2026'], [at('2026-01-01T00:00:00Z'), '2026-02-30']]) {
+    assert.equal(View.arrivedBefore(seconds, day), false, String(seconds) + ' ' + String(day));
+  }
+  const level = { slug: 'a', version: '1.1.0', updated: '2026-12-05' };
+  const copy = (arrived, extra) => Object.assign({ name: 'Gunkata-a', stem: 'a', older: false, version: '', arrived }, extra || {});
+  const old = at('2026-11-20T10:00:00Z');
+  assert.deepEqual(View.installedState(level, [copy(old)]), { state: 'update', installed: '', available: '1.1.0', updated: '2026-12-05' });
+  assert.equal(View.installedState(level, [copy(at('2026-12-04T12:00:00Z'))]).state, 'installed');
+  assert.equal(View.installedState(level, [copy(null)]).state, 'installed', 'no arrival time: plain "Installed"');
+  assert.equal(View.installedState({ slug: 'a', version: '1.1.0' }, [copy(old)]).state, 'installed', 'no published date: plain "Installed"');
+  assert.equal(View.installedState(level, [copy(old, { name: 'WhipFit-a-v2', older: true }), copy(null)]).state, 'installed', 'a copy whose time is not known may be the new one');
+  assert.equal(View.installedState(level, [copy(old, { name: 'WhipFit-a-v2', older: true }), copy(at('2026-12-06T00:00:00Z'))]).state, 'installed', 'the newest copy counts');
+  // Once the app has sent it, the recorded version takes over, whatever the dates say.
+  assert.equal(View.installedState(level, [copy(old, { version: '1.1.0' })]).state, 'installed');
+  assert.equal(View.installedState(level, [copy(at('2026-12-20T00:00:00Z'), { version: '1.0.0' })]).state, 'update');
+  assert.deepEqual(View.installedText(View.installedState(level, [copy(old)]), false),
+    { word: 'Update available', kind: 'warn', detail: 'A newer version (1.1.0) was published on 5 Dec 2026; yours was installed before that.' });
+  assert.equal(View.installedText(View.installedState({ slug: 'a', updated: '2026-12-05' }, [copy(old)]), true).detail,
+    'A newer version was published on 5 Dec 2026; yours was installed before that.');
+});

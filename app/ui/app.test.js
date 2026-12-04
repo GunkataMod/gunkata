@@ -79,7 +79,7 @@ async function boot(options) {
       song_helper: world.helper, song_helper_home: '/data/tools/yt-dlp', song_cache_dir: '/data/song-cache',
       song_cache_bytes: world.cacheBytes || 0, song_cache_files: world.cacheFiles || 0, repository: 'o/r', licences: ['own work', 'CC0-1.0'],
       motd: world.motd, update_required: world.updateRequired, api_base: '', features: {}, packs_enabled: world.packsEnabled !== false,
-      steam_supported: !!world.steamSupported }),
+      steam_supported: !!world.steamSupported, notes: world.notes || null }),
     devices: () => ({ adb: { found: true, help: [], name: 'adb', path: '/adb', version: '1' }, help: [], supported_modkit_version: '1.6.0.2',
       devices: world.noHeadset ? [] : [{ serial: 'Q1', usable: true, is_quest: true, model: 'Quest 3', game: { installed: true, version: '1.6.0.2' }, ownership: world.ownership }] }),
     // Pistol Whip on Steam (Windows only): what the backend's `steam_status` says, and the folder a test picks.
@@ -2217,4 +2217,91 @@ test('Settings: "Draw see-through materials solid" is off, says what it is for, 
   assert.ok(app.commands('modkit_status').length > before, 'the game is read again: its status now asks for setup');
   root = app.page('settings');
   assert.match(root.textContent, /Set Gunkata up on your game again for the change to see-through materials to take effect/);
+});
+
+// ---------------------------------------------------------------- updates of levels, and the library's news
+
+const copyOf = (slug, version) => ({ name: 'Gunkata-' + slug, location: 'mix', title: 'Song ' + slug + ' - Arena', stem: slug, older: false, needs_pack: false, requires: [], version });
+
+test('a level with a newer version in the library says so on its card, at the top and on its page, and "Update" replaces it', async () => {
+  const app = await boot({ levels: [level('one', { version: '1.2.0', release_notes: 'A new ending.\nTry the last minute again.' }), level('two', { version: '1.0.0' }), level('three', { version: '2.0.0' })],
+    installed: [copyOf('one', '1.0.0'), copyOf('two', '1.0.0'), copyOf('three', '')] });
+  const root = app.page('library');
+  const badge = (slug) => root.querySelectorAll('.card').find((node) => node.dataset.slug === slug).querySelector('.badge');
+  assert.equal(badge('one').textContent, 'Update available');
+  assert.equal(badge('two').textContent, 'Installed');
+  assert.equal(badge('three').textContent, 'Installed', 'a copy whose version is not known is never called out of date');
+  assert.match(root.querySelector('#library-update-count').textContent, /1 of your levels has a newer version\./);
+  await app.press('Show it', root);
+  assert.deepEqual(root.querySelectorAll('.card').map((node) => node.dataset.slug), ['one']);
+  assert.match(root.querySelector('#library-only').textContent, /Showing the levels that have a newer version/);
+  await app.press('Show all levels', root);
+  assert.equal(root.querySelectorAll('.card').length, 3);
+
+  await app.openLevel('one');
+  assert.match(root.querySelector('#level-installed').textContent, /Update available Version 1\.2\.0 is in the library; version 1\.0\.0 is on your headset\./);
+  assert.match(root.querySelector('#level-update').textContent, /You have version 1\.0\.0/);
+  assert.equal(root.querySelector('#level-update').querySelector('#release-notes').textContent, 'A new ending.\nTry the last minute again.');
+  assert.equal(app.button('Send to headset', root), undefined);
+  app.world.helper = { found: true, managed: true, installable: true };
+  app.world.installed = [copyOf('one', '1.0.0')];
+  await app.press('Update', root);
+  assert.equal(app.jobs('install')[0].request.replace_existing, true, 'the new version goes over the old copy');
+  app.world.installed = [copyOf('one', '1.2.0')];
+  await app.finish();
+  assert.match(root.querySelector('#level-installed').textContent, /Installed Version 1\.2\.0 is on your headset\./);
+  assert.ok(app.button('Send to headset', root));
+  assert.equal(root.querySelector('#level-update'), null);
+  assert.match(root.querySelector('#release-notes').textContent, /A new ending/, 'the notes stay on the page under their own heading');
+  assert.match(root.textContent, /What changed in version 1\.2\.0/);
+});
+
+test('a library with nothing installed, or levels without versions, looks as before', async () => {
+  const app = await boot({ installed: [] });
+  const root = app.page('library');
+  assert.equal(root.querySelectorAll('.badge').length, 0);
+  assert.equal(root.querySelector('#library-update-count'), null);
+  await app.openLevel('one');
+  assert.equal(root.querySelector('#level-installed'), null);
+  assert.equal(root.querySelector('#release-notes'), null);
+  assert.ok(app.button('Send to headset', root));
+});
+
+test('the news from the remote config is shown once, and can open the library on the levels it is about', async () => {
+  const notes = { id: '2026-12-levels-2', title: 'Two levels got better', body: 'Both have new endings.', levels: ['two'] };
+  const app = await boot({ notes });
+  const panel = () => app.document.getElementById('library-notes');
+  assert.match(panel().textContent, /Two levels got better/);
+  assert.match(panel().textContent, /Both have new endings\./);
+  await app.press('Show this level', panel());
+  assert.equal(panel(), null, 'closed by going to the levels');
+  assert.equal(app.world.settings.notes_seen, '2026-12-levels-2');
+  const root = app.page('library');
+  assert.deepEqual(root.querySelectorAll('.card').map((node) => node.dataset.slug), ['two']);
+  assert.match(root.querySelector('#library-only').textContent, /the news is about/);
+  // The next start: the same notes are not shown again; new ones are.
+  const again = await boot({ notes, settings: app.world.settings });
+  assert.equal(again.document.getElementById('library-notes'), null);
+  const newer = await boot({ notes: Object.assign({}, notes, { id: '2027-01-levels-3' }), settings: app.world.settings });
+  assert.ok(newer.document.getElementById('library-notes'));
+  await newer.press('Close', newer.document.getElementById('library-notes'));
+  assert.equal(newer.document.getElementById('library-notes'), null);
+  assert.equal(newer.world.settings.notes_seen, '2027-01-levels-3');
+  // A remote config without notes, as every one before them: no panel.
+  const plain = await boot();
+  assert.equal(plain.document.getElementById('library-notes'), null);
+});
+
+test('a copy installed before the app remembered versions is offered the update when it arrived before the new version was published', async () => {
+  const before = Date.parse('2026-11-01T12:00:00Z') / 1000;
+  const app = await boot({ levels: [level('one', { version: '1.1.0', updated: '2026-12-05' }), level('two', { version: '1.1.0', updated: '2026-12-05' }), level('three', { version: '1.1.0' })],
+    installed: [Object.assign(copyOf('one', ''), { arrived: before }), Object.assign(copyOf('two', ''), { arrived: Date.parse('2026-12-04T20:00:00Z') / 1000 }),
+      Object.assign(copyOf('three', ''), { arrived: before })] });
+  const root = app.page('library');
+  const badge = (slug) => root.querySelectorAll('.card').find((node) => node.dataset.slug === slug).querySelector('.badge').textContent;
+  assert.deepEqual(['one', 'two', 'three'].map(badge), ['Update available', 'Installed', 'Installed']);
+  await app.openLevel('one');
+  assert.match(root.querySelector('#level-installed').textContent, /A newer version \(1\.1\.0\) was published on 5 Dec 2026; yours was installed before that\./);
+  assert.doesNotMatch(root.querySelector('#level-update').textContent, /You have version/, 'no version is claimed for the installed copy');
+  assert.ok(app.button('Update', root));
 });

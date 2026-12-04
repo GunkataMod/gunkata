@@ -23,6 +23,7 @@ Two charts are kept: `halo_chart_r4` (round 4, the one the level plays: the brea
 `halo_chart_r3` (round 3's, as described above). `CHART` at the foot of this module chooses; both share the staging
 helpers of `_kit`, so either drives the same world.
 """
+import os
 import re
 
 from ..chartkit import Chart
@@ -133,7 +134,10 @@ def _kit(duration):
         c.alcoves.append((appears, side, z))
 
     def pad(bar, beat, col, kind='n', down=0.0):
-        """Somebody on a ledge of the shaft wall beside the bridge, level with it or `down` metres below: shot on `bar`, `beat`."""
+        """Somebody on a ledge of the shaft wall beside the bridge, level with it: shot on `bar`, `beat`.
+
+        Keep `down` at 0. In the headset (2026-12-02) shots at a pair 2 m below the bridge stopped at floor level: the
+        game's floor collider runs six metres either side of the lane at y = 0 whatever the scenery shows."""
         shot = c.bar(bar, beat)
         plain(shot, col, 0, kind, 'M', 'bs', dy=-down)
         appears, x, z = spot(shot, col)
@@ -264,8 +268,8 @@ def halo_chart_r3(duration):
     P(73, 'm-:rideBeat . n+1^ nF+1^ m+:rideBeat . . nF-1^^')
     P(75, 'cF+1^^ . . . . . . .')                                # a far Brute high over the shaft, and air (the singing)
     P(76, 'n-1^&n+1^')
-    pad(76, 3, -2, down=2.0)
-    pad(76, 3, 2, down=2.0)                                     # a pair below the bridge's edge
+    pad(76, 3, -2)
+    pad(76, 3, 2)                                               # a pair on the ledges (not below: see pad)
     P(77, '|L . |R .')                                          # dodge, dodge (held to the left)...
     P(78, '|R&s-- . n+1^ s+ . s0 . s-')                         # ...into a guard on the open side, a shot handed between,
                                                                 # the snares, a centre guard; widths --, +, 0, -...
@@ -483,8 +487,8 @@ def halo_chart_r4(duration):
     P(74, '. . |ER . . . |R&- .', step=.5)                     # (outer: the runner before stands in the lane)
     P(75, 'nN0 . |L . . cF+1^^ . .', step=.5)                  # up again; a far Brute high over the shaft, air: the singing
     P(76, 'n-1^&n+1^')
-    pad(76, 3, -2, down=2.0)
-    pad(76, 3, 2, down=2.0)                                     # a pair below the bridge's edge
+    pad(76, 3, -2)
+    pad(76, 3, 2)                                               # a pair on the ledges (not below: see pad)
     P(77, '. |L . |R')                                          # dodge, dodge on the snares (held to the left)...
     P(78, '|R&s-- . n+1^ s+ . s0 . s-')                         # ...into a guard on the open side, a shot handed between,
                                                                 # the snares, a centre guard; widths --, +, 0, -...
@@ -600,6 +604,12 @@ CHART = 'r4'
 
 
 def halo_chart(duration):
+    if os.environ.get('GUNKATA_HALO_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .r5.halo import chart as _r5
+        from .r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     return {'r3': halo_chart_r3, 'r4': halo_chart_r4}[CHART](duration)
 
 

@@ -42,6 +42,7 @@
     steamChecking: false,
     steamDetails: false,  // the Setup page shows the folders (opened by the person)
     switching: false,     // the person asked to choose again between the Quest and Steam
+    installedLevels: null, // the levels on the game in use, for the Library's "Installed" and "Update available": { place, levels }
   };
   // The library's wall of posters, in pixels (style.css: .grid.virtual): the narrowest a card may be, the gap
   // between cards, and the lines under each poster. A card's poster is 9:16 at the card's width.
@@ -237,6 +238,7 @@
     try { await invoke('save_settings', { settings: state.overview.settings }); } catch (error) { /* asked again next start */ }
     updateChip();
     if (choice === 'steam') await loadSteam(); else if (state.serial) await loadModkit();
+    loadInstalledVersions();
     rerender();
   }
 
@@ -557,6 +559,8 @@
     // A send that rebuilt the game file changed what the game has.
     if (job.kind === 'install' && job.result && job.steps.length === 9) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
     if (job.kind !== 'install') return rerender();
+    // What is on the game changed: the Library's "Installed" and "Update available" follow.
+    if (job.result && !job.saveOnly) loadInstalledVersions(true);
     if (job.context && job.context.review && job.result) refreshReviewSession();
     // The game is not what the app thought (reinstalled, updated, restored by Steam): look again.
     if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
@@ -927,6 +931,7 @@
   // ---------------------------------------------------------------- Library
 
   async function loadLibrary(force) {
+    loadInstalledVersions();
     if (state.library && !force) return renderLibrary();
     if (state.libraryLoading) return undefined;            // a second press of Reload does not ask twice
     const token = {};
@@ -981,6 +986,63 @@
       button('Use a folder on this computer…', useLibraryFolder, retry ? 'plain' : 'action'),
       own && state.overview.public_library ? button('Use the public library', () => setLibrary('')) : null,
       button('Make a level', () => go('make')));
+  }
+
+  // ---- what is installed: "Installed" and "Update available" on the library's levels
+
+  // Which game the installed list is read from, as the backend's `installed` takes it; null while there is none to ask.
+  function installedPlace() {
+    if (onSteam()) return steamFound() ? { serial: '', target: 'steam' } : null;
+    if (steamOffered() && !target()) return null;
+    return state.serial && questFound() ? { serial: state.serial } : null;
+  }
+
+  const placeName = (where) => (where ? where.target || where.serial : '');
+
+  // The levels on the game in use, as the backend last listed them; null when not known for this game.
+  function installedNow() {
+    const where = installedPlace();
+    return where && state.installedLevels && state.installedLevels.place === placeName(where) ? state.installedLevels.levels : null;
+  }
+
+  // Read the list quietly: the Installed page is where its problems are said. Not while a job runs (its end asks
+  // again), and not again for the same game unless `force`.
+  async function loadInstalledVersions(force) {
+    const where = installedPlace();
+    if (!where || busy() || (!force && installedNow())) return;
+    const place = placeName(where);
+    let levels;
+    try { levels = await invoke('installed', where); } catch (error) { return; }
+    if (placeName(installedPlace()) !== place) return;
+    state.installedLevels = { place, levels: levels || [] };
+    if (state.page !== 'library' || !state.library) return;
+    if (state.level) { renderLibrary(); return; }
+    drawUpdatesLine();
+    refreshGrid();
+  }
+
+  function installedInfo(level) {
+    return View.installedState(level, installedNow());
+  }
+
+  // At the top of the Library: how many installed levels have a newer version, and a way to them. While the
+  // list shows only some levels (those, or the ones some news is about), how to see them all again.
+  function drawUpdatesLine() {
+    const root = document.getElementById('library-updates');
+    if (!root || !state.library) return;
+    const updates = View.levelsWithUpdates(state.library.levels, installedNow());
+    const only = state.filters.slugs;
+    const parts = [];
+    if (Array.isArray(only)) {
+      parts.push(h('div', { class: 'panel', id: 'library-only' }, h('div', { class: 'row spread' },
+        h('span', null, state.filters.slugsWhy === 'notes' ? 'Showing the levels the news is about.' : 'Showing the levels that have a newer version.'),
+        button('Show all levels', () => setFilter({ slugs: null, slugsWhy: '' })))));
+    } else if (updates.length) {
+      parts.push(h('div', { class: 'panel', id: 'library-update-count' }, h('div', { class: 'row spread' },
+        h('span', null, h('span', { class: 'status warn' }, 'Update available: '), View.updatesLine(updates.length)),
+        button(updates.length === 1 ? 'Show it' : 'Show them', () => setFilter({ slugs: updates.map((level) => level.slug), slugsWhy: 'updates' }), 'action'))));
+    }
+    setChildren(root, ...parts);
   }
 
   // Every level is a Gunkata level, so a card says nothing about what it needs of the game: only its world and its audio.
@@ -1304,6 +1366,11 @@
     const back = review ? button('← All submissions', () => { state.review = null; renderMaintainer(); })
       : button('← All levels', () => { state.level = null; renderLibrary(); });
     const link = level.source && level.source.url;
+    // A library level that is on the game in use: "Installed", or "Update available" with both versions.
+    const info = review ? { state: 'none' } : installedInfo(level);
+    const said = View.installedText(info, steam);
+    const update = info.state === 'update';
+    const notes = level.release_notes ? h('p', { class: 'release-notes', id: 'release-notes' }, level.release_notes) : null;
     return [
       h('div', { class: 'row' }, back),
       h('div', { class: 'detail' },
@@ -1316,9 +1383,11 @@
           h('p', null, tags(level)),
           rated ? h('p', { id: 'rating' }, h('span', { class: 'stars' }, View.ratingText(rated)), ' ',
             button('Rate this level', () => openUrl(rated.thread))) : null,
+          said ? h('p', { id: 'level-installed' }, h('span', { class: 'status ' + said.kind }, said.word), ' ' + said.detail) : null,
           h('div', { class: 'row' }, button(busy() && state.job.kind === 'install' && sameContext(state.job.context, context) ? 'Working…'
-              : review ? 'Install as test level' : steam ? 'Install in Pistol Whip' : 'Send to headset',
-            () => send(context), 'action', busy() || !gameThere() || packsOff(level)),
+              : review ? 'Install as test level' : update ? 'Update' : steam ? 'Install in Pistol Whip' : 'Send to headset',
+            // "Update" sends the new version over the old one: the old copy is removed as part of the send.
+            () => (update ? send(context, { replace_existing: true }) : send(context)), 'action', busy() || !gameThere() || packsOff(level)),
             button('Use my own file…', async () => sendFile(context, await pickFile()), 'plain', busy() || !gameThere() || packsOff(level)),
             button('Save as ZIP…', () => saveZip(context), 'plain', busy())),
           steam ? (steamFound() ? h('p', { class: 'small muted' }, 'To Pistol Whip on Steam, on this PC. You can also drop a song file on this window.')
@@ -1331,6 +1400,11 @@
       steam ? steamBlock() : ownershipBox(),
       gameThere() ? kitNotice(level, context) : null,
       sendPanel(context),
+      // What changed in this version: in the update offer when there is one, else under its own heading.
+      update ? h('div', { class: 'panel', id: 'level-update' }, h('p', null, h('strong', null, 'Update available' + (info.available ? ': version ' + info.available : '') + '.'),
+        (info.installed ? ' You have version ' + info.installed + '.' : ' ' + said.detail) + ' “Update” sends the new version and removes the old copy.'), notes) : null,
+      !update && notes ? h('h3', null, level.version ? 'What changed in version ' + level.version : 'What changed') : null,
+      !update ? notes : null,
       state.linkError ? errorBox(state.linkError) : null,
       ...packsPanel(level, prefix, !!review),
       h('h3', null, 'The song'),
@@ -1355,8 +1429,11 @@
   function card(level) {
     const rated = rating(level);
     // The poster carries the title in its art; the lines under it say what the art does not.
+    const said = View.installedText(installedInfo(level), onSteam());
+    const art = poster(level);
+    if (said) art.append(h('span', { class: 'tag badge ' + (said.kind === 'warn' ? 'update' : 'good') }, said.word));
     return h('button', { class: 'card', onclick: () => openLevel(level), 'data-slug': level.slug, title: level.title },
-      poster(level),
+      art,
       h('div', { class: 'body' }, h('div', { class: 'title' }, level.title),
         h('div', { class: 'muted small' }, View.songLine(level)),
         ...workoutLines(level),
@@ -1480,7 +1557,8 @@
           h('p', { class: 'small muted' }, 'Levels you have already sent still work; a level you have not fetched yet needs the library back.'),
           libraryActions(true)));
       }
-      parts.push(h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ', h('span', { id: 'library-count' }, '')),
+      parts.push(h('div', { id: 'library-updates' }),
+        h('p', { class: 'lead' }, (state.library.title || 'Levels') + ' · ', h('span', { id: 'library-count' }, '')),
         libraryControls(state.library.levels),
         h('p', { class: 'muted hidden', id: 'library-none' }, 'No levels match. ',
           button('Clear filters', () => { state.filters = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '', intensity: '', moves: '' }; renderLibrary(); })),
@@ -1488,7 +1566,7 @@
         h('p', { class: 'small muted' }, 'Want one for your own song? ', button('Make a level', () => go('make'))));
     }
     setChildren(root, ...parts);
-    if (state.library) refreshGrid();
+    if (state.library) { drawUpdatesLine(); refreshGrid(); }
     return renderActivity();
   }
 
@@ -1536,6 +1614,7 @@
     } catch (error) {
       return setChildren(root, ...head, errorBox(error, h('div', { class: 'row' }, button('Try again', loadInstalled, 'action'))));
     }
+    state.installedLevels = { place: placeName(where), levels };
     const notice = h('div', { id: 'installed-notice' });
     // Enemies a removed level leaves in the game: kept unless the person asks (taking them out rebuilds the game file).
     const leftBehind = () => {
@@ -2560,6 +2639,16 @@
     const offer = update.available;
     const parts = [];
     if (about.motd) parts.push(h('p', { class: 'motd', id: 'motd' }, about.motd));
+    // News about the library from the remote config: shown until closed, once per id.
+    const notes = View.notesToShow(about.notes, about.settings && about.settings.notes_seen);
+    if (notes) {
+      parts.push(h('div', { class: 'library-notes', id: 'library-notes', role: 'status' },
+        notes.title ? h('strong', null, notes.title) : null,
+        notes.body ? h('div', { class: 'notes' }, notes.body) : null,
+        h('div', { class: 'row' },
+          (notes.levels || []).length ? button(notes.levels.length === 1 ? 'Show this level' : 'Show these levels', () => showNotesLevels(notes), 'action') : null,
+          button('Close', () => closeNotes(notes)))));
+    }
     if (about.update_required) parts.push(h('p', { id: 'update-required' }, 'This version of Gunkata is too old for the library’s online features. Install the update to get them back.'));
     if (offer && update.phase === 'downloading') {
       const percent = update.total ? Math.floor(100 * update.downloaded / update.total) + '%' : View.fileSize(update.downloaded || 0);
@@ -2579,6 +2668,22 @@
     }
     root.classList.toggle('hidden', parts.length === 0);
     setChildren(root, ...parts);
+  }
+
+  // The notes are closed for good once seen: their id is kept in the settings.
+  async function closeNotes(notes) {
+    if (!state.overview) return;
+    state.overview.settings.notes_seen = notes.id;
+    renderBanner();
+    try { await invoke('save_settings', { settings: state.overview.settings }); } catch (error) { /* shown again next start */ }
+  }
+
+  // "Show these levels": the Library with only the levels the notes are about.
+  function showNotesLevels(notes) {
+    state.filters = Object.assign({}, state.filters, { slugs: notes.levels.slice(), slugsWhy: 'notes' });
+    state.level = null;
+    closeNotes(notes);
+    show('library');
   }
 
   // ---------------------------------------------------------------- start
@@ -2618,7 +2723,7 @@
     show(firstRun ? 'setup' : 'library');
     if (firstRun) return;                      // the guide looks for the headset itself
     if (steamOffered()) {
-      invoke('steam_status').then((found) => { state.steam = found; updateChip(); if (['library', 'installed', 'settings'].includes(state.page)) show(state.page); }).catch(() => {});
+      invoke('steam_status').then((found) => { state.steam = found; updateChip(); if (['library', 'installed', 'settings'].includes(state.page)) show(state.page); loadInstalledVersions(); }).catch(() => {});
     }
     // Find the headset in the background, so every page knows it without a visit to the Device page.
     invoke('devices').then((found) => {
@@ -2628,6 +2733,7 @@
       updateChip();
       if (state.page === 'installed') loadInstalled();
       else if (state.page === 'library' || state.page === 'maintainer' || state.page === 'device') rerender();
+      loadInstalledVersions();
       // Whether Gunkata is on the game, so a level can say so before anything is sent.
       const device = headset();
       if (device && device.game && device.game.installed && !state.modkit) loadModkit();

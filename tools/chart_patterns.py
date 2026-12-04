@@ -276,8 +276,11 @@ def _pop_lead(bpm):
     return pop_lead_beats(bpm) * 60 / bpm
 
 
-def _rows_to_events(rows, bpm, popin_lead=True):
-    lead_beats = pop_lead_beats(bpm) if popin_lead else 0
+def _rows_to_events(rows, bpm, popin_lead=True, lead_beats=None):
+    """`lead_beats`: the chart's own pop-in lead when it is known (a chart may set `Chart.pop_lead`, 0 for pop-ins
+    that appear on their written beat as the built-in charts' do); else chartkit's default for the tempo."""
+    if lead_beats is None:
+        lead_beats = pop_lead_beats(bpm) if popin_lead else 0
     lead = lead_beats * 60 / bpm
     events = []
     for row in rows:
@@ -320,7 +323,7 @@ def read_track(key, duration=None):
     if duration is None:
         duration = _guess_duration(key)
     chart, _, _ = scenes.BUILDERS[key](duration, True)
-    events = _rows_to_events(chart.beat_data(), chart.bpm, popin_lead=True)
+    events = _rows_to_events(chart.beat_data(), chart.bpm, popin_lead=True, lead_beats=chart.pop_lead)
     # The rows of a pop-in are early by the chart's own lead; the written beat is in `acts`.
     downbeat = scenes.DOWNBEATS.get(key, 0)
     n = int(duration / chart.unit) + 8

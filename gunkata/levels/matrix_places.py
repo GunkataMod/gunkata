@@ -91,6 +91,14 @@ def _pillar_shell(node, p, style, wide):
             vein.box((0, 0, 0), (.03, y1 - y0, proud), rot=euler(z=turn), at=(x, (y0 + y1) / 2, z - .001))
         vein.box((0, M.CEILING - .4, 0), (wide + .2, .5, wide + .2), taper=(1.1, 1.1))   # the capital at the ceiling
         node.shape(p.gold).box((0, 1.0, z - .002), (wide, .04, proud))
+    elif style == 'Shaft':                                 # a steel post of the shaft's framing, from the pit to the top
+        steel, dark = node.shape(p.steel), node.shape(p.black)
+        _octagon(steel, 'y', -6.0, 14.0, half, half)
+        for y in (-3.0, .9, 2.1, 3.3, 6.0, 9.0):
+            dark.box((0, y, z - .001), (wide, .05, proud))                          # its splice plates
+        node.shape(p.amber).box((0, 2.5, z - .002), (.3, .1, proud))                # a floor-level tag
+        for y in (5.0, 9.0, 13.0):                                               # brackets out to the walls, above reach
+            steel.box((0, y, 0), (6.4, .16, .16))
     elif style == 'Roof':                                  # a square duct riser with a cowl on top, and its tag
         steel, dark = node.shape(p.steel), node.shape(p.black)
         _octagon(steel, 'y', 0, tall, half, half)
@@ -143,6 +151,14 @@ def _bar_shell(node, p, style, kind, modkit):
             _octagon(marble, 'y', 0, low, post_wide / 2, half_z, centre=(end * posts, 0))
             vein.box((end * posts, .2, front), (post_wide, .4, proud))
             marble.box((0, 0, 0), (.7, .5, deep), rot=euler(z=end * 25), at=(end * (beam / 2 + .3), top + .1, 0))   # the broken ends
+    elif style == 'Shaft':                                 # a cross-beam of the shaft's framing, built into its walls
+        steel, dark = node.shape(p.steel), node.shape(p.black)
+        _octagon(steel, 'x', -3.2, 3.2, half_z, half_y, centre=(0, middle))
+        for x in (-2.4, -1.2, 0, 1.2, 2.4):
+            dark.box((x, middle, front), (.05, half_y * 2, proud))
+        node.shape(p.amber).box((0, low + .07, front - .001), (1.6, .06, proud))
+        for end in (-1, 1):                                # its two hangers, down into the pit
+            _octagon(steel, 'y', -6.0, low, post_wide / 2, half_z, centre=(end * posts, 0))
     elif style == 'Roof':                                  # a big square duct across the roof on two steel stands
         steel, dark = node.shape(p.steel), node.shape(p.black)
         _octagon(steel, 'x', -beam / 2, beam / 2, half_z, half_y, centre=(0, middle))
@@ -181,7 +197,7 @@ def shells(world, where, modkit):
     truss = world.model('MatrixGantryBare', M.gantry, False)
     for row in world.chart.beat_data():
         z = float(row['time']) * SPEED + .5
-        style = place_of(where, z)
+        style = 'Shaft' if where['shaft'][0] <= z < where['shaft'][1] else place_of(where, z)
         for obstacle in row['obstacles']:
             kind = obstacle['type']
             if kind == 'Sidestep':

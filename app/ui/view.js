@@ -168,17 +168,18 @@
   // The squats-and-leans filter splits at the middle of the game's own Hard levels.
   const MOVES_SPLIT = HARD_LEVELS.moves[1];
 
-  const NO_FILTERS = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '', intensity: '', moves: '' };
+  const NO_FILTERS = { tag: '', difficulty: '', audio: 'all', minSeconds: 0, maxSeconds: 0, query: '', intensity: '', moves: '', slugs: null };
 
   // `filter` is { tag, difficulty, audio ("all", "included", "link"), minSeconds, maxSeconds, query,
   // intensity ("", "light", "moderate", "high"), moves ("", "few", "many": squats and leans a minute below, or
-  // at and above, MOVES_SPLIT) }.
+  // at and above, MOVES_SPLIT), slugs (null, or only these levels: the ones with an update, or the ones some news is about) }.
   // Every word of the query must be somewhere in the level's text. Every level is a Gunkata level: there is
   // no filter for what a level needs of the game.
   function filterLevels(levels, filter) {
     const f = Object.assign({}, NO_FILTERS, filter || {});
     const words = String(f.query || '').toLowerCase().split(/\s+/).filter(Boolean);
     return levels.filter((level) => {
+      if (Array.isArray(f.slugs) && !f.slugs.includes(level.slug)) return false;
       if (f.tag && !(level.tags || []).includes(f.tag)) return false;
       if (f.difficulty && !(level.difficulties || []).includes(f.difficulty)) return false;
       if (f.audio === 'included' && !level.audio_included) return false;
@@ -419,6 +420,95 @@
       if (offer) offered[level.stem] = true;
       return { level, older: !!level.older, tidy: offer ? counts[level.stem] : 0 };
     });
+  }
+
+  // ---------------------------------------------------------------- versions: what is installed, and what is newer
+
+  // A level's version as numbers: "1.2.0" is [1, 2, 0], "1.2" is [1, 2, 0]. Null for anything that is not a version.
+  function versionParts(text) {
+    const found = /^\s*v?(\d{1,9})(?:\.(\d{1,9}))?(?:\.(\d{1,9}))?\s*$/.exec(text == null ? '' : String(text));
+    return found ? [Number(found[1]), Number(found[2] || 0), Number(found[3] || 0)] : null;
+  }
+
+  // -1, 0 or 1 as `a` is older than, the same as or newer than `b`, number by number ("1.10.0" is newer than "1.9.0").
+  // Null when either is not a version: then nothing is said about which is newer.
+  function compareVersions(a, b) {
+    const left = versionParts(a);
+    const right = versionParts(b);
+    if (!left || !right) return null;
+    for (let i = 0; i < 3; i += 1) if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1;
+    return 0;
+  }
+
+  // A library level on the game in use, from the backend's list of installed levels (`installed`):
+  //   state      "none" (not there), "installed", or "update" (the library's version is newer than the installed one)
+  //   installed  the installed version; "" when the app does not know it (copied by hand or by another tool, or sent
+  //              by an app from before it remembered versions)
+  //   available  the library's version, or ""
+  //   updated    the day the library's version was published (YYYY-MM-DD), when the "update" comes from dates
+  // When the app remembers which version it installed, the versions decide. A copy with no recorded version is
+  // "update" only when the library says when this version was published (`updated`) and every copy's arrival time
+  // is known (`arrived`, seconds) and the newest of them is before that day by more than a day (`arrivedBefore`).
+  // Otherwise it is "installed": the app does not guess which is older.
+  function installedState(level, installed) {
+    const available = level && versionParts(level.version) ? String(level.version).trim() : '';
+    const copies = (installed || []).filter((item) => level && item.stem && item.stem === level.slug);
+    if (!copies.length) return { state: 'none', installed: '', available, updated: '' };
+    const known = copies.map((item) => String(item.version || '').trim()).filter((version) => versionParts(version))
+      .sort((a, b) => compareVersions(b, a))[0] || '';
+    if (known) {
+      const newer = !!available && compareVersions(available, known) > 0;
+      return { state: newer ? 'update' : 'installed', installed: known, available, updated: '' };
+    }
+    const times = copies.map((item) => item.arrived);
+    const timed = times.every((time) => typeof time === 'number' && time > 0);
+    const before = timed && arrivedBefore(Math.max(...times), level.updated);
+    return { state: before ? 'update' : 'installed', installed: '', available, updated: before ? level.updated : '' };
+  }
+
+  const DAY_MS = 86400000;
+
+  // The copy arrived (`seconds` since 1970, UTC) before the day `day` (YYYY-MM-DD) was published, with a day's margin:
+  // true only when it arrived before the start of the day before, in UTC, so that the publisher's time zone and the
+  // player's cannot turn the same day into an update. False when either is missing or not a date.
+  function arrivedBefore(seconds, day) {
+    const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof day === 'string' ? day : '');
+    if (!found || typeof seconds !== 'number' || !(seconds > 0)) return false;
+    const start = Date.UTC(Number(found[1]), Number(found[2]) - 1, Number(found[3]));
+    if (Number.isNaN(start) || new Date(start).getUTCDate() !== Number(found[3])) return false;
+    return seconds * 1000 < start - DAY_MS;
+  }
+
+  // The library's levels that have a newer version than the one installed.
+  function levelsWithUpdates(levels, installed) {
+    return (levels || []).filter((level) => installedState(level, installed).state === 'update');
+  }
+
+  // What a level's page and card say about it: a word for the status span ("ok" or "warn") and a sentence.
+  function installedText(info, steam) {
+    const place = steam ? 'in your game' : 'on your headset';
+    if (!info || info.state === 'none') return null;
+    if (info.state === 'update' && !info.installed) {
+      // Known from dates only: nothing is claimed about which version the installed copy is.
+      return { word: 'Update available', kind: 'warn', detail: 'A newer version' + (info.available ? ' (' + info.available + ')' : '') + ' was published on '
+        + filedText(info.updated) + '; yours was installed before that.' };
+    }
+    if (info.state === 'update') {
+      return { word: 'Update available', kind: 'warn', detail: 'Version ' + info.available + ' is in the library; version ' + info.installed + ' is ' + place + '.' };
+    }
+    return { word: 'Installed', kind: 'ok', detail: info.installed ? 'Version ' + info.installed + ' is ' + place + '.' : 'It is ' + place + '.' };
+  }
+
+  // "1 of your levels has a newer version", "3 of your levels have a newer version".
+  function updatesLine(count) {
+    return count === 1 ? '1 of your levels has a newer version.' : count + ' of your levels have a newer version.';
+  }
+
+  // The remote config's notes, when there are some the person has not closed (`seen` is the id they closed last).
+  function notesToShow(notes, seen) {
+    if (!notes || typeof notes.id !== 'string' || !notes.id || notes.id === seen) return null;
+    if (!notes.title && !notes.body) return null;
+    return notes;
   }
 
   // ---------------------------------------------------------------- making a level
@@ -727,6 +817,7 @@
     intensityName, intensityReason, workoutCard, workoutFacts, windowRows, posterGrid, ratingText, fileSize, songDecision, songFailure, sendProgress, splitLines, recordingLine, sourceLinks,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs,
+    versionParts, compareVersions, installedState, arrivedBefore, levelsWithUpdates, installedText, updatesLine, notesToShow,
     REVIEW_GROUPS, reviewGroups, filedText, reviewKind, reviewFacts, reviewSha, reviewTested, acceptBlocked, reviewPoster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;

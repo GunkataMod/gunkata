@@ -50,6 +50,8 @@ pub struct Settings {
     /// see-through materials of enemy packs (glass, glows) as solid stand-ins. Off by default. Changing it makes the
     /// app treat the game as needing to be set up again (modkit::status, steam::status).
     pub opaque_see_through: bool,
+    /// The `id` of the remote config's notes the person has closed: notes with that id are not shown again.
+    pub notes_seen: String,
 }
 
 /// The GitHub repository of the public level index: submissions are opened there as issues, by the user, in the browser.
@@ -66,7 +68,7 @@ impl Default for Settings {
         Settings { adb_path: String::new(), index_source: String::new(), modkit_helper: String::new(), modkit_gun_entry: false, setup_done: false,
                    max_offset_seconds: 5.0, serial: String::new(), ytdlp_path: String::new(), song_choice: String::new(), maintainer: false,
                    review_dir: String::new(), gh_path: String::new(), share_helper: String::new(), index_repository: String::new(), ytdlp_release_base: String::new(), auto_update: true,
-                   target: String::new(), steam_game_dir: String::new(), opaque_see_through: false }
+                   target: String::new(), steam_game_dir: String::new(), opaque_see_through: false, notes_seen: String::new() }
     }
 }
 

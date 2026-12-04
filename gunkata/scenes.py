@@ -5,6 +5,7 @@ recording's sections, the way the built-in Hard charts are: sweeps that carry
 the aim across the body, a body move on the phrase boundary, shield guards
 that arrive in whipping range on a downbeat, and room to watch each set piece.
 """
+import os
 from dataclasses import replace
 
 from .chartkit import Chart, stock_sequences  # noqa: F401
@@ -77,6 +78,12 @@ DEREZZED_CHART = 'r4'
 
 
 def derezzed_chart(duration, version=None):
+    if os.environ.get('GUNKATA_DEREZZED_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .levels.r5.derezzed import chart as _r5
+        from .levels.r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     version = version or DEREZZED_CHART
     c = Chart(120, 0.170, duration)
     c.pods = []       # (seconds the enemy appears, x, y, z, hover, slant): a pod of light brings each (grid_arrivals)
@@ -613,6 +620,12 @@ GENESIS_CHART = 'r4'
 
 
 def genesis_chart(duration):
+    if os.environ.get('GUNKATA_GENESIS_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .levels.r5.genesis import chart as _r5
+        from .levels.r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     if GENESIS_CHART == 'r3':
         return genesis_chart_r3(duration)
     from .hotel_chart import genesis_chart_r4
@@ -994,6 +1007,12 @@ EMPEROR_CHART = 'r4'
 
 
 def emperor_chart(duration, modkit=False):
+    if os.environ.get('GUNKATA_EMPEROR_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .levels.r5.emperor import chart as _r5
+        from .levels.r5 import temper_early
+        _c = _r5(duration, modkit)
+        temper_early(_c)
+        return _c
     if EMPEROR_CHART == 'r3':
         return emperor_chart_r3(duration, modkit)
     from .imperium_chart import emperor_chart_r4

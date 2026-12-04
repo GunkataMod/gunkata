@@ -76,7 +76,8 @@ def emit(stream, text):
 PACKAGE = 'com.cloudheadgames.pistolwhip'
 PRELUDE = '''
 sha256sum() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$@"; else command sha256sum "$@"; fi; }
-stat() { if [ "$1" = "-c" ] && [ "$(uname)" = "Darwin" ]; then [ -e "$3" ] && /usr/bin/stat -f '%z %m' "$3"; else command stat "$@"; fi; }
+stat() { if [ "$1" = "-c" ] && [ "$2" = "%Y" ] && [ "$(uname)" = "Darwin" ]; then [ -e "$3" ] && /usr/bin/stat -f '%m' "$3";
+  elif [ "$1" = "-c" ] && [ "$(uname)" = "Darwin" ]; then [ -e "$3" ] && /usr/bin/stat -f '%z %m' "$3"; else command stat "$@"; fi; }
 am() { echo "am $*" >> "$FAKE_LOG"; }
 '''
 

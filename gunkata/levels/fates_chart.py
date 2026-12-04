@@ -57,6 +57,12 @@ def chart_choice():
 
 
 def fates_chart(duration):
+    if os.environ.get('GUNKATA_FATES_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .r5.fates import chart as _r5
+        from .r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     return {'r3': fates_chart_r3, 'r4': fates_chart_r4, 'r4alt': fates_chart_r4alt}[chart_choice()](duration)
 
 

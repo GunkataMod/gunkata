@@ -11,6 +11,7 @@ on ropes. Raised enemies stand on the level's own platforms (pirates_places.pads
 obstacles of the last drop: each is a rising obstacle (`Chart.rising`) that a tentacle bursts up round or slams
 down on, recorded in `c.tentacles`.
 """
+import os
 from ..chartkit import Chart
 
 BPM, OFFSET = 135, 0.048
@@ -265,6 +266,12 @@ CHART = 'r4'
 
 
 def pirates_chart(duration):
+    if os.environ.get('GUNKATA_PIRATES_CHART') == 'r5':       # the round-5 trial chart: a separate build
+        from .r5.pirates import chart as _r5
+        from .r5 import temper_early
+        _c = _r5(duration)
+        temper_early(_c)
+        return _c
     return (pirates_chart_r4 if CHART == 'r4' else pirates_chart_r3)(duration)
 
 

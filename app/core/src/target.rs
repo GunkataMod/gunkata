@@ -86,6 +86,7 @@ impl Target for Quest<'_> {
         crate::device::require_game(self.adb)?;
         let mut levels = crate::device::list_levels(self.adb)?;
         packs::flag_installed(env, self.adb, &mut levels);
+        crate::versions::annotate(&env.data, self.adb.serial.as_deref().unwrap_or(""), &mut levels);
         Ok(levels)
     }
 
@@ -169,6 +170,7 @@ impl Target for Steam<'_> {
         let mut levels = steam::list_levels(self.system)?;
         let file = steam::status(env, self.system, self.kit).ok().map(|status| status.game_file());
         packs::flag_installed_at(env, steam::RECORD_KEY, file.as_ref(), &mut levels);
+        crate::versions::annotate(&env.data, steam::RECORD_KEY, &mut levels);
         Ok(levels)
     }
 

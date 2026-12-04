@@ -34,13 +34,52 @@ pub struct Remote {
     pub motd: String,
     /// The update manifest. Empty: `latest.json` of the repository's newest release.
     pub update_url: String,
+    /// News about the library shown once in a small panel ("what changed, which levels to try again"). None: nothing.
+    #[serde(default)]
+    pub notes: Option<Notes>,
+}
+
+/// The remote config's optional `notes`: `{"id": "2026-12-levels-2", "title": "…", "body": "…", "levels": ["slug", …]}`.
+/// The window shows them until the person closes them, once per `id` (`Settings::notes_seen`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Notes {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    /// Slugs of library levels the notes are about: "Show these levels" filters the Library to them.
+    pub levels: Vec<String>,
+}
+
+/// The notes of a document, or None when there are none or they are not usable: an id (at most 100 characters) and a
+/// title or a body. Text is trimmed and cut to length; control characters other than line breaks are left out of the body.
+pub fn parse_notes(value: Option<&serde_json::Value>) -> Option<Notes> {
+    let object = value?.as_object()?;
+    let text = |key: &str, limit: usize, lines: bool| -> String {
+        let found = object.get(key).and_then(|found| found.as_str()).unwrap_or("").trim();
+        let kept: String = found.chars().filter(|c| (lines && *c == '\n') || !c.is_control()).take(limit).collect();
+        kept.trim().to_string()
+    };
+    let id = text("id", 100, false);
+    let (title, body) = (text("title", 120, false), text("body", 2000, true));
+    if id.is_empty() || (title.is_empty() && body.is_empty()) {
+        return None;
+    }
+    let slug = |slug: &&str| !slug.is_empty() && slug.len() <= 120 && slug.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    let mut levels: Vec<String> = Vec::new();
+    for found in object.get("levels").and_then(|found| found.as_array()).into_iter().flatten().filter_map(|found| found.as_str()).map(str::trim).filter(slug).take(100) {
+        if !levels.iter().any(|known| known == found) {
+            levels.push(found.to_string());
+        }
+    }
+    Some(Notes { id, title, body, levels })
 }
 
 impl Default for Remote {
     /// The values compiled into the app.
     fn default() -> Self {
         Remote { index_url: config::INDEX_URL.into(), repository_url: config::REPOSITORY_URL.into(), tip_url: config::TIP_URL.into(),
-                 api_base: String::new(), features: BTreeMap::new(), min_app_version: String::new(), motd: String::new(), update_url: String::new() }
+                 api_base: String::new(), features: BTreeMap::new(), min_app_version: String::new(), motd: String::new(), update_url: String::new(), notes: None }
     }
 }
 
@@ -97,6 +136,7 @@ pub fn parse(bytes: &[u8]) -> Option<Remote> {
         update_url: address("update_url", "", true),
         features, min_app_version: version,
         motd: text("motd").unwrap_or("").chars().filter(|c| !c.is_control()).take(300).collect(),
+        notes: parse_notes(object.get("notes")),
     })
 }
 
@@ -141,4 +181,29 @@ pub fn refresh_default(data: &Path) -> (Remote, String) {
     let found = refresh(data, &[config::CONFIG_URL, config::CONFIG_FALLBACK_URL]);
     crate::log::line(data, &format!("config: using {}", found.1));
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_are_read_when_usable_and_a_document_without_them_is_as_before() {
+        let plain = parse(br#"{"schema":1,"motd":""}"#).unwrap();
+        assert_eq!(plain.notes, None);
+        assert_eq!(plain, Remote::default(), "no notes: exactly the values of a document before notes existed");
+        let found = parse(br#"{"schema":1,"notes":{"id":" 2026-12-levels-2 ","title":"New versions","body":"Two levels were fixed.\nTry them again.\u0007",
+            "levels":["for-the-emperor","Bad Slug","for-the-emperor","halo",7]}}"#).unwrap();
+        let notes = found.notes.unwrap();
+        assert_eq!(notes.id, "2026-12-levels-2");
+        assert_eq!(notes.body, "Two levels were fixed.\nTry them again.", "line breaks kept, other control characters left out");
+        assert_eq!(notes.levels, ["for-the-emperor", "halo"], "only slugs, each once");
+        // Notes that cannot be shown or remembered are no notes; the rest of the document still counts.
+        for odd in [r#""notes":"text""#, r#""notes":{"title":"No id"}"#, r#""notes":{"id":"x"}"#, r#""notes":null"#] {
+            let read = parse(format!(r#"{{"schema":1,"motd":"hello",{odd}}}"#).as_bytes()).unwrap();
+            assert_eq!((read.notes, read.motd.as_str()), (None, "hello"), "{odd}");
+        }
+        let long = parse(format!(r#"{{"schema":1,"notes":{{"id":"x","body":"{}"}}}}"#, "a".repeat(5000)).as_bytes()).unwrap();
+        assert_eq!(long.notes.unwrap().body.len(), 2000);
+    }
 }

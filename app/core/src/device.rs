@@ -135,6 +135,34 @@ pub struct InstalledLevel {
     /// The game file was rebuilt without this level's enemies (its pack could not be had): it does not work
     /// until it is sent again. Set by `packs::flag_installed`, from the app's record of this headset.
     pub needs_pack: bool,
+    /// The library version the app installed it as (`versions::annotate`). Empty: not known (installed by hand, by
+    /// another tool, or by an app from before it kept this record).
+    pub version: String,
+    /// When the level arrived there, in seconds since 1970 (UTC), as far as the folders tell: the modification time of
+    /// the folder the game imported it into (written when the game unpacks it, at or after its arrival; the files inside
+    /// may carry the dates stored in the ZIP, 1980 for one this app built, so they are not used), or of the ZIP still
+    /// waiting for import. None when it cannot be read or is not plausible (`plausible_time`). Used only for a copy with
+    /// no recorded `version`, against the library's `updated` date.
+    pub arrived: Option<i64>,
+}
+
+/// The earliest arrival time believed: 2024-01-01 UTC. Anything earlier (a date taken from inside a ZIP) is not an arrival.
+pub const EARLIEST_ARRIVAL: i64 = 1_704_067_200;
+
+/// A modification time as an arrival time: None before `EARLIEST_ARRIVAL` or more than a day ahead of `now`.
+pub fn plausible_time(seconds: i64, now: i64) -> Option<i64> {
+    (seconds >= EARLIEST_ARRIVAL && seconds <= now + 86_400).then_some(seconds)
+}
+
+fn now_seconds() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.as_secs() as i64).unwrap_or(0)
+}
+
+/// A file's or folder's modification time as an arrival time (`plausible_time`).
+pub fn arrival_of(path: &std::path::Path) -> Option<i64> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    let seconds = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+    plausible_time(seconds, now_seconds())
 }
 
 /// The slug a title or file name comes to: lower-case letters and digits, joined by single dashes.
@@ -231,31 +259,47 @@ pub fn requires_from_level(level: &serde_json::Value) -> Vec<String> {
 }
 
 pub fn list_levels(adb: &Adb) -> Result<Vec<InstalledLevel>> {
+    // Each level's modification time comes on its own line before it: toybox `stat -c %Y` on the headset, `date -r`
+    // where that is missing. Nothing printed when neither works: the level is listed without it.
+    let when = |path: &str| format!("echo \"@@TIME $(stat -c %Y {path} 2>/dev/null || date -r {path} +%s 2>/dev/null)\"");
     let script = format!(
-        "if cd {mix} 2>/dev/null; then for d in */; do [ -d \"$d\" ] || continue; echo \"@@LEVEL ${{d%/}}\"; cat \"$d/level.pw\" 2>/dev/null; echo; done; fi; echo '@@ZIPS'; ls -1 {zip} 2>/dev/null; true",
-        mix = quote(&mix_dir()), zip = quote(&zip_dir()));
+        "if cd {mix} 2>/dev/null; then for d in */; do [ -d \"$d\" ] || continue; echo \"@@LEVEL ${{d%/}}\"; {dir_time}; cat \"$d/level.pw\" 2>/dev/null; echo; done; fi; \
+         echo '@@ZIPS'; if cd {zip} 2>/dev/null; then for f in *; do [ -e \"$f\" ] || continue; {file_time}; echo \"$f\"; done; fi; true",
+        mix = quote(&mix_dir()), zip = quote(&zip_dir()), dir_time = when("\"$d\""), file_time = when("\"$f\""));
+    let now = now_seconds();
+    let time = |text: &str| text.trim().parse::<i64>().ok().and_then(|seconds| plausible_time(seconds, now));
     let output = adb.shell(&script, QUICK)?;
     let mut levels = Vec::new();
     let mut in_zips = false;
-    let mut current: Option<(String, String)> = None;
-    let finish = |current: &mut Option<(String, String)>, levels: &mut Vec<InstalledLevel>| {
-        if let Some((name, text)) = current.take() {
-            levels.push(installed_from_level(&name, "mix", &text));
+    let mut current: Option<(String, String, Option<i64>)> = None;
+    let mut next_time: Option<i64> = None;
+    let finish = |current: &mut Option<(String, String, Option<i64>)>, levels: &mut Vec<InstalledLevel>| {
+        if let Some((name, text, arrived)) = current.take() {
+            let mut level = installed_from_level(&name, "mix", &text);
+            level.arrived = arrived;
+            levels.push(level);
         }
     };
     for line in output.stdout.lines() {
         if let Some(name) = line.strip_prefix("@@LEVEL ") {
             finish(&mut current, &mut levels);
-            current = Some((name.to_string(), String::new()));
+            current = Some((name.to_string(), String::new(), None));
         } else if line.trim() == "@@ZIPS" {
             finish(&mut current, &mut levels);
             in_zips = true;
+        } else if let Some(seconds) = line.strip_prefix("@@TIME") {
+            match current.as_mut() {
+                Some((_, text, arrived)) if !in_zips && text.is_empty() => *arrived = time(seconds),
+                _ => next_time = time(seconds),
+            }
         } else if in_zips {
             let name = line.trim();
             if !name.is_empty() {
-                levels.push(installed_from_level(name, "zip", ""));
+                let mut level = installed_from_level(name, "zip", "");
+                level.arrived = next_time.take();
+                levels.push(level);
             }
-        } else if let Some((_, text)) = current.as_mut() {
+        } else if let Some((_, text, _)) = current.as_mut() {
             text.push_str(line);
             text.push('\n');
         }
@@ -270,7 +314,7 @@ pub fn installed_from_level(name: &str, location: &str, text: &str) -> Installed
     let level: serde_json::Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or_default();
     let field = |key: &str| level[key].as_str().unwrap_or("").to_string();
     InstalledLevel { title: field("sceneDisplayName"), artist: field("songArtist"), mapper: field("mapper"), requires: requires_from_level(&level),
-                     stem: level_stem(name), older: false, needs_pack: false, name: name.to_string(), location: location.into() }
+                     stem: level_stem(name), older: false, needs_pack: false, version: String::new(), arrived: None, name: name.to_string(), location: location.into() }
 }
 
 /// Imported levels first, each group by name (a headset's own order depends on its locale), older copies marked.
@@ -348,5 +392,28 @@ pub fn verify_remote(adb: &Adb, remote: &str, wanted: &str) -> Result<()> {
     } else {
         Err(err("hash_mismatch", format!("The copy on the headset is damaged (sha256 {got}, expected {wanted})."),
                 "Run the step again. If it keeps happening, try another cable or USB port."))
+    }
+}
+
+#[cfg(test)]
+mod arrival_tests {
+    use super::*;
+
+    #[test]
+    fn only_plausible_times_count_as_arrivals() {
+        let now = 1_796_000_000;
+        assert_eq!(plausible_time(1_795_000_000, now), Some(1_795_000_000));
+        assert_eq!(plausible_time(315_532_800, now), None, "1980-01-01: the date inside a ZIP this app built");
+        assert_eq!(plausible_time(EARLIEST_ARRIVAL - 1, now), None);
+        assert_eq!(plausible_time(now + 2 * 86_400, now), None, "a clock far ahead");
+        assert_eq!(plausible_time(now + 3_600, now), Some(now + 3_600));
+    }
+
+    #[test]
+    fn a_folder_just_written_has_arrived_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let arrived = arrival_of(dir.path()).unwrap();
+        assert!((now_seconds() - arrived).abs() < 120);
+        assert_eq!(arrival_of(&dir.path().join("missing")), None);
     }
 }

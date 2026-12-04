@@ -637,6 +637,10 @@ fn run(env: &Env, dest: Dest, request: &Request, job: &mut Job, entry: &LevelEnt
     })?;
     // What this level needs of the game file is remembered for this headset, so later builds keep it.
     packs::remember(adb, &env.data, &remote_name, packs::LevelRecord { slug: entry.slug.clone(), title: entry.title.clone(), packs: mine.clone(), needs_pack: false })?;
+    // Which version of the library's level this is: the Library offers "Update" when the library has a newer one.
+    if request.review.is_none() {
+        let _ = crate::versions::remember(&env.data, adb.serial.as_deref().unwrap_or(""), &remote_name, &entry.slug, entry.version.as_deref());
+    }
     let message = if request.review.is_some() {
         format!("Sent for review. Start Pistol Whip on the headset: it is under Remixes > Local as \"{}\".", entry.title)
     } else {
@@ -743,6 +747,9 @@ fn run_steam(env: &Env, system: &dyn crate::steam::System, kit: &dyn crate::stea
         done((), format!("sha256 {wanted} in the levels folder."))
     })?;
     packs::remember_at(&env.data, steam::RECORD_KEY, &remote_name, packs::LevelRecord { slug: entry.slug.clone(), title: entry.title.clone(), packs: mine.clone(), needs_pack: false })?;
+    if request.review.is_none() {
+        let _ = crate::versions::remember(&env.data, steam::RECORD_KEY, &remote_name, &entry.slug, entry.version.as_deref());
+    }
     let mut record = steam::load_record(&env.data);
     let first = !record.first_level_sent;
     if first {

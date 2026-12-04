@@ -1,5 +1,5 @@
 <!-- Every address in this file is defined once, in the link block at the end. The release's version and download
-     links there are PLACEHOLDERS (v0.4.1) until the release exists. -->
+     links there are PLACEHOLDERS (v0.4.2) until the release exists. -->
 
 <p align="center">
   <img src="branding/build/readme-banner.png" alt="Gunkata: levels choreographed to the beat" width="1280">
@@ -206,11 +206,11 @@ The project's page, with the trailer and the level cards: [gunkatamod.github.io/
 - Gun sounds are synthesised here or cut from public-domain (CC0) recordings, credited in `modkit/kit/gun_sounds.py`.
 - Third-party components the app bundles are listed in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).
 
-<!-- The addresses, defined once. The download links are PLACEHOLDERS until the release exists: set v0.4.1. -->
+<!-- The addresses, defined once. The download links are PLACEHOLDERS until the release exists: set v0.4.2. -->
 [repo]: https://github.com/GunkataMod/gunkata
 [releases-latest]: https://github.com/GunkataMod/gunkata/releases/latest
-[download-mac]: https://github.com/GunkataMod/gunkata/releases/download/v0.4.1/Gunkata-0.4.1-macos-aarch64.dmg
-[download-windows]: https://github.com/GunkataMod/gunkata/releases/download/v0.4.1/Gunkata-0.4.1-windows-x64-setup.exe
+[download-mac]: https://github.com/GunkataMod/gunkata/releases/download/v0.4.2/Gunkata-0.4.2-macos-aarch64.dmg
+[download-windows]: https://github.com/GunkataMod/gunkata/releases/download/v0.4.2/Gunkata-0.4.2-windows-x64-setup.exe
 [issues]: https://github.com/GunkataMod/gunkata/issues
 [site]: https://gunkatamod.github.io/gunkata/
 [library-repo]: https://github.com/GunkataMod/gunkata-levels

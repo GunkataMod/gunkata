@@ -1061,6 +1061,83 @@ class ValidateTests(unittest.TestCase):
         self.assertNotIn('backup_sources', entry)
         self.assertNotIn('release', entry)
 
+    def test_release_notes_are_optional_checked_and_carried_to_the_index(self):
+        # Without them the manifest has no release_notes key: older apps and validators see what they always saw.
+        folder = self.copy()
+        self.assertNotIn('release_notes', json.loads((folder / 'manifest.json').read_text()))
+        before = (folder / 'level.gunkata.zip').read_bytes()
+        self.assertEqual(share.main(['set-source', str(folder), '--release-notes',
+                                     ' Faster second half.\r\nTry the drop at 1:10 again. ']), 0)
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        self.assertEqual(manifest['release_notes'], 'Faster second half.\nTry the drop at 1:10 again.')
+        self.assertEqual(list(manifest).index('release_notes'), list(manifest).index('version') + 1)
+        self.assertEqual(manifest['source']['url'], SOURCE, 'the link is left as it was')
+        self.assertEqual((folder / 'level.gunkata.zip').read_bytes(), before)
+        self.assertEqual(self.codes(folder), [])
+        # "" takes them out again.
+        self.assertEqual(share.main(['set-source', str(folder), '--release-notes', '']), 0)
+        self.assertNotIn('release_notes', json.loads((folder / 'manifest.json').read_text()))
+        for bad in ('x' * (share.MAX_RELEASE_NOTES_CHARS + 1), 'tab\there', 'bell\x07'):
+            with self.assertRaises(share.ShareError, msg=bad) as caught:
+                share.set_source(folder, release_notes=bad)
+            self.assertEqual(caught.exception.code, 'bad_release_notes')
+        for bad in ('', '   ', 7, 'x' * (share.MAX_RELEASE_NOTES_CHARS + 1), 'nul\x00'):
+            folder = self.copy()
+            self.edit(folder, lambda manifest: manifest.update(release_notes=bad))
+            self.assertEqual(self.codes(folder), ['manifest_value'], repr(bad))
+
+    def test_pack_takes_release_notes_and_the_index_carries_them_only_when_given(self):
+        level = kit_level_zip(self.scratch / 'noted.zip', self.audio, title='Noted - Stage')
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        share.pack(level, root, previews=False, source_url=SOURCE, level_version='1.1.0',
+                   release_notes='Two new set pieces.\nThe ending is two bars shorter.')
+        manifest = json.loads((root / 'noted-stage' / 'manifest.json').read_text())
+        self.assertEqual((manifest['version'], manifest['release_notes']), ('1.1.0', 'Two new set pieces.\nThe ending is two bars shorter.'))
+        entry = share.build_index(root)['levels'][0]
+        self.assertEqual(entry['release_notes'], manifest['release_notes'])
+        with self.assertRaises(share.ShareError) as caught:
+            share.pack(level, Path(tempfile.mkdtemp(dir=self.scratch)), previews=False, source_url=SOURCE,
+                       release_notes='x' * (share.MAX_RELEASE_NOTES_CHARS + 1))
+        self.assertEqual(caught.exception.code, 'bad_release_notes')
+        plain = Path(tempfile.mkdtemp(dir=self.scratch))
+        share.pack(level, plain, previews=False, source_url=SOURCE, release_notes='   ')
+        self.assertNotIn('release_notes', json.loads((plain / 'noted-stage' / 'manifest.json').read_text()))
+        self.assertNotIn('release_notes', share.build_index(plain)['levels'][0])
+
+    def test_the_day_a_version_was_published_is_written_checked_and_carried_to_the_index(self):
+        import datetime
+        level = kit_level_zip(self.scratch / 'dated.zip', self.audio, title='Dated - Stage')
+        root = Path(tempfile.mkdtemp(dir=self.scratch))
+        share.pack(level, root, previews=False, source_url=SOURCE)
+        folder = root / 'dated-stage'
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        self.assertEqual(manifest['updated'], datetime.date.today().isoformat(), 'pack writes today by default')
+        self.assertEqual(share.build_index(root)['levels'][0]['updated'], manifest['updated'])
+        self.assertEqual(share.main(['set-source', str(folder), '--updated', '2026-12-05']), 0)
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        self.assertEqual(manifest['updated'], '2026-12-05')
+        self.assertEqual(list(manifest).index('updated'), list(manifest).index('version') + 1)
+        self.assertNotIn('manifest_value', self.codes(folder))
+        given = Path(tempfile.mkdtemp(dir=self.scratch))
+        share.pack(level, given, previews=False, source_url=SOURCE, updated='2026-11-30', release_notes='Shorter.')
+        manifest = json.loads((given / 'dated-stage' / 'manifest.json').read_text())
+        self.assertEqual(list(manifest)[list(manifest).index('version') + 1:][:2], ['release_notes', 'updated'])
+        self.assertEqual(manifest['updated'], '2026-11-30')
+        for bad in ('2026-13-01', '30/11/2026', '2026-02-30'):
+            with self.assertRaises(share.ShareError, msg=bad) as caught:
+                share.pack(level, Path(tempfile.mkdtemp(dir=self.scratch)), previews=False, source_url=SOURCE, updated=bad)
+            self.assertEqual(caught.exception.code, 'bad_date')
+            with self.assertRaises(share.ShareError, msg=bad):
+                share.set_source(folder, updated=bad)
+        # A manifest packed before the field: no key, still valid, and none in the index.
+        old = self.copy()
+        self.edit(old, lambda manifest: manifest.pop('updated', None))
+        self.assertEqual(self.codes(old), [])
+        for bad in ('2026-1-1', 20261201, '', None):
+            folder = self.copy()
+            self.edit(folder, lambda manifest: manifest.update(updated=bad))
+            self.assertEqual(self.codes(folder), ['manifest_value'], repr(bad))
+
     def test_tags_and_the_workout_are_checked(self):
         folder = self.copy()
         self.edit(folder, lambda manifest: manifest.update(tags=['Neon Grid']))
@@ -1236,7 +1313,7 @@ class ValidateTests(unittest.TestCase):
                                        'tags', 'added', 'workout', 'page', 'audio_included', 'audio_licence', 'audio',
                                        'audio_sha256', 'audio_bytes', 'duration_seconds', 'tempo_bpm', 'difficulties',
                                        'requires', 'modkit', 'sequences', 'counts', 'level', 'level_sha256', 'level_bytes',
-                                       'cover', 'previews', 'packs'},
+                                       'cover', 'previews', 'packs', 'updated'},
                          {'enemies_per_minute', 'moves_per_minute', 'intensity_band', 'poster'})
         enemies = max(alpha['counts']['enemies'].values()) * 60 / alpha['duration_seconds']
         self.assertEqual(alpha['enemies_per_minute'], round(enemies, 1))
