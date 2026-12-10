@@ -1,0 +1,7085 @@
+{
+ "schema": "gunkata.reference.rules-audit/1",
+ "about": "Every rule of the project measured against the built-in Hard charts; pooled statistics only.",
+ "pooled_gaps": {
+  "reference_levels:shot_to_punch": {
+   "n": 532,
+   "p5": 0.218,
+   "p10": 0.345,
+   "median": 2.015,
+   "under_0.69": 0.195,
+   "under_1.2": 0.32,
+   "under_0.4": 0.13,
+   "under_0.3": 0.077
+  },
+  "reference_levels:punch_to_shot": {
+   "n": 532,
+   "p5": 0.153,
+   "p10": 0.281,
+   "median": 1.431,
+   "under_0.69": 0.233,
+   "under_1.2": 0.425,
+   "under_0.4": 0.126,
+   "under_0.3": 0.103
+  },
+  "reference_levels:punch_gap": {
+   "n": 541,
+   "p5": 0.357,
+   "p10": 0.469,
+   "median": 2.652,
+   "under_0.69": 0.185,
+   "under_1.2": 0.312,
+   "under_0.4": 0.092,
+   "under_0.3": 0.028
+  },
+  "reference_levels:punch_gap_beats": {
+   "n": 541,
+   "p5": 0.5,
+   "p10": 0.751,
+   "median": 4.975,
+   "under_0.69": 0.083,
+   "under_1.2": 0.231,
+   "under_0.4": 0.028,
+   "under_0.3": 0.024
+  },
+  "rest:shot_to_punch": {
+   "n": 1122,
+   "p5": 0.112,
+   "p10": 0.249,
+   "median": 1.7,
+   "under_0.69": 0.227,
+   "under_1.2": 0.383,
+   "under_0.4": 0.163,
+   "under_0.3": 0.124
+  },
+  "rest:punch_to_shot": {
+   "n": 1105,
+   "p5": 0.149,
+   "p10": 0.215,
+   "median": 1.316,
+   "under_0.69": 0.284,
+   "under_1.2": 0.459,
+   "under_0.4": 0.168,
+   "under_0.3": 0.142
+  },
+  "rest:punch_gap": {
+   "n": 1115,
+   "p5": 0.322,
+   "p10": 0.48,
+   "median": 2.659,
+   "under_0.69": 0.203,
+   "under_1.2": 0.29,
+   "under_0.4": 0.072,
+   "under_0.3": 0.03
+  },
+  "rest:punch_gap_beats": {
+   "n": 1115,
+   "p5": 0.751,
+   "p10": 1.0,
+   "median": 6.0,
+   "under_0.69": 0.048,
+   "under_1.2": 0.173,
+   "under_0.4": 0.013,
+   "under_0.3": 0.011
+  },
+  "all:first_heavy_alone": 0.628,
+  "reference_levels:first_heavy_alone": 0.667,
+  "std:first_heavy_alone": 1.0,
+  "all:first_heavy4_alone": 0.537,
+  "reference_levels:first_heavy4_alone": 0.583,
+  "std:first_heavy4_alone": 0.75,
+  "all:peak_in_70_90": 0.326,
+  "reference_levels:peak_in_70_90": 0.417,
+  "std:peak_in_70_90": 1.0,
+  "all:pop_lead_beats_median": {
+   "n": 41,
+   "min": 0.998,
+   "p10": 1.0,
+   "median": 1.002,
+   "p90": 2.0,
+   "max": 2.0,
+   "mean": 1.329
+  },
+  "reference_levels:pop_lead_beats_median": {
+   "n": 10,
+   "min": 1.0,
+   "p10": 1.0,
+   "median": 1.001,
+   "p90": 2.0,
+   "max": 2.0,
+   "mean": 1.25
+  },
+  "std:pop_lead_beats_median": {
+   "n": 3,
+   "min": 1.0,
+   "p10": 1.0,
+   "median": 1.0,
+   "p90": 1.001,
+   "max": 1.001,
+   "mean": 1.0
+  },
+  "all:pop_lead_whole_beats_share": {
+   "n": 41,
+   "min": 0.102,
+   "p10": 0.5,
+   "median": 1.0,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.843
+  },
+  "reference_levels:pop_lead_whole_beats_share": {
+   "n": 10,
+   "min": 0.418,
+   "p10": 0.492,
+   "median": 0.938,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.834
+  },
+  "std:pop_lead_whole_beats_share": {
+   "n": 3,
+   "min": 0.871,
+   "p10": 0.897,
+   "median": 1.0,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.957
+  },
+  "all:pop_lead_matches_chartkit_share": {
+   "n": 41,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.94,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.744
+  },
+  "reference_levels:pop_lead_matches_chartkit_share": {
+   "n": 10,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.685,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.579
+  },
+  "std:pop_lead_matches_chartkit_share": {
+   "n": 3,
+   "min": 0.0,
+   "p10": 0.174,
+   "median": 0.871,
+   "p90": 0.974,
+   "max": 1.0,
+   "mean": 0.624
+  },
+  "all:pop_lead_under_0.45s_share": {
+   "n": 41,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.0,
+   "max": 0.051,
+   "mean": 0.001
+  },
+  "reference_levels:pop_lead_under_0.45s_share": {
+   "n": 10,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.0,
+   "max": 0.0,
+   "mean": 0.0
+  },
+  "std:pop_lead_under_0.45s_share": {
+   "n": 3,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.0,
+   "max": 0.0,
+   "mean": 0.0
+  },
+  "all:ever_fire_share": {
+   "n": 43,
+   "min": 0.5,
+   "p10": 0.696,
+   "median": 0.892,
+   "p90": 0.995,
+   "max": 0.996,
+   "mean": 0.88
+  },
+  "reference_levels:ever_fire_share": {
+   "n": 12,
+   "min": 0.584,
+   "p10": 0.695,
+   "median": 0.944,
+   "p90": 0.995,
+   "max": 0.996,
+   "mean": 0.889
+  },
+  "std:ever_fire_share": {
+   "n": 4,
+   "min": 0.684,
+   "p10": 0.746,
+   "median": 0.894,
+   "p90": 0.965,
+   "max": 0.995,
+   "mean": 0.866
+  },
+  "all:section_opens_with_enemy_share": {
+   "n": 36,
+   "min": 0.471,
+   "p10": 0.604,
+   "median": 0.714,
+   "p90": 0.864,
+   "max": 0.959,
+   "mean": 0.719
+  },
+  "reference_levels:section_opens_with_enemy_share": {
+   "n": 11,
+   "min": 0.619,
+   "p10": 0.619,
+   "median": 0.769,
+   "p90": 0.833,
+   "max": 0.86,
+   "mean": 0.748
+  },
+  "std:section_opens_with_enemy_share": {
+   "n": 4,
+   "min": 0.619,
+   "p10": 0.653,
+   "median": 0.765,
+   "p90": 0.823,
+   "max": 0.833,
+   "mean": 0.746
+  },
+  "all:bars_3dodges_4enemies": {
+   "n": 43,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 1.0,
+   "max": 6.0,
+   "mean": 0.465
+  },
+  "reference_levels:bars_3dodges_4enemies": {
+   "n": 12,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 1.0,
+   "max": 4.0,
+   "mean": 0.5
+  },
+  "std:bars_3dodges_4enemies": {
+   "n": 4,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.7,
+   "max": 1.0,
+   "mean": 0.25
+  },
+  "all:bars_3dodges_4enemies_share": {
+   "n": 43,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.016,
+   "max": 0.059,
+   "mean": 0.005
+  },
+  "reference_levels:bars_3dodges_4enemies_share": {
+   "n": 12,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.019,
+   "max": 0.051,
+   "mean": 0.007
+  },
+  "std:bars_3dodges_4enemies_share": {
+   "n": 4,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.007,
+   "max": 0.01,
+   "mean": 0.003
+  },
+  "all:guard_gap_s_p10": {
+   "n": 15,
+   "min": 0.214,
+   "p10": 0.287,
+   "median": 0.469,
+   "p90": 1.372,
+   "max": 2.352,
+   "mean": 0.64
+  },
+  "reference_levels:guard_gap_s_p10": {
+   "n": 3,
+   "min": 0.349,
+   "p10": 0.354,
+   "median": 0.375,
+   "p90": 0.45,
+   "max": 0.469,
+   "mean": 0.398
+  },
+  "std:guard_gap_s_p10": {
+   "n": 1,
+   "min": 0.349,
+   "p10": 0.349,
+   "median": 0.349,
+   "p90": 0.349,
+   "max": 0.349,
+   "mean": 0.349
+  },
+  "all:guard_same_side_gap_s_min": {
+   "n": 9,
+   "min": 0.155,
+   "p10": 0.579,
+   "median": 3.214,
+   "p90": 54.673,
+   "max": 71.163,
+   "mean": 16.525
+  },
+  "reference_levels:guard_same_side_gap_s_min": {
+   "n": 3,
+   "min": 2.813,
+   "p10": 5.25,
+   "median": 15.0,
+   "p90": 59.93,
+   "max": 71.163,
+   "mean": 29.659
+  },
+  "std:guard_same_side_gap_s_min": {
+   "n": 1,
+   "min": 71.163,
+   "p10": 71.163,
+   "median": 71.163,
+   "p90": 71.163,
+   "max": 71.163,
+   "mean": 71.163
+  },
+  "all:pop_lead_one_beat_share": {
+   "n": 41,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.679,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.562
+  },
+  "reference_levels:pop_lead_one_beat_share": {
+   "n": 10,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.775,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.634
+  },
+  "std:pop_lead_one_beat_share": {
+   "n": 3,
+   "min": 0.871,
+   "p10": 0.897,
+   "median": 1.0,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.957
+  },
+  "all:pop_lead_two_beat_share": {
+   "n": 41,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.281
+  },
+  "reference_levels:pop_lead_two_beat_share": {
+   "n": 10,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 1.0,
+   "max": 1.0,
+   "mean": 0.2
+  },
+  "std:pop_lead_two_beat_share": {
+   "n": 3,
+   "min": 0.0,
+   "p10": 0.0,
+   "median": 0.0,
+   "p90": 0.0,
+   "max": 0.0,
+   "mean": 0.0
+  },
+  "pop_lead_beats_bpm_0_126": {
+   "n": 22,
+   "min": 0.998,
+   "p10": 1.0,
+   "median": 1.0,
+   "p90": 1.225,
+   "max": 1.251,
+   "mean": 1.034
+  },
+  "pop_lead_s_bpm_0_126": {
+   "n": 22,
+   "min": 0.48,
+   "p10": 0.482,
+   "median": 0.541,
+   "p90": 0.695,
+   "max": 0.938,
+   "mean": 0.579
+  },
+  "pop_lead_beats_bpm_126_999": {
+   "n": 19,
+   "min": 1.0,
+   "p10": 1.0,
+   "median": 2.0,
+   "p90": 2.0,
+   "max": 2.0,
+   "mean": 1.671
+  },
+  "pop_lead_s_bpm_126_999": {
+   "n": 19,
+   "min": 0.461,
+   "p10": 0.462,
+   "median": 0.714,
+   "p90": 0.824,
+   "max": 0.896,
+   "mean": 0.681
+  }
+ },
+ "rules": [
+  {
+   "id": "R001",
+   "text": "pillars on both halves leave no way through (|L and |R on one beat: never)",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R001_left_right_same_row",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    },
+    {
+     "key": "R001_rows_no_way_through",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R002",
+   "text": "A guard on the beat of a duck bar: never ('shield guard under a duck bar')",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R002_guard_on_duck_row",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R003",
+   "text": "Two rows of obstacles at least 0.2 s apart",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": "Keep 0.2 s as the default; allow 0.11-0.2 s for a compound move written as one figure (pillar then bar), as one built-in level does.",
+   "stats": [
+    {
+     "key": "R003_rows_under_0.2",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 3.2
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 3.6
+     }
+    },
+    {
+     "key": "R003_row_gap_min",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.2,
+      "median": 0.461,
+      "p90": 1.031
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.2,
+      "median": 0.461,
+      "p90": 0.923
+     }
+    }
+   ]
+  },
+  {
+   "id": "R004",
+   "text": "Two guard cues at least 0.28 s apart, unless on the same cue ('shield guards 0.20s apart')",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "guard_consec_gap_min_s",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.195,
+      "median": 0.375,
+      "p90": 0.505
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.353,
+      "median": 0.375,
+      "p90": 0.449
+     }
+    },
+    {
+     "key": "R004_guard_cues_under_0.28",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R005",
+   "text": "Shooters on one beat: at most 3 (cues within 0.02 s); 'three is a wall'",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "At most 6 on one beat, as one shape (row, tower, fan) of one weight; more than 3 at most about once a minute (favourites 0.7/min).",
+   "stats": [
+    {
+     "key": "R005_max_shooters_one_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 4.0,
+      "median": 6.0,
+      "p90": 10.6
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 3.1,
+      "median": 4.5,
+      "p90": 7.9
+     }
+    },
+    {
+     "key": "R005_beats_over_3",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 1.0,
+      "median": 3.0,
+      "p90": 12.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.1,
+      "median": 2.0,
+      "p90": 4.8
+     }
+    },
+    {
+     "key": "R005_beats_over_3_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.246,
+      "median": 0.98,
+      "p90": 3.979
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.024,
+      "median": 0.705,
+      "p90": 1.854
+     }
+    }
+   ]
+  },
+  {
+   "id": "R006",
+   "text": "Shooters in a burst: at most 5 inside 1.5 s",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "At most 8 in 1.5 s (favourites' 90th percentile about 10); over 5 only in a declared volley.",
+   "stats": [
+    {
+     "key": "R006_max_shooters_1.5s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 5.0,
+      "median": 8.0,
+      "p90": 12.6
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.0,
+      "median": 7.0,
+      "p90": 9.9
+     }
+    },
+    {
+     "key": "R006_share_of_shots_starting_burst_over_5",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.096,
+      "p90": 0.279
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.075,
+      "p90": 0.143
+     }
+    }
+   ]
+  },
+  {
+   "id": "R007",
+   "text": "A shot beside a strike: none from 0.28 s before a strike to 0.2 s after it ('a shot due in the quarter second before a strike')",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": "Keep as a warning (<= ~12% of guards), not a build stop.",
+   "stats": [
+    {
+     "key": "R007_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.056,
+      "p90": 0.133
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.003,
+      "median": 0.015,
+      "p90": 0.097
+     }
+    }
+   ]
+  },
+  {
+   "id": "R008",
+   "text": "Shooters arriving before a strike: at most 2 between 1.0 s and 0.28 s before it",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R008_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.094
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R009",
+   "text": "A floor shooter in column +/-2 or wider, or a rider, beside a strike: none within 0.6 s either side (raised allowed)",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": "Warn above ~12% of guards; not a build stop.",
+   "stats": [
+    {
+     "key": "R009_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.056,
+      "p90": 0.139
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.005,
+      "median": 0.026,
+      "p90": 0.099
+     }
+    }
+   ]
+  },
+  {
+   "id": "R010",
+   "text": "A shot beside a guard for each hand (s-&s+): none within 0.7 s either side",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R010_double_with_shot_0.7",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R011",
+   "text": "An obstacle after a strike: none from 0.1 s to 1.9 s after the guard's cue within 0.3 m of the guard's path (dodge, then punch; never punch, then dodge)",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "No obstacle on the guard's path within one beat (about 0.45 s) after it; from one beat to 1.9 s allowed when it is the figure (punch leads into the walls).",
+   "stats": [
+    {
+     "key": "R011_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.209
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.033,
+      "median": 0.167,
+      "p90": 0.244
+     }
+    },
+    {
+     "key": "R011_chance",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.063,
+      "median": 0.123,
+      "p90": 0.239
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.211,
+      "median": 0.265,
+      "p90": 0.367
+     }
+    },
+    {
+     "key": "R011_guard_to_next_obstacle_min",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.317,
+      "median": 1.546,
+      "p90": 20.245
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.524,
+      "median": 0.75,
+      "p90": 17.732
+     }
+    },
+    {
+     "key": "R011_guard_to_next_obstacle_p10",
+     "set": "15 guard levels",
+     "all": {
+      "n": 14,
+      "p10": 0.581,
+      "median": 2.428,
+      "p90": 23.688
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.675,
+      "median": 0.75,
+      "p90": 19.88
+     }
+    }
+   ]
+  },
+  {
+   "id": "R012",
+   "text": "A floor enemy where an obstacle will be: no obstacle within 0.3 s of the moment the player reaches the enemy's spot (row time + (reach+dz-0.5)/3: 3.8 s Middle, 1.2 s Near, 7.8 s Far), within 0.3 m sideways",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R012_enemy_in_obstacle",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R013",
+   "text": "Gallop bomb whose straight path never comes within 0.75 m of the player's body stops the build; write bombs in the lane (b0, b-1, b+1)",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R014_bombs_in_lane",
+     "set": "all 43",
+     "all": {
+      "n": 5,
+      "p10": 0.897,
+      "median": 0.944,
+      "p90": 0.987
+     },
+     "reference_levels": null
+    }
+   ]
+  },
+  {
+   "id": "R014",
+   "text": "Bombs: built-in put 285/298 in grid column 0, within 0.5 m sideways and 0.5-1.5 m up; figures are one alone or three on one cue (row, diagonal, column); runs 0.24-0.48 s apart",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R014_bombs_in_lane",
+     "set": "all 43",
+     "all": {
+      "n": 5,
+      "p10": 0.897,
+      "median": 0.944,
+      "p90": 0.987
+     },
+     "reference_levels": null
+    },
+    {
+     "key": "bomb_absx_max",
+     "set": "all 43",
+     "all": {
+      "n": 5,
+      "p10": 0.9,
+      "median": 1.5,
+      "p90": 6.6
+     },
+     "reference_levels": null
+    }
+   ]
+  },
+  {
+   "id": "R015",
+   "text": "First and last cue: not before 0.3 s, not in the last 0.4 s of the audio (the chart refuses the token)",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R077_tail_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 3.858,
+      "median": 7.008,
+      "p90": 12.321
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.125,
+      "median": 6.751,
+      "p90": 11.066
+     }
+    }
+   ]
+  },
+  {
+   "id": "R016",
+   "text": "A pop-in (BeatSpawn_/__RobotLand) appears a whole number of beats before its written beat, >= ~0.5 s: one beat up to 126 BPM, two above; write the token on the beat it is shot on",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "pop_lead_s_median",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.477,
+      "median": 0.586,
+      "p90": 0.816
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 0.462,
+      "median": 0.651,
+      "p90": 0.814
+     }
+    }
+   ]
+  },
+  {
+   "id": "R017",
+   "text": "A raised enemy's perch within 0.3 m sideways, 0.2 m in height and 0.6 m along the lane, else the build fails 'Enemies floating in mid-air' (unless token ends in !)",
+   "kind": "staging/world",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "raised_on_nothing_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.016
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R018",
+   "text": "One side's share of leans, strikes or aim 40% to 60% once there are ten or more ('?' unbalanced line)",
+   "kind": "body/feel",
+   "verdict": "TOO_STRICT",
+   "corrected": "Aim/enemy balance 40-60% stays. Leans: flag only beyond 85% on one side.",
+   "stats": [
+    {
+     "key": "lean_side_max_share",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.507,
+      "median": 0.635,
+      "p90": 0.832
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.513,
+      "median": 0.6,
+      "p90": 0.745
+     }
+    },
+    {
+     "key": "target_side_max_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.502,
+      "median": 0.509,
+      "p90": 0.54
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.503,
+      "median": 0.509,
+      "p90": 0.555
+     }
+    },
+    {
+     "key": "punch_side_max_share",
+     "set": "all 43",
+     "all": {
+      "n": 38,
+      "p10": 0.5,
+      "median": 0.542,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 8,
+      "p10": 0.51,
+      "median": 0.558,
+      "p90": 0.737
+     }
+    }
+   ]
+  },
+  {
+   "id": "R019",
+   "text": "A strike on a drum: within 0.07 s of a sixteenth step whose kick/snare strength >= 0.3; a shot on a drum or a note (>= 0.3); move every one that is not",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": "Strikes: 70% or more on a drum; shots: 75% or more on a drum or note. Report the rest; do not \"move every one\".",
+   "stats": [
+    {
+     "key": "punch_target_due_on_drum",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.462,
+      "median": 0.778,
+      "p90": 0.926
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.429,
+      "median": 0.784,
+      "p90": 0.935
+     }
+    },
+    {
+     "key": "shot_on_drum_or_note",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.651,
+      "median": 0.846,
+      "p90": 0.93
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.644,
+      "median": 0.737,
+      "p90": 0.922
+     }
+    }
+   ]
+  },
+  {
+   "id": "R020",
+   "text": "An enemy in view at its row's time and 0.5 s later, from both eyes, head and torso (sightlines MUST FIX hidden / partly hidden / floating)",
+   "kind": "staging/world",
+   "verdict": "TOO_STRICT",
+   "corrected": "At the row time keep MUST FIX only for \"hidden\" (all rays blocked) on a pop-in; \"partly hidden by scenery\" at the row time is an emergence: report it. At row + 0.5 s (the beat) both stay MUST FIX.",
+   "stats": []
+  },
+  {
+   "id": "R021",
+   "text": "Opposite leans 0.46 s or more apart, never half a beat apart; at 135 BPM+ never one beat apart; at 120 BPM a run of alternating leans takes two beats each",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R021_opp_under_0.46",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 3.4
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.9
+     }
+    },
+    {
+     "key": "R021_opp_gap_min_s",
+     "set": "all 43",
+     "all": {
+      "n": 39,
+      "p10": 0.338,
+      "median": 0.521,
+      "p90": 1.049
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.4,
+      "median": 0.521,
+      "p90": 0.923
+     }
+    },
+    {
+     "key": "R021_opp_half_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R022",
+   "text": "Same-side pillars repeat at half a beat or a beat (82% built-in); streams of same-side pillars every half beat are a hold",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R022_same_side_half_or_one",
+     "set": "all 43",
+     "all": {
+      "n": 31,
+      "p10": 0.0,
+      "median": 0.667,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 9,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 0.84
+     }
+    }
+   ]
+  },
+  {
+   "id": "R023",
+   "text": "A prop on its obstacle before the player arrives: 4 s (on a set that cannot rise)",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R024",
+   "text": "Rest after a heavy: three or four beats",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "Prefer 1-3 beats of air after a 4-hit (100% of heavies get one clear beat); not an autochart constraint.",
+   "stats": [
+    {
+     "key": "R024_heavy_then_3beats_clear",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.333,
+      "median": 0.571,
+      "p90": 0.862
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.348,
+      "median": 0.638,
+      "p90": 0.855
+     }
+    },
+    {
+     "key": "R024_any_then_3beats_clear",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.203,
+      "median": 0.365,
+      "p90": 0.616
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.254,
+      "median": 0.329,
+      "p90": 0.47
+     }
+    }
+   ]
+  },
+  {
+   "id": "R025",
+   "text": "Keep strikes at least 0.3 s apart: at 150 BPM that is one a beat",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "guard_consec_gap_min_s",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.195,
+      "median": 0.375,
+      "p90": 0.505
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.353,
+      "median": 0.375,
+      "p90": 0.449
+     }
+    }
+   ]
+  },
+  {
+   "id": "R026",
+   "text": "The same hand twice needs about three beats; guards two beats apart or less take turns, left and right",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "Same hand (single pistol: every guard) at least 1 beat and 0.35 s apart; same side at least 1 beat; alternate sides for runs at one-beat spacing.",
+   "stats": [
+    {
+     "key": "R026_sameside_guard_under_3beats_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.1,
+      "p90": 0.667
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.133,
+      "median": 0.667,
+      "p90": 0.688
+     }
+    },
+    {
+     "key": "R026_sameside_guard_gap_min_beats",
+     "set": "15 guard levels",
+     "all": {
+      "n": 11,
+      "p10": 0.499,
+      "median": 1.997,
+      "p90": 7.494
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.599,
+      "median": 1.0,
+      "p90": 4.998
+     }
+    },
+    {
+     "key": "guard_consec_under_1.2s_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.129,
+      "median": 0.436,
+      "p90": 0.641
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.483,
+      "median": 0.639,
+      "p90": 0.788
+     }
+    }
+   ]
+  },
+  {
+   "id": "R027",
+   "text": "At 174 BPM the only workable guard spacing: a hand every two beats, same hand at least 3.5 beats apart",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "At 170+ BPM same side >= 2 beats (about 0.65 s).",
+   "stats": [
+    {
+     "key": "R026_sameside_guard_gap_min_beats",
+     "set": "12 levels >= 135 BPM",
+     "all": {
+      "n": 5,
+      "p10": 1.997,
+      "median": 5.987,
+      "p90": 23.078
+     },
+     "reference_levels": null
+    }
+   ]
+  },
+  {
+   "id": "R028",
+   "text": "Centred guards two beats apart can hide the next one: allowed only inside a pure strike block (no shooter behind), untested in headset",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R029",
+   "text": "Give a long strike run two or three beats of air after it, then something easy (single shots near centre, not a wide wall)",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": "About 2 beats; less is normal.",
+   "stats": [
+    {
+     "key": "air_after_run4_beats_median",
+     "set": "all 43",
+     "all": {
+      "n": 25,
+      "p10": 0.714,
+      "median": 2.142,
+      "p90": 6.624
+     },
+     "reference_levels": {
+      "n": 5,
+      "p10": 2.0,
+      "median": 2.0,
+      "p90": 2.615
+     }
+    },
+    {
+     "key": "air_after_run4_under2_share",
+     "set": "all 43",
+     "all": {
+      "n": 25,
+      "p10": 0.0,
+      "median": 0.375,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 5,
+      "p10": 0.1,
+      "median": 0.375,
+      "p90": 0.417
+     }
+    }
+   ]
+  },
+  {
+   "id": "R030",
+   "text": "A punch run is a rhythmic cell on the drums: one to three gaps the drums play, repeated, change pace at most once, end on a cadence; no 1.5-beat runs (unless dotted quarters) and no wandering gaps",
+   "kind": "music-link",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R030_guard_gaps_1.5beat_share",
+     "set": "all 43",
+     "all": {
+      "n": 16,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    },
+    {
+     "key": "punch_gap_in_run_1.5beat_share",
+     "set": "all 43",
+     "all": {
+      "n": 39,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.129
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.071
+     }
+    }
+   ]
+  },
+  {
+   "id": "R031",
+   "text": "Give a run a shape: widen it (s0, s-/s+, s--/s++), break strict alternation, finish with both hands or a hand-off shot; once or twice a passage a guard on the open side of a pillar (|R&s--)",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R032",
+   "text": "A guard's run must start in the open: no set piece in the lane ahead; look at a frame 1.5 s before the guard's cue",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R033",
+   "text": "A floor shooter due in the beat before a guard stands on the other side from that guard, never centre and never the guard's side",
+   "kind": "chart-geometry",
+   "verdict": "RANGE",
+   "corrected": "Prefer the other side; not absolute.",
+   "stats": [
+    {
+     "key": "R033_on_guard_side_or_centre_share",
+     "set": "all 43",
+     "all": {
+      "n": 10,
+      "p10": 0.0,
+      "median": 0.167,
+      "p90": 0.517
+     },
+     "reference_levels": {
+      "n": 1,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R034",
+   "text": "A shooter between two guards on consecutive beats goes on the side of the first guard, or up on a pad",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R035",
+   "text": "Nobody arrives on a spot where a pop-in is standing or about to appear",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R036",
+   "text": "A lean carries a strike only if nothing follows on the guard's side: put the guard beside the last pillar of a run, or keep the next obstacle on the pillar's own side",
+   "kind": "chart-geometry",
+   "verdict": "TOO_STRICT",
+   "corrected": "See R011.",
+   "stats": [
+    {
+     "key": "R011_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.209
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.033,
+      "median": 0.167,
+      "p90": 0.244
+     }
+    }
+   ]
+  },
+  {
+   "id": "R037",
+   "text": "A guard fixes where the next obstacle may go for two seconds: after a strike on the right the next pillar may be on the left at once; lean-into-guard pairs are five beats apart at 150 BPM",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "See R011.",
+   "stats": [
+    {
+     "key": "R011_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.209
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.033,
+      "median": 0.167,
+      "p90": 0.244
+     }
+    }
+   ]
+  },
+  {
+   "id": "R038",
+   "text": "Out of a squat into a strike takes two beats at 150 BPM, one at 120: write the guard on the second beat after the bar",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R038_duck_to_guard_min_beats",
+     "set": "all 43",
+     "all": {
+      "n": 8,
+      "p10": 0.85,
+      "median": 2.623,
+      "p90": 3.498
+     },
+     "reference_levels": {
+      "n": 2,
+      "p10": 1.25,
+      "median": 2.249,
+      "p90": 3.249
+     }
+    },
+    {
+     "key": "R038_duck_to_guard_under_1beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R039",
+   "text": "A guard for each hand is two punches: leave most of a second clear either side; never pair it with a shot on the same cue",
+   "kind": "chart-timing",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R010_double_with_shot_0.7",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R040",
+   "text": "Guard placement: column 0, Middle range, run ends 11 m closer (dz=-11), dx within 0.8 m",
+   "kind": "chart-geometry",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "guard_centre_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.148,
+      "median": 0.586,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.095,
+      "median": 0.353,
+      "p90": 0.786
+     }
+    }
+   ]
+  },
+  {
+   "id": "R041",
+   "text": "A shooter and a guard on neighbouring beats crowd: the guard (on screen 1.25 s) runs in front of the shooter; measure from the eye with real widths",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R042",
+   "text": "Rider on the default sequence fires 0.75 s before its cue: beside a strike or a duck use m-:rideBeat",
+   "kind": "chart-timing",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R043",
+   "text": "Enemies left alive fire again every 1.5 s",
+   "kind": "chart-timing",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R044",
+   "text": "No alternating Near pop-ins on a two-beat slalom (pop-in hidden behind the pillar passed two beats earlier)",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R044_alt_near_pops_in_slalom",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R045",
+   "text": "No lean-shots inside a slalom at fast tempo (failed at 174 BPM)",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R045_shots_inside_fast_alternating_slalom",
+     "set": "12 levels >= 135 BPM",
+     "all": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    },
+    {
+     "key": "R045_shots_inside_fast_alternating_slalom",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 5.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 16.7
+     }
+    }
+   ]
+  },
+  {
+   "id": "R046",
+   "text": "Nobody in the centre columns before a duck bar: a bar hides floor enemies in column 0 and +/-1 for up to about 4 s before it (about 2.5 s at Middle) and raised/Far pop-ins appearing 1.7-3.3 s before it; in the last 0.5 s before a bar nothing shows",
+   "kind": "chart-geometry",
+   "verdict": "TOO_STRICT",
+   "corrected": "Let the sightline check (at the due beat) decide; no blanket ban of centre columns before a duck.",
+   "stats": [
+    {
+     "key": "R046_share",
+     "set": "all 43",
+     "all": {
+      "n": 35,
+      "p10": 0.0,
+      "median": 0.25,
+      "p90": 0.767
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 0.086,
+      "median": 0.33,
+      "p90": 0.836
+     }
+    },
+    {
+     "key": "R046_chance",
+     "set": "all 43",
+     "all": {
+      "n": 35,
+      "p10": 0.318,
+      "median": 0.48,
+      "p90": 0.744
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 0.308,
+      "median": 0.574,
+      "p90": 0.861
+     }
+    }
+   ]
+  },
+  {
+   "id": "R047",
+   "text": "A pad one column from another pad at the same height, three or four beats apart: the nearer hides the later",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R048",
+   "text": "No riders past alternating pillars",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R049",
+   "text": "A pillar hides what is behind it: an enemy on the pillar's own side cannot be seen even with a lean; put it on the open side of the pillar still ahead",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R050",
+   "text": "A shot across the body after a lean comes after the lean, not on its beat: a beat after up to 126 BPM, two beats above",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": "Rare, not forbidden.",
+   "stats": [
+    {
+     "key": "R050_across_on_lean_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 3.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 6.9
+     }
+    },
+    {
+     "key": "R050_across_share",
+     "set": "all 43",
+     "all": {
+      "n": 20,
+      "p10": 0.0,
+      "median": 0.25,
+      "p90": 0.75
+     },
+     "reference_levels": {
+      "n": 9,
+      "p10": 0.0,
+      "median": 0.286,
+      "p90": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "id": "R051",
+   "text": "Duck, then a Near runner coming up one beat after the duck; pillars a bar apart with shooters between them (what worked)",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R052",
+   "text": "Columns are 3 m apart; check +/-2 is inside your scenery and keep +/-3 for open ground",
+   "kind": "chart-geometry",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "x_on_3m_grid",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.421,
+      "median": 0.61,
+      "p90": 0.827
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.509,
+      "median": 0.727,
+      "p90": 0.791
+     }
+    }
+   ]
+  },
+  {
+   "id": "R053",
+   "text": "A side-entry runner starts 5 m beyond its spot, 1.25 s before its cue; in a walled space write column +/-2 as a pop-in, on a perch, or stage a door; corridors use side_entry=False",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R054",
+   "text": "Walls more than 9 m from the lane are not seen; build streets with walls a little over 8 m and under 9 m out; fill within 9 m",
+   "kind": "staging/world",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "route_wall_within_9m_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.374,
+      "median": 0.738,
+      "p90": 0.951
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.502,
+      "median": 0.768,
+      "p90": 0.958
+     }
+    }
+   ]
+  },
+  {
+   "id": "R055",
+   "text": "A runner's whole run must be clear: MUST FIX 'runs through' when a body centre crosses scenery or sinks >= 0.12 m while seen; WARN grazes 0.05-0.12 m, foliage, feet, after its beat",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R056",
+   "text": "A rider at +/-4.5 m gallops 40 m along whatever stands at that distance: keep that strip clear or leave riders out",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R057",
+   "text": "Nobody below the floor: write nobody below row 0 within 6 m of the lane (floor collider at y=0, x +/-6)",
+   "kind": "chart-geometry",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R057_below_floor_near",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 3.0,
+      "p90": 13.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 4.5,
+      "p90": 7.9
+     }
+    }
+   ]
+  },
+  {
+   "id": "R058",
+   "text": "Raised enemies: ^ is 4 m up, ^^ 8 m (only outdoors); check ceilings before using ^",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "y_on_4m_grid",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.767,
+      "median": 0.942,
+      "p90": 0.995
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.883,
+      "median": 0.963,
+      "p90": 0.989
+     }
+    },
+    {
+     "key": "raised_2rows_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.022,
+      "p90": 0.097
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.004,
+      "median": 0.013,
+      "p90": 0.097
+     }
+    }
+   ]
+  },
+  {
+   "id": "R059",
+   "text": "Density follows loudness: enemies per bar 0.3 (<-18 dB), 0.7 (-18..-14), 1.0 (-14..-10), 1.5 (-10..-7), 1.9 (-7..-4), 2.4 (-4..-2), 2.7 (>-2); rest-bar share 88/63/49/34/26/18/18%",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "rho_density_loudness",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.018,
+      "median": 0.214,
+      "p90": 0.494
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.166,
+      "median": 0.269,
+      "p90": 0.483
+     }
+    },
+    {
+     "key": "quiet_over_loud",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.452,
+      "median": 0.739,
+      "p90": 1.027
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.37,
+      "median": 0.644,
+      "p90": 0.859
+     }
+    }
+   ]
+  },
+  {
+   "id": "R060",
+   "text": "A bar with no kick runs at 0.47 of the song's density (54% rests)",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R065_stop_bar_empty",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.0,
+      "median": 0.4,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.014,
+      "median": 0.333,
+      "p90": 0.742
+     }
+    }
+   ]
+  },
+  {
+   "id": "R061",
+   "text": "Footwork does not follow loudness: dodges and strikes 0.4-0.55 a bar at every level; place by section and phrase",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": "Favourites work the body about 0.8 a bar; 0.4-0.55 is the all-43 median, not a target.",
+   "stats": [
+    {
+     "key": "R061_footwork_per_bar",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.154,
+      "median": 0.45,
+      "p90": 1.038
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.153,
+      "median": 0.796,
+      "p90": 1.124
+     }
+    }
+   ]
+  },
+  {
+   "id": "R062",
+   "text": "The bar before a big jump (>= 6 dB) is empty (66%; 52% before any 3.5 dB jump); thinning starts three bars out (0.74, 0.62, 0.40 of mean, then 1.19 on the drop); obstacles alone are fine, a strike is not",
+   "kind": "music-link",
+   "verdict": "TOO_STRICT",
+   "corrected": "The bar before a big jump is thinner: at most one action, or a dodge with no enemy. Empty is one choice of several.",
+   "stats": [
+    {
+     "key": "R062_before_big_empty",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "R062_chance_bar_empty",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.089,
+      "median": 0.192,
+      "p90": 0.311
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.098,
+      "median": 0.145,
+      "p90": 0.301
+     }
+    },
+    {
+     "key": "R062_before_any_empty",
+     "set": "all 43",
+     "all": {
+      "n": 38,
+      "p10": 0.0,
+      "median": 0.367,
+      "p90": 0.833
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.132,
+      "p90": 0.746
+     }
+    },
+    {
+     "key": "R062_before_big_no_obstacle_either",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.6
+     }
+    }
+   ]
+  },
+  {
+   "id": "R063",
+   "text": "No strike in the bar before a drop (0 of 28)",
+   "kind": "music-link",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R063_strike_before_big",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R064",
+   "text": "The first cue of a jump is on its downbeat (53%); range changes on a jump bar 58%",
+   "kind": "music-link",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R064_cue_on_big_downbeat",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 0.8
+     }
+    },
+    {
+     "key": "R062_chance_downbeat_cue",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.197,
+      "median": 0.377,
+      "p90": 0.503
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.089,
+      "median": 0.303,
+      "p90": 0.486
+     }
+    }
+   ]
+  },
+  {
+   "id": "R065",
+   "text": "When the drums drop out, rest about half the time, otherwise half density, for that bar and the next",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R065_stop_bar_empty",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.0,
+      "median": 0.4,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.014,
+      "median": 0.333,
+      "p90": 0.742
+     }
+    },
+    {
+     "key": "R062_chance_bar_empty",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.089,
+      "median": 0.192,
+      "p90": 0.311
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.098,
+      "median": 0.145,
+      "p90": 0.301
+     }
+    }
+   ]
+  },
+  {
+   "id": "R066",
+   "text": "No duck in a bar where the drums stop (0 of 48)",
+   "kind": "music-link",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R066_duck_in_stop_bar",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.9
+     }
+    }
+   ]
+  },
+  {
+   "id": "R067",
+   "text": "No strikes in quiet bars (< -14 dB) (0 of 107) and few walls; a quiet passage is sparse pop-ins",
+   "kind": "music-link",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R067_guards_in_quiet",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    },
+    {
+     "key": "R067_punches_in_quiet",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R068",
+   "text": "The return of the kick is an ordinary re-entry: no more walls or heavies than elsewhere",
+   "kind": "music-link",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R069",
+   "text": "Rest is phrasing: one bar in five has no enemy; most rests exactly one bar, on bar 2/4 of a 4-bar unit, often bar 8 of 8; a chart runs a median 40 s at most without a rest bar (65 s p90)",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R069_rest_bar_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.089,
+      "median": 0.192,
+      "p90": 0.311
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.098,
+      "median": 0.145,
+      "p90": 0.301
+     }
+    },
+    {
+     "key": "R069_longest_s_without_rest",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 23.654,
+      "median": 43.452,
+      "p90": 77.242
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 28.956,
+      "median": 51.1,
+      "p90": 76.339
+     }
+    }
+   ]
+  },
+  {
+   "id": "R070",
+   "text": "End each unit on something heavy (wall/heavy is the usual last cue before a rest) and restart on bar 1",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R071",
+   "text": "Walls and heavies go on beat 1 or 5 of the eight-beat phrase (walls 28%/17%, heavies 23%/19% vs 12.5% chance)",
+   "kind": "music-link",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R071_heavy_on_1or5",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.0,
+      "median": 0.182,
+      "p90": 0.423
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.13,
+      "p90": 0.377
+     }
+    }
+   ]
+  },
+  {
+   "id": "R072",
+   "text": "A heavy stands alone near the centre and gets room to be finished",
+   "kind": "chart-geometry",
+   "verdict": "RANGE",
+   "corrected": "Heavies stand near the centre; alone only when it is the punctuation.",
+   "stats": [
+    {
+     "key": "R072_heavy4_absx_le3",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.571,
+      "median": 0.952,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.876,
+      "median": 0.953,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "heavy_alone_1beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.071,
+      "median": 0.281,
+      "p90": 0.5
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.159,
+      "median": 0.345,
+      "p90": 0.555
+     }
+    },
+    {
+     "key": "any_alone_1beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.049,
+      "median": 0.2,
+      "p90": 0.303
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.112,
+      "median": 0.264,
+      "p90": 0.314
+     }
+    }
+   ]
+  },
+  {
+   "id": "R073",
+   "text": "Ducks and leans have no reliable place in the phrase: do not close every phrase on one",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R074",
+   "text": "Phrases are eight beats and they repeat (mirrored or one element changed); three quarters of obstacle beats carry no enemy",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R124_rows_carrying_enemy",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.0,
+      "median": 0.164,
+      "p90": 0.321
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.141,
+      "median": 0.259,
+      "p90": 0.359
+     }
+    }
+   ]
+  },
+  {
+   "id": "R075",
+   "text": "Peaks arrive at once: no density ramp into or out of the busiest four bars; peak mid-song (median 50%), usually not the loudest passage",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "peak_density_pos",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.336,
+      "median": 0.651,
+      "p90": 0.933
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.283,
+      "median": 0.713,
+      "p90": 0.935
+     }
+    }
+   ]
+  },
+  {
+   "id": "R076",
+   "text": "Open with about five enemies in sixteen beats (3 to 11), first at about three bars in (median 5.3 s); first eight bars at 0.67 of density",
+   "kind": "music-link",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R076_first16beats_enemies",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 3.0,
+      "median": 5.0,
+      "p90": 11.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 3.1,
+      "median": 5.0,
+      "p90": 9.8
+     }
+    },
+    {
+     "key": "R076_first_cue_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 1.635,
+      "median": 5.66,
+      "p90": 9.144
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 2.812,
+      "median": 6.622,
+      "p90": 9.686
+     }
+    }
+   ]
+  },
+  {
+   "id": "R077",
+   "text": "Stop charting several seconds before the audio ends (median 7.6 s; never in last 1.6 s), often on a lone heavy",
+   "kind": "music-link",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R077_tail_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 3.858,
+      "median": 7.008,
+      "p90": 12.321
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.125,
+      "median": 6.751,
+      "p90": 11.066
+     }
+    }
+   ]
+  },
+  {
+   "id": "R078",
+   "text": "No strike before 6 s",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": "No strike before about 4 s.",
+   "stats": [
+    {
+     "key": "R078_first_punch_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 5.105,
+      "median": 12.671,
+      "p90": 26.708
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.967,
+      "median": 12.843,
+      "p90": 25.962
+     }
+    }
+   ]
+  },
+  {
+   "id": "R079",
+   "text": "Give each idea two to seven bars; dodge runs median 3 bars (7 upper quartile), strike runs 2-4 bars",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R080",
+   "text": "Between neighbouring passages change one thing: range, verb, rhythm, enemy weight or height",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R081",
+   "text": "Bring ideas back with one thing added: a returning section brings its chart back mirrored, with Toughs, a row higher, etc.; keep its verb and change the figure (63% keep verbs, 8% copy)",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R082",
+   "text": "At half-beat pace keep row, range and enemy type fixed and move two or three metres a note",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R083",
+   "text": "Aim moves a little: stay 30%, neighbour column 35%, cross 25%, jump further 9%; sweeps rarely past four enemies",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R097_aim_stays",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.081,
+      "median": 0.141,
+      "p90": 0.384
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.115,
+      "median": 0.148,
+      "p90": 0.319
+     }
+    },
+    {
+     "key": "R097_aim_neighbour",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.302,
+      "median": 0.367,
+      "p90": 0.466
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.258,
+      "median": 0.359,
+      "p90": 0.511
+     }
+    },
+    {
+     "key": "R097_aim_crosses",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.138,
+      "median": 0.246,
+      "p90": 0.405
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.208,
+      "median": 0.277,
+      "p90": 0.397
+     }
+    }
+   ]
+  },
+  {
+   "id": "R084",
+   "text": "Height is part of the sweep: a fifth of enemies one row up; Far enemies usually raised",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R084_row1_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.113,
+      "median": 0.239,
+      "p90": 0.335
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.104,
+      "median": 0.189,
+      "p90": 0.26
+     }
+    }
+   ]
+  },
+  {
+   "id": "R085",
+   "text": "Numbers to aim for: 66 enemies/min (39-112), busiest 8 s 21 (14-37), mix Normal 57/Tough 20/Heavy 8/Mounted 5/Shield 4/Flying 3%, range Middle 75/Near 18/Far 8%, columns 0:42 +-1:36 +-2:15 +-3:6%, timing 85% on beat 11% half beat, obstacles/min pillars 12, shallow 2, deep 1",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R085_enemies_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 56.183,
+      "median": 70.886,
+      "p90": 81.766
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 49.76,
+      "median": 59.154,
+      "p90": 71.88
+     }
+    },
+    {
+     "key": "R085_busiest_8s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 15.0,
+      "median": 19.0,
+      "p90": 28.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 15.0,
+      "median": 16.5,
+      "p90": 22.6
+     }
+    },
+    {
+     "key": "R085_near_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.016,
+      "median": 0.129,
+      "p90": 0.422
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.04,
+      "median": 0.329,
+      "p90": 0.486
+     }
+    }
+   ]
+  },
+  {
+   "id": "R086",
+   "text": "Target numbers by tempo band (enemies/min ~63 to 155 BPM, 88 above; cue gaps <=0.5 beat 34/11/5/2/0%; opposite leans one beat apart 89/55/29/0/0%)",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R087",
+   "text": "Strikes lean to the snare (61% have one underneath) and to beat 4 in a melee level; punch sequences go where the band plays without the singer and the kick is on every beat; dodges under a vocal line; call and response over a busy backbeat; gates in a build",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R088",
+   "text": "Snare fill, roll and half time get no special treatment in the built-in charts; a strike on each hit of a fill or each snare of half time is allowed only where a drum is under it and the bar is loud",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R089",
+   "text": "The biggest hit needs the silence before it and a cue on its downbeat; a set piece on it is a style choice",
+   "kind": "music-link",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R062_before_big_empty",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "R064_cue_on_big_downbeat",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "id": "R090",
+   "text": "Final hit: a heavy, a guard, one Normal or a wall, several seconds before the audio ends",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R090_last_is_heavy_or_guard",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "R090_last_alone",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R091",
+   "text": "Drumless-intro slalom and the 'dodge, dodge, dodge, punch, shoot' drop are one level's signature each, not every level's; built-in open drumless intros with single shots/call-response (59% shooting) and land drops on shooting (65%)",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R092",
+   "text": "A passage is given to one verb: one-verb four-bar blocks 40% or more (built-in median 60%), all-three blocks under 10% (built-in p90 5%); '?' when one-verb < 30% or all-three > 15%",
+   "kind": "chart-texture",
+   "verdict": "RANGE",
+   "corrected": "Keep the coded check for guard tokens. If Near punch targets count as strikes, favourites sit at about 30% one-verb and 10% all-three: use 25% / 20% as the warning lines.",
+   "stats": [
+    {
+     "key": "R092_one_verb",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.417,
+      "median": 0.6,
+      "p90": 0.894
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.33,
+      "median": 0.5,
+      "p90": 0.871
+     }
+    },
+    {
+     "key": "R092_all_three",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.056
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.049
+     }
+    },
+    {
+     "key": "R092_one_verb_skel",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.193,
+      "median": 0.425,
+      "p90": 0.632
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.087,
+      "median": 0.292,
+      "p90": 0.473
+     }
+    },
+    {
+     "key": "R092_all_three_skel",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.048,
+      "p90": 0.21
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.101,
+      "p90": 0.229
+     }
+    }
+   ]
+  },
+  {
+   "id": "R093",
+   "text": "Mix all three verbs inside four bars only at a climax, once or twice a song",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R093_all_three_blocks",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 2.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.8
+     }
+    }
+   ]
+  },
+  {
+   "id": "R094",
+   "text": "Give each passage one verb: a shooting figure, a punch sequence (4-18 strikes), a dodge sequence (a bar to seven), or air; a shooting passage can run 20-40 shots",
+   "kind": "chart-texture",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "block_led_75",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.456,
+      "median": 0.667,
+      "p90": 0.832
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.239,
+      "median": 0.579,
+      "p90": 0.797
+     }
+    },
+    {
+     "key": "R094_strike_runs_4_18",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 2.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.8
+     }
+    }
+   ]
+  },
+  {
+   "id": "R095",
+   "text": "The verb is the spine, not all of it: hand strikes to shots 25-55% (built-in melee median 29%, 16-54%); a bare run of 8+ strikes once or twice a level",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": "Handed to shots 15-85%; a bare run of 8+ is an identity choice (one built-in level), not a target for every level.",
+   "stats": [
+    {
+     "key": "R095_handed_to_shot",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.177,
+      "median": 0.3,
+      "p90": 0.815
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.111,
+      "median": 0.243,
+      "p90": 0.449
+     }
+    },
+    {
+     "key": "R095_bare_runs_ge8",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.9
+     }
+    }
+   ]
+  },
+  {
+   "id": "R096",
+   "text": "Keep a one-beat pulse in the loud bars: within 4 dB of the loudest, 30-50% of gaps one beat, no more than half two beats or longer; flurries 5-15% half-beat steps where there is a reason",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": "One-beat 20-60%; two-plus up to ~65%.",
+   "stats": [
+    {
+     "key": "R096_loud_one_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.191,
+      "median": 0.416,
+      "p90": 0.576
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.265,
+      "median": 0.405,
+      "p90": 0.564
+     }
+    },
+    {
+     "key": "R096_loud_two_plus",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.256,
+      "median": 0.434,
+      "p90": 0.661
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.276,
+      "median": 0.416,
+      "p90": 0.575
+     }
+    },
+    {
+     "key": "R096_loud_half",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.069,
+      "p90": 0.277
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.135,
+      "p90": 0.364
+     }
+    }
+   ]
+  },
+  {
+   "id": "R097",
+   "text": "Feel targets before a playtest: one-beat steps >= 30%, two-beat steps < 35%, aim crossing centre < 35%, aim stays >= 10%, enemies off the grid >= 40%, trigger pulls >= 75/min unless melee",
+   "kind": "body/feel",
+   "verdict": "TOO_STRICT",
+   "corrected": "Off the grid 15-45% (favourites ~28%); stays >= 8%. The others stand.",
+   "stats": [
+    {
+     "key": "R097_one_beat_steps",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.219,
+      "median": 0.405,
+      "p90": 0.546
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.277,
+      "median": 0.387,
+      "p90": 0.512
+     }
+    },
+    {
+     "key": "R097_two_beat_steps",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.075,
+      "median": 0.213,
+      "p90": 0.34
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.131,
+      "median": 0.258,
+      "p90": 0.352
+     }
+    },
+    {
+     "key": "R097_aim_crosses",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.138,
+      "median": 0.246,
+      "p90": 0.405
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.208,
+      "median": 0.277,
+      "p90": 0.397
+     }
+    },
+    {
+     "key": "R097_aim_stays",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.081,
+      "median": 0.141,
+      "p90": 0.384
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.115,
+      "median": 0.148,
+      "p90": 0.319
+     }
+    },
+    {
+     "key": "R097_off_grid_xy",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.174,
+      "median": 0.412,
+      "p90": 0.725
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.231,
+      "median": 0.285,
+      "p90": 0.58
+     }
+    }
+   ]
+  },
+  {
+   "id": "R098",
+   "text": "Place like a crowd: offset most enemies 1-2 m in depth and 0.5-1.5 m sideways; use column 0 (built-in 26%) and a third height",
+   "kind": "chart-geometry",
+   "verdict": "TOO_STRICT",
+   "corrected": "Offsets on 15-45% of enemies, not \"most\".",
+   "stats": [
+    {
+     "key": "R097_off_grid_xy",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.174,
+      "median": 0.412,
+      "p90": 0.725
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.231,
+      "median": 0.285,
+      "p90": 0.58
+     }
+    }
+   ]
+  },
+  {
+   "id": "R099",
+   "text": "Keep pop-ins under about 40% of shots unless the world stages every one; bring a pop-in out of something",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R099_popin_share_of_shots",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.034,
+      "median": 0.18,
+      "p90": 0.749
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.003,
+      "median": 0.111,
+      "p90": 0.575
+     }
+    }
+   ]
+  },
+  {
+   "id": "R100",
+   "text": "bsE (BeatSpawn_Stationary_Early) capped at 30% of shooters (built-in median 8%, p90 34%)",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R100_bsE_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.07,
+      "p90": 0.355
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.034,
+      "p90": 0.233
+     }
+    }
+   ]
+  },
+  {
+   "id": "R101",
+   "text": "Let the aim travel: hold a spot for two or three shots or step to the neighbour; cross the body on purpose",
+   "kind": "body/feel",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R102",
+   "text": "More Toughs in the loud bars (25-35% of shots there); air in whole bars after a peak rather than spread as two-beat gaps",
+   "kind": "chart-texture",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R102_tough_share_loud",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.054,
+      "median": 0.183,
+      "p90": 0.474
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.026,
+      "median": 0.144,
+      "p90": 0.409
+     }
+    },
+    {
+     "key": "R102_tough_share_all",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.103,
+      "median": 0.203,
+      "p90": 0.39
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.027,
+      "median": 0.173,
+      "p90": 0.381
+     }
+    }
+   ]
+  },
+  {
+   "id": "R103",
+   "text": "Each level has an identity: push one to three axes past the built-in 90th percentile, keep the others near the median",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R104",
+   "text": "Palette of three to five figure families for the body of the level and one or two for its climax",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R105",
+   "text": "A new level under 70% figure-mix similarity and over 1.1 identity distance against every other level",
+   "kind": "chart-texture",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R106",
+   "text": "Strike budget per level, not per bar: a melee level 8-17 strikes a minute in runs; a shooting/dodge level one or two strike passages or none; about 0.3-0.45 strikes a bar",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R106_punches_pm_skel",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 5.712,
+      "median": 10.426,
+      "p90": 18.258
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.361,
+      "median": 11.795,
+      "p90": 18.166
+     }
+    },
+    {
+     "key": "R106_strikes_pm",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 4.271,
+      "median": 7.91,
+      "p90": 11.294
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 5.402,
+      "median": 8.175,
+      "p90": 15.087
+     }
+    }
+   ]
+  },
+  {
+   "id": "R107",
+   "text": "Write the identity's two or three signature passages first and place them on the song's biggest moments",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R108",
+   "text": "Plan an intensity arc of at least three tiers with the top one late; introduce the climax figure early in a simpler form",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R109",
+   "text": "Write the identity at the top of the chart module and encode it in tests/test_level_KEY.py (strike range, block bars, footwork floor, set-piece timing)",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R110",
+   "text": "Keep the body working: strikes + leans + squats a minute together must not fall on a rechart unless the identity names the trade",
+   "kind": "body/feel",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R111",
+   "text": "Strikes go into runs and blocks; they are not deleted",
+   "kind": "body/feel",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R112",
+   "text": "Vary the hand pattern from run to run (left-right, left-left-right, both hands)",
+   "kind": "body/feel",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R113",
+   "text": "Hold a verb per passage: built-in change main verb bar-to-bar ~20% (ours 34%); built-in change verb on 21% of consecutive actions",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R113_verb_change_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.061,
+      "median": 0.234,
+      "p90": 0.371
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.112,
+      "median": 0.237,
+      "p90": 0.416
+     }
+    },
+    {
+     "key": "R113_bar_main_verb_change",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.039,
+      "median": 0.233,
+      "p90": 0.33
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.064,
+      "median": 0.208,
+      "p90": 0.403
+     }
+    }
+   ]
+  },
+  {
+   "id": "R114",
+   "text": "Repeat when the music repeats: when a bar's music repeats, the chart repeats its rhythm (built-in 40%, tens 47%)",
+   "kind": "music-link",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R115",
+   "text": "Decide what leads each passage (4-16 bars); write LEAD, CELL (one or two bars), one AXIS it grows on and ENDING above it; state the cell and repeat its rhythm before changing it",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R116",
+   "text": "Each ten is built of one- or two-bar cells played three to eight times; a figure that recurs three bars or more is played however quiet",
+   "kind": "chart-texture",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R117",
+   "text": "Close each section with the same gesture, grown by one thing each time it returns; when a figure returns, keep its rhythm and change the verb",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R118",
+   "text": "Make the moves big and continuous: dodges in chains or a steady two-beat alternation, columns 2 and 3, centre pillars and gates, wide guards, runners",
+   "kind": "body/feel",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R119",
+   "text": "Neighbouring passages differ in verb or rate, with at least one real valley",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R120",
+   "text": "Shooting carries a chart; the body is concentrated: about half of bars shooting only; busiest quarter of bars holds 77% (tens) to 97% of body moves; plan a few passages of chained big movement",
+   "kind": "body/feel",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R120_shooting_only_bars",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.375,
+      "median": 0.586,
+      "p90": 0.787
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.357,
+      "median": 0.477,
+      "p90": 0.787
+     }
+    },
+    {
+     "key": "body_top_quarter_share",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.796,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.715,
+      "median": 0.848,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R121",
+   "text": "The arc decides where the body works, not the loudness (tens rest the body in loud bars and work it in drumless ones)",
+   "kind": "body/feel",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R128_ratio",
+     "set": "all 43",
+     "all": {
+      "n": 39,
+      "p10": 0.0,
+      "median": 0.498,
+      "p90": 2.167
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.179,
+      "p90": 2.105
+     }
+    }
+   ]
+  },
+  {
+   "id": "R122",
+   "text": "Strike runs are short: one to three, sometimes four to six, then a bar or more of shooting or air; seven of twelve rated charts have no strikes",
+   "kind": "body/feel",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punch_run_share_1_3",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.63,
+      "median": 0.952,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.809,
+      "median": 0.973,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "punch_run_max",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 2.0,
+      "median": 4.0,
+      "p90": 10.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 1.1,
+      "median": 3.5,
+      "p90": 13.7
+     }
+    }
+   ]
+  },
+  {
+   "id": "R123",
+   "text": "Place a dodge against a shot: the dodge on the beat before it, or a Near enemy arriving inside the lean",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R123_shots_one_beat_after_row",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.004,
+      "median": 0.038,
+      "p90": 0.147
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.013,
+      "median": 0.109,
+      "p90": 0.228
+     }
+    }
+   ]
+  },
+  {
+   "id": "R124",
+   "text": "Fuller moves: aim for 10-20% compound dodge moments (a pillar and a bar, two pillars, centre pillar with a gate) and a quarter or more of dodges carrying a target",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R124_compound_rows",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.0,
+      "median": 0.126,
+      "p90": 0.489
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.056,
+      "median": 0.156,
+      "p90": 0.447
+     }
+    },
+    {
+     "key": "R124_rows_carrying_enemy",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.0,
+      "median": 0.164,
+      "p90": 0.321
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.141,
+      "median": 0.259,
+      "p90": 0.359
+     }
+    }
+   ]
+  },
+  {
+   "id": "R125",
+   "text": "Two verbs on one moment (a target on a dodge, a duck under a shot): tens 9% vs ours 2%",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R125_two_verbs_one_moment",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.035,
+      "p90": 0.1
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.026,
+      "median": 0.071,
+      "p90": 0.11
+     }
+    }
+   ]
+  },
+  {
+   "id": "R126",
+   "text": "The shot after a lean on the body's side, centre or across in about equal parts",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R126_body_side",
+     "set": "all 43",
+     "all": {
+      "n": 32,
+      "p10": 0.0,
+      "median": 0.411,
+      "p90": 0.764
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.4,
+      "p90": 0.714
+     }
+    },
+    {
+     "key": "R126_centre",
+     "set": "all 43",
+     "all": {
+      "n": 32,
+      "p10": 0.0,
+      "median": 0.242,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.211,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "R126_across",
+     "set": "all 43",
+     "all": {
+      "n": 32,
+      "p10": 0.0,
+      "median": 0.213,
+      "p90": 0.531
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.286,
+      "p90": 0.535
+     }
+    }
+   ]
+  },
+  {
+   "id": "R127",
+   "text": "A duck bar spans the lane, so no duck within 1.9 s after a guard; near strikes a compound is two pillars",
+   "kind": "chart-timing",
+   "verdict": "TOO_STRICT",
+   "corrected": "No duck within one beat after a guard.",
+   "stats": [
+    {
+     "key": "R127_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.139
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.003,
+      "median": 0.015,
+      "p90": 0.193
+     }
+    }
+   ]
+  },
+  {
+   "id": "R128",
+   "text": "Rest the body in the quiet, work it in the loud: body moves in quiet bars (<= -8 dB) a third of those in loud bars (> -3 dB) or fewer; tens loud 1.11 / quiet 0.33 per bar",
+   "kind": "body/feel",
+   "verdict": "RANGE",
+   "corrected": "Quiet/loud <= 1/3 is the favourites' habit; the all-43 range runs to 1.",
+   "stats": [
+    {
+     "key": "R128_ratio",
+     "set": "all 43",
+     "all": {
+      "n": 39,
+      "p10": 0.0,
+      "median": 0.498,
+      "p90": 2.167
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.179,
+      "p90": 2.105
+     }
+    }
+   ]
+  },
+  {
+   "id": "R129",
+   "text": "One gap of two seconds or more in ten (breaths); whole bars of air after peaks",
+   "kind": "body/feel",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R129_gaps_ge2s_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.042,
+      "median": 0.105,
+      "p90": 0.208
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.042,
+      "median": 0.096,
+      "p90": 0.133
+     }
+    }
+   ]
+  },
+  {
+   "id": "R130",
+   "text": "Bar-to-bar density spread (coefficient of variation): tens 0.64, ours 0.49 (ours simmer)",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R130_bar_density_cv",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.463,
+      "median": 0.731,
+      "p90": 1.018
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.504,
+      "median": 0.651,
+      "p90": 0.807
+     }
+    }
+   ]
+  },
+  {
+   "id": "R131",
+   "text": "A song without quiet bars needs the chart to make them: an empty bar at a section turn",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R132",
+   "text": "Lock the body to what the drummer plays: dodges land on kick/snare/tom/cymbal hits at a lift of 1.16-1.35 over chance (tens median 1.25)",
+   "kind": "music-link",
+   "verdict": "TOO_LOOSE",
+   "corrected": "Treat drum-locking of dodges as a weak preference (lift about 1.1); whole beats are the real habit (96.5%).",
+   "stats": [
+    {
+     "key": "dodge_on_drum",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.337,
+      "median": 0.67,
+      "p90": 0.939
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.459,
+      "median": 0.769,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "chance_beat_on_drum",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.399,
+      "median": 0.661,
+      "p90": 0.848
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.478,
+      "median": 0.707,
+      "p90": 0.927
+     }
+    }
+   ]
+  },
+  {
+   "id": "R133",
+   "text": "Runners and Near anchors: rated charts shoot runners over half the time; Near enemies a quarter of the tens' shots",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "near_range_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.016,
+      "median": 0.129,
+      "p90": 0.422
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.04,
+      "median": 0.329,
+      "p90": 0.486
+     }
+    }
+   ]
+  },
+  {
+   "id": "R134",
+   "text": "Centre pillars ~10% of leans",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R134_centre_pillar_share",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.0,
+      "median": 0.128,
+      "p90": 0.578
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.082,
+      "p90": 0.196
+     }
+    }
+   ]
+  },
+  {
+   "id": "R135",
+   "text": "A slow song is a budget for compound moves; a fast one takes body moves every two beats and leaves subdivisions to the aim",
+   "kind": "body/feel",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R136",
+   "text": "Workout summary: squats/min, leans/min, strikes per hand, longest run of squats, shots above head height, spells of work and rests over 2 s",
+   "kind": "body/feel",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R137",
+   "text": "Flow metrics: density, rest bars, height, aim swing, hand-offs beside built-in p10/median/p90; outside the range is unusual, not wrong",
+   "kind": "chart-texture",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R138",
+   "text": "A dodge-only bar counts as a rest bar in flow and pattern tools; read the workout lines beside it",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R139",
+   "text": "Identity axes ranges (built-in p10-p90): strikes/min 0-9, leans/min 2.5-22, squats/min 0-8, Near 2-42%, Far 0-19%, raised 15-37%, Tough 9-32%, heavy 2-18%, pop-in 3-59%, rest bars 9-32%, enemies/min 56-82",
+   "kind": "chart-texture",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R140",
+   "text": "Sequences: built-in use 8-19 per chart (median 12); ours 4-6",
+   "kind": "chart-texture",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R140_sequences",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 8.2,
+      "median": 12.0,
+      "p90": 18.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 9.0,
+      "median": 11.5,
+      "p90": 15.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R141",
+   "text": "Use stock sequence short names only (SEQUENCES); custom sequences load without movement",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R142",
+   "text": "Unconfirmed sequences (bsE, bsN, aim, early, nofire, long, once, dance; rss/brss/rfs/drop in new uses) go into the step 8 questions; bsE fires before the written beat: use only where a fast answer is the point",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R143",
+   "text": "Raised enemies appear in place (perch -> bs); nobody runs along a perch",
+   "kind": "chart-geometry",
+   "verdict": "TOO_STRICT",
+   "corrected": "Raised enemies may run along a structure that carries them (a walkway, roof edge, balcony); pop-in only where there is no surface to run on.",
+   "stats": [
+    {
+     "key": "R143_raised_running_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.432,
+      "p90": 0.901
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.3,
+      "median": 0.737,
+      "p90": 0.909
+     }
+    }
+   ]
+  },
+  {
+   "id": "R144",
+   "text": "Columns -3..3, rows -2..2 (song scenes rows 0..2)",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "bomb_absx_max",
+     "set": "all 43",
+     "all": {
+      "n": 5,
+      "p10": 0.9,
+      "median": 1.5,
+      "p90": 6.6
+     },
+     "reference_levels": null
+    }
+   ]
+  },
+  {
+   "id": "R145",
+   "text": ":drop (__RobotLand) brings an enemy down from 4 m up: pair it with something overhead that opens",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R146",
+   "text": "Easier difficulties: Normal keeps 82% of cue moments, Easy 69%; every guard, wall/heavy moment, first cue of each section and last cue stay; obstacles stay; one heavy in two (Normal) or three in four (Easy) becomes Tough",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R147",
+   "text": "Fog is close: anything much past 15 m is lost; stage set pieces within about 14 m of the player, bring them in from behind or beside",
+   "kind": "staging/world",
+   "verdict": "TOO_STRICT",
+   "corrected": "Stage what the player must read within ~14 m; set pieces further out are normal scenery.",
+   "stats": [
+    {
+     "key": "setpiece_nearest_point_within_14_share",
+     "set": "all 43",
+     "all": {
+      "n": 25,
+      "p10": 0.05,
+      "median": 0.187,
+      "p90": 0.569
+     },
+     "reference_levels": {
+      "n": 4,
+      "p10": 0.159,
+      "median": 0.562,
+      "p90": 0.764
+     }
+    },
+    {
+     "key": "setpiece_nearest_point_median",
+     "set": "all 43",
+     "all": {
+      "n": 25,
+      "p10": 11.318,
+      "median": 38.016,
+      "p90": 152.226
+     },
+     "reference_levels": {
+      "n": 4,
+      "p10": 2.356,
+      "median": 9.421,
+      "p90": 37.729
+     }
+    }
+   ]
+  },
+  {
+   "id": "R148",
+   "text": "Nothing deeper than about 47 m along the line of sight is drawn; keep everything (riding sky objects included) within about 32 m",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R149",
+   "text": "A sky object rides with the player, within ~32 m, wholly above the elevation the tallest scenery reaches (about 30 deg for 20 m scenery at 32 m); nothing low rides; size in angles",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R150",
+   "text": "A finale beyond the fog needs its last beat inside it (e.g. 17 m ahead)",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R151",
+   "text": "A moving prop is on stage from when its culling range wakes: rest it far off to the side, jump it to start in the first step (0.01 s), send it back in the last; nothing parked in the lane",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R152",
+   "text": "Wake a prop one to eight seconds before its cue; a part culled when its event fires never moves",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R153",
+   "text": "A range with no members removes the level from the game's list",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R154",
+   "text": "A very large level does not load: keep under about 1,000 events, prop depth about 25, about 450 nodes a prop",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R155",
+   "text": "Rest every prop in the state that is true if its event never comes; one tween per node; a script moves only its own node and children; list each event once",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R156",
+   "text": "Never animate a see-through part (glass/additive): no tween, receiver or tweened parent",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R157",
+   "text": "Anything to see through is a see-through pane (glass/additive), not a lattice of beams; glass needs thickness; additive stays near",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R158",
+   "text": "The first second: events fire but the picture fades in for ~0.3-0.5 s; put nothing the player must see there",
+   "kind": "staging/world",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R158_cues_first_second",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R159",
+   "text": "In a mod-kit build the prop is the obstacle: >= 85% of an obstacle's near face below 2.2 m covered by scenery at contact (MUST FIX bare), readable 1 s (two beats) before (WARN late)",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R160",
+   "text": "Anything drawn round an obstacle no wider than its collider (oversize note > 12 cm outside below 1.8 m); shells 0.75 m mod kit / 0.86 m stock; never lower than a bar's underside",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R161",
+   "text": "A prop round an obstacle: everything below 2 m within 0.8 m in front of the obstacle centre (about 1.6 m deep at most); extra depth above 2 m or beyond x +/-2.25",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R162",
+   "text": "A prop the player dodges needs the Rocks (or mod-kit Hidden) set, whose obstacles rise: pillar at last 0.4 s, bar 0.2 s, rising from 2 s before; build the prop to swallow a 0.84 m x 4 m pillar or a bar topped at 2.4 m",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R163",
+   "text": "Centre a prop on its obstacle: a plate beside a pillar reads as an obstacle twice as wide",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R164",
+   "text": "An invisible bar still has end posts (mod kit): a beam prop gets two piers where the posts collide; warning stripes on the lip",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R165",
+   "text": "A lane frame, gate or arch left from an earlier chart reads as an obstacle: take old dressing out when the chart changes",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R166",
+   "text": "In the four seconds before a dodged prop, nobody on the floor in the middle columns",
+   "kind": "chart-geometry",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": "Drop; use the sightline check at the beat.",
+   "stats": [
+    {
+     "key": "R166_rows_with_centre_floor_4s",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.079,
+      "median": 0.522,
+      "p90": 0.884
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.262,
+      "median": 0.647,
+      "p90": 0.907
+     }
+    }
+   ]
+  },
+  {
+   "id": "R167",
+   "text": "A room wider than the fog is empty: line the route with bays repeating every 6-8 m within 9 m; furnish the strips the chart leaves free; nothing in the lane, in a run column, or between eye and enemy",
+   "kind": "staging/world",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "route_wall_within_9m_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.374,
+      "median": 0.738,
+      "p90": 0.951
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.502,
+      "median": 0.768,
+      "p90": 0.958
+     }
+    }
+   ]
+  },
+  {
+   "id": "R168",
+   "text": "Small fast repeated motion reads as a glitch: one big recoil per shot, slow return, stillness; a gun that recoils fires a flash and tracer",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R169",
+   "text": "Do not stand anyone on animated scenery",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R170",
+   "text": "An arrival effect stands behind the figure, never around it; for a runner put the arrival prop where the run starts (5 m out, 1.25 s before cue)",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R171",
+   "text": "A glow beam is opaque: aim beams along wall or ceiling, never across the lane or between eye and enemy",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R172",
+   "text": "A boss is a set piece the chart is written against: one action per bar on the same beats, one dodge per phrase with a real obstacle inside the prop, end on a strike already in the chart",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R173",
+   "text": "A break-up needs a visible cause seen coming (e.g. a missile flying three beats)",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R174",
+   "text": "Whoever gets out of a wreck is shot while the wreck is still ahead",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R175",
+   "text": "A wall of light is solid: anything along the road inside 8 m is crossed by col-1 runners; put trails a metre outside column 2 or straighten runners",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R176",
+   "text": "A set piece outside the glass must stay outside it: size moving parts by their widest pose",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R177",
+   "text": "Everything added to a shell is rooted in it (detached FLOATING >= 0.1 m) and can hide what is behind it; rerun sightlines after any shell or set-piece change",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R178",
+   "text": "A theme is a journey: distinct places, each with its own ground, scenery and a set piece recognisable from its outline; change place about every 18 s (10-36 s)",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R179",
+   "text": "Raised enemies stand on architecture: aim for 80% on architecture (ledge/balcony ~1/3, bridges ~1/5, tops ~1/6); bare pads under 10% of raised; pad on a pole is not in built-in vocabulary",
+   "kind": "staging/world",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "raised_on_world_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.824,
+      "median": 0.981,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.866,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R180",
+   "text": "A wall rises behind or beside the raised enemy, never in front of its feet; no rail or box in front of the feet; ledge 1.5-2 m deep, >= 2 m long, wall >= 2.5 m above ledge; support behind, not beside, a floor enemy",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R181",
+   "text": "Nothing generated below 3.5 m inside |x| < 2.3 (the player leans); nothing within 1.5 m of an obstacle inside |x|<3 below 3.5 m; nothing over a pillar below 4.6 m",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R182",
+   "text": "A column under a perch must not stand on the rail; within 2.4 m of centre the pole is carried out to x +/-3.5",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R183",
+   "text": "How enemies enter: at least half within 2 m of something >= 1 m tall; 'out of nothing' under ~0.3 (city/interior under 0.1); hide about a fifth on appearing, run 2-3 m before seen",
+   "kind": "staging/world",
+   "verdict": "TOO_STRICT",
+   "corrected": "Out-of-nothing bound by kind of level; the hard rule is P1x unanchored <= 17%.",
+   "stats": []
+  },
+  {
+   "id": "R184",
+   "text": "Barren/lonely: WARN barren when side fill within 9 m (13 s averages) is under the built-in p10 for > 10 s with no roof; WARN lonely when for > 10 s three quarters of enemies acting in each 13 s have nothing 1 m tall within 4 m",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R185",
+   "text": "Go narrow: about a third of the route with a wall within 3.5 m; roof about a third; terrace heights (two or more roof heights, landmark 8-20 m within 12 m); put obstacles in the architecture (gates, posts outside |x| 2.25, lintel above 2.5 m)",
+   "kind": "staging/world",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "route_wall_within_3.5m_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.067,
+      "median": 0.364,
+      "p90": 0.729
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.152,
+      "median": 0.429,
+      "p90": 0.704
+     }
+    },
+    {
+     "key": "route_roof_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.064,
+      "median": 0.368,
+      "p90": 0.789
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.213,
+      "median": 0.49,
+      "p90": 0.635
+     }
+    }
+   ]
+  },
+  {
+   "id": "R186",
+   "text": "Keep the ceiling above 4 m wherever a raised enemy is written in a corridor",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R187",
+   "text": "Bridge over the lane: deck top y=4, 12 m wide, no parapet in front of the feet; a deck hides a raised enemy beyond it in the same column",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R188",
+   "text": "Footholds report: bare pads under 10% of raised; each 'left for the author' path opened by hand or the enemy moved",
+   "kind": "staging/world",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "raised_on_world_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.824,
+      "median": 0.981,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.866,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "R189",
+   "text": "Two raised enemies close together in depth (3-6 m) on the same side, or alternating sides a beat apart, can leave a pad: move one",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R190",
+   "text": "End the level on purpose: set ends ~2 s after the last event; WARN ending if > 3 s from last row/event/tween/colour change to end; keep the cut within 45 s of the recording's end",
+   "kind": "staging/world",
+   "verdict": "TOO_STRICT",
+   "corrected": "WARN ending beyond ~12 s; 2-8 s is normal.",
+   "stats": [
+    {
+     "key": "R077_tail_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 3.858,
+      "median": 7.008,
+      "p90": 12.321
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.125,
+      "median": 6.751,
+      "p90": 11.066
+     }
+    }
+   ]
+  },
+  {
+   "id": "R191",
+   "text": "A prop figure becomes an enemy at a stop, on the pop-in's own second",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R192",
+   "text": "A shell can hide the game's menu panel (~6.3 m ahead / modelled 3 m, 2 x 1.2 m): note menu",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R193",
+   "text": "A crowd the player watches stands off the lane (6.6-9.6 m) and 1.15 m clear of every charted spot; no figure between eye and a real enemy",
+   "kind": "staging/world",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R194",
+   "text": "Pale colours read as white: keep main and fog at value 0.8 or less and saturation 0.4 or more unless the place should be white",
+   "kind": "lighting/colour",
+   "verdict": "TOO_STRICT",
+   "corrected": "Main/fog value <= 0.8 stays; saturation floor only for pale (value > 0.5) colours.",
+   "stats": [
+    {
+     "key": "main_v_gt_0.8_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.038
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.036
+     }
+    },
+    {
+     "key": "main_s_lt_0.4_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.135,
+      "p90": 0.584
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.067,
+      "median": 0.214,
+      "p90": 0.367
+     }
+    },
+    {
+     "key": "fog_s_lt_0.4_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.176,
+      "p90": 0.468
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.13,
+      "median": 0.234,
+      "p90": 0.756
+     }
+    }
+   ]
+  },
+  {
+   "id": "R195",
+   "text": "Enemy colour at least 0.13 RGB distance from main and fog on every cue (else swapped to black/white)",
+   "kind": "lighting/colour",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "enemy_contrast_under_0.13",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 2.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 2.0
+     }
+    },
+    {
+     "key": "enemy_hue_equals_main_hue_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.062,
+      "p90": 0.352
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.053,
+      "p90": 0.25
+     }
+    }
+   ]
+  },
+  {
+   "id": "R196",
+   "text": "For black enemies keep main and fog at least 0.21 from black (dimmed look main x0.68, fog x0.62, glow x0.5)",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R197",
+   "text": "Lighting budget: at most 44 cues, none under half a second; a pulse never changes the enemy colour",
+   "kind": "lighting/colour",
+   "verdict": "RANGE",
+   "corrected": "The 44 cap is a budget, near the built-in 90th percentile.",
+   "stats": [
+    {
+     "key": "colour_cues",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 14.0,
+      "median": 30.0,
+      "p90": 47.6
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 14.0,
+      "median": 23.5,
+      "p90": 31.8
+     }
+    },
+    {
+     "key": "colour_cues_under_0.5s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.9
+     }
+    }
+   ]
+  },
+  {
+   "id": "R198",
+   "text": "Kick out dims main/fog to about two thirds and glow to half over one beat, no darker: the pillars of a drumless slalom must still show",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R199",
+   "text": "Return of the kick and every HIT: the brightest look, no fade, held one bar; biggest hit one bar of the accent; pulses on downbeats of bars within 2.5 dB of loudest",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R200",
+   "text": "Exactly one cue in accent.main with fade 0 starting at family.peak; baked cues match the family fingerprint",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R201",
+   "text": "Put colours in FAMILY and nowhere else; carry night with hue, not a near-black main",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R202",
+   "text": "Fog matters most: everything past ~15 m fades to fog; FLAT_/PAINT_ materials stay crisp to 24-32 m, use them for what must read far off",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R203",
+   "text": "Own enemies: one-, two-, four-hit tiers differ first in size and silhouette; one dominant colour per tier with a contrasting glow; no painted faces (sculpt, glow eyes)",
+   "kind": "lighting/colour",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R204",
+   "text": "Run python3 -m unittest discover -s tests before calling anything finished",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R205",
+   "text": "Say which checks you ran: desktop checks prove well-formed; only a headset run shows it plays well",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R206",
+   "text": "Send every sound as an audio file (with A/B against reference) and a render beside any reference before building",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R207",
+   "text": "The ear before the headset: send the cue-listen file (song with a sound on every cue) before a headset round",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R208",
+   "text": "Grid check: kick lands N ms after grid within 10 ms of zero and middle-half band M under 45 ms; fix offset/tempo/drift; find the real downbeat",
+   "kind": "music-link",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R209",
+   "text": "Read the listen map bar by bar; note sections, kick entries/exits, dead stops, fills, quiet bars, every jump and the 3-4 biggest moments (they get the set pieces)",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R210",
+   "text": "Read docs/charting.md and docs/patterns.md before writing a chart; read layout.md before building a world",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R211",
+   "text": "Sightlines MUST FIX blocks: fix every hidden / partly hidden / floating; leave 'acceptable'; look at each RUN-IN",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R212",
+   "text": "Paths MUST FIX blocks (runs through, never reaches); exit status 1 while one remains",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R213",
+   "text": "World: MUST FIX depth and bare; findings made on purpose go in checks_allow with a reason",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R214",
+   "text": "Simulator: look at a frame a second before every set piece and in every dense passage; defects: red outside a shell, prop wider than red, enemy not findable, set piece grey with fog, moving prop parked in lane",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R215",
+   "text": "Restart test in a playtest: play, restart from pause menu, Replay from results, quit and reload",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R216",
+   "text": "An untested enemy set needs a --classic-targets fallback build; known to load: Normal, Robots, Fantasy (+ kit Marines, Programs)",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R217",
+   "text": "Never commit audio, game files or anything derived from them; finished ZIPs stay in local-scenes/",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R218",
+   "text": "A level is shared only via share_level pack with --source-url; validate --strict must pass; index takes mod-kit levels only",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R219",
+   "text": "While playtesting, give each build its own working title (--title 'Song - World (take N)')",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R220",
+   "text": "Write the cue on the beat it should be shot on; dodge then punch",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R221",
+   "text": "Reviewing a chart you cannot play: walk it beat by beat with the body in mind; a second reader finds more; checklist (bar before jump empty, density vs loudness, walls on 1/5, shot after strikes, pop-ins during committed moves, wide wall after strikes, densest passage changes one thing per note, same phrases across songs, arc, workout)",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R222",
+   "text": "Is a wide wall arriving straight after strikes? The built-in charts put a tight cluster overhead there instead",
+   "kind": "chart-geometry",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R223",
+   "text": "Does anything pop in and fire while the player is committed to a duck, a lean or a strike?",
+   "kind": "chart-timing",
+   "verdict": "RANGE",
+   "corrected": "Ask it only inside 6 m.",
+   "stats": []
+  },
+  {
+   "id": "R224",
+   "text": "A punch passage keeps the pulse by adding a shot or a Tough on the beats between its guards, not by spacing guards further apart",
+   "kind": "body/feel",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R225",
+   "text": "Where to find more strikes: the empty beat of a sweep before its strikes, the snare between pop-ins and the answering Tough, the last kick before drums drop, extra hits of a stutter; a raised shooter out wide does not crowd a strike, a floor one does",
+   "kind": "body/feel",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R226",
+   "text": "The gate |G leaves 0.65 m between colliders; built-in use it constantly (one built-in level) and a December 2026 playtest said 'fine': use them (earlier test found it narrow)",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "gates",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 11.4
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 3.0,
+      "p90": 17.4
+     }
+    }
+   ]
+  },
+  {
+   "id": "R227",
+   "text": "Built-in guards: 51% centred s0, 34% half a metre out; 46% run in at 15-45 deg; some drop (__RobotLand_Shield) or long-run (__Long_Shield_Run); angled guard Chart.foe(..., dx=+-0.5, dz=-11, yaw=150/210) untested",
+   "kind": "chart-geometry",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "guard_centre_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.148,
+      "median": 0.586,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.095,
+      "median": 0.353,
+      "p90": 0.786
+     }
+    }
+   ]
+  },
+  {
+   "id": "R228",
+   "text": "The hotel's numbers are not targets for every level (26 strikes/min, verb change on half of actions, <= 9 shots without a strike or dodge); concentration (54% strikes in runs of 4+) was what it had",
+   "kind": "chart-texture",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "R229",
+   "text": "Easy/Normal are separate scenes; the one chart plays on all three difficulty settings",
+   "kind": "process",
+   "verdict": "PROCESS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S001",
+   "text": "A small vocabulary: 6-13 named figures, each stated 2-19 times",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S002",
+   "text": "A fixed stage grid: lanes x +-3/6/9, one main depth 10-12 m, heights 0/4/8",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": "\"Fixed\" is too strong: about 60% on the 3 m lanes, 40% offset; heights fixed.",
+   "stats": [
+    {
+     "key": "x_on_3m_grid",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.421,
+      "median": 0.61,
+      "p90": 0.827
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.509,
+      "median": 0.727,
+      "p90": 0.791
+     }
+    },
+    {
+     "key": "x_on_1m_grid",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.626,
+      "median": 0.822,
+      "p90": 0.988
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.742,
+      "median": 0.918,
+      "p90": 0.994
+     }
+    },
+    {
+     "key": "y_on_4m_grid",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.767,
+      "median": 0.942,
+      "p90": 0.995
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.883,
+      "median": 0.963,
+      "p90": 0.989
+     }
+    },
+    {
+     "key": "pop_ahead_9_13_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.129,
+      "median": 0.606,
+      "p90": 0.839
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.105,
+      "median": 0.556,
+      "p90": 0.755
+     }
+    }
+   ]
+  },
+  {
+   "id": "S003",
+   "text": "Weight is a role; never a random 1/2/4 mix; the first heavy comes alone",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": "Mixed groups under ~40%; first heavy alone as a strong habit, not a law.",
+   "stats": [
+    {
+     "key": "groups_mixed_tier_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.006,
+      "median": 0.167,
+      "p90": 0.429
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.004,
+      "median": 0.14,
+      "p90": 0.291
+     }
+    },
+    {
+     "key": "first_heavy_alone",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S004",
+   "text": "A gentle opening: one target or formation at a time, harmless, late-firing",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "opening_max_together",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 1.0,
+      "median": 2.0,
+      "p90": 4.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 1.1,
+      "median": 2.0,
+      "p90": 3.9
+     }
+    },
+    {
+     "key": "opening_firing_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.111,
+      "p90": 0.561
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.009,
+      "median": 0.254,
+      "p90": 0.58
+     }
+    }
+   ]
+  },
+  {
+   "id": "S005",
+   "text": "All three verbs in one bar only inside a fixed cell or at the climax",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "bar_all_three",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.01,
+      "p90": 0.078
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.001,
+      "median": 0.041,
+      "p90": 0.077
+     }
+    }
+   ]
+  },
+  {
+   "id": "S006",
+   "text": "Close enemies come AT the player: end in the lane, arrive on a 30-45 deg diagonal, fire before being punched; nothing runs in sideways",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punched_sideways_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.053,
+      "p90": 0.333
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.014,
+      "median": 0.207,
+      "p90": 0.681
+     }
+    },
+    {
+     "key": "runner_angle_30_45_share",
+     "set": "all 43",
+     "all": {
+      "n": 40,
+      "p10": 0.0,
+      "median": 0.066,
+      "p90": 0.435
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.001,
+      "median": 0.055,
+      "p90": 0.331
+     }
+    },
+    {
+     "key": "punched_fire_before_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.028,
+      "median": 0.156,
+      "p90": 0.484
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.045,
+      "median": 0.168,
+      "p90": 0.38
+     }
+    },
+    {
+     "key": "punched_absx_le0.5_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.85,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.855,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S007",
+   "text": "Quiet music changes the verb or thins; never a crowd",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "quiet_over_loud",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.452,
+      "median": 0.739,
+      "p90": 1.027
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.37,
+      "median": 0.644,
+      "p90": 0.859
+     }
+    }
+   ]
+  },
+  {
+   "id": "S008",
+   "text": "A group on one beat is one shape (row, column, tower, V, block, fan)",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S009",
+   "text": "Rest is placed at seams; 6-30% of bars without a boss",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": "Keep 9-31% rest bars; drop \"at seams\".",
+   "stats": [
+    {
+     "key": "R069_rest_bar_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.089,
+      "median": 0.192,
+      "p90": 0.311
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.098,
+      "median": 0.145,
+      "p90": 0.301
+     }
+    },
+    {
+     "key": "bar_before_section_empty",
+     "set": "all 43",
+     "all": {
+      "n": 36,
+      "p10": 0.035,
+      "median": 0.136,
+      "p90": 0.302
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.032,
+      "median": 0.136,
+      "p90": 0.286
+     }
+    },
+    {
+     "key": "any_bar_empty",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.042,
+      "median": 0.121,
+      "p90": 0.206
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.045,
+      "median": 0.093,
+      "p90": 0.193
+     }
+    }
+   ]
+  },
+  {
+   "id": "S010",
+   "text": "The figure changes where the music changes",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S011",
+   "text": "The ending is deliberate; empty fade",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R077_tail_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 3.858,
+      "median": 7.008,
+      "p90": 12.321
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.125,
+      "median": 6.751,
+      "p90": 11.066
+     }
+    },
+    {
+     "key": "bars_after_last_event",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 2.0,
+      "median": 4.0,
+      "p90": 7.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 2.0,
+      "median": 4.0,
+      "p90": 4.9
+     }
+    }
+   ]
+  },
+  {
+   "id": "S012",
+   "text": "Bounds: enemies 39-115 a minute, obstacles 0-41, in-reach enemies 0-25",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "enemies_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 56.183,
+      "median": 70.886,
+      "p90": 81.766
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 49.76,
+      "median": 59.154,
+      "p90": 71.88
+     }
+    },
+    {
+     "key": "dodges_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 3.193,
+      "median": 12.401,
+      "p90": 29.798
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 4.44,
+      "median": 20.801,
+      "p90": 32.379
+     }
+    },
+    {
+     "key": "punch_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 5.712,
+      "median": 10.426,
+      "p90": 18.258
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.361,
+      "median": 11.795,
+      "p90": 18.166
+     }
+    }
+   ]
+  },
+  {
+   "id": "S013",
+   "text": "Peak on the last loud return, 70-90% through",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Peak anywhere from a third on; the standards' late peak is one style.",
+   "stats": [
+    {
+     "key": "peak_density_pos",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.336,
+      "median": 0.651,
+      "p90": 0.933
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.283,
+      "median": 0.713,
+      "p90": 0.935
+     }
+    },
+    {
+     "key": "peak_in_70_90",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S014",
+   "text": "State each cell twice before varying it; ladder one axis",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S015",
+   "text": "The bar before a new passage or drop is empty or one move",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "bar_before_section_le1",
+     "set": "all 43",
+     "all": {
+      "n": 36,
+      "p10": 0.117,
+      "median": 0.286,
+      "p90": 0.477
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.115,
+      "median": 0.273,
+      "p90": 0.4
+     }
+    },
+    {
+     "key": "any_bar_le1",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.152,
+      "median": 0.283,
+      "p90": 0.421
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.154,
+      "median": 0.264,
+      "p90": 0.328
+     }
+    },
+    {
+     "key": "R062_before_big_empty",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S016",
+   "text": "No idle stretch over ~8 s outside designed rests",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "gaps_over_8s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "gap_max_s",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 4.489,
+      "median": 6.4,
+      "p90": 15.866
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.255,
+      "median": 7.673,
+      "p90": 10.268
+     }
+    }
+   ]
+  },
+  {
+   "id": "S017",
+   "text": "Drops land the downbeat on ONE body event or shape; density one to three bars later",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R064_cue_on_big_downbeat",
+     "set": "all 43",
+     "all": {
+      "n": 23,
+      "p10": 0.0,
+      "median": 0.333,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 7,
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 0.8
+     }
+    }
+   ]
+  },
+  {
+   "id": "S018",
+   "text": "Never many enemies and many dodges in one bar",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "bars_3dodges_4enemies",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S019",
+   "text": "No 2-hit or 4-hit within 0.6 s of an obstacle",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "heavy_within_0.6_of_dodge",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.002,
+      "median": 0.111,
+      "p90": 0.309
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.04,
+      "median": 0.205,
+      "p90": 0.32
+     }
+    },
+    {
+     "key": "chance_within_0.6_of_dodge",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.063,
+      "median": 0.157,
+      "p90": 0.31
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.094,
+      "median": 0.297,
+      "p90": 0.316
+     }
+    }
+   ]
+  },
+  {
+   "id": "S020",
+   "text": "No one-side hold with only shooting over ~8 beats",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "one_side_hold_8beats_shoot_only",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S021",
+   "text": "Heavies alone; a heavy crowd only as a set piece",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "heavy_alone_1beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.071,
+      "median": 0.281,
+      "p90": 0.5
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.159,
+      "median": 0.345,
+      "p90": 0.555
+     }
+    },
+    {
+     "key": "any_alone_1beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.049,
+      "median": 0.2,
+      "p90": 0.303
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.112,
+      "median": 0.264,
+      "p90": 0.314
+     }
+    },
+    {
+     "key": "four_hit_with_others_0.6",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.125,
+      "median": 0.5,
+      "p90": 0.938
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.153,
+      "median": 0.5,
+      "p90": 0.745
+     }
+    }
+   ]
+  },
+  {
+   "id": "S022",
+   "text": "Punch runs of 2-4 then air",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punch_run_share_1_3",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.63,
+      "median": 0.952,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.809,
+      "median": 0.973,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "air_after_run4_beats_median",
+     "set": "all 43",
+     "all": {
+      "n": 25,
+      "p10": 0.714,
+      "median": 2.142,
+      "p90": 6.624
+     },
+     "reference_levels": {
+      "n": 5,
+      "p10": 2.0,
+      "median": 2.0,
+      "p90": 2.615
+     }
+    }
+   ]
+  },
+  {
+   "id": "S023",
+   "text": "Hands alternate by side",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S024",
+   "text": "The same hand at least ~1.2 s apart; punches under 1.2 s only inside a named run",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Consecutive punches >= 0.35 s (one beat up to ~170 BPM); runs at one-beat spacing alternate sides.",
+   "stats": [
+    {
+     "key": "punch_gap_under_1.2_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.153,
+      "p90": 0.519
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.149,
+      "p90": 0.404
+     }
+    },
+    {
+     "key": "punch_gap_p10",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.304,
+      "median": 0.837,
+      "p90": 3.045
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.304,
+      "median": 0.888,
+      "p90": 3.134
+     }
+    },
+    {
+     "key": "punch_gap_min",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.357,
+      "p90": 2.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.013,
+      "median": 0.421,
+      "p90": 2.001
+     }
+    }
+   ]
+  },
+  {
+   "id": "S025",
+   "text": "A shot then a punch needs 0.69 s",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Shot to punch >= 0.3 s; 0.3-0.69 s is normal (one in five favourite punches).",
+   "stats": [
+    {
+     "key": "shot_to_punch_under_0.69_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.078,
+      "median": 0.211,
+      "p90": 0.424
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.092,
+      "median": 0.27,
+      "p90": 0.436
+     }
+    },
+    {
+     "key": "shot_to_punch_min",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.009,
+      "median": 0.086,
+      "p90": 0.384
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.016,
+      "median": 0.166,
+      "p90": 0.304
+     }
+    }
+   ]
+  },
+  {
+   "id": "S026",
+   "text": "The body on the drums: leans, ducks and punches on whole beats, on a kick or snare, 1 and 3 first",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": "Whole beats, yes; \"1 and 3 first\", drop.",
+   "stats": [
+    {
+     "key": "dodge_on_beat",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.454,
+      "median": 0.965,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.452,
+      "median": 0.969,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "punch_target_due_on_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.693,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.644,
+      "median": 0.954,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "dodge_on_1or3_of_whole",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.297,
+      "median": 0.532,
+      "p90": 0.77
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.091,
+      "median": 0.333,
+      "p90": 0.528
+     }
+    }
+   ]
+  },
+  {
+   "id": "S027",
+   "text": "Pop-ins appear on its eighths and fall due on the beat",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "pop_appear_on_8th",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.871,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 0.986,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "pop_due_on_beat",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 1.0,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 1.0,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "pop_appear_on_beat",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.5,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 10,
+      "p10": 0.492,
+      "median": 0.938,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S028",
+   "text": "Never a strike on an off-beat stab",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punch_target_due_on_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.693,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.644,
+      "median": 0.954,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S030",
+   "text": "Enemies at 10-12 m are specks; pull them in",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": "None: 10-13 m is the built-in standard distance.",
+   "stats": [
+    {
+     "key": "shot_dist_median",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 10.467,
+      "median": 12.204,
+      "p90": 12.776
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 10.443,
+      "median": 11.663,
+      "p90": 12.631
+     }
+    },
+    {
+     "key": "shot_dist_10_12_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.188,
+      "median": 0.405,
+      "p90": 0.543
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.206,
+      "median": 0.296,
+      "p90": 0.473
+     }
+    }
+   ]
+  },
+  {
+   "id": "S031",
+   "text": "Nothing more than 45 degrees to the side",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "P7a by kind at appearance; P7b <= 12% beyond 45 at the beat; P7c <= 5% beyond 60.",
+   "stats": []
+  },
+  {
+   "id": "S032",
+   "text": "Dodge then punch; never punch then dodge",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "A dodge inside half a second after a punch is rare (keep <= ~5% of punches; never within 0.15 s); from 0.5 s on, either order.",
+   "stats": [
+    {
+     "key": "punch_then_dodge_1",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.08,
+      "p90": 0.305
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.004,
+      "median": 0.136,
+      "p90": 0.234
+     }
+    },
+    {
+     "key": "dodge_then_punch_1",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.091,
+      "p90": 0.296
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.004,
+      "median": 0.199,
+      "p90": 0.292
+     }
+    },
+    {
+     "key": "punch_then_dodge_0.5",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.092
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.019,
+      "p90": 0.114
+     }
+    },
+    {
+     "key": "dodge_then_punch_0.5",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.061,
+      "p90": 0.239
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.071,
+      "p90": 0.183
+     }
+    }
+   ]
+  },
+  {
+   "id": "S033",
+   "text": "P1x: every enemy on a named anchor (unanchored <= 17%)",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S034",
+   "text": "P9 A/B: no pop-in firing within 0.3 s inside 4 m; no standing enemy firing by its beat inside 2.5 m; no mover firing before its beat inside 5 m",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S035",
+   "text": "P9j: nothing stops 1.2-4 m beside the player and fires (owner's Genesis complaint)",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S036",
+   "text": "rules12 A: fires before seen (0.5 s of sight before the first shot)",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Pop-in firing 0.25 s after appearing: none inside 4 m; firing after 0.5 s: none inside 7.5 m; pop-ins appearing inside 5 m and firing <= 5 a level.",
+   "stats": []
+  },
+  {
+   "id": "S037",
+   "text": "rules12 B: stops 1.2-5 m away and fires",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Zero inside 2.5 m before the beat; running shots 2.5-5 m <= 6 a level; P9j.",
+   "stats": []
+  },
+  {
+   "id": "S038",
+   "text": "rules12 C: two due within 0.6 s on one sight line",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Pairs under 6 deg <= 2.5 a minute; files <= 8; towers under 8 deg pitch <= 2.",
+   "stats": []
+  },
+  {
+   "id": "S039",
+   "text": "W7: set pieces fire in rests",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": "Descriptive only.",
+   "stats": []
+  },
+  {
+   "id": "S040",
+   "text": "P8a: at least 13 s of air a minute",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": ">= 2.5 s a minute (instrument B).",
+   "stats": []
+  },
+  {
+   "id": "S041",
+   "text": "W1: each place lasts 15-45 s",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Median place 6-18 s.",
+   "stats": []
+  },
+  {
+   "id": "S042",
+   "text": "P3c: movers ending in the lane <= 35%; P3a movers crossing >= 30%",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "P3c <= 80%; P3a >= 8%.",
+   "stats": []
+  },
+  {
+   "id": "S043",
+   "text": "Thin obstacles / walls filling the frame are a fault",
+   "kind": "study",
+   "verdict": "NOT_SUPPORTED",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S044",
+   "text": "Runners into the path (general rule)",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Only for punch targets.",
+   "stats": [
+    {
+     "key": "punched_runs_in",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.053,
+      "median": 0.692,
+      "p90": 0.936
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.474,
+      "median": 0.846,
+      "p90": 0.961
+     }
+    }
+   ]
+  },
+  {
+   "id": "S050",
+   "text": "Reach: a whip lands 0.3-1.5 m ahead, 0.40 m sideways from the shoulder (plus lean)",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punched_absx_le0.5_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.85,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.855,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    },
+    {
+     "key": "punched_ahead_median",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 1.0,
+      "median": 4.645,
+      "p90": 11.5
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 1.0,
+      "median": 4.162,
+      "p90": 9.346
+     }
+    }
+   ]
+  },
+  {
+   "id": "S051",
+   "text": "Head speed 1.5 m/s, shortest move 0.15 s; RUSHED = below the first-party 2nd percentile of slack",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "lean_rushed_share",
+     "set": "all 43",
+     "all": {
+      "n": 42,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.036
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.037
+     }
+    }
+   ]
+  },
+  {
+   "id": "S052",
+   "text": "Lean: >= 0.12 m of head travel counts; LEAN_MAX 0.75 m; LEAN_EASY 0.38 m",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S053",
+   "text": "Aim: 300 deg/s, 0.10 s settle, 0.12 s between pulls",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S054",
+   "text": "Reload: 0.40 s and a free beat when a third of the magazine is left",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "reloads_no_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 3.0,
+      "p90": 9.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 4.9
+     }
+    }
+   ]
+  },
+  {
+   "id": "S055",
+   "text": "Opposite wide leans need five beats",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Opposite wide leans >= 2 beats and >= 0.9 s.",
+   "stats": [
+    {
+     "key": "opposite_wide_lean_under_5beats_share",
+     "set": "all 43",
+     "all": {
+      "n": 18,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.55
+     },
+     "reference_levels": {
+      "n": 5,
+      "p10": 0.0,
+      "median": 0.375,
+      "p90": 0.568
+     }
+    },
+    {
+     "key": "opposite_wide_lean_gap_min_beats",
+     "set": "all 43",
+     "all": {
+      "n": 18,
+      "p10": 3.05,
+      "median": 7.0,
+      "p90": 17.169
+     },
+     "reference_levels": {
+      "n": 5,
+      "p10": 2.798,
+      "median": 4.004,
+      "p90": 9.203
+     }
+    },
+    {
+     "key": "opposite_wide_lean_gap_min_s",
+     "set": "all 43",
+     "all": {
+      "n": 18,
+      "p10": 1.317,
+      "median": 2.876,
+      "p90": 9.413
+     },
+     "reference_levels": {
+      "n": 5,
+      "p10": 1.301,
+      "median": 2.087,
+      "p90": 4.632
+     }
+    }
+   ]
+  },
+  {
+   "id": "S056",
+   "text": "Demand (bodies) above 2.6 = overload",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "demand_max",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 1.244,
+      "median": 1.738,
+      "p90": 3.811
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 1.193,
+      "median": 1.574,
+      "p90": 2.308
+     }
+    }
+   ]
+  },
+  {
+   "id": "S060",
+   "text": "No firing enemy to be shot nearer than 4 m on his beat",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "No standing firer inside 2.5 m by its beat.",
+   "stats": []
+  },
+  {
+   "id": "S061",
+   "text": "A shield man's lane clear for 1.9 s",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "See R011.",
+   "stats": [
+    {
+     "key": "R011_share",
+     "set": "15 guard levels",
+     "all": {
+      "n": 15,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.209
+     },
+     "reference_levels": {
+      "n": 3,
+      "p10": 0.033,
+      "median": 0.167,
+      "p90": 0.244
+     }
+    }
+   ]
+  },
+  {
+   "id": "S062",
+   "text": "A section opens with someone on screen",
+   "kind": "study",
+   "verdict": "TOO_STRICT",
+   "corrected": "Most sections (about 3 in 4), not every one.",
+   "stats": [
+    {
+     "key": "section_opens_with_enemy_share",
+     "set": "all 43",
+     "all": {
+      "n": 36,
+      "p10": 0.604,
+      "median": 0.714,
+      "p90": 0.864
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.619,
+      "median": 0.769,
+      "p90": 0.833
+     }
+    }
+   ]
+  },
+  {
+   "id": "S063",
+   "text": "One answer and nothing else on every horn hit, THE HIT and the last kick",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S064",
+   "text": "Nobody hidden by an obstacle on his beat",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S070",
+   "text": "Single pistol, right hand; the empty hand does nothing",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S071",
+   "text": "Punch close enemies; chart Near enemies as punch targets",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punch_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 5.712,
+      "median": 10.426,
+      "p90": 18.258
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.361,
+      "median": 11.795,
+      "p90": 18.166
+     }
+    },
+    {
+     "key": "near_range_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.016,
+      "median": 0.129,
+      "p90": 0.422
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.04,
+      "median": 0.329,
+      "p90": 0.486
+     }
+    }
+   ]
+  },
+  {
+   "id": "S072",
+   "text": "Close runners end in his path (x 0 or +-0.5, 1.0 m ahead), fire on the run; never def for a close target",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punched_ahead_1_1.5_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.078,
+      "p90": 0.628
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.056,
+      "p90": 0.61
+     }
+    },
+    {
+     "key": "punched_fire_before_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.028,
+      "median": 0.156,
+      "p90": 0.484
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.045,
+      "median": 0.168,
+      "p90": 0.38
+     }
+    },
+    {
+     "key": "punched_absx_le0.5_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.85,
+      "median": 1.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.855,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S073",
+   "text": "A punch the design depends on must be a shield guard",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punched_is_guard",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.657
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.45
+     }
+    }
+   ]
+  },
+  {
+   "id": "S074",
+   "text": "Dead-ahead pop-ins only once or twice",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "pop_dead_ahead_n",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 5.0,
+      "p90": 11.8
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 2.5,
+      "p90": 8.0
+     }
+    },
+    {
+     "key": "pop_dead_ahead_pm",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 1.314,
+      "p90": 3.675
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.689,
+      "p90": 2.579
+     }
+    }
+   ]
+  },
+  {
+   "id": "S075",
+   "text": "Keep a shot line at two-shot at most; a brute to be shot stands alone",
+   "kind": "study",
+   "verdict": "OWNER",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "four_hit_with_others_0.6",
+     "set": "all 43",
+     "all": {
+      "n": 41,
+      "p10": 0.125,
+      "median": 0.5,
+      "p90": 0.938
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.153,
+      "median": 0.5,
+      "p90": 0.745
+     }
+    },
+    {
+     "key": "max_hits_one_beat",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 5.2,
+      "median": 9.0,
+      "p90": 17.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 5.1,
+      "median": 8.0,
+      "p90": 11.8
+     }
+    }
+   ]
+  },
+  {
+   "id": "S076",
+   "text": "Enemies must threaten (shoot unless dealt with)",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "ever_fire_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.696,
+      "median": 0.892,
+      "p90": 0.995
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.695,
+      "median": 0.944,
+      "p90": 0.995
+     }
+    }
+   ]
+  },
+  {
+   "id": "S077",
+   "text": "Raised enemies on real structure, not pole pads",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "raised_on_world_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.824,
+      "median": 0.981,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.866,
+      "median": 1.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S078",
+   "text": "A rest starts when the music is calm, not early",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S079",
+   "text": "Every big melodic hit the ear follows gets an answer",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S080",
+   "text": "An opening must show the world",
+   "kind": "study",
+   "verdict": "CANNOT",
+   "corrected": null,
+   "stats": []
+  },
+  {
+   "id": "S081",
+   "text": "Escalate on one axis; never a random tier mix",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "groups_mixed_tier_share",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.006,
+      "median": 0.167,
+      "p90": 0.429
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.004,
+      "median": 0.14,
+      "p90": 0.291
+     }
+    }
+   ]
+  },
+  {
+   "id": "S082",
+   "text": "Treat Near enemies as body choreography on a kick or snare",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "punch_target_due_on_drum",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.462,
+      "median": 0.778,
+      "p90": 0.926
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.429,
+      "median": 0.784,
+      "p90": 0.935
+     }
+    }
+   ]
+  },
+  {
+   "id": "S083",
+   "text": "Drop and stacking: do not stack many enemies with many dodges",
+   "kind": "study",
+   "verdict": "HOLDS",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "bars_3dodges_4enemies",
+     "set": "all 43",
+     "all": {
+      "n": 43,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "reference_levels": {
+      "n": 12,
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "id": "S084",
+   "text": "Rest the body in quiet bars (overturned in memory 2026-12-02)",
+   "kind": "study",
+   "verdict": "RANGE",
+   "corrected": null,
+   "stats": [
+    {
+     "key": "R128_ratio",
+     "set": "all 43",
+     "all": {
+      "n": 39,
+      "p10": 0.0,
+      "median": 0.498,
+      "p90": 2.167
+     },
+     "reference_levels": {
+      "n": 11,
+      "p10": 0.0,
+      "median": 0.179,
+      "p90": 2.105
+     }
+    }
+   ]
+  }
+ ]
+}

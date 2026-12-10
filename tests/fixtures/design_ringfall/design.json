@@ -1,0 +1,89 @@
+{
+  "schema": "gunkata.design/1",
+  "key": "ringfall",
+  "title": "Ringfall",
+  "level_kind": "mixed",
+  "song": {
+    "bpm": 174.0,
+    "offset": 0.077,
+    "speed": 3.0,
+    "first_bar": 1,
+    "last_bar": 164,
+    "song_map": null,
+    "loudness": "loudness.csv"
+  },
+  "sections": [
+    {
+      "name": "chant",
+      "first": 1,
+      "last": 20,
+      "rest": true
+    },
+    {
+      "name": "strings",
+      "first": 21,
+      "last": 36,
+      "rest": false
+    },
+    {
+      "name": "break1",
+      "first": 37,
+      "last": 52,
+      "rest": false
+    },
+    {
+      "name": "theme",
+      "first": 53,
+      "last": 60,
+      "rest": false
+    },
+    {
+      "name": "bridge",
+      "first": 61,
+      "last": 68,
+      "rest": false
+    },
+    {
+      "name": "drop1",
+      "first": 69,
+      "last": 84,
+      "rest": false
+    },
+    {
+      "name": "break2",
+      "first": 85,
+      "last": 100,
+      "rest": false
+    },
+    {
+      "name": "hush",
+      "first": 101,
+      "last": 108,
+      "rest": true
+    },
+    {
+      "name": "walker",
+      "first": 109,
+      "last": 116,
+      "rest": false
+    },
+    {
+      "name": "stomp",
+      "first": 117,
+      "last": 132,
+      "rest": false
+    },
+    {
+      "name": "drop2",
+      "first": 133,
+      "last": 148,
+      "rest": false
+    },
+    {
+      "name": "escape",
+      "first": 149,
+      "last": 164,
+      "rest": false
+    }
+  ]
+}

@@ -13,6 +13,21 @@ MUST FIX
   partly hidden  some rays are stopped, and either no lean uncovers it, or the lean is toward
                  the obstacle, or the thing in the way is scenery, which asks for no lean.
   floating       no surface within 0.2 m under the feet (riders and flying bombs are not checked).
+  body           under half of the enemy's body is visible when he is due (see BODY below).
+WARN
+  body           under 70 % of his body visible when due, or under half when he appears.
+BODY (every enemy; a visible head is not a visible enemy)
+  The rays above go to the torso and head, so a raised man standing back from his ledge's lip, who shows only his
+  head over it, passes them. The body share is measured on 15 points (3 across his width x 5 heights, 0.1 m above
+  his feet to 0.2 m under the top of his head), each a ray from one upright eye 1.65 m up on the lane's centre line;
+  it is the share of rays that reach him. It is measured when a pop-in appears and when each enemy is due (the time
+  it was written on). Sizes: the stock models' heights (one-hit 1.9 m; two-hit, four-hit and shield 2.0 m), the
+  one-hit henchman's shoulders (0.22 m out) scaled by height for the others; riders 2.1 m x 0.45 m; flying bombs
+  0.5 m across. Partly hidden at appearance is normal in the built-in levels, so appearance alone is never MUST FIX.
+  A share stopped only by the game's pillars or bars (or their shells) is judged at a 0.4 m lean past them, as the
+  torso and head are: an 'acceptable' body line when that lean shows 70 % or more.
+  Fix: stand a raised enemy at the front edge of his foothold with no lip in front of him; widen a doorway or move
+  the pier that clips a side-stander. gunkata/body/eyes.py reports the same share with the same functions.
 ACCEPTABLE (needs --lean; 0.4 is what this project uses)
   partly behind an obstacle, clear with a lean
                  a pillar or bar (or its shell) stops some rays and the lean away from it
@@ -53,7 +68,7 @@ SLICE = 16
 IPD = .064
 BODY_POINTS = {"torso": 1.04, "head": 1.64}
 ZERO_ROTATION = (0, 1, 0, 0)
-MUST_FIX, ACCEPTABLE = "MUST FIX", "acceptable"
+MUST_FIX, ACCEPTABLE, WARN = "MUST FIX", "acceptable", "WARN"
 # The letters and short names chartkit's phrase notation uses (a test keeps these equal to chartkit's).
 KIND_LETTERS = {"Normal": "n", "Tough": "t", "ChuckNorris": "c", "Shield": "s", "FlyingBomb": "b",
                 "Mounted Enemy": "m", "Normal Turret": "u", "Minigun Turret": "g"}
@@ -70,6 +85,103 @@ SEQUENCE_NAMES = {
 DEFAULT_SEQUENCE = {"s": "shield", "b": "bomb", "m": "ride", "u": "once", "g": "bs"}
 POP_IN = ("BeatSpawn", "__RobotLand")       # chartkit writes these a whole number of beats before their beat
 RUN_IN_MINIMUM = .5                         # metres along the ground before a run-in is worth checking
+
+# ------------------------------------------------------------------------------------------- the body share
+# A visible head is not a visible enemy (docs/lessons/mistakes.md, 18). The share of an enemy's body the upright
+# player sees: BODY_COLUMNS x BODY_ROWS points over his width and height, each a ray from ONE upright eye (EYE_Y, on
+# the lane's centre line, where the player is at that moment) that must miss every solid of the level (see-through
+# materials let it through, as in the rest of this check). gunkata/body/eyes.py uses these same functions.
+EYE_Y = 1.65
+BODY_COLUMNS, BODY_ROWS = 3, 5
+BODY_MUST_FIX, BODY_WARN = .5, .7       # under half when due: MUST FIX; under 70 % when due, or half at appearance: WARN
+BODY_LEAN = .4                          # the lean past a pillar or bar the body is also judged at (this project's lean)
+# enemyType -> (height m, half width m, centred). Heights are the stock models' (docs/packs.md, "Bases, bones and
+# proportions": the one-hit henchman 1.9 m, the two-hit, four-hit and shield bases 2.0 m). The half width is the
+# one-hit henchman's shoulder joint, 0.22 m out; the taller bases are scaled by height from it (the repo gives
+# their height, not their width). The rider (2.1 m, 0.45 m) is gunkata/body/eyes.py's rider; a flying bomb is drawn
+# 0.5 m across, centred on its position. Turrets and anything unknown are measured as the one-hit henchman.
+BODY_SIZE = {"Normal": (1.9, .22, False), "Tough": (2.0, .23, False), "ChuckNorris": (2.0, .23, False),
+             "Shield": (2.0, .23, False), "Mounted Enemy": (2.1, .45, False), "FlyingBomb": (.5, .25, True)}
+
+
+def body_points(enemy_type, feet, eye):
+    """The BODY_COLUMNS x BODY_ROWS points of an enemy with his feet at `feet`, across the line of sight from `eye`:
+    from 0.1 m above the feet to 0.2 m under the top of his head (0.1 to 1.7 m for the one-hit henchman)."""
+    height, half, centred = BODY_SIZE.get(enemy_type, BODY_SIZE["Normal"])
+    feet = np.asarray(feet, float)
+    look = feet[[0, 2]] - np.asarray(eye, float)[[0, 2]]
+    norm = float(np.linalg.norm(look))
+    side = np.array([look[1], 0, -look[0]]) / norm if norm > 1e-6 else np.array([1.0, 0, 0])
+    ups = np.linspace(-.4 * height, .4 * height, BODY_ROWS) if centred else np.linspace(.1, height - .2, BODY_ROWS)
+    across = np.linspace(-half, half, BODY_COLUMNS)
+    return np.array([feet + side * x + (0, y, 0) for y in ups for x in across])
+
+
+def body_measure(cast, items, eye_y=EYE_Y):
+    """The body share of each enemy in `items` ((enemy_type, feet, seconds) each), from the upright eye at that
+    moment. `cast(origins, ends, seconds)` -> per ray the name of the nearest solid thing that stops it, or None:
+    the two checks pass their own ray caster (GeometryIndex.blockers here, eyes.World.cast there).
+
+    -> one dict per item: share (0-1, two decimals), hidden_by (the things that stop rays, most first), and lean:
+    when every stopped ray is stopped by one of the game's pillars or bars (or its shell) and the share is under
+    BODY_WARN, the best share from the eye leaned BODY_LEAN m either way (the lean the obstacle asks for, as the
+    'acceptable' class above); else None."""
+    def shares(shift, chosen):
+        origins, ends, times = [], [], []
+        for i in chosen:
+            enemy_type, feet, at = items[i]
+            eye = np.array([shift, eye_y, at * WORLD_SPEED])
+            for point in body_points(enemy_type, feet, eye):
+                origins.append(eye)
+                ends.append(point)
+                times.append(at)
+        names = list(cast(np.array(origins), np.array(ends), np.array(times))) if origins else []
+        per = BODY_COLUMNS * BODY_ROWS
+        return {i: names[k * per:(k + 1) * per] for k, i in enumerate(chosen)}
+
+    upright = shares(0.0, list(range(len(items))))
+    out = []
+    for i in range(len(items)):
+        stopped = Counter(name for name in upright[i] if name)
+        share = round(1 - sum(stopped.values()) / (BODY_COLUMNS * BODY_ROWS), 2)
+        out.append({"share": share, "hidden_by": [name for name, _ in stopped.most_common(3)], "lean": None})
+    leaning = [i for i, row in enumerate(out)
+               if row["share"] < BODY_WARN and row["hidden_by"] and all(is_obstacle(n) for n in row["hidden_by"])]
+    if leaning:
+        sides = [shares(shift, leaning) for shift in (-BODY_LEAN, BODY_LEAN)]
+        for i in leaning:
+            out[i]["lean"] = max(round(1 - sum(bool(n) for n in side[i]) / (BODY_COLUMNS * BODY_ROWS), 2)
+                                 for side in sides)
+    return out
+
+
+def body_findings(appear, due):
+    """(verdict, text) pairs for an enemy's body share (body_measure's dicts) at appearance and when due (None:
+    that moment not measured). Partly hidden at appearance is normal in the built-in levels, so appearance alone is
+    never MUST FIX. A share stopped only by the game's obstacles is judged at its best lean, as the 'acceptable'
+    class judges the rays to the torso and head."""
+    found = []
+
+    def judged(row):
+        share = row["share"]
+        return max(share, row["lean"]) if row.get("lean") is not None else share
+
+    if due is not None:
+        share, best = due["share"], judged(due)
+        what = ", ".join(due["hidden_by"]) or "-"
+        lean = f"; {best:.0%} with a {BODY_LEAN:g} m lean past the obstacle" if best > share else ""
+        if best < BODY_MUST_FIX:
+            found.append((MUST_FIX, f"body: {share:.0%} of him visible when due (under {BODY_MUST_FIX:.0%}), "
+                                    f"hidden by {what}{lean}"))
+        elif best < BODY_WARN:
+            found.append((WARN, f"body: {share:.0%} of him visible when due (under {BODY_WARN:.0%}), "
+                                f"hidden by {what}{lean}"))
+        elif share < BODY_WARN:
+            found.append((ACCEPTABLE, f"body: {share:.0%} of him visible when due upright, behind {what}{lean}"))
+    if appear is not None and judged(appear) < BODY_MUST_FIX and not (due is not None and judged(due) < BODY_MUST_FIX):
+        found.append((WARN, f"body: {appear['share']:.0%} of him visible when he appears (under "
+                            f"{BODY_MUST_FIX:.0%}), hidden by {', '.join(appear['hidden_by']) or '-'}"))
+    return found
 
 
 @dataclass
@@ -117,8 +229,9 @@ class MeshBatch:
 
 
 class GeometryIndex:
-    def __init__(self, scene):
+    def __init__(self, scene, glass_solid=False):
         self.static = defaultdict(list)
+        self.glass_solid = glass_solid
         self.animated_scene = copy(scene)
         self.animated_scene.world = []
         self.animated_scene.placements = [item for item in scene.placements if item[4]]
@@ -128,7 +241,8 @@ class GeometryIndex:
             if scripts:
                 continue
             # A see-through material (a pack's glass or additive light) hides nothing: the eye passes through it.
-            geometry = [faces for faces, material in transformed(node, transform, {}) if faces.size and not see_through(material)]
+            geometry = [faces for faces, material in transformed(node, transform, {})
+                        if faces.size and (glass_solid or not see_through(material))]
             if geometry:
                 self.store(MeshBatch.from_faces(name, np.concatenate(geometry)), center[2], windows)
         # A scene with no shells shows the game's own pillars and bars (Castle stone, say). They
@@ -149,7 +263,7 @@ class GeometryIndex:
     def moving(self, at, reference_z):
         grouped = defaultdict(list)
         for faces, material, name in self.animated_scene.geometry(at, reference_z):
-            if faces.size and not see_through(material):
+            if faces.size and (self.glass_solid or not see_through(material)):
                 grouped[name].append(faces)
         return tuple(MeshBatch.from_faces(name, np.concatenate(faces))
                      for name, faces in grouped.items())
@@ -188,6 +302,12 @@ class GeometryIndex:
         # `middle` is the sideways centre of the thing hit: which half of the lane a pillar stands on.
         return {"object": name, "distance": round(distance, 3),
                 "point": np.round(intersection, 3).tolist(), "middle": round(middle, 3)}
+
+    def blockers(self, origins, ends, times):
+        """Per ray origins[i] -> ends[i] at times[i], seen from origins[i]: the name of the nearest solid thing that
+        stops it, or None (the caster body_measure takes)."""
+        hits = (self.between(o, e, float(t), float(o[2])) for o, e, t in zip(origins, ends, times))
+        return [hit["object"] if hit else None for hit in hits]
 
 
 def _landmark_names(group):
@@ -331,6 +451,9 @@ def _judge(result, lean):
             found.append((MUST_FIX, f"hidden by {via}{note}"))
         elif away and obstacle:
             found.append((ACCEPTABLE, f"partly behind an obstacle, clear with a {' or '.join(away)} lean: {via}"))
+        # R020: partially hidden pop-ins may emerge at appearance, but must be visible when due.
+        elif result.get("moment") == "appears" and not obstacle:
+            found.append(("emerges", f"partly hidden by scenery: {via}"))
         elif clear:
             why = "that lean is toward the obstacle" if obstacle else "it is scenery, which asks for no lean"
             found.append((MUST_FIX, f"partly hidden by {via}; a {' or '.join(clear)} lean uncovers it, but {why}"))
@@ -360,13 +483,20 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
                 continue
             initial, orientation = target_position(target, at, depth)
             tests = []
-            for delay in (0, later):
+            delays = [0, later]
+            if target["enemySequence"].startswith(POP_IN):
+                beat = 60 / tempo
+                due = max(1, ceil(.5 / beat - .05)) * beat
+                if due > later + 1e-6:
+                    delays.append(due)
+            for delay in delays:
                 now = min(scene.duration, at + delay)
                 view_z = now * WORLD_SPEED
                 # The cue is the moment the enemy reaches its action point, so it stands there from then on.
                 foot = initial
                 eyes = _visibility(geometry, foot, now, view_z, eye_y, 0)
                 result = {
+                    "moment": "appears" if delay == 0 and target["enemySequence"].startswith(POP_IN) else "due",
                     "at": round(now, 5), "feet": np.round(foot, 3).tolist(), "visibility": _severity(eyes),
                     "eyes": eyes,
                 }
@@ -384,15 +514,31 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
                 tests.append(result)
             run_in = _run_in(scene, geometry, target, at, initial, orientation, eye_y)
             verdicts = {verdict for test in tests for verdict, _ in test["findings"]}
+            who = identity(target, at, tempo)
+            # The body share (body_measure): at a pop-in's appearance and when due (the time it was written on).
+            # Anything else stands at its spot from its row's time, which is when it is due.
+            due_at = min(scene.duration, who["written"])
+            moments = ([("appears", at)] if target["enemySequence"].startswith(POP_IN) and due_at - at > 1e-6
+                       else []) + [("due", due_at)]
+            measured = dict(zip((key for key, _ in moments),
+                                body_measure(geometry.blockers, [(target["enemyType"], initial, t) for _, t in moments],
+                                             eye_y)))
+            body = {"appear": measured.get("appears", {}).get("share"), "due": measured["due"]["share"],
+                    "at": round(due_at, 5), "measured": measured,
+                    "findings": [list(item) for item in body_findings(measured.get("appears"), measured["due"])]}
+            body_verdicts = {verdict for verdict, _ in body["findings"]}
+            body["verdict"] = (MUST_FIX if MUST_FIX in body_verdicts else WARN if WARN in body_verdicts
+                               else ACCEPTABLE if body_verdicts else "clear")
             targets.append({
                 "time": at, "index": index, "landmark": landmark, "enemy": target["enemyType"],
-                "distance": target["distance"], **identity(target, at, tempo), "tests": tests,
-                "run_in": run_in,
+                "distance": target["distance"], **who, "tests": tests,
+                "run_in": run_in, "body": body,
                 "verdict": MUST_FIX if MUST_FIX in verdicts else ACCEPTABLE if verdicts else "clear",
             })
 
     totals = Counter(test["visibility"] for row in targets for test in row["tests"])
     verdicts = Counter(row["verdict"] for row in targets)
+    body_verdicts = Counter(row["body"]["verdict"] for row in targets)
     return {
         "scene": scene.level["sceneDisplayName"], "archive": str(package),
         "desktop_estimate": {"speed": WORLD_SPEED, "eye_height": eye_y, "ipd": IPD,
@@ -401,15 +547,53 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
         "target_count": len(targets), "landmarks": sum(bool(r["landmark"]) for r in targets),
         "view_counts": dict(sorted(totals.items())),
         "must_fix": verdicts[MUST_FIX], "acceptable": verdicts[ACCEPTABLE],
+        "body_must_fix": body_verdicts[MUST_FIX], "body_warn": body_verdicts[WARN],
         "run_ins": sum(bool(row["run_in"]) for row in targets), "targets": targets,
     }
 
 
+def check_stands(package, stands, *, eye_y=1.65, lean=.4, glass_solid=True):
+    """Stands with no chart (a world built before its enemies): each stand is {label, x, y, z, appear, due}, in
+    world metres and seconds; `fires` (seconds, optional) is its first shot. Its chest and head are tested from both
+    eyes, upright and leaning `lean` either way, at the moment it appears, half a second before its beat and on its
+    beat, against every static and moving part of the level (see-through materials too, with `glass_solid`).
+    -> one row per stand: the share of the eight body points seen at each moment, upright and best lean, and what
+    hides it."""
+    scene = Scene(Path(package), encounters=True)
+    geometry = GeometryIndex(scene, glass_solid=glass_solid)
+    rows = []
+    for stand in stands:
+        feet = np.array([stand["x"], stand["y"], stand["z"]], float)
+        moments = {"appear": stand["appear"], "due-0.5": stand["due"] - .5, "due": stand["due"]}
+        if stand.get("fires") is not None:
+            moments["fire-0.5"] = stand["fires"] - .5
+        result = {"label": stand.get("label", ""), "feet": feet.tolist(), "moments": {}}
+        for key, at in moments.items():
+            at = max(0.0, at)
+            view_z = at * WORLD_SPEED
+            seen = {}
+            blockers = Counter()
+            for name, shift in (("upright", 0.0), ("left", -lean), ("right", lean)):
+                eyes = _visibility(geometry, feet, at, view_z, eye_y, shift)
+                hits = [hit for eye in eyes.values() for hit in eye.values()]
+                seen[name] = round(1 - sum(1 for hit in hits if hit) / len(hits), 2)
+                blockers.update(hit["object"] for hit in hits if hit)
+            result["moments"][key] = {"upright": seen["upright"], "best": max(seen.values()),
+                                      "hidden_by": [name for name, _ in blockers.most_common(3)]}
+        rows.append(result)
+    return rows
+
+
 LEGEND = """\
-Each enemy is checked at its row's time (a pop-in appears, a runner arrives) and half a second later.
+Each enemy is checked at its row's time and half a second later; pop-ins are also checked when due if later.
   MUST FIX    hidden: the upright player sees none of it, even where a lean would uncover it.
               partly hidden: something is in the way that no lean, or no lean the lane asks for, clears.
               floating: no surface at feet (riders and flying bombs are not checked).
+              body: under 50 % of his body visible when due (15 points over his width and height, one
+              upright eye 1.65 m up on the lane): a head over a lip or a man clipped by his doorway.
+  WARN        body: under 70 % visible when due, or under 50 % when a pop-in appears. Behind a pillar or bar
+              the body is judged at a 0.4 m lean past it.
+  emerges    partly hidden by scenery at a pop-in's appearance; check it is visible when due.
   acceptable  partly behind a pillar or bar and clear with the lean away from it, or behind the pillar
               the player is leaning past at that moment: the enemy on the open side of a pillar
               (docs/charting.md). Needs --lean; 0.4 is what this project uses.
@@ -425,7 +609,8 @@ def describe(report):
     """The printed lines for one scene: a summary, then one line per finding in time order."""
     lines = []
     for target in sorted(report["targets"], key=lambda row: (row["written"], row["time"], row["index"])):
-        if target["verdict"] == "clear" and not target["run_in"]:
+        body = target.get("body") or {"findings": [], "verdict": "clear"}
+        if target["verdict"] == "clear" and not target["run_in"] and body["verdict"] == "clear":
             continue
         column = f'{target["column"]:+d}'.replace("+0", "0")
         up = f', {target["height"]:g} m up' if target["height"] > .05 else ""
@@ -442,7 +627,12 @@ def describe(report):
                 if (verdict, text) in seen:        # the same finding half a second later adds nothing
                     continue
                 seen.add((verdict, text))
-                lines.append(f'{verdict:<10} {who} seen at {result["at"]:.2f}s: {text}')
+                lines.append(f'{verdict:<10} {who} {result["moment"]} at {result["at"]:.2f}s: {text}')
+        if body["findings"]:
+            shares = (f'appears {body["appear"]:.0%}, ' if body.get("appear") is not None else "") + \
+                f'due {body["due"]:.0%} at {body["at"]:.2f}s'
+            for verdict, text in body["findings"]:
+                lines.append(f'{verdict:<10} {who} {text} [{shares}]')
         if target["run_in"]:
             run = target["run_in"]
             lines.append(f'{"RUN-IN":<10} {who} starts at x {run["start"][0]:+.1f} m, {run["lead"]:g} s before it arrives, '
@@ -452,7 +642,8 @@ def describe(report):
             f'{report["must_fix"]} must fix, {report["acceptable"]} acceptable, '
             f'{report["target_count"] - report["must_fix"] - report["acceptable"]} clear; '
             f'{report["run_ins"]} run-ins to check | '
-            f'samples (two an enemy, upright): {views}')
+            f'body: {report.get("body_must_fix", 0)} must fix, {report.get("body_warn", 0)} warn | '
+            f'samples (upright): {views}')
     return [head, *lines]
 
 
@@ -468,7 +659,15 @@ def main():
                         metavar=("NEAR", "MIDDLE", "FAR"),
                         help="Range bands in metres (default: the game's 4, 12, 24).")
     parser.add_argument("--json", action="store_true", help="Print detailed JSON to stdout.")
+    parser.add_argument("--stands", type=Path, help="Check these stands (a JSON list of {label, x, y, z, appear, due, "
+                        "fires}) instead of the chart's enemies: for a world built before its enemies. See-through "
+                        "materials count as solid. Prints JSON.")
     args = parser.parse_args()
+    if args.stands:
+        stands = json.loads(args.stands.read_text())
+        print(json.dumps([check_stands(item, stands, eye_y=args.eye_height, lean=args.lean or .4)
+                          for item in args.package], indent=1))
+        return 0
     if not (0 < args.eye_height < 4 and 0 < args.later <= 5 and 0 <= args.lean <= 3
             and 0 < args.depths[0] < args.depths[1] < args.depths[2] < 200):
         parser.error("Choose a 0–4 unit eye height, a delay up to 5s, a lean up to 3 units, and increasing depths.")
@@ -481,11 +680,11 @@ def main():
         print("Desktop sightline estimate from the ZIP's own geometry. It has not been checked against a headset.")
         print(LEGEND)
         if not args.lean:
-            print("No --lean given: nothing can be judged acceptable, and every partly hidden enemy is listed as MUST FIX.")
+            print("No --lean given: nothing can be judged acceptable, and partly hidden enemies at their due time are listed as MUST FIX.")
         for report in reports:
             print()
             print("\n".join(describe(report)))
-    return 1 if any(report["must_fix"] for report in reports) else 0
+    return 1 if any(report["must_fix"] or report["body_must_fix"] for report in reports) else 0
 
 
 if __name__ == "__main__":

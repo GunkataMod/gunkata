@@ -481,6 +481,9 @@ def build_scene(draft, *, title, audio, artist='', stage=None, difficulty='Norma
         from .packkit import META_NAME, meta
 
         files[META_NAME] = meta(stage.packs)
+    if draft.get('due_marks'):
+        # Enemies written with a spawn lead of their own: their designer's times (a level without any adds nothing).
+        files['gunkata_due.pw_meta'] = {'format': 1, 'due': draft['due_marks']}
     art = stage.art if stage else {'staticProps': [], 'staticCullingRanges': [], 'propsDictionary': []}
     files[art_name] = {'version': VERSION, 'colors': colors, **art}
     result = io.BytesIO()

@@ -46,6 +46,7 @@ class Element {
     if (name.startsWith('data-')) this.dataset[name.slice(5)] = String(value);
   }
   getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
+  removeAttribute(name) { delete this.attributes[name]; if (name.startsWith('data-')) delete this.dataset[name.slice(5)]; }
   addEventListener(type, listener) { (this.listeners[type] = this.listeners[type] || []).push(listener); }
   dispatch(type, event) { return Promise.all((this.listeners[type] || []).map((listener) => listener(event || { target: this }))); }
   // Focus as the browser does: the document remembers which element has it.

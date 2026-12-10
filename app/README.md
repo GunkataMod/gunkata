@@ -1,8 +1,8 @@
 # Gunkata app
 
-A desktop app that installs Gunkata levels on a Quest, and in the Windows app also on Pistol Whip from Steam on the same PC (experimental): plug in the headset or let the app find the game in Steam, set Gunkata up on your game once, pick a level, press Send (or Install). It finds the headset, patches your own game file with the mod kit (and can put the original back), shows a level library, gets the song, checks it is the recording the level was charted to, lines it up, pushes the level and checks the copy. It also packs a level you built for submission to the library.
+A desktop app that installs Gunkata levels on a Quest, and in the Windows app also on Pistol Whip from Steam on the same PC (experimental): plug in the headset or let the app find the game in Steam, set Gunkata up on your game once, pick a level, press Send (or Install). It finds the headset, patches your own game file with the mod kit (and can put the original back), shows a level library, gets the song, checks it is the recording the level was charted to, lines it up, pushes the level and checks the copy. It also installs a level you built yourself (My levels: never uploaded, only installed where you choose), and packs a level you built for submission to the library.
 
-**Mod-kit levels only.** Every level the app and the public library carry uses something the mod kit adds to the game: its enemies, colours or invisible rising obstacles. A plain stock-game remix is something players can already make and share with the game's own tools, so the app does not deal in them: the library has no "stock game" filter, and the Submit page refuses a stock-game level with the reason and the way to rebuild it. The command-line builder can still make stock-game versions (`--stock`) for anyone who wants them.
+**Mod-kit levels only, in the library.** Every level the public library carries uses something the mod kit adds to the game: its enemies, colours or invisible rising obstacles. A plain stock-game remix is something players can already make and share with the game's own tools, so the library carries none: it has no "stock game" filter, and the Submit page refuses a stock-game level with the reason and the way to rebuild it. The command-line builder can still make stock-game versions (`--stock`) for anyone who wants them, and My levels installs such a build of your own like any other ("My levels" below).
 
 Built with Tauri 2: a Rust backend and a plain HTML/JS window. No framework and no bundler; the only Node dependency is the Tauri command-line tool.
 
@@ -87,6 +87,7 @@ core/                 Rust library with no window: all logic and all tests
   src/library.rs        index.json and ratings.json from a folder or URL (kept, re-asked with ETag), downloads checked by hash
   src/fetcher.rs        the song helper: find, install, update, remove, fetch into the cache, name each failure
   src/submit.rs         pack, check and wrap a built level for submission; the filled-in issue form address
+  src/mine.rs           My levels: levels the person built, added by the button or from the inbox, checked, kept and installed
   src/review.rs         a submission's review folder, as the install reads it
   src/intake.rs         the Maintainer page: the library's submissions on GitHub, the checked file, the accept or reject line
   src/welcome.rs        the welcome note's once-ever rule
@@ -200,7 +201,45 @@ Setup is unchanged: "Patch my game" on a headset with no such levels builds the 
 
 **Data folder.** `~/Library/Application Support/Gunkata` on macOS, `%APPDATA%\Gunkata` on Windows, `~/.local/share/gunkata` on Linux. `GUNKATA_APP_DATA` overrides it.
 
+## My levels: a level you built (0.4.3 and newer)
+
+A level made with the builder in this repository (the ZIP `python3 -m gunkata cinematic` writes) can be installed by the app on a Quest, or in the Windows app on the Steam game, without a command line and without a level library. The page is **My levels**, beside the Library.
+
+**Adding a level.** Two ways, with the same result:
+
+- **Add a level I built** on the page opens a file dialog: choose the built ZIP. Its enemy packs, when it brings its own, are taken from the folder beside it (`Name.zip` and `Name.packs/<id>/`, where the builder writes them).
+- **The hand-off command**, for an AI assistant or a terminal: `python3 tools/add_to_app.py "local-scenes/Song - World.zip"` (several ZIPs at once are fine; `--json` prints one JSON object). It works with the app closed. It copies the ZIP and its packs into the app's inbox (below) and says what it copied and what to do next. Exit status 0 when every ZIP was copied, 1 when one was refused (a link, not a ZIP, no `level.pw`, no song, packs missing beside it, two ZIPs of the same name, or an inbox that is a link), 2 when the app's data folder does not exist (open the app once first). It warns, and still copies, when `my-levels/app-version` is missing (the app on this computer has not shown My levels yet: it needs 0.4.3 or newer) and when it is run by the Microsoft Store Python on Windows, which may keep files written under `%APPDATA%` in a private folder the app does not see (not verified; use Python from python.org or the button). The app picks the level up when it starts or when its window comes back to the front, and says "Added from your assistant: Title".
+
+**What is checked.** Both ways go through the same check before anything is kept: a regular file of at most 256 MiB, a ZIP whose entries are safe names (no links, no `..`, no absolute paths, at most 512 entries), a `level.pw` that is JSON, the song it names in Ogg Vorbis, the files `level.pw` names, and the level's own packs, each checked file by file against the hash the level names. A ZIP that was already packed for sharing (no song) is refused with that reason. When `my-levels` or a folder in it is a link, the app refuses rather than work through it. Nothing in a ZIP is run, and nothing is unpacked except the cover picture.
+
+**What is kept, and where.** In the app's data folder:
+
+```text
+my-levels/
+  app-version                         the version of the app that last read My levels (the hand-off command looks for it)
+  index.json                          the list: title, artist, kind, packs, sha256, size, length, dates, revision, where it is installed
+  levels/<id>/level.zip               the app's own copy of the built level
+  levels/<id>/cover.png               the level's cover, when it has one (PNG or JPEG, at most 4 MiB)
+  levels/<id>/level.packs/<pack-id>/  the level's own enemy packs (also used to put a pack back when the app's pack store has lost it)
+  levels/<id>.prev/                   the previous build, kept when a level is replaced (one only)
+  installed.json                      which build is installed on which headset (by serial) or on the Steam game ("steam-pc")
+  rejected.json                       the last 20 files the inbox refused, with why
+  inbox/                              the hand-off folder
+```
+
+A level is known by its title (`sceneDisplayName`, else the file name), compared ignoring case. `<id>` is the title's slug; a different title that would give the same slug, or none at all (a title with no Latin letters, say), gets the slug plus six characters of a hash, so two different titles never replace each other. The level holds the song, so it is **never uploaded, submitted or sent to anyone**: it goes only to the person's own headset or game, when they press Install. Adding, importing, listing and removing use no network at all. Installing sends the level only to the headset or the game. When the game file is rebuilt for enemy packs, packs that other (library) levels on the device need may be fetched from the library, as for any library install; a built level's own packs always come from the app's kept copy. It is not sharing: a built ZIP is still never passed on as it is (docs/sharing.md). "Submit this level" on an entry (Gunkata levels only) just opens the Submit page with that ZIP chosen, which packs it without its song as for any submission.
+
+**Installing.** Install takes the same path and the same checks as a library level: the game and the ownership check, Gunkata set up on the game for a Gunkata build (and "Update Gunkata on your game" when the level needs a kit feature the game lacks), the one question when the level brings enemies the game file does not have yet ("This level adds new enemies to your game…") and the rebuild after yes, then the copy and the hash check. A stock-game build (`--stock`: no kit feature and no packs of its own) needs no setup; the ownership and game checks still apply. On the headset or the Steam game the level is `Gunkata-my_<id>.zip` (imported into the folder `Gunkata-my_<id>`); the underscore means it can never have a library level's name. Each entry says "Not installed", "Installed" or "Installed: a newer build is ready".
+
+**A newer build.** Adding a ZIP with the same title again, by the button or through the inbox, replaces the kept copy (and its packs and cover) when the file differs, and changes nothing when it is the same file. The old build stays in place until the new one is completely written, so a failed add leaves the previous copy as it was. The build it replaced is kept as `levels/<id>.prev/`, and the entry offers **Restore previous build**, which swaps the two (pressing it again swaps back); only one previous build is kept. The entry then offers Reinstall, which replaces the copy on the headset or the game.
+
+**Removing.** "Remove from headset" (or "from game") deletes the level from the device, as the Installed page does. "Remove from My levels" deletes only the app's copies (`levels/<id>/`, `levels/<id>.prev/` and its line in the list): the original ZIP you added stays where it was, and so does any copy already on the device.
+
+**The inbox.** `my-levels/inbox/` holds `<name>.zip` and, beside it, `<name>.packs/<pack-id>/`. The hand-off command writes the packs first, then the ZIP as `<name>.zip.part`, and renames it when it is complete, so the app only ever reads whole files; it reads `*.zip` and nothing else, and never follows a link out of the folder. Each is imported with exactly the check above; afterwards the inbox copy is deleted, whether it was taken or refused. A refused file is listed on the page with the reason until dismissed, and the message says the original file was not touched. Any program on this computer can write to the inbox, which is why it gets the full check and why importing copies nothing anywhere near the game: only Install, pressed by the person, does that.
+
 ## Not done yet
+
+- **My levels has been tested against the app's fakes only** (`fake_adb.py`, the made-up Steam library). Nobody has yet installed a level through My levels on a real Quest or a real Steam game.
 
 - **No game file with a third pack has been played.** The pack path (fetch, check, rebuild, copy, record) is tested against the stand-in helper and adb. With the real helper, a build with the kit's own packs and one more has been built and verified on a desktop only.
 

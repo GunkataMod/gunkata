@@ -1,5 +1,7 @@
 # Building places: where enemies stand and where they come from
 
+> **Read with the place-first workflow.** The measurements here are current. Fitting footholds and carving under a finished chart ("Footholds and carving") is the old way, which left enemies standing in mid-floor with scenery merely nearby; in the workflow that replaces it ([CLAUDE.md](../CLAUDE.md), steps 4 and 6) the places are designed and built first and each anchor is made to its enemy ([lessons/built_in_levels.md](lessons/built_in_levels.md)).
+
 How the built-in levels build the space round the lane and put their enemies in it, measured, and how to do the same with `gunkata/modelkit.py` and the level kit. [worlds.md](worlds.md) is the guide to the scenery kit itself; this document is about what to build with it. `tools/check_staging.py` measures a built level against the numbers here.
 
 ## Why this exists
@@ -77,6 +79,7 @@ Rules of thumb for the route:
 
 - **A wall rises behind or beside the enemy, never in front of its feet.** A balcony or ledge on a building's lane face, a window sill set into a wall, a rim, a rooftop edge: the player sees the enemy against the building. A rail or a box in front of the feet hides the enemy from below (that rule still binds); a ledge's front edge is open or carries thin posts or glass.
 - **Aim for 80 % on architecture**, the built-in median: ledge or balcony about a third, bridges about a fifth, tops about a sixth.
+- **Stand him at the front edge of his foothold, with no lip in front of him.** From the player's eye 1.65 m up on the lane, a man standing back from his ledge's edge, or behind a raised kerb, parapet or deck edge, shows only his head over it. Both torso-and-head sight rays pass him; in the headset he was "only the tops of their heads ... kinda hard to know they're there" ([lessons/mistakes.md](lessons/mistakes.md), 18). Put his feet within about 0.3 m of the edge he faces the lane from, and keep the ledge's top flush with nothing rising in front of his feet. A side-stander in a doorway or between piers needs the opening wide enough that its jamb does not clip his shoulder from the lane. `tools/check_sightlines.py` measures the share of his body seen (MUST FIX `body` under half when due, WARN under 70 %).
 - **Size the ledge for the figure.** 1.5 to 2 m deep, at least 2 m long; the wall behind it rises at least 2.5 m above the ledge (the measurement counts a wall that rises 1 m past the feet).
 - **Put the support behind, not beside, a floor enemy.** A pier or bracket under a balcony stands against the wall, so it cannot hide a runner arriving beside it.
 - **Low raised enemies** (1 to 3 m) stand on crates, steps, a low roof or a vehicle: write them with an offset and build the thing under them.
@@ -107,7 +110,7 @@ Place it with its face at x = -4.5 so that the ledge's front edge is at x = -2.7
 
 ## How enemies enter
 
-The built-in levels bring a quarter of their enemies out from behind something (run-outs 17 %, uncovered 7 %, framed in doorways 3 %), and only about a quarter of them, fewer in a built city, appear in plain view with nothing near. A vocabulary:
+How enemies enter depends on the kind of place: built, mixed or open ([audit](lessons/rules.md)). Built-in enemies stand in doorways or gaps, on architecture, and in plain formations on empty stages. See [built-in levels](lessons/built_in_levels.md) for where they stand. A vocabulary:
 
 - **A. Door or alley run-out.** The runner starts inside a doorway, behind a corner or in an alley mouth, hidden, and runs 2 to 5 m into view. Build the doorway where the run starts: the default run starts 5 m out to the enemy's own side 1.25 s before its cue ([charting.md](charting.md#choosing-your-lane-width)), so a column ±1 runner starts at x = ±8 and a door there, in a facade at x = ±8, is its source. A door that opens is a tweened leaf 0.3 to 0.5 s before the enemy appears (`hotel_stunts._room_door`); a dark open doorway is static (`hotel_dressing._service_bay`). `tools/check_sightlines.py`'s `RUN-IN` line names a runner whose start is inside scenery: that is right when the scenery is its door.
 - **B. Step-out on a ledge.** A raised shooter steps from the wall to the ledge edge. The stock pop-ins appear in place, so stage the step as a door or window in the wall behind the ledge, opening as it appears.
@@ -119,7 +122,7 @@ The built-in levels bring a quarter of their enemies out from behind something (
 - **H. Drop.** Lands from a roof or catwalk that is there to drop from (`:drop`, [worlds.md](worlds.md#enemies-arriving-through-events)).
 - **I. Out of the fog.** Appears 18 m or more away and charges: the distance is its cover.
 
-Rules of thumb: at least half of all enemies should appear within 2 m of something at least 1 m tall (built-in median 50 %); keep "out of nothing" under about 0.3 of the level (city and interior levels: under 0.1); hide about a fifth when they appear, and let them run 2 to 3 m before they are seen; a stretch of open ground with a crowd in it is the "lonely stretch" the check flags.
+Rules of thumb: at least half of all enemies should appear within 2 m of something at least 1 m tall (built-in median 50 %); keep "out of nothing" under 38% in built places, 45% in mixed places and 70% in open places ([audit](lessons/rules.md)); hide about a fifth when they appear, and let them run 2 to 3 m before they are seen; a stretch of open ground with a crowd in it is the "lonely stretch" the check flags.
 
 ## Avoiding barren stretches
 

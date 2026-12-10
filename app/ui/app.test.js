@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const { makePage } = require('./testdom.js');
 const View = require('./view.js');
 
-const PAGES = ['setup', 'device', 'library', 'installed', 'make', 'submit', 'maintainer', 'settings', 'about'];
+const PAGES = ['setup', 'device', 'library', 'mine', 'installed', 'make', 'submit', 'maintainer', 'settings', 'about'];
 const LINK = 'https://www.youtube.com/watch?v=charted';
 const KIT = ['obstacleSet:Hidden', 'materials:Flat', 'materials:Paint', 'enemySet:Marines', 'enemySet:Programs'];
 // The backend's `modkit_status`: the original game file (Gunkata not set up), and a game with Gunkata on it.
@@ -31,6 +31,13 @@ function level(slug, extra) {
     cover: slug + '/cover.png', previews: [], source: { kind: 'link', url: LINK }, tags: ['arena'], added: '2026-11-01',
     workout: { squats_per_minute: 2, leans_per_minute: 3, strikes_per_minute: 1, intensity: 8 }, page: 'https://o.github.io/r/index.html#' + slug,
     audio_included: false }, extra || {});
+}
+
+// An entry of My levels as the backend sends it (core/src/mine.rs, Entry).
+function mineEntry(id, extra) {
+  return Object.assign({ id, title: 'Built ' + id, song_title: 'Song ' + id, artist: 'Me', mapper: '', description: '', kind: 'gunkata', requires: ['obstacleSet:Hidden'],
+    packs: [], sha256: 'sha-' + id, bytes: 1000, seconds: 200, added: 1765238400, updated: 1765238400, revision: 1, has_cover: false, source_name: id + '.zip',
+    remote_zip: 'Gunkata-my_' + id + '.zip', remote_folder: 'Gunkata-my_' + id, zip_path: '/data/my-levels/levels/' + id + '/level.zip', installs: {} }, extra || {});
 }
 
 const flush = async () => { for (let i = 0; i < 12; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -180,6 +187,26 @@ async function boot(options) {
       return line;
     },
     review_reply: (args) => { world.replyAsked.push(args); const reply = world.reply; if (reply.state !== 'waiting') world.pending = null; return reply; },
+    // My levels (core/src/mine.rs): the levels the person built, the files the hand-off folder could not give,
+    // and what the next read imports from it (`inbox`: [{ title, outcome }], taken once).
+    my_levels: () => {
+      if (world.mineFails) throw world.mineFails;
+      const imported = world.inbox || [];
+      world.inbox = [];
+      return { levels: world.mine || [], rejected: world.rejected || [], imported, inbox: '/data/my-levels/inbox' };
+    },
+    my_level_add: (args) => { if (world.addFails) throw world.addFails; return world.addResult || { entry: mineEntry('new', { zip_path: String(args.path) }), outcome: 'added' }; },
+    my_level_remove: (args) => { world.mine = (world.mine || []).filter((entry) => entry.id !== args.id); },
+    my_level_cover: () => 'data:image/png;base64,cover',
+    // Swap the build the app holds with the one it kept (core/src/mine.rs, `restore`).
+    my_level_restore: (args) => {
+      if (world.restoreFails) throw world.restoreFails;
+      const entry = (world.mine || []).find((item) => item.id === args.id);
+      const sha = entry.sha256;
+      Object.assign(entry, { sha256: entry.previous_sha256, previous_sha256: sha });
+      return entry;
+    },
+    my_levels_dismiss: (args) => { world.rejected = args.name == null ? [] : (world.rejected || []).filter((item) => item.name !== args.name); },
     submit_describe: () => { if (world.describeFails) throw world.describeFails; if (world.described) return world.described; return { title: 'Mine - Stage', song_title: 'Mine', artist: 'Me', mapper: 'Me', description: 'Mine.', seconds: 100, requires: ['obstacleSet:Hidden'] }; },
   };
   const tauri = {
@@ -192,8 +219,11 @@ async function boot(options) {
       confirm: async (text) => { calls.push(['dialog.confirm', { text }]); return world.confirmAnswer !== false; } },
     event: { listen: (name, handler) => { (listeners[name] = listeners[name] || []).push(handler); } },
   };
-  const window = { __TAURI__: tauri, addEventListener: () => {}, navigator: { clipboard: { writeText: async (text) => { world.clipboard = text; } } } };
+  const windowListeners = {};
+  const window = { __TAURI__: tauri, addEventListener: (name, handler) => { (windowListeners[name] = windowListeners[name] || []).push(handler); }, navigator: { clipboard: { writeText: async (text) => { world.clipboard = text; } } } };
   const context = vm.createContext({ window, document, console, setTimeout, clearTimeout });
+  // The clock the window reads can be moved on (`app.later`), for what it does only after some time has passed.
+  vm.runInContext('(function () { const now = Date.now; Date.now = function () { return now() + (globalThis.__skew || 0); }; })();', context);
   for (const file of ['welcome.js', 'view.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context, { filename: file });
   await flush();
   const app = {
@@ -224,6 +254,9 @@ async function boot(options) {
     // The jobs of one kind handed to the backend ("install" is a send or a save).
     jobs: (kind) => calls.filter((call) => call[0] === 'start_job' && call[1].kind === kind).map((call) => call[1]),
     activity: () => document.getElementById('activity'),
+    later: (ms) => { context.__skew = (context.__skew || 0) + ms; },
+    // The window comes to the front again.
+    focus: async () => { for (const handler of windowListeners.focus || []) handler({}); await flush(); },
     openLevel: async (slug) => {
       const card = app.page('library').querySelectorAll('.card').find((node) => node.dataset.slug === slug);
       assert.ok(card, 'a card for ' + slug);
@@ -2304,4 +2337,241 @@ test('a copy installed before the app remembered versions is offered the update 
   assert.match(root.querySelector('#level-installed').textContent, /A newer version \(1\.1\.0\) was published on 5 Dec 2026; yours was installed before that\./);
   assert.doesNotMatch(root.querySelector('#level-update').textContent, /You have version/, 'no version is claimed for the installed copy');
   assert.ok(app.button('Update', root));
+});
+
+// ---------------------------------------------------------------- My levels: levels the person built
+
+const openMine = async (app) => { await app.document.getElementById('tab-mine').click(); await flush(); return app.page('mine'); };
+const mineRow = (app, id) => app.page('mine').querySelectorAll('.mine-entry').find((node) => node.dataset.id === id);
+
+test('My levels lists the levels the person built, with what each is and whether it is on the headset', async () => {
+  const app = await boot({
+    mine: [
+      mineEntry('a', { installs: { Q1: { sha256: 'sha-a' } }, has_cover: true, packs: [{ id: 'me.sentinels', name: 'Sentinels', author: 'Me' }, { id: 'kit', name: 'Marines', builtin: true }] }),
+      mineEntry('b', { installs: { Q1: { sha256: 'older' } }, revision: 3, updated: 1765411200 }),
+      mineEntry('c', { kind: 'stock', requires: [] }),
+    ],
+    installed: [{ name: 'Gunkata-my_a.zip', location: 'zip', title: 'Built a' }, { name: 'gunkata-my_b', location: 'mix', title: 'Built b' }],
+  });
+  const root = await openMine(app);
+  assert.ok(root.classList.contains('current'));
+  assert.ok(app.commands('my_levels').length >= 2, 'read at launch and when the page opens');
+  assert.match(root.querySelector('#mine-private').textContent, /has your song in it\. Gunkata never uploads it or sends it to anyone/);
+  assert.equal(root.querySelector('#mine-command').textContent, 'python3 tools/add_to_app.py "local-scenes/Song - World.zip"');
+  const a = mineRow(app, 'a');
+  assert.match(a.textContent, /Built a/);
+  assert.match(a.textContent, /Built by you/);
+  assert.match(a.textContent, /Gunkata level/);
+  assert.match(a.querySelector('.mine-kind').textContent, /needs Gunkata set up on your game/);
+  assert.equal(a.querySelector('.mine-packs').textContent, 'Its own enemies: Sentinels by Me.', 'only its own packs, not the kit’s');
+  assert.match(a.querySelector('.mine-state').textContent, /^Installed This build is on your headset/);
+  assert.match(a.querySelector('.mine-dates').textContent, /^Added 2025-12-09$/);
+  assert.deepEqual(app.commands('my_level_cover'), [{ id: 'a' }], 'only a level with a cover asks for it');
+  assert.ok(app.button('Reinstall', a) && app.button('Remove from headset', a) && app.button('Submit this level', a) && app.button('Remove from My levels', a));
+  const b = mineRow(app, 'b');
+  assert.match(b.querySelector('.mine-state').textContent, /^Installed: a newer build is ready/, 'names are compared ignoring case');
+  assert.match(b.querySelector('.mine-dates').textContent, /Updated 2025-12-11 \(build 3\)/);
+  assert.ok(app.button('Install the newer build', b));
+  const c = mineRow(app, 'c');
+  assert.match(c.textContent, /Stock-game level/);
+  assert.match(c.querySelector('.mine-kind').textContent, /plays on the unmodified game/);
+  assert.match(c.querySelector('.mine-state').textContent, /^Not installed/);
+  assert.ok(app.button('Install', c) && !app.button('Remove from headset', c));
+  assert.ok(!app.button('Submit this level', c), 'the library takes Gunkata levels only');
+  assert.ok(c.querySelector('.poster').classList.contains('empty'), 'no cover: the title on a plain ground');
+});
+
+test('a title with HTML in it is shown as text', async () => {
+  const app = await boot({ mine: [mineEntry('x', { title: '<img src=x onerror=alert(1)><b>Bold</b>', artist: '<i>me</i>' })] });
+  await openMine(app);
+  const row = mineRow(app, 'x');
+  assert.match(row.querySelector('.mine-title').textContent, /^<img src=x onerror=alert\(1\)><b>Bold<\/b>$/);
+  assert.equal(row.querySelectorAll('b').length, 0);
+  assert.equal(row.querySelectorAll('i').length, 0);
+  assert.ok(row.querySelectorAll('img').every((node) => !/onerror/.test(node.getAttribute('src') || '')));
+});
+
+test('"Add a level I built" asks for the ZIP and says what came of it', async () => {
+  const app = await boot({ mine: [] });
+  const root = await openMine(app);
+  assert.ok(root.querySelector('#mine-empty'));
+  app.world.picked = null;
+  await app.press('Add a level I built', root);
+  assert.equal(app.commands('my_level_add').length, 0, 'the dialog was closed: nothing happens');
+  app.world.picked = '/Users/me/levels/Song - World.zip';
+  await app.press('Add a level I built', root);
+  assert.deepEqual(app.commands('my_level_add').pop(), { path: '/Users/me/levels/Song - World.zip' });
+  assert.equal(root.querySelector('#mine-added').textContent, 'Added: Built new.');
+  app.world.addResult = { entry: mineEntry('new'), outcome: 'updated' };
+  await app.press('Add a level I built', root);
+  assert.equal(root.querySelector('#mine-added').textContent, 'Updated: this replaces the build you added before.');
+  app.world.addResult = { entry: mineEntry('new'), outcome: 'same' };
+  await app.press('Add a level I built', root);
+  assert.equal(root.querySelector('#mine-added').textContent, 'This exact build is already in My levels.');
+  app.world.addFails = { code: 'no_audio', message: 'This ZIP has no song in it: it looks like a level that was already packed for sharing.', hint: 'Add the ZIP the builder wrote.' };
+  await app.press('Add a level I built', root);
+  assert.ok(!root.querySelector('#mine-added'));
+  const error = root.querySelector('#mine-add-error');
+  assert.match(error.textContent, /no song in it: it looks like a level that was already packed for sharing/);
+  assert.match(error.textContent, /Add the ZIP the builder wrote\./);
+});
+
+test('Install starts the "install_mine" job; "Replace" and the enemy question send it again with the answer', async () => {
+  const app = await boot({ mine: [mineEntry('a')], installed: [] });
+  const root = await openMine(app);
+  await app.press('Install', mineRow(app, 'a'));
+  assert.deepEqual(app.jobs('install_mine').pop(), { kind: 'install_mine', serial: 'Q1', request: { slug: 'a', replace_existing: false, allow_rebuild: false, serial: 'Q1', target: '' },
+    draft: null, target: null });
+  const panel = root.querySelector('#mine-job');
+  assert.ok(panel && panel.querySelector('.steps'), 'the steps are on the page');
+  assert.ok(app.button('Cancel', panel));
+  assert.ok(app.activity().classList.contains('hidden'), 'its own panel is in view');
+  await app.fail({ code: 'already_installed', message: 'A level of that name is already on the headset.', hint: '' }, 'install_mine');
+  await app.press('Replace', root);
+  assert.deepEqual(app.jobs('install_mine').pop().request, { slug: 'a', replace_existing: true, allow_rebuild: false, serial: 'Q1', target: '' });
+  await app.fail({ code: 'needs_pack_rebuild', message: 'This level brings its own enemies. Add them to your game?', hint: '' }, 'install_mine');
+  assert.ok(root.querySelector('#pack-rebuild'));
+  await app.press('Rebuild my game file and send the level', root);
+  assert.deepEqual(app.jobs('install_mine').pop().request, { slug: 'a', replace_existing: true, allow_rebuild: true, serial: 'Q1', target: '' });
+  // Done: the list of what is on the headset and My levels are read again.
+  const before = app.commands('my_levels').length;
+  app.world.installed = [{ name: 'Gunkata-my_a.zip', location: 'zip' }];
+  app.world.mine = [mineEntry('a', { installs: { Q1: { sha256: 'sha-a' } } })];
+  await app.finish({ kind: 'install_mine' });
+  assert.ok(app.commands('my_levels').length > before);
+  assert.match(root.textContent, /Installed\./);
+  assert.match(mineRow(app, 'a').querySelector('.mine-state').textContent, /^Installed This build is on your headset/);
+});
+
+test('"Remove from headset" removes the copy the installed list shows; "Remove from My levels" asks first and keeps the files', async () => {
+  const app = await boot({ mine: [mineEntry('a', { installs: { Q1: { sha256: 'sha-a' } } })], installed: [{ name: 'Gunkata-my_a', location: 'mix' }],
+    orphans: [{ id: 'me.sentinels', name: 'Sentinels' }] });
+  const root = await openMine(app);
+  await app.press('Remove from headset', mineRow(app, 'a'));
+  assert.deepEqual(app.commands('remove_installed').pop(), { name: 'Gunkata-my_a', location: 'mix', serial: 'Q1' });
+  assert.match(root.querySelector('#mine-orphans').textContent, /Its enemies are still in your game: Sentinels/);
+  assert.match(mineRow(app, 'a').querySelector('.mine-state').textContent, /^Not installed/);
+  await app.press('Keep them', root);
+  assert.ok(!root.querySelector('#mine-orphans'));
+  app.world.confirmAnswer = false;
+  await app.press('Remove from My levels', mineRow(app, 'a'));
+  const asked = app.commands('dialog.confirm').pop().text;
+  assert.match(asked, /Only the app’s copy is deleted\. The ZIP you built stays where it is, and a copy on your headset stays too/);
+  assert.equal(app.commands('my_level_remove').length, 0, 'no: nothing is removed');
+  app.world.confirmAnswer = true;
+  await app.press('Remove from My levels', mineRow(app, 'a'));
+  assert.deepEqual(app.commands('my_level_remove'), [{ id: 'a' }]);
+  assert.ok(!mineRow(app, 'a'));
+});
+
+test('files the hand-off folder could not give are listed until dismissed', async () => {
+  const app = await boot({ mine: [], rejected: [
+    { name: 'broken.zip', message: 'This is not a level: it has no level.pw.', hint: 'Your original file was not touched.', when: 1 },
+    { name: 'other.zip', message: 'Not a ZIP.', hint: '', when: 2 }] });
+  const root = await openMine(app);
+  const list = root.querySelector('#mine-rejected');
+  assert.match(list.textContent, /2 levels handed to the app could not be added/);
+  assert.match(list.textContent, /broken\.zip.*This is not a level: it has no level\.pw\..*Your original file was not touched\./);
+  await app.press('Dismiss', list.querySelectorAll('.mine-rejected')[0]);
+  assert.deepEqual(app.commands('my_levels_dismiss').pop(), { name: 'broken.zip' });
+  assert.equal(root.querySelectorAll('.mine-rejected').length, 1);
+  app.world.rejected.push({ name: 'third.zip', message: 'Too big.', hint: '', when: 3 });
+  await app.document.getElementById('tab-library').click();
+  await flush();
+  await openMine(app);
+  await app.press('Dismiss all', app.page('mine'));
+  assert.deepEqual(app.commands('my_levels_dismiss').pop(), { name: null });
+  assert.ok(!app.page('mine').querySelector('#mine-rejected'));
+});
+
+test('a level an assistant hands over while the window is away is announced when it comes back, and the tab says so', async () => {
+  const app = await boot({ mine: [] });
+  const reads = () => app.commands('my_levels').length;
+  const atLaunch = reads();
+  assert.equal(atLaunch, 1, 'read once at launch');
+  app.world.inbox = [{ id: 'fresh', title: 'Fresh - World', outcome: 'added' }, { id: 'old', title: 'Old - World', outcome: 'updated' }, { id: 'same', title: 'Same', outcome: 'same' }];
+  app.world.mine = [mineEntry('fresh', { title: 'Fresh - World' }), mineEntry('old', { title: 'Old - World', has_previous: true, previous_sha256: 'sha-before', updated_from: 'inbox' })];
+  await app.focus();
+  assert.equal(reads(), atLaunch, 'not again within a few seconds of the last read');
+  app.later(10000);
+  await app.focus();
+  assert.equal(reads(), atLaunch + 1);
+  const tab = app.document.getElementById('tab-mine');
+  assert.ok(tab.classList.contains('news'), 'the tab shows there is something new');
+  assert.match(tab.getAttribute('aria-label'), /new levels/);
+  const root = await openMine(app);
+  assert.ok(!tab.classList.contains('news') && tab.getAttribute('aria-label') === null, 'until the page is opened');
+  const said = root.querySelector('#mine-announce').querySelectorAll('p').map((node) => node.textContent);
+  assert.deepEqual(said, ['Added from your assistant: Fresh - World', 'Updated from the hand-off folder: Old - World. The build you had before is kept.']);
+  const news = root.querySelector('#mine-announce').querySelectorAll('.mine-news');
+  assert.ok(!app.button('Restore previous build', news[0]), 'a level just added has nothing to restore');
+  await app.press('Restore previous build', news[1]);
+  assert.deepEqual(app.commands('my_level_restore'), [{ id: 'old' }]);
+  assert.ok(mineRow(app, 'fresh'));
+});
+
+test('on Steam a level of one\'s own is installed in Pistol Whip and removed from the game', async () => {
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: STEAM_SET_UP, settings: Object.assign({}, STEAM_SETTINGS, { setup_done: true, target: 'steam' }),
+    mine: [mineEntry('a', { installs: { 'steam-pc': { sha256: 'sha-a' } } }), mineEntry('b')], installed: [{ name: 'Gunkata-my_a', location: 'mix' }] });
+  const root = await openMine(app);
+  assert.match(mineRow(app, 'a').querySelector('.mine-state').textContent, /^Installed This build is in your game/);
+  assert.ok(!/headset/i.test(root.querySelectorAll('.mine-entry').map((node) => node.textContent).join(' ')), 'no headset words on Steam');
+  await app.press('Install', mineRow(app, 'b'));
+  const job = app.jobs('install_mine').pop();
+  assert.equal(job.target, 'steam');
+  assert.equal(job.serial, '');
+  assert.deepEqual(job.request, { slug: 'b', replace_existing: false, allow_rebuild: false, serial: '', target: 'steam' });
+  await app.fail({ code: 'needs_pack_rebuild', message: 'This level brings its own enemies.', hint: '' }, 'install_mine');
+  assert.ok(app.button('Add them and install the level', root));
+  await app.press('Not now', root);
+  await app.press('Remove from game', mineRow(app, 'a'));
+  assert.match(app.commands('dialog.confirm').pop().text, /from Pistol Whip\?/);
+  assert.deepEqual(app.commands('remove_installed').pop(), { name: 'Gunkata-my_a', location: 'mix', serial: '', target: 'steam' });
+});
+
+test('"Submit this level" opens the Submit page with the app\'s copy of the level chosen', async () => {
+  const app = await boot({ mine: [mineEntry('a')] });
+  await openMine(app);
+  await app.press('Submit this level', mineRow(app, 'a'));
+  assert.deepEqual(current(app), ['submit']);
+  assert.deepEqual(app.commands('submit_describe').pop(), { level: '/data/my-levels/levels/a/level.zip' });
+  assert.match(app.page('submit').textContent, /\/data\/my-levels\/levels\/a\/level\.zip/);
+  assert.ok(app.button('← Back to My levels'));
+});
+
+test('a level that keeps its earlier build offers to restore it, and the install state follows the build it holds', async () => {
+  const app = await boot({
+    mine: [mineEntry('a', { has_previous: true, previous_sha256: 'sha-before', previous_updated: 1765238400, updated: 1765411200, revision: 2, updated_from: 'button',
+      installs: { Q1: { sha256: 'sha-before' } } }), mineEntry('b')],
+    installed: [{ name: 'Gunkata-my_a', location: 'mix' }],
+  });
+  const root = await openMine(app);
+  const a = mineRow(app, 'a');
+  assert.equal(a.querySelector('.mine-previous').textContent, 'Updated 2025-12-11: you added a newer build. The build from before is kept.');
+  assert.match(a.querySelector('.mine-state').textContent, /^Installed: a newer build is ready/);
+  assert.ok(!app.button('Restore previous build', mineRow(app, 'b')) && !mineRow(app, 'b').querySelector('.mine-previous'), 'only with a kept build');
+  const before = app.commands('my_levels').length;
+  await app.press('Restore previous build', a);
+  assert.deepEqual(app.commands('my_level_restore'), [{ id: 'a' }]);
+  assert.ok(app.commands('my_levels').length > before, 'the list is read again');
+  assert.equal(root.querySelector('#mine-restored').textContent, 'Restored the previous build of Built a. The newer one is kept: press Restore previous build again to go back to it.');
+  assert.match(mineRow(app, 'a').querySelector('.mine-state').textContent, /^Installed This build is on your headset/, 'the build on the headset is the one it holds now');
+  app.world.restoreFails = { code: 'no_previous', message: 'There is no earlier build of this level to go back to.', hint: 'Add the level again.' };
+  await app.press('Restore previous build', mineRow(app, 'a'));
+  assert.match(root.textContent, /There is no earlier build of this level to go back to\..*Add the level again\./);
+});
+
+test('an import that replaced an installed level says nothing in the game changed, in Steam words', async () => {
+  const app = await boot({ steamSupported: true, noHeadset: true, steam: STEAM_SET_UP, settings: Object.assign({}, STEAM_SETTINGS, { setup_done: true, target: 'steam' }),
+    mine: [mineEntry('a', { has_previous: true, previous_sha256: 'sha-before', updated_from: 'inbox', installs: { 'steam-pc': { sha256: 'sha-before' } } })],
+    installed: [{ name: 'Gunkata-my_a', location: 'mix' }] });
+  app.world.inbox = [{ id: 'a', title: 'Built a', outcome: 'updated' }];
+  app.later(10000);
+  await app.focus();
+  const root = await openMine(app);
+  const news = root.querySelector('#mine-announce');
+  assert.equal(news.querySelector('p').textContent, 'Updated from the hand-off folder: Built a. The build you had before is kept. Nothing in your game changed.');
+  assert.ok(app.button('Restore previous build', news));
+  assert.match(mineRow(app, 'a').querySelector('.mine-previous').textContent, /from the hand-off folder \(your assistant or a terminal\)/);
+  assert.match(mineRow(app, 'a').querySelector('.mine-state').textContent, /^Installed: a newer build is ready/);
 });

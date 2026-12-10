@@ -179,6 +179,14 @@ class StretchTests(unittest.TestCase):
 
 @unittest.skipUnless(QA, "Desktop QA dependencies are optional.")
 class ReferenceTests(unittest.TestCase):
+    def test_kind_bounds_out_of_nothing(self):
+        report = {"reference": {"spread": {}}, "signature": {"out of nothing share": .5}}
+        self.assertIn("out of nothing share", cs.too_far(report))
+        report["level_kind"] = "open"
+        self.assertNotIn("out of nothing share", cs.too_far(report))
+        report["level_kind"] = "built"
+        self.assertIn("out of nothing share", cs.too_far(report))
+
     def test_the_reference_holds_aggregates_for_every_signature_number(self):
         ref = json.loads(REFERENCE.read_text())
         self.assertEqual(set(ref), {"about", "levels", "spread", "barren_fill", "raised_stand_share"})

@@ -46,6 +46,12 @@ SEQUENCES = {
     'Walk_Shoot_Stop': (1, ['aim', ('move', 2, 1, 0), 'fire', ('move', 2, 1, 0), 'fire', ('move', 1, .5, 0),
                             ('wait', 1), 'fire']),
 }
+# Stock names that levels being reworked use beyond the chart kit's short names (SEQUENCES stays exactly those: see
+# test_sequences). tools/build_hashes.py adds these while it builds, through `with_extras`.
+LEVEL_EXTRAS = {
+    'Run_BeatShoot_Continue': (.5, ['aim', ('move', 2, .5), 'fire', ('move', 2, .5), ('wait', 1)]),
+    '_Standing Cover_NOSHOOT': (0, ['aim', ('wait', 5)]),                   # up from cover, no fire
+}
 ACTIONS = {'aim': 'EnemyActionAimStart', 'fire': 'EnemyActionFire', 'stop': 'EnemyActionStopFiring',
            'face': 'EnemyActionFacePlayerStart', 'loose': 'EnemyActionAimWithoutFacing',
            'despawn': 'EnemyActionDespawn'}
@@ -103,3 +109,32 @@ def _install():
 
 
 PATH = _install()
+
+
+_EXTRAS_PATH = []
+
+
+def with_extras():
+    """A context in which the cache also holds LEVEL_EXTRAS (the released levels' further stock names); restored after."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def context():
+        if not _EXTRAS_PATH:
+            handle, path = tempfile.mkstemp(prefix='gunkata-test-sequences-extras-', suffix='.json')
+            entries = sequences() + [_entry(name, lerp, steps) for name, (lerp, steps) in LEVEL_EXTRAS.items()]
+            with os.fdopen(handle, 'w') as stream:
+                json.dump({'version': FORMAT, 'source': {'game_version': 'synthetic test fixture'},
+                           'sequences': sorted(entries, key=lambda entry: entry['name'].lower())}, stream)
+            atexit.register(lambda: os.path.exists(path) and os.remove(path))
+            _EXTRAS_PATH.append(path)
+        previous = os.environ.get(CACHE_ENV)
+        os.environ[CACHE_ENV] = _EXTRAS_PATH[0]
+        try:
+            yield
+        finally:
+            if previous is None:
+                os.environ.pop(CACHE_ENV, None)
+            else:
+                os.environ[CACHE_ENV] = previous
+    return context()

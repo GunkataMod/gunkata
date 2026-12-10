@@ -573,7 +573,10 @@ def flash():
 
 
 def enemy_pack():
-    pack = packkit.EnemyPack(PACK_ID, SET, version='1.2.0', author='Gunkata', license='MIT',
+    from . import halo_entrances as E
+    # The glass variant (packs_e: the panes' RingPane and RingEdge) is 1.3.0, so a game file holding the glass-less
+    # 1.2.0 of the same id is never taken to have it already.
+    pack = packkit.EnemyPack(PACK_ID, SET, version='1.3.0' if E.ON else '1.2.0', author='Gunkata', license='MIT',
                              description='Alien raiders told apart by outline: a short orange runt with a pyramid tank on its back '
                                          '(one hit), a tall blue champion with a swept helmet, four open mandibles and legs bent the other '
                                          'way (two), a grey-brown ape of a bruiser with long arms (four), a thin teal quillback behind a '
@@ -591,6 +594,9 @@ def enemy_pack():
     group.glow('PlasmaBlue', (.2, .65, 1.0))
     group.glow('ShieldCyan', (.25, .95, 1.0))
     group.glow('StrapRed', (.5, .07, .03))
+    if E.ON:          # GUNKATA_HALO_ENTRANCES (gen2): the hard-light panes of the bridge's bars (halo_places.PANE, EDGE)
+        pack.prop_material('glass', 'RingPane', (.55, .85, 1.0), opacity=.3)
+        pack.prop_material('additive', 'RingEdge', (.2, .38, .5))      # gen4: dimmer edges
     grunt(group)
     elite(group)
     brute(group)

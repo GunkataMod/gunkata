@@ -1,0 +1,27 @@
+{
+ "name": "gunkata-salience",
+ "version": "1.0",
+ "date": "2026-12-07",
+ "files": {"grid": "salience.npz", "grid-free": "salience_gridfree.npz"},
+ "question": "Would a first-party charter put something due (an enemy to shoot or punch, or an obstacle) on this sixteenth of the song?",
+ "inputs": "A 0.8 s window (81 frames, hop 221 at 22050 Hz) of a 64-band log-mel spectrogram (30-11000 Hz, z-scored per band over the song) centred on the sixteenth; the sixteenth's place in the bar (16 one-hot, all zero in the grid-free variant); loudness over one beat and over eight beats (z-scored over the song); the mean spectrum over eight beats either side.",
+ "outputs": "Four probabilities: something due, an enemy, a punch target, an obstacle. The proposal map uses the first.",
+ "architecture": "Four 3x3 convolution blocks (16, 32, 48, 64 channels; batch-norm folded into the weights; ReLU; 2x2 max-pool after the first three), averaged to five time bins, a dense layer of 128 with the context, four outputs. 98,804 parameters as trained, 98,484 after folding.",
+ "trained_on": "The Hard charts and songs of the game's 43 built-in levels (Pistol Whip 1.6.0.2), read from the maintainer's own copy of the game: 79,536 sixteenths, 8,904 with something due (a thing's due time from the event packs of python3 -m gunkata study). Eight epochs; the grid-free variant identically, with the bar phase zeroed. No chart, song or per-level number is in this repository: only these weights.",
+ "built_in_rate": 0.1159,
+ "held_out": {
+  "method": "Five folds held out by song (each song's charts and audio unseen in training); average precision of the 'something due' output over all held-out sixteenths, mean of the folds.",
+  "average_precision": {"model": 0.469, "bar_phase_x_loudness": 0.431, "bar_phase": 0.386, "drum_map": 0.368, "onsets": 0.282, "chance": 0.113},
+  "learning_curve": {"10 songs": 0.438, "20 songs": 0.467, "34 songs": 0.469},
+  "agreement": {"what": "Share of a built-in chart's due sixteenths that land on the model's picks at the built-in rate, each song held out", "mean": 0.50, "p10": 0.39, "p90": 0.62, "within_one_sixteenth_mean": 0.51},
+  "kind_and_side": "Music features predict what kind of thing is due (one-hit, multi-hit, punch, obstacle) at chance (balanced accuracy 0.28 against 0.25) and which side (0.31 against 0.33); the previous events predict both far better (0.62 and 0.47). The model says when, not what or where."
+ },
+ "grid_free": "Trained without the bar phase. On the two songs with ear-pinned figures it placed a drumless intro's syncopated horn hits far better (6 of 8 in its top picks of that passage, against 1 of 8 for the grid model) and did a little worse on hits on the beat (8 of 32 against 9 of 32). Use it when the grid is unsure or the figures are off the beat.",
+ "limits": [
+  "A proposal, not a chart: it learned where the built-in charts put things, and those answer the drums and the bar's strong beats more than this project's levels do.",
+  "Picks are ranked across the whole song at the built-in rate, so a quiet section can get none.",
+  "Measured on the built-in levels' songs (held out) and two of this project's songs; on no other music.",
+  "The numpy spectrogram matches the training one to rounding on the same waveform; its resampler differs slightly from the training one's (soxr), which moved scores by at most 0.006 and kept 99.4-100% of the picks on four songs.",
+  "It reads the grid it is given: a wrong offset or tempo shifts every window."
+ ]
+}

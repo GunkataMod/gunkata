@@ -1,5 +1,7 @@
 # The automatic first draft
 
+> **Superseded.** The automatic draft was the first step of the old chart-first workflow, which produced subpar results: it has no ideas and mixes every verb in every bar, and the levels rewritten from it felt alike. In the workflow that replaces it ([CLAUDE.md](../CLAUDE.md)) the designer writes every bar on paper from places and figures; nothing is drafted automatically. A test that gave a generator everything the data offers chose figures at chance ([lessons/what_data_cannot_decide.md](lessons/what_data_cannot_decide.md)). Kept as history.
+
 `gunkata/autochart.py` writes a complete chart from what `tools/listen.py` heard. The chart is in the project's phrase notation, uses only stock sequences, and passes `Chart.report()` with no problems. It is a first draft for a person or an assistant to refine. It has been compared with the built-in charts at a desk and has never been played in a headset.
 
 ## Using it

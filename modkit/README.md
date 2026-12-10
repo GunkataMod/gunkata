@@ -51,6 +51,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt
 .venv/bin/python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 status  "D:/SteamLibrary/steamapps/common/Pistol Whip"
 .venv/bin/python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 patch   "D:/SteamLibrary/steamapps/common/Pistol Whip" --work work/
 .venv/bin/python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 restore "D:/SteamLibrary/steamapps/common/Pistol Whip"
+.venv/bin/python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 sequences "D:/SteamLibrary/steamapps/common/Pistol Whip" local-data/sequences.json
 ```
 
 The game file is `/sdcard/Android/obb/com.cloudheadgames.pistolwhip/main.2105.com.cloudheadgames.pistolwhip.obb` on the headset. Copy it off with `adb pull`, **keep that copy**, and copy the built file back to the same place with the game closed. The kit itself never talks to a headset and never writes to its input.
@@ -104,9 +105,11 @@ Every command prints JSON lines: `{"event": "progress", …}` while it works and
 - **`packs bases`** prints the allow-list a pack chooses from.
 - **`sequences ORIGINAL OUT.json`** reads the game's enemy sequence definitions out of the original 1.6.0.2 file and writes them as the cache `python3 -m gunkata setup` writes (it runs the same code, `gunkata/sequences.py`). It patches nothing. The desktop app uses it to complete a level shared without game data ([docs/sharing.md](../docs/sharing.md)); the file it writes is the player's own and is not for sharing.
 
-### A game folder (Steam, experimental): status, patch, restore
+### A game folder (Steam, experimental): status, patch, restore, sequences
 
-With `--platform steam-windows-1.6.0.3` three commands work on the game folder itself (`<Steam library>/steamapps/common/Pistol Whip/`). The app calls them; they print the same JSON lines.
+With `--platform steam-windows-1.6.0.3` these commands work on the game folder itself (`<Steam library>/steamapps/common/Pistol Whip/`). The app calls them; they print the same JSON lines.
+
+- **`sequences GAME_FOLDER OUT.json`** reads the enemy sequence definitions out of the folder (only read; a copy of it on another computer will do) and writes the same cache as `python3 -m gunkata setup`: the same 115 definitions as the Quest 1.6.0.2 file. The folder must hold the Steam 1.6.0.3 originals or a Gunkata build of them; anything else is refused with `not_original` and nothing is written. This is how a maker with only a Steam copy of the game gets the definitions the level builder needs (CLAUDE.md, step 1, route C).
 
 - **`status GAME_FOLDER`** hashes the four files the description names and says `state`: `original`, `patched` (a Gunkata build: the one recorded in the backup's `installed.json`, or one of `folder_builds` in `known_builds.json` with an intact backup), `unknown` or `missing`. With it: `files` (each file's sha256), `backup` (`folder`, `present`, `intact`, `files`), `game_running` (true or false on Windows, null where it cannot tell), `can_restore`, and for a build `kit_version`, `build_key`, `packs`, `features`, `options`, `gun_layout`, `older`.
 - **`patch GAME_FOLDER --work DIR [--packs PACK …] [--legacy-pistol-swap]`** builds the patch into `DIR/gunkata-staged`, verifies it (deep check included), saves the originals beside the game folder in `Pistol Whip.gunkata-backup/`, then replaces the files and answers with the `status` of the folder after it (`previous` is what was there before). A folder that already holds a Gunkata build is updated: the build reads the originals from the backup.

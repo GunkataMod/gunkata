@@ -312,6 +312,19 @@ test('notes are shown until their id has been closed, and only when they say som
   assert.equal(View.notesToShow({ id: 'x', title: '', body: '' }, ''), null);
 });
 
+test('featured levels come first under the default order only, in the order the config names them', () => {
+  const levels = [{ slug: 'a' }, { slug: 'b' }, { slug: 'c' }, { slug: 'd' }];
+  const featured = { label: 'Reworked', levels: ['d', 'b', 'gone'] };
+  assert.deepEqual(View.featureFirst(levels, featured, 'newest').map((l) => l.slug), ['d', 'b', 'a', 'c']);
+  assert.deepEqual(View.featureFirst(levels, featured, 'title').map((l) => l.slug), ['a', 'b', 'c', 'd'], 'another order is left as chosen');
+  assert.deepEqual(View.featureFirst(levels, null, 'newest').map((l) => l.slug), ['a', 'b', 'c', 'd'], 'a config without them');
+  assert.deepEqual(View.featureFirst(levels, { levels: [] }, 'newest').map((l) => l.slug), ['a', 'b', 'c', 'd']);
+  assert.equal(View.featuredLabel({ slug: 'b' }, featured), 'Reworked');
+  assert.equal(View.featuredLabel({ slug: 'a' }, featured), '');
+  assert.equal(View.featuredLabel({ slug: 'b' }, { levels: ['b'] }), '', 'no label: listed first, no badge');
+  assert.equal(View.featuredLabel({ slug: 'b' }, undefined), '');
+});
+
 test('a copy with no recorded version is out of date only when it arrived more than a day before the version was published', () => {
   const at = (iso) => Date.parse(iso) / 1000;
   // Published on 5 Dec: the cut is the start of 4 Dec, UTC.
@@ -339,4 +352,79 @@ test('a copy with no recorded version is out of date only when it arrived more t
     { word: 'Update available', kind: 'warn', detail: 'A newer version (1.1.0) was published on 5 Dec 2026; yours was installed before that.' });
   assert.equal(View.installedText(View.installedState({ slug: 'a', updated: '2026-12-05' }, [copy(old)]), true).detail,
     'A newer version was published on 5 Dec 2026; yours was installed before that.');
+});
+
+// ---------------------------------------------------------------- My levels
+
+const mine = (extra) => Object.assign({ id: 'a', title: 'A', kind: 'gunkata', sha256: 'new', remote_zip: 'Gunkata-my_a.zip', remote_folder: 'Gunkata-my_a', installs: {}, added: 1765238400, updated: 1765238400, revision: 1 }, extra || {});
+
+test('a level of one\'s own is installed when the list holds its ZIP or its folder, and current only when the build matches', () => {
+  assert.equal(View.minePlace(false, 'Q1'), 'Q1');
+  assert.equal(View.minePlace(true, 'Q1'), 'steam-pc');
+  assert.equal(View.mineState(mine(), null, 'Q1'), 'unknown', 'no list to look in');
+  assert.equal(View.mineState(mine(), [], 'Q1'), 'none');
+  assert.equal(View.mineState(mine(), [{ name: 'Gunkata-my_a', location: 'zip' }], 'Q1'), 'none', 'the folder name in the import folder is not its ZIP');
+  assert.equal(View.mineState(mine(), [{ name: 'Gunkata-my_ab.zip', location: 'zip' }], 'Q1'), 'none');
+  assert.equal(View.mineState(mine(), [{ name: 'GUNKATA-MY_A.ZIP', location: 'zip' }], 'Q1'), 'newer', 'case is ignored; no record of the build: a newer one is ready');
+  assert.equal(View.mineState(mine({ installs: { Q1: { sha256: 'new' } } }), [{ name: 'gunkata-my_a', location: 'mix' }], 'Q1'), 'current');
+  assert.equal(View.mineState(mine({ installs: { Q1: { sha256: 'old' } } }), [{ name: 'Gunkata-my_a', location: 'mix' }], 'Q1'), 'newer');
+  assert.equal(View.mineState(mine({ installs: { Q2: { sha256: 'new' } } }), [{ name: 'Gunkata-my_a', location: 'mix' }], 'Q1'), 'newer', 'the record of another headset says nothing about this one');
+  assert.deepEqual(View.mineCopies(mine(), [{ name: 'Gunkata-my_a.zip', location: 'zip' }, { name: 'Gunkata-my_a', location: 'mix' }, { name: 'Gunkata-b', location: 'mix' }]).map((item) => item.location), ['zip', 'mix']);
+});
+
+test('the words and buttons of a level of one\'s own follow its state and where you play', () => {
+  assert.equal(View.mineStateText('current', false).word, 'Installed');
+  assert.match(View.mineStateText('current', true).detail, /in your game/);
+  assert.equal(View.mineStateText('newer', false).word, 'Installed: a newer build is ready');
+  assert.equal(View.mineStateText('none', false).word, 'Not installed');
+  assert.equal(View.mineStateText('unknown', false).word, 'No headset to check');
+  assert.equal(View.mineStateText('unknown', true).word, 'No game to check');
+  assert.deepEqual(View.mineActions(mine(), 'none', false), { install: 'Install', replace: false, remove: '', submit: true });
+  assert.deepEqual(View.mineActions(mine(), 'current', false), { install: 'Reinstall', replace: true, remove: 'Remove from headset', submit: true });
+  assert.deepEqual(View.mineActions(mine({ kind: 'stock' }), 'newer', true), { install: 'Install the newer build', replace: true, remove: 'Remove from game', submit: false });
+  assert.equal(View.mineKind(mine()).label, 'Gunkata level');
+  assert.equal(View.mineKind(mine({ kind: 'stock' })).label, 'Stock-game level');
+  assert.match(View.mineKind(mine({ kind: 'stock' })).line, /unmodified game/);
+  assert.equal(View.mineDates(mine()), 'Added 2025-12-09');
+  assert.equal(View.mineDates(mine({ revision: 2, updated: 1765411200 })), 'Added 2025-12-09 · Updated 2025-12-11 (build 2)');
+});
+
+test('what adding and importing say', () => {
+  assert.equal(View.addOutcomeText('added', 'Song - World').line, 'Added: Song - World.');
+  assert.equal(View.addOutcomeText('updated', 'x').line, 'Updated: this replaces the build you added before.');
+  assert.equal(View.addOutcomeText('same', 'x').line, 'This exact build is already in My levels.');
+  assert.deepEqual(View.importAnnouncements([{ id: 'one', title: 'One', outcome: 'added' }, { id: 'two', title: 'Two', outcome: 'updated' }, { id: 'three', title: 'Three', outcome: 'same' }]),
+    [{ id: 'one', outcome: 'added', text: 'Added from your assistant: One' },
+      { id: 'two', outcome: 'updated', text: 'Updated from the hand-off folder: Two. The build you had before is kept.' }]);
+  assert.equal(View.untouchedLine('current', false), 'Nothing on your headset changed.');
+  assert.equal(View.untouchedLine('newer', true), 'Nothing in your game changed.');
+  assert.equal(View.untouchedLine('none', false), '');
+  assert.equal(View.untouchedLine('unknown', true), '');
+  assert.deepEqual(View.importAnnouncements(undefined), []);
+});
+
+test('My levels is read again when asked, but not while a read is on its way, and not on every return of the window', () => {
+  assert.equal(View.mineRefreshDue('open', 1000, 900, false), true);
+  assert.equal(View.mineRefreshDue('open', 1000, 900, true), false);
+  assert.equal(View.mineRefreshDue('focus', 1000, 0, false), true, 'never read yet');
+  assert.equal(View.mineRefreshDue('focus', 5000, 2000, false), false);
+  assert.equal(View.mineRefreshDue('focus', 2000 + View.MINE_FOCUS_GAP, 2000, false), true);
+  assert.equal(View.mineRefreshDue('focus', 9e9, 1, true), false);
+});
+
+test('a job installing a level of one\'s own is named and staged before the backend answers', () => {
+  assert.equal(View.jobTitle('install_mine', { level: { title: 'Mine' } }, false, true), 'Installing “Mine” in Pistol Whip');
+  assert.equal(View.jobTitle('install_mine', { level: { title: 'Mine' } }, false, false), 'Sending “Mine” to the headset');
+  assert.deepEqual(View.plannedSteps('install_mine', false, false).map((step) => step.label), View.MINE_STAGES);
+  assert.equal(View.plannedSteps('install_mine', false, true)[0].state, 'running');
+  assert.deepEqual(View.plannedSteps('install_mine', false, true).map((step) => step.label), View.MINE_STEAM_STAGES);
+});
+
+test('a level that keeps its earlier build says how it was replaced, and what restoring did', () => {
+  assert.equal(View.previousLine(mine()), '', 'nothing kept: nothing said');
+  assert.equal(View.previousLine(mine({ has_previous: true, updated: 1765411200, updated_from: 'inbox' })),
+    'Updated 2025-12-11 from the hand-off folder (your assistant or a terminal). The build from before is kept.');
+  assert.equal(View.previousLine(mine({ has_previous: true, updated: 1765411200, updated_from: 'button' })), 'Updated 2025-12-11: you added a newer build. The build from before is kept.');
+  assert.equal(View.previousLine(mine({ has_previous: true, updated: 1765411200, updated_from: '' })), 'Updated 2025-12-11. The build from before is kept.');
+  assert.equal(View.restoredText('Song - World'), 'Restored the previous build of Song - World. The newer one is kept: press Restore previous build again to go back to it.');
 });

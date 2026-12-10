@@ -688,6 +688,8 @@ def _setup_instructions():
     return ('Read them once from your own copy of the game:\n'
             f'  python3.12 -m venv .venv && .venv/bin/pip install -r modkit/requirements.txt\n'
             f'  .venv/bin/python -m gunkata setup --game-file /path/to/{OBB_NAME}\n'
+            'or, with Pistol Whip on Steam (1.6.0.3), from the game folder:\n'
+            '  .venv/bin/python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 sequences "/path/to/Pistol Whip" local-data/sequences.json\n'
             'or pass --sequences with the path of a sequences.json that "gunkata setup" wrote. '
             'CLAUDE.md, step 1, says how to get the game file.')
 

@@ -14,12 +14,15 @@ The chart is in `halo_chart.py`; the places in `halo_places.py`; what moves in `
 `halo/packs/ringassault.raiders/`). Units are metres and seconds; the player is at z = 3 t.
 """
 # Source recording: https://www.youtube.com/watch?v=wDAy4VsvEWM
+# Backup link: https://www.youtube.com/watch?v=PtCj1GlyQVY
 # (the audio file this was charted to is 238.3 s and starts with the music; no start offset is assumed)
+import os
+
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from ..modelkit import Node
 from . import Level
-from . import halo_crowd as K, halo_finale as F, halo_places as L, halo_stage as S
+from . import halo_crowd as K, halo_entrances as E, halo_finale as F, halo_places as L, halo_stage as S
 from .halo_cues import REPLAY_END
 from .halo_chart import BARS, BPM, OFFSET, SPEED, halo_chart, places
 from .halo_enemies import PACK_ID, SET
@@ -58,8 +61,10 @@ def plan(chart):
         # and from the moment the gate out of the control room parts to the end. (from, to)
         'ring': ((.35, (where['door'] + 1.0) / SPEED), (t(BARS['roll'] - 1, 3), chart.duration)),
         # Each gate parts a bar before the player is at it; whoever is written beyond it comes through as it opens.
-        'gates': (('RingVaultGate', where['door'], t(BARS['fill'] - 1)), ('RingFarGate', where['far_door'], t(BARS['stop'] - 1)),
-                  ('RingControlGate', where['control'][0], t(96)), ('RingExitGate', where['exit'], t(BARS['roll'] - 2, 3))),
+        'gates': (('RingVaultGate', where['door'], t(BARS['fill'] - 1)), ('RingFarGate', where['far_door'], t(BARS['stop'] - (3 if E.ON else 1))),
+                  ('RingControlGate', where['control'][0], t(96)), ('RingExitGate', where['exit'], t(BARS['roll'] - 3) if E.ON else t(BARS['roll'] - 2, 3))),
+        # GUNKATA_HALO_ENTRANCES (gen2): the far gate and the exit gate part a little earlier, so the men written to come
+        # through them on the bars before (the first drop's last bars, the hush's last bars) are not behind them.
         'lifeboats': tuple(t(bar, beat) for bar, beat in ((3, 1), (7, 1), (10, 3))),
         'cruiser': (t(9), t(18)),
         'dropship': {'touch': t(16), 'leave': t(19, 3), 'x': -7.0, 'z': 76.0},
@@ -77,6 +82,12 @@ def plan(chart):
         'escorts': ((t(69), t(77), -1, tuple(t(bar) for bar in range(70, 77))), (t(69, 3), t(77), 1, tuple(t(bar, 3.5) for bar in range(70, 77))),
                     (t(77), t(83, 2), 1, tuple(t(bar) for bar in range(78, 84)))),
         'wakes': (t(69), t(69) + .4, t(69) + .8, t(73), t(77), t(81)),
+        # GUNKATA_HALO_ENTRANCES (the c4 trial, off by default): the crossing as an event. The escorts fly lower and
+        # nearer, in the player's view, and a third closes in on the left for the second half; two flyers pass through
+        # the shaft; a span ahead shears away on the drop.
+        'crossing': {'escorts': ((t(69), t(77), -1, tuple(t(bar) for bar in range(70, 77))), (t(69, 3), t(77), 1, tuple(t(bar, 3.5) for bar in range(70, 77))),
+                                 (t(77), t(83, 2), 1, tuple(t(bar) for bar in range(78, 84))), (t(77, 3), t(83, 2), -1, tuple(t(bar, 3.5) for bar in range(78, 83)))),
+                     'flyers': ((t(68), 1), (t(84), -1)), 'shear': t(69), 'dives': ((t(72, 2), -1), (t(75, 2), 1))},
         'hologram': (t(BARS['hush']), t(BARS['swell'])),
         'walker': path,
         'walker_fires': ((t(BARS['hit']), 1.2, (-30.0, 1.0, 2.0)), (t(BARS['out']), 1.0, (0.0, -1.5, 44.0))),
@@ -132,11 +143,16 @@ def world_of(chart, modkit=False):
         return 15.0 if stomp[0] < z < stomp[1] else L.WALL + .4
     L.footings(world, where, walls, keep_clear=[stomp])         # the carriers hover above the bridges (CARRIER_Y)
     L.gatehouses(world, where, walls)                            # runners come out of the builders' doorways
+    if E.ON:                                                     # GUNKATA_HALO_ENTRANCES: a stump beside each pop-in
+        E.cover_stumps(world, where, L)
     # The crowds the scout car's gunner mows down, one at each of its passes: their spots are kept clear of dressing.
     crowds = {}
     for when, side in what['rampages']:
         crowds[when] = K.crowd_spots(world, when, side)
         world.spots += [(x, z) for x, z, _, _ in crowds[when]]
+
+    if E.ON:                                    # GUNKATA_HALO_ENTRANCES: dressing keeps clear of every energy barricade
+        world.spots += [(x + (1.7 if x > 0 else -1.7) + dx, z + .7) for _, x, z in chart.covers for dx in (-.8, 0, .8)]
 
     # The places.
     L.beach(world, where)
@@ -186,8 +202,17 @@ def world_of(chart, modkit=False):
     S.bridge_lights(world, where, what['bridge'])
     for index, (at, side) in enumerate(what['patrols']):
         S.sentinel_patrol(world, f'RingPatrol{index}', at, side)
-    for index, (start, end, side, shots) in enumerate(what['escorts']):
-        S.sentinel_escort(world, f'RingEscort{index}', start, end, side, shots)
+    if E.ON:                                    # GUNKATA_HALO_ENTRANCES: the crossing as an event (c4 trial)
+        crossing = what['crossing']
+        for index, (start, end, side, shots) in enumerate(crossing['escorts']):
+            # gen2: out past the galleries and up, its beam on their outer kerb, clear of the men standing on them
+            S.sentinel_escort(world, f'RingEscort{index}', start, end, side, shots, out=8.2, high=6.2, edge=L.WING_OUT - .1)
+        # gen6 (owner: "two large ships are flying indoors"): no flyer inside the shaft; ships stay outside
+        S.span_shear(world, 'RingSpanShear', crossing['shear'])
+        S.far_beacon(world, 'RingFarBeacon', t(BARS['bridge']), where['far_door'])      # gen3: the destination, lit from bar 61
+    else:
+        for index, (start, end, side, shots) in enumerate(what['escorts']):
+            S.sentinel_escort(world, f'RingEscort{index}', start, end, side, shots)
     for index, at in enumerate(what['wakes']):
         S.shaft_wake(world, f'RingWake{index}', at)
     S.pillar_flare(world, t(BARS['drop']), -4.6, where['island'])
@@ -230,6 +255,16 @@ def world_of(chart, modkit=False):
 
 def build(duration, modkit=False):
     """(chart, phases, stage) for song_scene."""
+    # Version 4.0.0: the level is Ringfall (halo_ringfall), built place-first from its written design; it replaces
+    # Ring Assault 3.x outright. GUNKATA_HALO_RINGFALL=places still builds Ringfall's places empty. The 3.x chart and
+    # world (`ring_assault_3`) are no longer registered; Ringfall reuses this module's timings (HOLD, BOARDED) and the
+    # shared halo_* models and set pieces. The 3.x level itself lives in git history and the library's history.
+    from .halo_ringfall import build as ringfall
+    return ringfall(duration, modkit)
+
+
+def ring_assault_3(duration, modkit=False):
+    """The 3.x build (Ring Assault, before Ringfall). Not registered; kept for reference and the shared parts."""
     chart = halo_chart(duration)
     phases = family_phases(FAMILY, duration)
     colors, lighting = stage_colours(FAMILY, phases)
@@ -245,16 +280,18 @@ def build(duration, modkit=False):
 LEVEL = Level(
     key=KEY,
     title='Halo Theme - Ring Assault',
-    version='3.0.1',
+    version='4.0.0',                                # 4.0.0: Ringfall replaces Ring Assault 3.x (same title and slug)
     artist='John B',
     builder=build,
     enemy_set='Robots',                             # the --stock build: the game's robots
     modkit_enemy_set=SET,                           # the Gunkata build: the set the pack below provides
+    # The Raiders pack 1.2.0, the one the library has carried since 3.0: Ringfall uses none of the 1.3.0 glass (packs_e,
+    # the GUNKATA_HALO_ENTRANCES trial's panes), so players who have 1.2.0 in their game need no rebuild for 4.0.0.
     packs=(f'{KEY}/packs/{PACK_ID}',),
     downbeat=0,
     ends=round(BOARDED + 2.3, 2),                   # aboard the dropship and black: the recording's long fade-out is not played
     briefing=(92, 'Under the ring: a beach of wrecked lifeboats, a landing zone, a vault and its bridge of light, and a walker in the snow.'),
-    family=FAMILY,
+    family=__import__('gunkata.levels.halo_ringfall', fromlist=['family']).family(),     # Ringfall's fourteen places
     checks_allow=tuple(('replay', pattern, REPLAY_END + why) for pattern, why in (
         ('RingLifeboatFall*', 'a wreck lying beside the lane, 9 m out'),
         ('RingCar*', 'the marines the car mows down, fallen and gone, off the lane'),
@@ -271,4 +308,7 @@ LEVEL = Level(
         ('RingHologram/*', 'the hologram column dark: dressing'),
     )),
     # No perch_style or shell_style: the level builds what its raised stand on (halo_places.footings) and its own shells.
+    # GUNKATA_HALO_ENTRANCES=1 (a trial, off by default): the shared entrance builder and carving in the builders'
+    # style (halo_entrances), kept off the bridge of light (61-85) and the walker's stomp (131-140).
+    footholds=E.settings(((_time(61), _time(86)), (_time(131), _time(141)))) if E.ON else None,
 )

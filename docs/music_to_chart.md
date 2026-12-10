@@ -1,5 +1,7 @@
 # From the music to the chart: what the built-in levels do
 
+> **Reference, partly superseded.** The measurements stand as evidence; their conclusions for design, corrected by the rules audit, are in [lessons/music.md](lessons/music.md) and [lessons/rules.md](lessons/rules.md). The charting advice drawn from them belongs to the old chart-first workflow; [CLAUDE.md](../CLAUDE.md) has the workflow that replaces it.
+
 This is a decision guide for charting a new song. It was measured by laying every built-in Hard chart of Pistol Whip 1.6.0.2 on its own recording and counting what the chart does when the music does something.
 
 **Audio was decoded for all 43 playable scenes** (42 recordings; *Download the Future* and its remix share one). The music is streamed Wwise Vorbis. It was converted to ordinary Ogg Vorbis with `tools/official_study/wem2ogg.py`, which rebuilds the stripped codebooks from the table inside the game's own `libAkSoundEngine.so`. Every file decodes without a warning and is exactly as long as the chart's `songLength`. Strong kicks sit a median 11 ms after the chart's beat grid (per song −3 to +34 ms), so chart and audio are aligned.
@@ -52,7 +54,9 @@ Per song, the rank correlation between level and four-bar density has a median o
 
 **[measured]** Dodges and strikes per bar stay between 0.4 and 0.55 at every level above −18 dB (median per-song correlation with level 0.09). **[interpretation]** Choose how much shooting from how loud the bar is. Choose where the footwork goes by section and by phrase, not by loudness.
 
-### 2. Empty the bar before a jump in level
+### 2. Thin the bar before a big jump in level
+
+Before a jump of 6 dB or more, use at most one action or a dodge with no enemy; an empty bar is one choice ([audit](lessons/rules.md)).
 
 **[measured]** The bar before a level jump has no enemy 52% of the time (n=196; baseline 21%), and nothing at all in it 40% of the time. Before a big jump it is 66% (n=59). This holds in 30 of 31 songs. It is the strongest single response in the data.
 
@@ -62,13 +66,15 @@ Per song, the rank correlation between level and four-bar density has a median o
 
 **[measured, melee levels]** No pre-drop bar holds a strike (0 of 28), against 17% of bars in those levels.
 
-### 3. On the jump, start on the downbeat; a wall or heavy is optional
+### 3. On the jump, a downbeat entry, wall or heavy is optional
+
+The downbeat claim (R064) is not supported by the audit; it is a preference ([audit](lessons/rules.md)).
 
 **[measured, n=196]** In the bar of a level jump, the first enemy cue is exactly on the downbeat 53% of the time, on beat 2 or 3 in 20%, up to a beat early in 7%, later in the bar in 5%, and 16% of those bars have no enemy at all.
 
 **[measured, n=133 drops]** The drop bar holds a wall 21% of the time (baseline 12%) and a heavy 17% (12%). On the downbeat itself: nothing 41%, a single enemy 19%, a heavy 13%, a wall 10%, a pair 8%, an obstacle 5%, a strike 5%. The loudest bar of each song holds a heavy 24% of the time (n=41).
 
-**Counter-example.** The lift comes from about half the songs: the drop bar holds a wall more often than usual in only 13 of 25 songs, a heavy in 10 of 25. **[interpretation]** A set piece on the drop is a style choice. The reliable part is the silence before it and the downbeat entry.
+**Counter-example.** The lift comes from about half the songs: the drop bar holds a wall more often than usual in only 13 of 25 songs, a heavy in 10 of 25. **[interpretation]** A set piece on the drop is a style choice. A thin bar before a big jump is useful; a downbeat entry is a preference, not supported by the audit (R089; [audit](lessons/rules.md)).
 
 **[measured]** Range changes on a jump bar 58% of the time (baseline 41%).
 
@@ -103,7 +109,9 @@ After a drop-out, density is still 0.74 four bars later. After the drums stop, t
 
 **[interpretation]** Write a one-bar breath at the end of most two-bar or four-bar units even when the music carries on. End the unit on something heavy and restart on bar 1. Longest stretch with no rest bar: median 40 s per chart, 65 s at the 90th percentile.
 
-### 7. Walls and heavies go on beat 1 or 5 of an eight-beat phrase
+### 7. Walls and heavies on beat 1 or 5 of an eight-beat phrase
+
+This claim (R071) is not supported by the audit; it is a preference ([audit](lessons/rules.md)).
 
 **[measured]** Walls: 28% on beat 1 and 17% on beat 5 (n=599; chance 12.5% each); 23 of 28 songs. Heavies: 23% and 19% (n=695); 28 of 35 songs. Pairs: 20% and 19% (n=589). Single enemies are spread almost evenly (16% and 16%). In a 16-beat phrase walls favour beats 1 and 9 equally (14% each).
 

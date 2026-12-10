@@ -1442,7 +1442,12 @@ WORLD_ALLOW['emperor'] = (
 BUILDERS = {'derezzed': _derezzed, 'genesis': _genesis, 'emperor': _emperor}
 
 
-def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
+def resolve_track(track):
+    """The registered key that builds `track` (a level being reworked can hand its key to another registration)."""
+    return track
+
+
+def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard', places_only=False):
     """Return (draft, stage, report) for a supported recording.
 
     `accents` is a map saved by tools/listen.py; with it the report says which strikes land on no
@@ -1453,9 +1458,27 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     from .lighting import accent_cues, baked, check
     from .productions import BRIEFINGS, FAMILIES, PALETTE_CUES
 
+    track = resolve_track(track)
     if track not in BUILDERS:
         raise ValueError(f'No chart for {track}. Registered: {", ".join(BUILDERS)}.')
-    chart, phases, stage = BUILDERS[track](duration, modkit)
+    from .places import places_only as environment_places_only
+    only = places_only or environment_places_only()
+    previous = os.environ.get('GUNKATA_PLACES_ONLY')
+    try:
+        if only:
+            os.environ['GUNKATA_PLACES_ONLY'] = '1'
+        chart, phases, stage = BUILDERS[track](duration, modkit)
+    finally:
+        if previous is None:
+            os.environ.pop('GUNKATA_PLACES_ONLY', None)
+        else:
+            os.environ['GUNKATA_PLACES_ONLY'] = previous
+    if only:
+        from .chartkit import Chart
+        original = chart
+        chart = Chart(original.bpm, original.offset, original.duration, drift=original.drift,
+                      side_entry=original.side_entry)
+        chart.sections = list(original.sections)
     text, problems = chart.report()
     if problems:
         raise ValueError('Chart problems:\n' + text)
@@ -1475,7 +1498,7 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     if difficulty not in charts:
         raise ValueError('Choose Easy, Normal or Hard.')
     art = dict(stage.art)
-    if track in FOOTHOLDS:
+    if not only and track in FOOTHOLDS:
         from .footholds import apply as footholds
 
         # Before the perches: every raised spot it carries leaves chart.perches for chart.on_scenery.
@@ -1502,7 +1525,7 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard'):
     if floating:
         raise ValueError('Enemies floating in mid-air:\n  ' + '\n  '.join(floating))
     shell_style = SHELL_STYLES.get(track) or (MODKIT_SHELL_STYLES.get(track) if modkit else None)
-    if shell_style:
+    if shell_style and not only:
         from math import floor
 
         from .obstacle_shells import shells

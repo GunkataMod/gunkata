@@ -1,5 +1,9 @@
 # Playtest a local Remix on Quest 3 from a Mac
 
+This page is for the Quest. On Steam (PC VR) nothing is copied to a headset: the ZIP goes into `%PUBLIC%\PistolWhip\Sideloads\zip\` on the PC ([steam.md](steam.md), and [CLAUDE.md](../CLAUDE.md), step 11).
+
+The first route for a level you built is now the desktop app: **My levels**, "Add a level I built" (or `python3 tools/add_to_app.py "local-scenes/Song - World.zip"` from the repository), then **Install** with the Quest plugged in (app 0.4.3 or newer; [app/README.md](../app/README.md), "My levels"). It has been tested with the app's stand-ins only, not yet on a real Quest. The manual copies on this page are the fallback.
+
 The Quest 3 version of Pistol Whip plays community Remixes in the headset. Cloudhead also describes copying an unpublished Remix ZIP directly to Quest storage. USB ADB transfer from macOS to a Quest 3 has been verified on Pistol Whip 1.6.0.2. Pistol Whip imported Practice Circuit from **Remixes → Local** and reached the results screen after the 32-second scene. The player confirmed music and obstacle behavior. A separate test displayed regular, armored, mounted, and turret enemies. The player confirmed Practice Circuit 3 plays with visible enemies, music, and obstacles in the same run. The Windows-only Pistol Mix editor is optional for this test. [Pistol Mix FAQ](https://mod.io/g/pistol-whip/r/pistol-mix-faqs) · [Cloudhead support reply on local ZIPs](https://www.reddit.com/r/PistolWhip/comments/1dxiyua/comment/lc2durg/)
 
 ## Confirm the headset can play a known scene

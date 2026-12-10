@@ -37,6 +37,19 @@ pub struct Remote {
     /// News about the library shown once in a small panel ("what changed, which levels to try again"). None: nothing.
     #[serde(default)]
     pub notes: Option<Notes>,
+    /// Library levels to list first (under the default "Newest" order) with a short label on their cards, e.g. the
+    /// levels of a rework. None: no level is set apart. Apps before 0.4.3 ignore it.
+    #[serde(default)]
+    pub featured: Option<Featured>,
+}
+
+/// The remote config's optional `featured`: `{"label": "Reworked", "levels": ["slug", …]}`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Featured {
+    /// At most 24 characters, shown on each featured card. May be empty: the levels are then only listed first.
+    pub label: String,
+    pub levels: Vec<String>,
 }
 
 /// The remote config's optional `notes`: `{"id": "2026-12-levels-2", "title": "…", "body": "…", "levels": ["slug", …]}`.
@@ -75,11 +88,30 @@ pub fn parse_notes(value: Option<&serde_json::Value>) -> Option<Notes> {
     Some(Notes { id, title, body, levels })
 }
 
+fn is_slug(slug: &str) -> bool {
+    !slug.is_empty() && slug.len() <= 120 && slug.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// The featured levels of a document, or None when it names no usable slug. Each slug is kept once, in order; at most 24.
+pub fn parse_featured(value: Option<&serde_json::Value>) -> Option<Featured> {
+    let object = value?.as_object()?;
+    let label: String = object.get("label").and_then(|found| found.as_str()).unwrap_or("").trim()
+        .chars().filter(|c| !c.is_control()).take(24).collect();
+    let mut levels: Vec<String> = Vec::new();
+    for found in object.get("levels").and_then(|found| found.as_array()).into_iter().flatten().filter_map(|found| found.as_str()).map(str::trim) {
+        if is_slug(found) && !levels.iter().any(|known| known == found) && levels.len() < 24 {
+            levels.push(found.to_string());
+        }
+    }
+    if levels.is_empty() { None } else { Some(Featured { label: label.trim().to_string(), levels }) }
+}
+
 impl Default for Remote {
     /// The values compiled into the app.
     fn default() -> Self {
         Remote { index_url: config::INDEX_URL.into(), repository_url: config::REPOSITORY_URL.into(), tip_url: config::TIP_URL.into(),
-                 api_base: String::new(), features: BTreeMap::new(), min_app_version: String::new(), motd: String::new(), update_url: String::new(), notes: None }
+                 api_base: String::new(), features: BTreeMap::new(), min_app_version: String::new(), motd: String::new(), update_url: String::new(), notes: None,
+                 featured: None }
     }
 }
 
@@ -137,6 +169,7 @@ pub fn parse(bytes: &[u8]) -> Option<Remote> {
         features, min_app_version: version,
         motd: text("motd").unwrap_or("").chars().filter(|c| !c.is_control()).take(300).collect(),
         notes: parse_notes(object.get("notes")),
+        featured: parse_featured(object.get("featured")),
     })
 }
 
@@ -205,5 +238,21 @@ mod tests {
         }
         let long = parse(format!(r#"{{"schema":1,"notes":{{"id":"x","body":"{}"}}}}"#, "a".repeat(5000)).as_bytes()).unwrap();
         assert_eq!(long.notes.unwrap().body.len(), 2000);
+    }
+
+    #[test]
+    fn featured_levels_are_read_when_usable_and_a_document_without_them_is_as_before() {
+        let plain = parse(br#"{"schema":1,"motd":""}"#).unwrap();
+        assert_eq!((plain.featured.clone(), plain), (None, Remote::default()));
+        let found = parse(br#"{"schema":1,"featured":{"label":" Reworked\u0007 ","levels":["halo-theme-ring-assault","Bad Slug","halo-theme-ring-assault","genesis-hotel-after-hours",7]}}"#).unwrap();
+        let featured = found.featured.unwrap();
+        assert_eq!(featured.label, "Reworked");
+        assert_eq!(featured.levels, ["halo-theme-ring-assault", "genesis-hotel-after-hours"], "only slugs, each once, in order");
+        for odd in [r#""featured":"text""#, r#""featured":{"label":"No levels"}"#, r#""featured":{"levels":["Not A Slug"]}"#, r#""featured":null"#] {
+            let read = parse(format!(r#"{{"schema":1,"motd":"hello",{odd}}}"#).as_bytes()).unwrap();
+            assert_eq!((read.featured, read.motd.as_str()), (None, "hello"), "{odd}");
+        }
+        let long = parse(format!(r#"{{"schema":1,"featured":{{"label":"{}","levels":["a"]}}}}"#, "L".repeat(100)).as_bytes()).unwrap();
+        assert_eq!(long.featured.unwrap().label.len(), 24);
     }
 }

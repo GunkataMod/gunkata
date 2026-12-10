@@ -1,3 +1,5 @@
+Superseded: an earlier workflow that produced weaker levels; see [CLAUDE.md](../CLAUDE.md).
+
 # Authoring player actions from local audio
 
 > Older route: a JSON plan compiled by `python3 -m gunkata chart`. It still works, but the example levels and the workflow in [CLAUDE.md](../CLAUDE.md) use the phrase notation of `gunkata/chartkit.py` instead ([charting.md](charting.md)).

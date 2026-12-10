@@ -118,6 +118,7 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 /* "Installed" or "Update available" on a library card: a tag over the poster's top corner. */
 .tag.update { background: #3d2f22; color: var(--warn); }
 .poster .tag.badge { position: absolute; top: 8px; left: 8px; margin: 0; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.poster .tag.badge.featured { left: auto; right: 8px; }
 /* A level's release notes keep the line breaks they were written with. */
 .release-notes { white-space: pre-wrap; }
 .link { user-select: all; -webkit-user-select: all; }
@@ -168,3 +169,12 @@ label.inline { display: flex; align-items: center; font-weight: 400; }
 @media (max-width: 1040px) { body { grid-template-columns: 168px minmax(0, 1fr); } main { padding-left: 20px; padding-right: 20px; } }
 @media (max-height: 700px) { nav { padding-top: 12px; padding-bottom: 12px; gap: 2px; } nav h1 { margin-bottom: 8px; } .tab { padding-top: 6px; padding-bottom: 6px; } }
 .reply-text { white-space: pre-line; }
+/* My levels: the levels the person built, each a panel with a small cover beside what it is and what can be done. */
+.mine-level { display: flex; gap: 16px; align-items: flex-start; }
+.mine-level .poster { width: 96px; flex: none; border-radius: 4px; }
+.mine-level .poster-title { font-size: 12px; padding: 0 6px; }
+.mine-body { flex: 1; min-width: 0; }
+.mine-body h3 { margin: 0 0 2px; overflow-wrap: anywhere; }
+.mine-rejected { margin: 8px 0; }
+/* A tab with something new on its page: a small dot after its name, until the page is opened. */
+.tab.news::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: 8px; vertical-align: middle; }

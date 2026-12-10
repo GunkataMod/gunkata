@@ -95,6 +95,10 @@ def _number(value):
 
 class Chart:
     """Collects enemies, obstacles and scenery events on a (possibly drifting) beat grid."""
+    allowed_guard_pairs = ()    # (t0, t1) seconds of shield-guard pairs a design allows closer than 0.28 s (one swing takes both)
+    allowed_crowding = ()       # guard times with a deliberately staged wide shooter or rider
+    record_leads = False        # True for a level that gives enemies a spawn lead of its own: their due times go into the
+                                # ZIP (gunkata_due.pw_meta) for the desk tools; a level that does not ask writes nothing
 
     def __init__(self, bpm, offset, duration, *, drift=(), side_entry=True):
         self.bpm, self.offset, self.duration = bpm, offset, duration
@@ -173,6 +177,12 @@ class Chart:
         self.hits.append(act)
         if name.startswith(('BeatSpawn', '__RobotLand')):
             beat -= self.pop_lead
+            if self.record_leads and self.pop_lead != max(1, ceil(.5 / self.unit - .05)):
+                # A lead of this enemy's own: the built ZIP does not show it, so record its designer's time
+                # (export writes it to gunkata_due.pw_meta; gunkata.body.pack and the gates read it).
+                self.__dict__.setdefault('lead_marks', []).append(
+                    {'cue': round(self.time(beat), 5), 'placement': f'{col},{row}', 'seq': name,
+                     'due': round(act[0], 5)})
         half = radians(yaw) / 2
         offset = (dx, dy, dz, 0, sin(half), 0, cos(half))
         if (row > 0 or dy > .5) and kind in 'ntcug':
@@ -314,13 +324,16 @@ class Chart:
         # The level carries only the definitions it names. The game uses its own copy of any sequence
         # it knows (docs/format.md); the desktop tools read these for timing.
         names = {target['enemySequence'] for group in beat_data for target in group['targets']}
-        return {
+        draft = {
             'bpm': self.bpm, 'duration': self.duration, 'offset': self.offset,
             'seed': 0, 'profile': 'chartkit', 'density': 1,
             'phases': [{'name': name, 'start': start, 'end': end} for name, start, end in phases],
             'counts': counts, 'events': [],
             'beat_data': beat_data, 'sequence_dictionary': used_sequences(stock_sequences(), names),
         }
+        if self.__dict__.get('lead_marks'):
+            draft['due_marks'] = list(self.lead_marks)      # only a level that sets a lead of its own has any
+        return draft
 
     def floating(self, placements):
         """Raised enemies with nothing under their feet, as report lines.
@@ -484,8 +497,7 @@ class Chart:
     def workout(self):
         """What the chart asks of the body, as report lines, and the lines that flag a lopsided chart.
 
-        Squats and leans a minute, strikes for each hand (a guard left of centre is the left
-        hand's), the longest run of squats, shots above head height, how the work and the
+        Squats and leans a minute, strike sides, the longest run of squats, shots above head height, how the work and the
         rests over two seconds are spread, and the left/right balance of leans, strikes and aim.
         """
         minutes = self.duration / 60
@@ -535,7 +547,7 @@ class Chart:
         lines = [
             f'  workout: {len(ducks) / minutes:.1f} squats/min ({deep} deep, {len(ducks) - deep} shallow; longest run '
             f'{best[0]} in {best[2]:.1f}s from {best[1]:.1f}s), {sum(leans.values()) / minutes:.1f} leans/min',
-            f'  strikes: {strikes["left"]} left hand, {strikes["right"]} right, {strikes["either"]} centre '
+            f'  strikes: {strikes["left"]} left side, {strikes["right"]} right, {strikes["either"]} centre '
             f'({sum(strikes.values()) / minutes:.1f}/min); {high} shots above head height',
             f'  work and rest: {len(work)} spells of work (median {middle:.1f}s, longest {max(work, default=0):.1f}s), '
             f'{len(rests)} rests over 2s (longest {max(rests, default=0):.1f}s, {sum(rests):.0f}s in all)',
@@ -547,7 +559,8 @@ class Chart:
                 continue
             left = sides['left'] / total
             shares.append(f'{name} {left * 100:.0f}/{(1 - left) * 100:.0f}')
-            if total >= 10 and not .4 <= left <= .6:
+            # R018: the 90th percentile of lean imbalance is 83.2%.
+            if total >= 10 and not ((.15 <= left <= .85) if name == 'leans' else (.4 <= left <= .6)):
                 flags.append(f'  ? unbalanced {name}: {sides["left"]} left, {sides["right"]} right')
         lines.append('  balance left/right: ' + ', '.join(shares))
         return lines + flags, flags
@@ -623,13 +636,14 @@ class Chart:
         shots = [(hit, *heard(hit[0])) for hit in sorted(self.hits) if hit[1] != 's']
         on_drum = sum(d >= .3 for _, d, _ in strikes)
         on_any = sum(max(d, n) >= .3 for _, d, n in shots)
+        # R019: median drum alignment is 77.8% for strikes and 84.6% for shots.
         lines = [f'  strikes on a drum hit: {on_drum}/{len(strikes)}; shots on a drum or note: {on_any}/{len(shots)}']
         loose = [where(hit) for hit, d, _ in strikes if d < .3]
         if loose:
-            lines += ['  strikes with no drum under them (time, bar and beat by Chart.bar, token):', *loose]
+            lines += ['  strikes with no drum under them (aim for 70% or more on a drum; consider moving these; time, bar and beat by Chart.bar, token):', *loose]
         loose = [where(hit) for hit, d, n in shots if max(d, n) < .3]
         if loose:
-            lines += ['  shots with no drum or note under them (time, bar and beat by Chart.bar, token):', *loose]
+            lines += ['  shots with no drum or note under them (aim for 75% or more on one; consider moving these; time, bar and beat by Chart.bar, token):', *loose]
         return lines
 
     @staticmethod
@@ -651,13 +665,13 @@ class Chart:
         usual = {'b': 'bomb', 'm': 'ride', 'u': 'once', 'g': 'bs'}.get(kind, 'bs' if row else 'def')
         return token if short == usual else f'{token}:{short}'
 
-    def _clipping(self):
+    def _clipping(self, notes=False):
         """Enemies that would run or stand inside one of the game's obstacles.
 
-        A guard runs the last five metres to the player, so it passes through anything
-        the player reaches in the two seconds after its cue: dodge, dodge, punch works,
-        punch then dodge does not. A centre-column enemy stands where an obstacle due
-        about four seconds later will be.
+        A guard runs the last five metres to the player: an obstacle on its path within one beat of its cue
+        (two beats above 170 BPM) stops the build; one from there up to 1.9 s is a note (punch leads into a
+        dodge: R011, the built-in levels do it as often as the reverse). A centre-column enemy that stands
+        where an obstacle due about four seconds later will be stops the build.
         """
         spans = {'Left': (-.75, 0), 'Right': (0, .75), 'Center': (-.375, .375), 'FarLeft': (-.98, -.23),
                  'FarRight': (.23, .98), 'EvenMoreLeft': (-1.08, -.33), 'EvenMoreRight': (.33, 1.08)}
@@ -679,15 +693,23 @@ class Chart:
                 col, level = (int(v) for v in target['placement'].split(','))
                 x = col * 3 + offset[0]
                 if target['enemyType'] == 'Shield':
+                    # R011: guard-to-obstacle minimum has a median of 1.546 s.
+                    limit = max(.15, 60 / self.bpm) * (2 if self.bpm > 170 else 1)
                     hit = [t for t, (lo, hi) in blocks if .1 < t - seconds < 1.9 and lo - .3 < x < hi + .3]
-                    if hit:
-                        found.append(f'{seconds:.2f}s: a guard runs through the obstacle at {hit[0]:.2f}s')
-                elif level == 0 and offset[1] < .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy'):
+                    for t in hit:
+                        if notes and t - seconds >= limit:
+                            found.append(f'{seconds:.2f}s: note: punch leads into a dodge at {t:.2f}s')
+                        elif not notes and t - seconds < limit:
+                            found.append(f'{seconds:.2f}s: a guard runs through the obstacle at {t:.2f}s')
+                elif not notes and level == 0 and offset[1] < .5 and target['enemyType'] not in ('FlyingBomb', 'Mounted Enemy'):
                     stands = seconds + (reach[target['distance']] + offset[2] - .5) / 3
                     hit = [t for t, (lo, hi) in blocks if abs(t - stands) < .3 and lo - .3 < x < hi + .3]
                     if hit:
                         found.append(f'{seconds:.2f}s: an enemy stands inside the obstacle at {hit[0]:.2f}s')
         return found
+
+    def _punch_then_dodge_notes(self):
+        return self._clipping(notes=True)
 
     def _bombs(self):
         """Flying bombs whose straight flight never comes within BOMB_REACH of the player's body.
@@ -726,10 +748,12 @@ class Chart:
         seen = set()
         for at in sorted({h[0] for h in hits}):
             same = [h for h in guns if abs(h[0] - at) < .02]
-            if len(same) > 3:
-                found.append(f'{at:.2f}s: {len(same)} shooters on one beat (three is a wall)')
+            # R005: the median built-in maximum is six shooters on one beat.
+            if len(same) > 6:
+                found.append(f'{at:.2f}s: {len(same)} shooters on one beat')
             burst = [h for h in guns if at <= h[0] < at + 1.5]
-            if len(burst) > 5 and round(at) not in seen:
+            # R006: the median built-in maximum is eight shooters in 1.5 s.
+            if len(burst) > 8 and round(at) not in seen:
                 seen.add(round(at))
                 found.append(f'{at:.2f}s: {len(burst)} shooters inside 1.5 s')
         for at in sorted({h[0] for h in guards}):
@@ -741,11 +765,22 @@ class Chart:
                 found.append(f'{at:.2f}s: a shot due in the quarter second before a strike')
             if len(before) > 2:
                 found.append(f'{at:.2f}s: {len(before)} shooters arrive in the second before a strike')
-            if wide:
+            if wide and not any(abs(at - allowed) < .005 for allowed in self.allowed_crowding):
                 found.append(f'{at:.2f}s: a shooter out wide or a rider while a guard is on you')
             if pair and [h for h in guns if abs(h[0] - at) < .7]:
                 found.append(f'{at:.2f}s: a shot within 0.7 s of a guard for each hand')
         return found
+
+    def _crowding_notes(self):
+        guns = [h for h in self.hits if h[1] != 's']
+        beats = [(at, sum(abs(h[0] - at) < .02 for h in guns)) for at in sorted({h[0] for h in guns})]
+        notes = [f'{at:.2f}s: note: {n} shooters on one beat: one shape, one weight?'
+                 for at, n in beats if 4 <= n <= 6]
+        # R005: the median is 0.98 beats per minute with more than three shooters.
+        count = sum(n > 3 for _, n in beats)
+        if count > self.duration / 60:
+            notes.append(f'note: {count} beats with more than 3 shooters; more than about one beat a minute')
+        return notes
 
     def report(self):
         """Density by section and the checks a playtester would otherwise find by dying."""
@@ -778,10 +813,11 @@ class Chart:
                 problems.append(f'{seconds:.2f}s: two obstacle rows within 0.2s')
         shields = [t for t in times if any(x['enemyType'] == 'Shield' for x in self.rows[t]['targets'])]
         for a, b in zip(shields, shields[1:]):
-            if b - a < .28:
+            if b - a < .28 and not any(abs(a - x) < .005 and abs(b - y) < .005 for x, y in self.allowed_guard_pairs):
                 problems.append(f'{a:.2f}s: shield guards {b - a:.2f}s apart')
         problems.extend(self._crowding())
         problems.extend(self._clipping())
         problems.extend(self._bombs())
         lines.extend('  ! ' + p for p in problems)
+        lines.extend('  ' + p for p in self._punch_then_dodge_notes() + self._crowding_notes())
         return '\n'.join(lines), problems

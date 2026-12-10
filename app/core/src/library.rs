@@ -351,12 +351,23 @@ pub fn read(source: &Source, relative: &str, limit: u64) -> Result<Vec<u8>> {
     let relative = safe_relative(relative)?;
     match source {
         Source::Folder(folder) => {
+            // Opened without waiting (a pipe in the folder is refused, never waited on); only a regular file is read,
+            // and never more than `limit`.
             let path = folder.join(relative);
-            let size = std::fs::metadata(&path).map_err(|error| io(&format!("Could not read {}", path.display()), error))?.len();
-            if size > limit {
+            let file = crate::mine::open_nonblocking(&path, false).map_err(|error| io(&format!("Could not read {}", path.display()), error))?;
+            let meta = file.metadata().map_err(|error| io(&format!("Could not read {}", path.display()), error))?;
+            if !meta.is_file() {
+                return Err(err("bad_index", format!("{} is not a file.", path.display()), ""));
+            }
+            if meta.len() > limit {
                 return Err(err("bad_index", format!("{} is larger than this app accepts.", path.display()), ""));
             }
-            std::fs::read(&path).map_err(|error| io(&format!("Could not read {}", path.display()), error))
+            let mut bytes = Vec::new();
+            file.take(limit + 1).read_to_end(&mut bytes).map_err(|error| io(&format!("Could not read {}", path.display()), error))?;
+            if bytes.len() as u64 > limit {
+                return Err(err("bad_index", format!("{} is larger than this app accepts.", path.display()), ""));
+            }
+            Ok(bytes)
         }
         Source::Url { base, .. } => http_get(&format!("{base}{}", encode_path(relative)), limit),
     }

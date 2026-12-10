@@ -8,6 +8,7 @@ inside nine metres of the lane (the fog is close), and keeps tall things out of 
 Conventions (docs/worlds.md): a thing beside the lane has its face on +x and is placed on the left as it is, on the
 right with a yaw of 180. The models of machines and landscape are in halo_allies, halo_raiders and halo_relics.
 """
+import math
 from math import cos, floor, pi, radians, sin
 
 from ..modelkit import Node, euler
@@ -15,6 +16,7 @@ from ..obstacle_shells import CENTRES, UNDERSIDE
 from . import placement
 from . import halo_raiders as C, halo_relics as R, halo_allies as U
 from .halo_palette import SPEED, entry
+from . import halo_entrances as E
 
 SEA = -11.0                          # the shore: water to the left of this on the beach
 WALL = 11.6                          # where the canyon walls stand, either side
@@ -23,6 +25,11 @@ BRIDGE_HALF = 2.3                    # the bridge of light is the lane and nothi
 SHAFT_HALF = 13.5                    # the shaft's walls
 HALL_HALF = 8.6
 GATE_TOP = 10.6                      # nothing of a gate is higher: the ring passes over it
+# GUNKATA_HALO_ENTRANCES (gen2): the bridge of light gets galleries either side, out to WING_OUT, so a line of men can
+# stand spread beside the lane; the low bars (and the bridge's pylons) become panes of hard light the eye sees through.
+WING_OUT = 6.6
+PANE = '(DoNotEdit)LiveMat_Glass_RingPane'           # the level's own pack provides both (halo_enemies, with the switch on)
+EDGE = '(DoNotEdit)LiveMat_Additive_RingEdge'
 
 
 class World:
@@ -45,6 +52,13 @@ class World:
                 self.spots.append((x, z))
                 if level == 0 and col and not target['enemySequence'].startswith(('BeatSpawn', '__RobotLand')):
                     self.spots.extend((x + (1 if col > 0 else -1) * step, z) for step in (1.5, 3.0, 5.0))
+                if E.ON and level == 0 and len(offset) > 6 and not target['enemySequence'].startswith(('BeatSpawn', '__RobotLand', 'Stationary')):
+                    # GUNKATA_HALO_ENTRANCES (gen3): a runner from ahead keeps its own path clear too (5 m back along its
+                    # facing): no gatehouse or dressing stands in a line of men coming down the route
+                    yaw = math.degrees(2 * math.atan2(offset[4], offset[6]))
+                    if abs((yaw - 180 + 180) % 360 - 180) < 30:
+                        self.spots.extend((x - math.sin(math.radians(yaw)) * d, z - math.cos(math.radians(yaw)) * d)
+                                          for d in (1.5, 3.0, 4.5, 6.0))
 
     def model(self, name, fill, *args, **more):
         if name not in self.models:
@@ -193,6 +207,12 @@ def _pillar_shell(node, p, style, wide):
                                                           # the flanks are bare: a hair of relief there would hide the centre column
     half = wide / 2
     faces = (-1,)                                         # only the face the player comes to is dressed; nobody sees the other
+    if style == 'Pane':                                   # GUNKATA_HALO_ENTRANCES (gen3): a pylon of hard light on the bridge,
+        glass, edge = node.shape(PANE), node.shape(EDGE)  # seen through: it walls off nothing behind it
+        _octagon(glass, 'y', 0, tall, half, half)
+        for side in (-1, 1):                              # gen4: only its two upright edges glow, thin
+            edge.box((side * (half - .02), tall / 2, -half - proud), (.035, tall, .02))
+        return
     if style == 'Wreck':                                  # a section of the cruiser's bulkhead, stood on end in the sand
         steel, hull, dark = node.shape(p.steel), node.shape(p.unsc), node.shape(p.black)
         _octagon(steel, 'y', 0, tall, half, half)
@@ -247,10 +267,16 @@ def _pillar_shell(node, p, style, wide):
                 line.box((side * .1, .62, z), (.1, .05, proud))
             line.box((0, 2.2, z), (.09, 3.2, proud))                               # the channel
             line.box((0, 3.3, z), (.3, .05, proud * 1.02))
-        # Above it, out of reach: a capstone that floats on a seam of light.
-        node.shape(p.pale).box((0, tall + .12, 0), (wide * .5, .24, wide * .5))
-        steel.box((0, tall + .52, 0), (wide * 1.25, .56, wide * 1.25), taper=(.55, .55))
-        line.box((0, tall + .26, 0), (wide * 1.27, .04, wide * 1.27))
+        # Above it, out of reach: a capstone that floats on a seam of light (not on a strut of the bridge: it hid the
+        # men in the span portals beyond it).
+        if style != 'Strut':
+            node.shape(p.pale).box((0, tall + .12, 0), (wide * .5, .24, wide * .5))
+            steel.box((0, tall + .52, 0), (wide * 1.25, .56, wide * 1.25), taper=(.55, .55))
+            line.box((0, tall + .26, 0), (wide * 1.27, .04, wide * 1.27))
+        if style == 'Strut':                              # below the deck: the support carries on down into the shaft
+            steel.box((0, -7.0, 0), (wide * .9, 13.6, wide * .9))
+            line.box((0, -5.0, -wide * .42), (.08, 9.0, proud))
+            node.shape(p.pale).box((0, -.25, 0), (wide * 1.3, .1, wide * 1.3))      # where it passes through the bridge
 
 
 def _bar_shell(node, p, style, kind, modkit):
@@ -265,6 +291,14 @@ def _bar_shell(node, p, style, kind, modkit):
     front = -deep / 2                                      # relief stands 12 mm proud of the collider's face, as on the pillars
     middle, half_y, half_z = (low + top) / 2, (top - low) / 2, deep / 2
     ends = (-1, 1)
+    if style == 'Pane':                                   # GUNKATA_HALO_ENTRANCES (gen2): a bar of hard light, seen through
+        glass, edge = node.shape(PANE), node.shape(EDGE)
+        _octagon(glass, 'x', -posts + post_wide / 2, posts - post_wide / 2, half_z, half_y, centre=(0, middle))
+        for end in ends:
+            _octagon(glass, 'y', 0, top, post_wide / 2, half_z, centre=(end * posts, 0))
+            edge.box((end * posts - end * (post_wide / 2 - .02), top / 2, front - proud), (.035, top, .02))   # one inner edge glows
+        edge.box((0, low + .03, front - proud), (beam - .1, .05, .02))                         # the edge to get under
+        return
     if style == 'Wreck':                                  # the cruiser's antenna mast, fallen across two cargo pods
         steel, hull, amber = node.shape(p.steel), node.shape(p.unsc), node.shape(p.amber)
         _octagon(hull, 'x', -beam / 2, beam / 2, half_z, half_y, centre=(0, middle), cut=.12)
@@ -340,6 +374,8 @@ def _bar_shell(node, p, style, kind, modkit):
 def shell_style(where, z):
     if z < where['landing'][0] - 6:
         return 'Wreck'
+    if E.ON and where['ledge'] <= z < where['far_door']:
+        return 'Strut'                                    # GUNKATA_HALO_ENTRANCES (c4): a support of the bridge, out of the shaft
     if where['door'] < z < where['exit']:
         return 'Fore'
     if z > where['escape']:
@@ -358,9 +394,12 @@ def shells(world, where, modkit):
         for obstacle in row['obstacles']:
             kind = obstacle['type']
             if kind == 'Sidestep':
-                world.put(world.model(f'ShellRing{style}Pillar', _pillar_shell, style, wide), CENTRES[obstacle['placement']], z)
+                ps = 'Pane' if E.ON and modkit and (style == 'Strut' or obstacle['placement'] == 'Center') else style
+                # gen3: the bridge's pylons, and every centre pylon, are panes of hard light (they wall off nothing)
+                world.put(world.model(f'ShellRing{ps}Pillar', _pillar_shell, ps, wide), CENTRES[obstacle['placement']], z)
             else:
-                world.put(world.model(f'ShellRing{style}{kind}', _bar_shell, style, kind, modkit), 0.0, z)
+                bar = 'Pane' if E.ON and modkit else style          # GUNKATA_HALO_ENTRANCES (gen2): bars of hard light
+                world.put(world.model(f'ShellRing{bar}{kind}', _bar_shell, bar, kind, modkit), 0.0, z)
 
 
 def _grav_pad(node, p):
@@ -515,7 +554,7 @@ def landing(world, where, tanks=(), turrets=()):
 
 
 # ---------------------------------------------------------------- 3. the gate and the vault
-def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0, shut=10.0):
+def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0, shut=10.0, slit=None):
     """A gate of the builders set in a wall: a trapezoid opening `half` wide at the floor, closed by two leaves that
     part along a slanted seam and a wedge above them that lifts. Lines of light run down the frame and the seam.
     Animated: `signal` opens it over `opens` seconds. Nothing is higher than GATE_TOP.
@@ -523,7 +562,10 @@ def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0, shut=10.0):
     `shut` seconds after it has opened it closes again in an instant, so a level played again does not start with it
     open (docs/worlds.md, "Set pieces must survive a replay"). That must be once the player is through and out of
     sight of it: the gates part 2.4 to 9 s before the player is at them, and a gate staged with World.stage's default
-    `until` (its cue + 8 s) is awake until at least its cue + 13 s. Pass None to leave it open."""
+    `until` (its cue + 8 s) is awake until at least its cue + 13 s. Pass None to leave it open.
+
+    `slit` (Ringfall, C4): the leaves first part a hand's breadth on the cue, a slit of light, and hold it for `slit`
+    seconds before opening fully over `opens`. None (the default) opens them in one movement, as before."""
     root = Node(name)
     steel, white, line, pale = root.shape(p.steel), root.shape(p.white), root.shape(p.blue), root.shape(p.pale)
     top_half, top = half - VAULT_LEAN, VAULT_TOP
@@ -555,7 +597,11 @@ def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0, shut=10.0):
         leaf.shape(p.blue).box((side * (half * .55), 2.6, -.38), (half * .5, .09, .04))
         leaf.shape(p.blue).box((side * (half * .55), 1.4, -.38), (.09, 1.3, .04))
         out = (side * (half + .2), 0, 0)
-        leaf.tween(signal, [('T', (0, 0, 0), (side * .25, 0, 0), opens * .2), ('T', (side * .25, 0, 0), out, opens * .8)])
+        if slit is None:
+            leaf.tween(signal, [('T', (0, 0, 0), (side * .25, 0, 0), opens * .2), ('T', (side * .25, 0, 0), out, opens * .8)])
+        else:
+            leaf.tween(signal, [('T', (0, 0, 0), (side * .25, 0, 0), .25), ('W', max(.05, slit - .25)), ('T', (side * .25, 0, 0), out, opens),
+                                ('W', 9.0), ('T', out, (0, 0, 0), .01)])      # shut once the player is through (a replay)
     wedge = root.child(name + 'Wedge')
     cut = 5.4
     edge = half - VAULT_LEAN * cut / top
@@ -563,7 +609,11 @@ def gate(p, name, signal, opens=1.2, half=VAULT_HALF, wall=16.0, shut=10.0):
                                  -.34, .34, axis='z', bevel=.08)
     wedge.shape(p.pale).box((0, cut + 1.3, -.37), (1.0, 1.0, .04), taper=(.2, 1))
     wedge.shape(p.blue).box((0, cut + .35, -.37), (edge * 1.5, .08, .04))
-    wedge.tween(signal, [('W', opens * .15), ('T', (0, 0, 0), (0, top - cut + .3, 0), opens * .85)])
+    if slit is None:
+        wedge.tween(signal, [('W', opens * .15), ('T', (0, 0, 0), (0, top - cut + .3, 0), opens * .85)])
+    else:
+        wedge.tween(signal, [('W', slit + opens * .15), ('T', (0, 0, 0), (0, top - cut + .3, 0), opens * .85),
+                             ('W', 9.0), ('T', (0, top - cut + .3, 0), (0, 0, 0), .01)])
     return root
 
 
@@ -693,6 +743,51 @@ def _tier_deck(node, p):
     node.shape(p.pale).box((1.5, 1.9, -1.9), (.16, .3, .16))
 
 
+def _wing(node, p, length=8.0, sides=(-1, 1)):
+    """GUNKATA_HALO_ENTRANCES (gen2): eight metres of the galleries either side of the bridge of light: a darker deck from
+    the bridge's edge out to WING_OUT, a step below it, with seams of light across and a lit kerb at its outer edge.
+    Nothing on it stands above the kerb (8 cm): men stand and run on it in plain view."""
+    steel, line, pale = node.shape(p.steel), node.shape(p.blue), node.shape(p.pale)
+    for side in sides:
+        inner, outer = BRIDGE_HALF + .12, WING_OUT
+        mid, wide = side * (inner + outer) / 2, outer - inner
+        steel.box((mid, -.07, length / 2), (wide, .1, length))                                       # gunmetal: the lane stays the light
+        steel.box((mid, -.45, length / 2), (wide * .8, .6, length - .4), taper=(.6, 1))                 # its keel
+        steel.box((side * (outer - .1), .0, length / 2), (.2, .16, length))                             # the kerb
+        line.box((side * (outer - .22), .085, length / 2), (.04, .02, length))
+        for z in (1.0, 5.0):
+            line.box((mid, -.015, z), (wide - .4, .02, .06))
+        pale.box((side * (inner + .05), -.02, length / 2), (.06, .02, length))
+        steel.box((side * (outer - 1.0), -2.6, length / 2), (.6, 4.4, .6), taper=(.4, .4))              # a hanger under it
+
+
+def _housing(node, p):
+    """GUNKATA_HALO_ENTRANCES (gen2): a bulkhead of the builders at the outer edge of a gallery (face on +x): a slab 3 m
+    tall with a dark door in its face, the door's seam lit. Men on the gallery step out of it."""
+    steel, white, line, black = node.shape(p.steel), node.shape(p.white), node.shape(p.blue), node.shape(p.black)
+    steel.box((-.5, 1.6, 0), (1.0, 3.2, 2.6), taper=(.8, .9))
+    white.box((-.5, .2, 0), (1.1, .4, 2.7))
+    black.box((.02, 1.25, 0), (.06, 2.3, 1.1))
+    line.box((.04, 2.6, 0), (.04, .06, .9))
+    line.box((.0, 3.0, 0), (.04, .06, 2.4))
+
+
+def _shaft_rib(node, p):
+    """GUNKATA_HALO_ENTRANCES (c4): a rib of light up the shaft's wall (face on +x), from far below to far above, so the
+    crossing's speed reads against the wall."""
+    node.shape(p.glow).box((.3, 2.0, 0), (.14, 44.0, .22))
+    node.shape(p.pale).box((.32, 2.0, 0), (.06, 44.0, .5))
+
+
+def _shaft_cross(node, p):
+    """GUNKATA_HALO_ENTRANCES (c4): two bridges of the builders across the whole shaft, one far above the lane and one far
+    below it: the drop under the player, and the height above him."""
+    for y in (16.0, -12.0):
+        node.shape(p.steel).box((0, y, 0), (SHAFT_HALF * 2, 1.1, 3.0), taper=(1, .7))
+        node.shape(p.glow).box((0, y - .58, -1.52), (SHAFT_HALF * 2 - 1.0, .1, .06))
+        node.shape(p.blue).box((0, y + .58, 0), (SHAFT_HALF * 2 - 2.0, .06, .3))
+
+
 def vault(world, where):
     """The corridors from the gate to the ledge."""
     start, end = where['vault']
@@ -729,6 +824,33 @@ def shaft(world, where):
         z += 8.0
     world.put(world.model('RingIsland', _island), -4.6, island)
     world.put(world.model('RingLightPillar', _light_pillar), -4.6, island)
+    if E.ON:                                    # GUNKATA_HALO_ENTRANCES (gen2): galleries either side of the bridge, bulkheads on them
+        both, right = world.model('RingWing', _wing), world.model('RingWingRight', _wing, sides=(1,))
+        sights = _sights(world.chart)
+        housing = world.model('RingHousing', _housing)
+        z, index = start + .5, 0
+        while z < end - 3.0:
+            world.put(right if abs(z + 4.0 - island) < 9.0 else both, 0, z)   # the island is the floor on the left there
+            for side in (-1, 1):
+                zh = z + 4.0 + side * 2.0
+                if side < 0 and abs(zh - island) < 10.0:
+                    continue
+                box = (tuple(sorted((side * (WING_OUT + .05), side * (WING_OUT + 1.1)))), (0.0, 3.3), (zh - 1.4, zh + 1.4))
+                if not _blocks(sights, box) and world.free(side * (WING_OUT + .5), zh, 1.0):
+                    world.put(housing, side * (WING_OUT + .05), zh, yaw=0 if side < 0 else 180)
+            index += 1
+            z += 8.0
+    if E.ON:                                    # GUNKATA_HALO_ENTRANCES (c4): ribs of light up the walls, bridges far above and below
+        rib, cross = world.model('RingShaftRib', _shaft_rib), world.model('RingShaftCross', _shaft_cross)
+        z = start + 6.0
+        while z < end - 2:
+            for side in (-1, 1):
+                world.side(rib, side, SHAFT_HALF, z)
+            z += 6.0
+        z = start + 14.0
+        while z < end - 6:
+            world.put(cross, 0, z)
+            z += 24.0
 
 
 def bridge_spans(where, lit=4):
@@ -987,7 +1109,7 @@ def _pylon(steel, white, line, x0, x1, top, z0, z1):
     line.box((inner + side * .12, top * .5, (z0 + z1) / 2), (.04, top * .7, .1))
 
 
-def _span(node, p, x0, x1, y, z0, z1, style, pylons=(), towers=(), anchor=None, posts=()):
+def _span(node, p, x0, x1, y, z0, z1, style, pylons=(), towers=(), anchor=None, posts=(), portals=()):
     """A bridge across the route at height y (its top; the figures' feet), from x0 to x1, its near edge at z0 and its
     back at z1 (the figures' feet are at z = 0). `pylons` are the ends with no wall to rest on: (x0 of the pylon, x1);
     `towers` the x of towers on the deck. Stone: the builders' silver plate with a seam of light along its near face,
@@ -1030,6 +1152,11 @@ def _span(node, p, x0, x1, y, z0, z1, style, pylons=(), towers=(), anchor=None, 
         white.box((x, y + .12, z), (1.15, .24, 1.15))
         line.box((x, y + 1.0, z - .38), (.06, 1.1, .04))
         pale.box((x, y + 1.86, z), (.22, .12, .22))
+    for x_post, x_fig, z in portals:          # GUNKATA_HALO_ENTRANCES: a lintel from the post over the figure
+        if x_post == 'back':
+            E.back_portal(steel, white, line, x_fig, y, z)
+        else:
+            E.portal(steel, line, x_post, x_fig, y, z)
 
 
 def _shelf(node, p, side, x_in, x_out, y, z0, z1, under='buttress', fin=True, style='stone'):
@@ -1062,6 +1189,8 @@ def _shelf(node, p, side, x_in, x_out, y, z0, z1, under='buttress', fin=True, st
             line.box((a2 + side * (inset / 2 - .05), y0 - .5, zc), (.04, .06, deep - .5))
     if fin:
         _fin(steel, white, line, side, a + side * FIN_OUT[0], y, z0 + .3, z1 - .1)
+        if fin == 'door':                    # GUNKATA_HALO_ENTRANCES: the figure steps out of a door in the fin
+            E.fin_door(steel, white, line, node.shape(p.black), side, x_in, y, -.75, .75, FIN_OUT)
 
 
 def _free_box(world, x0, x1, z0, z1, step=.7, radius=.9):
@@ -1163,6 +1292,16 @@ def gatehouses(world, where, walls):
             off = [float(v) for v in target['enemyOffset'].split(',')]
             side = 1 if col > 0 else -1
             x, z = col * 3 + off[0] + side * 5.0, seconds * SPEED + reach[target['distance']] + off[2]
+            yaw = math.degrees(2 * math.atan2(off[4], off[6]))
+            turn = 0.0
+            if E.ON and min(abs((yaw - a + 180) % 360 - 180) for a in (90, 270)) > 10:
+                # GUNKATA_HALO_ENTRANCES: a diagonal runner (docs: it comes at the player from ahead and to the side)
+                # starts 5 m back along its facing: the doorway stands there, turned to the run, outside the lane
+                x0, z0 = col * 3 + off[0], seconds * SPEED + reach[target['distance']] + off[2]
+                x, z = x0 - 5.0 * math.sin(math.radians(yaw)), z0 - 5.0 * math.cos(math.radians(yaw))
+                turn = yaw - 90.0
+                if abs(x) - 1.4 < 2.3:
+                    continue                                                   # it would stand in the lane: it runs in the open
             if _place_of(where, z) not in ('landing', 'canyon') or any(abs(z - c) < 4.0 and a * side > 0 for a, c in placed):
                 continue
             wall = walls(side, z)
@@ -1176,7 +1315,7 @@ def gatehouses(world, where, walls):
             if not free or _blocks(sights, ((x - 1.2, x + 1.2), (0.0, 3.4), (z - 1.4, z + 1.4)), [(col * 3 + off[0], 0, z)]):
                 continue
             name = world.model(f'RingGatehouse{"L" if side < 0 else "R"}', _gatehouse, side)
-            world.put(name, x, z)
+            world.put(name, x, z, yaw=turn)
             placed.append((x, z))
             world.spots += [(x + dx, z + dz) for dx in (-1.0, 0.0, 1.0) for dz in (-1.2, 1.2)]
     return placed
@@ -1253,15 +1392,26 @@ def footings(world, where, walls, keep_clear=()):
                 if side == near and max(side * x for x, _ in members) < 3.2 and not _blocks(sights, tower):
                     towers.append(side * 5.0)                            # a tower of the builders on its root
             x0, x1 = sorted((lip, end))
-            posts = []                                                   # a post beside each figure, unless it hides somebody
+            posts, portals = [], []                                      # a post beside each figure, unless it hides somebody
             for x, z in members:
                 xc = x + (1.6 if end > x else -1.6)
                 if x0 + .5 < xc < x1 - .5 and abs(xc) < 4.6 and not any(abs(xc - a) < 1.2 for a in towers) and \
                         not _blocks(sights, ((xc - .5, xc + .5), (y, y + 1.8), (z - .3, z + .7)), [(m, 0, n) for m, n in members]):
                     posts.append((xc, z - base + .2))
+                    lo, hi = sorted((x - (.35 if xc > x else -.35), xc))
+                    if E.ON and not _blocks(sights, ((lo, hi), (y + E.HOOD[0], y + E.HOOD[1]), (z - .45, z + .45)),
+                                            [(m, 0, n) for m, n in members]) and \
+                            not _blocks(sights, ((xc - .25, xc + .25), (y + 1.8, y + E.HOOD[1]), (z - .05, z + .45)),
+                                        [(m, 0, n) for m, n in members]):
+                        portals.append((xc, x, z - base + .2))
+                elif E.ON and z - base + 1.2 <= z1 - .2:                 # no room beside it: a post behind it, a hood over it
+                    them = [(m, 0, n) for m, n in members]
+                    if not _blocks(sights, ((x - .3, x + .3), (y, y + E.HOOD[1]), (z + .65, z + 1.15)), them) and \
+                            not _blocks(sights, ((x - .45, x + .45), (y + E.HOOD[0], y + E.HOOD[1]), (z - .45, z + 1.15)), them):
+                        portals.append(('back', x, z - base + .2))
             name = f'RingSpan{index}{"L" if near < 0 else "R"}'
             world.models[name] = Node(name)
-            _span(world.models[name], p, x0, x1, y, z0, z1, style, pylons, towers, anchor=end, posts=posts)
+            _span(world.models[name], p, x0, x1, y, z0, z1, style, pylons, towers, anchor=end, posts=posts, portals=portals)
             world.put(name, 0, base)
             decks.append((place, y, base + z0, base + z1, x0, x1))
             for x, z in members:
@@ -1290,7 +1440,9 @@ def footings(world, where, walls, keep_clear=()):
         z0, z1 = -.8, 1.4
         style, under, fin = 'stone', 'buttress', True
         if place == 'shaft':
-            x_out, fin, style = SHAFT_HALF + .3, y < 2.0, 'stone'          # no fin up in the escorts' band
+            # no fin up in the escorts' band; gen6 (E.ON): a fin and its door beside a high figure too, so it does not
+            # appear out of nothing on a bare ledge
+            x_out, fin, style = SHAFT_HALF + .3, y < 2.0 or E.ON, 'stone'
         elif place == 'hall':
             x_out, under = HALL_HALF + .3, None
         else:
@@ -1314,6 +1466,12 @@ def footings(world, where, walls, keep_clear=()):
         if fin:                                                          # no fin where it would hide somebody beyond it
             u0, u1 = sorted((side * (x_in + FIN_OUT[0]), side * (x_in + FIN_OUT[1])))
             fin = not _blocks(sights, ((u0, u1), (y, y + 3.2), (z + z0 + .3, z + z1 - .1)), [(x, 0, z)])
+            if fin and E.ON:                                             # and its door's hood, unless that hides somebody
+                h0, h1 = sorted((side * (x_in + .1), side * (x_in + FIN_OUT[0])))
+                j0, j1 = sorted((side * (x_in + .85), side * (x_in + FIN_OUT[0])))
+                if not _blocks(sights, ((h0, h1), (y + E.HOOD[0], y + E.HOOD[1]), (z - .75, z + .75)), [(x, 0, z)]) and \
+                        not _blocks(sights, ((j0, j1), (y, y + E.HOOD[1]), (z - .95, z + .95)), [(x, 0, z)]):
+                    fin = 'door'
         name = f'RingLedge{index}'
         index += 1
         world.models[name] = Node(name)

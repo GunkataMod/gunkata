@@ -86,8 +86,18 @@ pub fn save(data: &Path, settings: &Settings) -> Result<()> {
 }
 
 /// Write beside the target and rename, so a crash never leaves half a file.
+/// The partial file is always made new: a stale one, or a link planted in its place, is removed first (the link, not
+/// what it points at), so the bytes never go anywhere but this folder.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
     let partial = path.with_extension("part");
-    std::fs::write(&partial, bytes).map_err(|error| io(&format!("Could not write {}", partial.display()), error))?;
+    if std::fs::symlink_metadata(&partial).is_ok() {
+        std::fs::remove_file(&partial).map_err(|error| io(&format!("Could not write {}", partial.display()), error))?;
+    }
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&partial).and_then(|mut file| file.write_all(bytes));
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&partial);
+        return Err(io(&format!("Could not write {}", partial.display()), error));
+    }
     std::fs::rename(&partial, path).map_err(|error| io(&format!("Could not write {}", path.display()), error))
 }

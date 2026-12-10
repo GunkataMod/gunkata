@@ -113,19 +113,21 @@ Point your AI assistant at this repository and say: *make me a level for this so
 You need an AI coding assistant that can run commands (Claude Code, Codex or similar), a computer with Python 3.9 or newer and ffmpeg, an audio file of a song you own and a link to where that exact recording can be found, and your own copy of Pistol Whip to play it on. Paste this, with the blanks filled in:
 
 ```text
-Clone https://github.com/GunkataMod/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <path to the audio file>, recording at <link>. Theme: <describe the world>. Follow the workflow in the repository; my headset is <connected / not connected>.
+Clone https://github.com/GunkataMod/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <path to the audio file>, recording at <link>. Theme: <describe the world>. Follow the workflow in the repository; I play on <Quest, headset connected / Quest, not connected / Steam, game folder at ...>.
 ```
 
-The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)): it reads the enemy sequence definitions out of your own copy of the game, listens to the recording bar by bar, charts it, builds the places, set pieces and enemies, checks it all at a desk, builds the level and, with a headset connected, sends it there. Then you play it and say what felt great and what fell flat, with times. It cannot hear the song or wear the headset: your notes make the level. The app's **Make a level** page has the same steps and fills in the prompt for you. When it plays well, submit it from the app's **Submit a level** page.
+The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)): it reads the enemy sequence definitions out of your own copy of the game (the Quest game file, or your Steam game folder: no Quest needed), maps the recording bar by bar and has you confirm by ear the sounds that matter, talks with you about the level you want, designs it on paper for you to correct, has the design read by a second reviewer, builds the places first and stands every enemy in them, checks it all at a desk and sends you a clip and a desk video, builds the level and, with a Quest connected, sends it there; on Steam it tells you where the level goes on your PC ([docs/steam.md](docs/steam.md)). Then you play it and say what felt great and what fell flat, with times. It cannot hear the song or wear the headset: your notes make the level. The app's **Make a level** page has the same steps and fills in the prompt for you. When it plays well, submit it from the app's **Submit a level** page.
 
 The method behind the nine levels is written down:
 
 | Guide | What it covers |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) | The workflow, step by step, from the song to the headset. |
-| [docs/patterns.md](docs/patterns.md) | How the game's own levels build passages and an identity, measured, and how to choose one for yours. |
+| [CLAUDE.md](CLAUDE.md) | The workflow, step by step, from the song to the headset, on Quest or Steam. |
+| [docs/lessons/](docs/lessons/README.md) | What this project learned: what the game's own levels do, its rules for a good level, the mistakes not to repeat. |
+| [examples/ringfall](examples/ringfall/README.md) | One level made the new way, from brief to desk review. |
+| [docs/hearing.md](docs/hearing.md), [docs/gates.md](docs/gates.md), [docs/body.md](docs/body.md) | Hearing a song you cannot hear; the desk gates; the body model. |
 | [docs/layout.md](docs/layout.md) | Building places: where enemies stand and where they come from. |
-| [docs/charting.md](docs/charting.md) | Density, rests, and the lessons that cost a playtest to learn. |
+| [docs/patterns.md](docs/patterns.md), [docs/charting.md](docs/charting.md) | The earlier chart-first method, superseded; kept for its measurements, phrase notation and stock sequences. |
 | [docs/worlds.md](docs/worlds.md) | Scenery, set pieces, lighting, the game's enemy and obstacle sets. |
 | [docs/packs.md](docs/packs.md) | A level's own enemies, as an asset pack. |
 | [docs/sharing.md](docs/sharing.md) | Sharing a level without its audio, and the curated library. |
@@ -184,7 +186,7 @@ Mike
 - Run `python3 -m unittest discover -s tests` (and `python3 -m unittest discover -s modkit -p 'test_*.py'`, `cd app && npm test` if you touched those). The tests need no game file.
 - Never commit game files, data taken from the game, audio, or built levels. `local-scenes/` and `local-data/` are ignored for that reason.
 - Say what you tested and how: at a desk, or in a headset, and on which game version.
-- A lesson learned in a headset belongs in "Things that cost a playtest to learn" in [docs/charting.md](docs/charting.md).
+- A lesson learned in a headset belongs in [docs/lessons/mistakes.md](docs/lessons/mistakes.md) or [docs/lessons/verdicts.md](docs/lessons/verdicts.md).
 - Levels go to the library by submission from the app, not by pull request.
 
 ## Unofficial; no game files, no music

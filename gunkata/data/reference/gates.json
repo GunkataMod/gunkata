@@ -1,0 +1,1328 @@
+{
+ "schema": "gunkata.reference.gates/1",
+ "about": "Gate bounds over the built-in Hard levels (pooled; no per-level values). bounds are by level kind (built, mixed, open). all = every built-in level; reference_levels = the project's reference levels. type: hard = essentially never broken; range = a level chooses a value inside; kind = depends on the level kind; desc = descriptive only.",
+ "level_kind_rule": "built: tight+hall >= 35 % of route; open: tight+hall < 20 % and open+side >= 60 %; mixed: otherwise",
+ "gates": {
+  "W2a": {
+   "key": "W2a.street4to8",
+   "measure": "route at street width (both sides within 8 m, not both within 4 m) %",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 55.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 55.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 55.0
+    }
+   },
+   "all": {
+    "p10": 4.73,
+    "median": 21.77,
+    "p90": 43.0
+   },
+   "reference_levels": {
+    "p10": 12.35,
+    "median": 21.76,
+    "p90": 42.05
+   }
+  },
+  "W2b": {
+   "key": "W2b.wall2",
+   "measure": "route with a wall within 2 m on at least one side %",
+   "direction": "min",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": 11.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 6.0,
+     "hi": null
+    },
+    "open": {
+     "lo": null,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 2.03,
+    "median": 15.15,
+    "p90": 52.74
+   },
+   "reference_levels": {
+    "p10": 6.34,
+    "median": 21.3,
+    "p90": 50.21
+   }
+  },
+  "W2b'": {
+   "key": "W2b.wall2_nonopen",
+   "measure": "same, over the non-open part of the route %",
+   "direction": "min",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": 14.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 9.0,
+     "hi": null
+    },
+    "open": {
+     "lo": null,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 3.6,
+    "median": 19.82,
+    "p90": 69.73
+   },
+   "reference_levels": {
+    "p10": 9.94,
+    "median": 25.74,
+    "p90": 51.47
+   }
+  },
+  "W2c": {
+   "key": "W2c.clear4",
+   "measure": "route with no wall within 4 m %",
+   "direction": "min",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 47.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 77.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 21.27,
+    "median": 58.5,
+    "p90": 92.06
+   },
+   "reference_levels": {
+    "p10": 27.79,
+    "median": 44.4,
+    "p90": 78.93
+   }
+  },
+  "W3a": {
+   "key": "W3.scale_changes",
+   "measure": "changes of scale (rank jump of two classes between merged stretches)",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 2.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 2.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 2.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 2.0,
+    "median": 5.0,
+    "p90": 9.8
+   },
+   "reference_levels": {
+    "p10": 5.0,
+    "median": 6.5,
+    "p90": 9.8
+   }
+  },
+  "W3b": {
+   "key": "W3.place_changes_per_min",
+   "measure": "place changes a minute (merged stretches)",
+   "direction": "range",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 1.5,
+     "hi": 6.0
+    },
+    "mixed": {
+     "lo": 1.5,
+     "hi": 6.0
+    },
+    "open": {
+     "lo": 1.5,
+     "hi": 6.0
+    }
+   },
+   "all": {
+    "p10": 1.84,
+    "median": 3.67,
+    "p90": 4.76
+   },
+   "reference_levels": {
+    "p10": 2.93,
+    "median": 3.59,
+    "p90": 4.4
+   }
+  },
+  "W3c": {
+   "key": "W3.hue_changes_per_min",
+   "measure": "colour changes a minute",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 3.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 3.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 3.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 3.54,
+    "median": 6.66,
+    "p90": 12.91
+   },
+   "reference_levels": {
+    "p10": 3.48,
+    "median": 4.76,
+    "p90": 6.32
+   }
+  },
+  "W1a": {
+   "key": "W1.median_stretch_s",
+   "measure": "median length of a place (merged stretch), s",
+   "direction": "range",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 6.0,
+     "hi": 18.0
+    },
+    "mixed": {
+     "lo": 6.0,
+     "hi": 18.0
+    },
+    "open": {
+     "lo": 6.0,
+     "hi": 18.0
+    }
+   },
+   "all": {
+    "p10": 8.0,
+    "median": 11.33,
+    "p90": 17.33
+   },
+   "reference_levels": {
+    "p10": 8.0,
+    "median": 11.67,
+    "p90": 16.33
+   }
+  },
+  "W5": {
+   "key": "W5.opening_w_med",
+   "measure": "median width of the openings enemies appear in, m (exact geometry)",
+   "direction": "range",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 0.75,
+     "hi": 2.75
+    },
+    "mixed": {
+     "lo": 0.75,
+     "hi": 2.75
+    },
+    "open": {
+     "lo": 0.75,
+     "hi": 2.75
+    }
+   },
+   "all": {
+    "p10": 1.25,
+    "median": 1.75,
+    "p90": 2.75
+   },
+   "reference_levels": {
+    "p10": 1.25,
+    "median": 1.75,
+    "p90": 2.75
+   }
+  },
+  "P1a": {
+   "key": "P1a.nothing_tighthall",
+   "measure": "out of nothing in tight/hall stretches %",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 27.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 27.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 27.0
+    }
+   },
+   "all": {
+    "p10": 1.76,
+    "median": 9.55,
+    "p90": 26.51
+   },
+   "reference_levels": {
+    "p10": 0.08,
+    "median": 6.29,
+    "p90": 17.08
+   }
+  },
+  "P1b": {
+   "key": "P1b.nothing_level",
+   "measure": "out of nothing, whole level %",
+   "direction": "max",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 38.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 45.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 70.0
+    }
+   },
+   "all": {
+    "p10": 4.76,
+    "median": 23.64,
+    "p90": 51.6
+   },
+   "reference_levels": {
+    "p10": 2.56,
+    "median": 15.62,
+    "p90": 36.63
+   }
+  },
+  "P1b'": {
+   "key": "P1b.nothing_nonopen",
+   "measure": "out of nothing outside open stretches %",
+   "direction": "max",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 24.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 40.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 65.0
+    }
+   },
+   "all": {
+    "p10": 4.24,
+    "median": 21.43,
+    "p90": 41.61
+   },
+   "reference_levels": {
+    "p10": 2.54,
+    "median": 15.65,
+    "p90": 31.78
+   }
+  },
+  "P1c": {
+   "key": "P1c.open_free",
+   "measure": "open stretches: seen, nothing near, not in a formation, not on the centre line %",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 38.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 38.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 38.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 8.51,
+    "p90": 37.49
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 1.89,
+    "p90": 10.3
+   }
+  },
+  "P1x": {
+   "key": "P1x.unanchored",
+   "measure": "UNANCHORED: stands on open floor, came from open floor in view, and is in no formation %",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 17.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 17.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 17.0
+    }
+   },
+   "all": {
+    "p10": 0.11,
+    "median": 3.98,
+    "p90": 9.15
+   },
+   "reference_levels": {
+    "p10": 0.06,
+    "median": 2.03,
+    "p90": 6.53
+   }
+  },
+  "P2a": {
+   "key": "P2a.hidden",
+   "measure": "hidden from the player when it appears %",
+   "direction": "min",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": 22.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 16.0,
+     "hi": null
+    },
+    "open": {
+     "lo": null,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 7.37,
+    "median": 28.51,
+    "p90": 62.78
+   },
+   "reference_levels": {
+    "p10": 9.21,
+    "median": 40.58,
+    "p90": 75.75
+   }
+  },
+  "P2b": {
+   "key": "P2b.movers_hidden_or_structure",
+   "measure": "movers starting hidden or at structure %",
+   "direction": "min",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": 65.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 53.0,
+     "hi": null
+    },
+    "open": {
+     "lo": null,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 21.94,
+    "median": 67.62,
+    "p90": 95.56
+   },
+   "reference_levels": {
+    "p10": 38.53,
+    "median": 78.36,
+    "p90": 96.98
+   }
+  },
+  "P3a": {
+   "key": "P3a.crossing",
+   "measure": "movers crossing (25 deg or more off the lane axis) %",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 8.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 8.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 8.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 32.53,
+    "median": 59.71,
+    "p90": 87.7
+   },
+   "reference_levels": {
+    "p10": 36.14,
+    "median": 61.33,
+    "p90": 94.89
+   }
+  },
+  "P3b": {
+   "key": "P3b.cross_end_x",
+   "measure": "crossing movers: median end |x| m",
+   "direction": "range",
+   "type": "desc",
+   "bounds": null,
+   "all": {
+    "p10": 1.0,
+    "median": 3.0,
+    "p90": 4.65
+   },
+   "reference_levels": {
+    "p10": 1.0,
+    "median": 3.0,
+    "p90": 3.0
+   }
+  },
+  "P3c": {
+   "key": "P3c.end_in_lane",
+   "measure": "movers ending in the lane within 2 m %",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 80.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 80.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 80.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 6.0,
+    "p90": 42.79
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 4.02,
+    "p90": 52.17
+   }
+  },
+  "P4a": {
+   "key": "P4a.both_sides",
+   "measure": "groups on one beat spanning both sides %",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 28.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 28.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 28.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 27.45,
+    "median": 58.54,
+    "p90": 79.88
+   },
+   "reference_levels": {
+    "p10": 36.15,
+    "median": 58.12,
+    "p90": 67.86
+   }
+  },
+  "P4b": {
+   "key": "P4b.width",
+   "measure": "group width m (median)",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 2.75,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 2.75,
+     "hi": null
+    },
+    "open": {
+     "lo": 2.75,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 3.0,
+    "median": 5.5,
+    "p90": 6.0
+   },
+   "reference_levels": {
+    "p10": 4.03,
+    "median": 5.5,
+    "p90": 6.0
+   }
+  },
+  "P4c": {
+   "key": "P4c.one_depth",
+   "measure": "groups at one depth (< 2 m apart) %",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 50.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 50.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 50.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 62.83,
+    "median": 79.17,
+    "p90": 92.43
+   },
+   "reference_levels": {
+    "p10": 50.0,
+    "median": 71.15,
+    "p90": 83.05
+   }
+  },
+  "P4d": {
+   "key": "P4d.symmetric",
+   "measure": "groups centred on the path (mean |x| <= 0.75 m) %",
+   "direction": "min",
+   "type": "desc",
+   "bounds": null,
+   "all": {
+    "p10": 29.87,
+    "median": 52.11,
+    "p90": 78.57
+   },
+   "reference_levels": {
+    "p10": 39.38,
+    "median": 47.22,
+    "p90": 63.59
+   }
+  },
+  "P5": {
+   "key": "P5.wide",
+   "measure": "enemies at |x| >= 7.5 m %",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 1.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 1.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 1.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 2.09,
+    "median": 7.89,
+    "p90": 14.62
+   },
+   "reference_levels": {
+    "p10": 2.98,
+    "median": 5.18,
+    "p90": 10.82
+   }
+  },
+  "P6a": {
+   "key": "P6a.near_shot",
+   "measure": "shot targets due inside 6 m %",
+   "direction": "range",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": 2.0,
+     "hi": 47.0
+    },
+    "mixed": {
+     "lo": 4.0,
+     "hi": 36.0
+    },
+    "open": {
+     "lo": 0.0,
+     "hi": 10.0
+    }
+   },
+   "all": {
+    "p10": 2.53,
+    "median": 8.61,
+    "p90": 44.94
+   },
+   "reference_levels": {
+    "p10": 3.51,
+    "median": 33.22,
+    "p90": 48.01
+   }
+  },
+  "P6b": {
+   "key": "P6b.near_beside",
+   "measure": "of those, beside the lane (|x| 2-4 m, 3.5 m or more ahead) %",
+   "direction": "min",
+   "type": "desc",
+   "bounds": null,
+   "all": {
+    "p10": 9.9,
+    "median": 38.46,
+    "p90": 64.92
+   },
+   "reference_levels": {
+    "p10": 32.19,
+    "median": 48.53,
+    "p90": 58.42
+   }
+  },
+  "P6c": {
+   "key": "P6c.in_reach",
+   "measure": "enemies in reach when due (punch targets) %",
+   "direction": "range",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 0.0,
+     "hi": 40.0
+    },
+    "mixed": {
+     "lo": 0.0,
+     "hi": 40.0
+    },
+    "open": {
+     "lo": 0.0,
+     "hi": 40.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 3.7,
+    "p90": 21.92
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 4.28,
+    "p90": 25.5
+   }
+  },
+  "P7a": {
+   "key": "P7a.appear45",
+   "measure": "shot targets beyond 45 deg when first seen %",
+   "direction": "max",
+   "type": "kind",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 9.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 3.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 2.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 1.49,
+    "p90": 8.15
+   },
+   "reference_levels": {
+    "p10": 1.01,
+    "median": 4.57,
+    "p90": 13.64
+   }
+  },
+  "P7b": {
+   "key": "P7b.due45",
+   "measure": "beyond 45 deg at the beat %",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 12.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 12.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 12.0
+    }
+   },
+   "all": {
+    "p10": 0.05,
+    "median": 2.15,
+    "p90": 10.81
+   },
+   "reference_levels": {
+    "p10": 2.0,
+    "median": 5.26,
+    "p90": 11.63
+   }
+  },
+  "P7c": {
+   "key": "P7c.due60",
+   "measure": "beyond 60 deg at the beat %",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 5.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 5.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 5.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.55,
+    "p90": 2.49
+   },
+   "reference_levels": {
+    "p10": 0.02,
+    "median": 0.9,
+    "p90": 2.47
+   }
+  },
+  "P8a": {
+   "key": "P8a.air_s_per_min",
+   "measure": "air: s a minute in gaps over 2 s with no enemy in view",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 2.5,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 2.5,
+     "hi": null
+    },
+    "open": {
+     "lo": 2.5,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 5.07,
+    "median": 12.65,
+    "p90": 24.36
+   },
+   "reference_levels": {
+    "p10": 4.11,
+    "median": 12.14,
+    "p90": 23.18
+   }
+  },
+  "P8b": {
+   "key": "P8b.gaps4",
+   "measure": "gaps over 4 s",
+   "direction": "min",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": 0.0,
+     "hi": null
+    },
+    "mixed": {
+     "lo": 0.0,
+     "hi": null
+    },
+    "open": {
+     "lo": 0.0,
+     "hi": null
+    }
+   },
+   "all": {
+    "p10": 1.0,
+    "median": 3.0,
+    "p90": 7.8
+   },
+   "reference_levels": {
+    "p10": 1.0,
+    "median": 3.5,
+    "p90": 5.9
+   }
+  },
+  "P9a": {
+   "key": "P9a.pop25_in4",
+   "measure": "A: pop-in firing within 0.3 s of appearing, inside 4 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 1.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 1.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 1.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   }
+  },
+  "P9a'": {
+   "key": "P9a.pop25_in6",
+   "measure": "A: same, inside 6 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 4.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 4.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 4.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 2.8
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 2.9
+   }
+  },
+  "P9b": {
+   "key": "P9b.pop50_in75",
+   "measure": "A: pop-in firing 0.3-0.6 s after appearing, inside 7.5 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 3.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 3.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 3.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 2.6
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.9
+   }
+  },
+  "P9c": {
+   "key": "P9c.firing_pop_in5",
+   "measure": "B: firing pop-ins appearing inside 5 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 10.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 10.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 10.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 5.8
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 2.0
+   }
+  },
+  "P9d": {
+   "key": "P9d.run_fire05_in9",
+   "measure": "A: movers firing under 0.5 s after spawning, inside 9 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 0.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   }
+  },
+  "P9e": {
+   "key": "P9e.stand_fire_in25",
+   "measure": "B: standing enemy firing by its beat from inside 2.5 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 0.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   }
+  },
+  "P9f": {
+   "key": "P9f.run_fire_in25",
+   "measure": "B: mover firing before its beat from inside 2.5 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 0.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   }
+  },
+  "P9f'": {
+   "key": "P9f.run_fire_25to5",
+   "measure": "B: mover firing before its beat from 2.5-5 m (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 0.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 0.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   }
+  },
+  "P9j": {
+   "key": "P9j.stops_beside_armed",
+   "measure": "B: mover that stops 1.2-4 m away, off the centre line, and first fires at or after its beat (count)",
+   "direction": "max",
+   "type": "hard",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 6.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 6.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 6.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 3.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.5,
+    "p90": 5.7
+   }
+  },
+  "P9g": {
+   "key": "P9g.pairs_per_min",
+   "measure": "C: pairs under 6 deg apart, both in view, a minute",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 13.5
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 13.5
+    },
+    "open": {
+     "lo": null,
+     "hi": 13.5
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 1.98,
+    "p90": 9.35
+   },
+   "reference_levels": {
+    "p10": 0.04,
+    "median": 1.16,
+    "p90": 4.35
+   }
+  },
+  "P9h": {
+   "key": "P9h.files",
+   "measure": "C: of those, files (1 m or more apart in depth), count",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 18.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 18.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 18.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 4.0,
+    "p90": 15.2
+   },
+   "reference_levels": {
+    "p10": 0.1,
+    "median": 3.0,
+    "p90": 6.8
+   }
+  },
+  "P9i": {
+   "key": "P9i.towers",
+   "measure": "C: same bearing, under 8 deg apart in pitch (count)",
+   "direction": "max",
+   "type": "range",
+   "bounds": {
+    "built": {
+     "lo": null,
+     "hi": 7.0
+    },
+    "mixed": {
+     "lo": null,
+     "hi": 7.0
+    },
+    "open": {
+     "lo": null,
+     "hi": 7.0
+    }
+   },
+   "all": {
+    "p10": 0.0,
+    "median": 1.0,
+    "p90": 6.0
+   },
+   "reference_levels": {
+    "p10": 0.0,
+    "median": 0.0,
+    "p90": 2.0
+   }
+  }
+ },
+ "after_build": {
+  "built_scope": "nonopen",
+  "p1_formation": "row",
+  "p1c_min_n": 20,
+  "w2_street_max": 53.0,
+  "w2_wall2_min": 14.0,
+  "w5_open_lo": 1.0,
+  "w5_open_hi": 2.0,
+  "p1_tighthall_max": 23.0,
+  "p1_level_max": 36.0,
+  "p1_open_free_max": 46.0,
+  "p2_hidden_min": 30.0,
+  "p2_run_min": 55.0,
+  "p3_cross_min": 8.0,
+  "p3_lane_max": 80.0,
+  "p3_endx_lo": 0.0,
+  "p3_endx_hi": 6.0,
+  "p4_both_min": 37.0,
+  "p4_width_min": 2.75,
+  "p4_depth_min": 49.0,
+  "p5_wide_min": 1.0,
+  "p6_near_lo": 2.0,
+  "p6_near_hi": 40.0,
+  "p6_beside_min": 0.0,
+  "p7_appear_max": 3.0,
+  "p7_due45_max": 14.0,
+  "p7_due60_max": 6.0,
+  "p8_air_min": 5.5,
+  "p8_gaps4_min": 3.0,
+  "p9_pop25_max": 3.0,
+  "p9_pop5m_max": 10.0,
+  "p9_stand25_max": 1.0,
+  "p9_run25_max": 10.0,
+  "p9_run5_max": 11.0,
+  "p9_pairs_min_max": 17.5,
+  "p9_files_max": 28.0,
+  "p9_towers_max": 9.0,
+  "open_w2_clear4_min": 52.0,
+  "open_p4_sym_min": 42.0
+ }
+}

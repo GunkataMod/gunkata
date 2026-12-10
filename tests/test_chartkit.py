@@ -149,18 +149,37 @@ class SceneTests(unittest.TestCase):
 
     def test_a_guard_must_not_run_through_a_later_obstacle(self):
         chart = Chart(120, 0.0, 60)
-        chart.phrase(8, "|R |L s- . . |L")          # dodge, dodge, punch is fine; the pillar after it is not
+        chart.phrase(8, "|R |L s- |L", .5)          # dodge, dodge, punch is fine; the pillar after it is not
         _, problems = chart.report()
         self.assertEqual(sum("runs through" in p for p in problems), 1)
+        later = Chart(120, 0.0, 60)
+        later.phrase(8, "s- . |L")
+        text, problems = later.report()
+        self.assertFalse(any("runs through" in p for p in problems))
+        self.assertIn("note: punch leads into a dodge", text)
 
     def test_pop_ins_appear_ahead_and_crowding_is_reported(self):
         chart = Chart(150, 0.0, 60)
         self.assertEqual(chart.pop_lead, 2)
-        chart.phrase(8, "n0^ . s0&n+2 . n-1&n0&n+1&n+2")
+        chart.phrase(8, "n0^ . s0&n+2 . n-3&n-2&n-1&n0&n+1&n+2&n+3")
         self.assertEqual(sorted(round(float(row["time"]), 2) for row in chart.beat_data()), [2.4, 4.0, 4.8])
         _, problems = chart.report()
         self.assertTrue(any("strike" in p or "guard" in p for p in problems))
-        self.assertTrue(any("three is a wall" in p for p in problems))
+        self.assertTrue(any("7 shooters on one beat" in p for p in problems))
+
+    def test_shooter_groups_are_notes_until_seven(self):
+        chart = Chart(120, 0.0, 30)
+        chart.phrase(8, "n-2&n-1&n0&n+1")
+        text, problems = chart.report()
+        self.assertIn("note: 4 shooters on one beat", text)
+        self.assertFalse(any("shooters" in p for p in problems))
+        chart.phrase(12, "n-2&n-1&n0&n+1")
+        self.assertIn("more than about one beat a minute", chart.report()[0])
+
+    def test_fast_guard_has_two_beats_before_a_dodge(self):
+        chart = Chart(180, 0.0, 30)
+        chart.phrase(8, "s- . |L", .75)
+        self.assertTrue(any("runs through" in p for p in chart.report()[1]))
 
     def test_accent_report_lists_strikes_and_shots_that_land_on_nothing(self):
         chart = Chart(120, 0.0, 60)
@@ -169,9 +188,9 @@ class SceneTests(unittest.TestCase):
                  {"time": 4.5, "kick": 0, "snare": 0, "tune": 1}, {"time": 4.75, "kick": 0, "snare": 0, "tune": .5}]
         self.assertEqual(chart.against({"grid": cells}), [
             "  strikes on a drum hit: 0/1; shots on a drum or note: 2/3",
-            "  strikes with no drum under them (time, bar and beat by Chart.bar, token):",
+            "  strikes with no drum under them (aim for 70% or more on a drum; consider moving these; time, bar and beat by Chart.bar, token):",
             "       4.50s  bar 3 beat 2  s+",            # a note alone does not carry a strike
-            "  shots with no drum or note under them (time, bar and beat by Chart.bar, token):",
+            "  shots with no drum or note under them (aim for 75% or more on one; consider moving these; time, bar and beat by Chart.bar, token):",
             "       4.25s  bar 3 beat 1.5  t+2^"])
         self.assertEqual(chart.bar(3, 1.5), 8.5)
         cells[1]["tune"] = cells[2]["snare"] = 1

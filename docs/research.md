@@ -1,3 +1,5 @@
+Superseded: an earlier workflow that produced weaker levels; see [CLAUDE.md](../CLAUDE.md).
+
 # Gunkata development notes
 
 > Older notes from the first prototype (Gunkata Studio and the workout generator). They are kept as a record of what was tried. To build a level, follow [CLAUDE.md](../CLAUDE.md); for what the game's loader accepts, the last section of [format.md](format.md) is authoritative.
