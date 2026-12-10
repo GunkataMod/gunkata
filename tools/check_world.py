@@ -86,8 +86,7 @@ MENU_GRID = (9, 5)              # rays across and up the panel
 COLLIDER_HALF_DEPTH = .375      # the game's obstacles are 0.75 m deep: the eye meets the near face
 
 # -- the ending --------------------------------------------------------------------------------------------------
-DEAD_AIR = 3.0                  # seconds. Seven seconds of black after the last event read as broken in the headset;
-                                # docs/worlds.md asks for about 2 s (`ends` on the Level)
+DEAD_AIR = 12.0                 # R190: median tail 7.008 s, 90th percentile 12.321 s; 2–8 s is normal.
 
 # -- what stands over each obstacle ----------------------------------------------------------------------------------
 # In a mod-kit build (obstacle set "Hidden") the game's pillars and bars are invisible: the scenery over them is all the
@@ -1276,6 +1275,8 @@ def allowances(scene_name, track=None):
     if track is None:
         titles = sorted(scenes.SONGS.items(), key=lambda item: -len(item[1][0]))
         track = next((key for key, (title, _) in titles if scene_name.startswith(title)), None)
+    # A key that now builds another registration (Derezzed 4.0.0: `derezzed` is the chase) reads that one's allowances.
+    track = scenes.resolve_track(track) if track else track
     return tuple(scenes.WORLD_ALLOW.get(track, ())), track
 
 

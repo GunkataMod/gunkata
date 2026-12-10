@@ -43,6 +43,10 @@ class FeelCheckTest(unittest.TestCase):
         self.assertAlmostEqual(m['two verbs on one moment %'], 100 / 3)
         self.assertEqual(m['Near enemies %'], 100)
 
+    def test_obstacles_on_whole_beats(self):
+        m = measure([(16, [], [pillar("Left")]), (17.5, [], [DUCK])])
+        self.assertEqual(m["obstacles on whole beats %"], 50)
+
     def test_lean_shots_body_side_and_across(self):
         # pillar right: the body goes left. A shot on the left follows the body, one on the right goes across it.
         rows = [(16, [enemy(-1)], [pillar('Right')]), (20, [enemy(1)], [pillar('Right')]),

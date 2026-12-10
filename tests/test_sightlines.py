@@ -135,6 +135,11 @@ class SightlineTests(unittest.TestCase):
         (verdict, text), = _judge(sample([left_pillar, left_pillar, None, None], lean=False), 0)
         self.assertEqual(verdict, MUST_FIX)
         self.assertIn("--lean 0.4", text)
+        emerging = sample([wall, wall, None, None])
+        emerging["moment"] = "appears"
+        self.assertEqual(_judge(emerging, .4)[0][0], "emerges")
+        emerging["moment"] = "due"
+        self.assertEqual(_judge(emerging, .4)[0][0], MUST_FIX)
         floating = sample([None] * 4)
         floating["support"] = None
         self.assertEqual(_judge(floating, .4), [(MUST_FIX, "floating: no surface at feet")])
@@ -175,11 +180,16 @@ class SightlineTests(unittest.TestCase):
             self.assertEqual((report["must_fix"], report["acceptable"], report["run_ins"]), (2, 0, 1))
             head, *lines = describe(report)
             self.assertIn("2 must fix, 0 acceptable, 4 clear; 1 run-ins to check", head)
-            self.assertEqual([line.split(" seen at")[0].split(" starts at")[0] for line in lines], [
+            self.assertEqual([line.split(" due at")[0].split(" appears at")[0].split(" starts at")[0]
+                              .split(" body:")[0] for line in lines], [
+                "MUST FIX      6.00s n0 (Normal, column 0, Middle, __DefaultEnemySequence)",
                 "MUST FIX      6.00s n0 (Normal, column 0, Middle, __DefaultEnemySequence)",
                 "RUN-IN        6.00s n+2 (Normal, column +2, Middle, __DefaultEnemySequence)",
                 "MUST FIX     12.00s n-1^ (Normal, column -1, 4 m up, Middle, BeatSpawn_Stationary; appears 11.50s)"])
             self.assertIn("hidden by ObstacleSidestep [4/4 rays]", lines[0])
+            self.assertIn("body: 0% of him visible when due (under 50%), hidden by ObstacleSidestep", lines[1])
+            self.assertEqual((report["body_must_fix"], report["body_warn"]), (1, 0))
+            lines.pop(1)
             self.assertRegex(lines[1], r"starts at x \+7\.3 m, 0\.33\d s before it arrives, hidden by SaloonFront$")
             self.assertIn("floating: no surface at feet", lines[2])
             self.assertFalse(any("hidden" in line and "visible" in line for line in lines))
@@ -195,6 +205,74 @@ class SightlineTests(unittest.TestCase):
             finally:
                 sys.argv = argv
             self.assertIn("A level passes when it has no MUST FIX line", out.getvalue())
+
+    def test_the_body_share_sees_a_head_over_a_lip_a_doorway_jamb_and_glass(self):
+        from gunkata.modelkit import Node, prop
+        from tools.check_sightlines import WARN, body_findings, body_measure, body_points
+        from tools.preview_scene import all_signals, matrix, parse_node
+
+        def box(lo, hi):
+            return np.asarray(Scene._box(lo, hi), dtype=float)
+
+        def scene(parts, panes=(), glass_solid=False):
+            placed = []
+            for name, centre, size in panes:
+                node = Node(name)
+                node.shape("(DoNotEdit)LiveMat_Glass_LaserWall").box((0, 0, 0), size)
+                model = parse_node(prop(node.name, node)["object"])
+                placed.append((name, np.array(centre), matrix(centre, (0, 0, 0, 1), (1, 1, 1)), model,
+                               tuple(all_signals(model)), [(-1e9, 1e9)]))
+
+            class Built:
+                world = [(box(lo, hi), "body", name) for name, lo, hi in parts]
+                placements = placed
+
+                def geometry(self, at, reference_z):
+                    return iter(())
+            return GeometryIndex(Built(), glass_solid=glass_solid)
+
+        def judged(geometry, feet):
+            due, = body_measure(geometry.blockers, [("Normal", np.array(feet, float), 0.0)])
+            return due, body_findings(None, due)
+
+        # The one-hit henchman's 15 points: 0.1 to 1.7 m above his feet, 0.22 m either side across the line of sight.
+        points = body_points("Normal", np.array([0, 4.0, 11]), np.array([0, 1.65, 0]))
+        self.assertEqual(points.shape, (15, 3))
+        np.testing.assert_allclose(sorted(set(np.round(points[:, 1], 3))), [4.1, 4.5, 4.9, 5.3, 5.7])
+        np.testing.assert_allclose(sorted(set(np.round(points[:, 0], 3))), [-.22, 0, .22])
+
+        slab = ("Ledge", (-3, 3.7, 10), (3, 4.0, 16))          # a ledge 4 m up, its front edge 10 m down the lane
+        lip = ("Lip", (-3, 4.0, 9.9), (3, 5.2, 10.0))           # a 1.2 m parapet along that edge
+        # Behind the lip only his head shows: the torso-and-head rays pass him, the body share does not.
+        geometry = scene([slab, lip])
+        self.assertEqual(_severity(_visibility(geometry, np.array([0, 4.0, 11]), 0, 0, 1.65, 0)), "partial")
+        due, found = judged(geometry, (0, 4.0, 11))
+        self.assertEqual(due["share"], .2)
+        self.assertEqual(set(due["hidden_by"]), {"Lip", "Ledge"})     # the lowest rays meet the ledge's front
+        self.assertIsNone(due["lean"])                          # scenery asks for no lean
+        (verdict, text), = found
+        self.assertEqual(verdict, MUST_FIX)
+        self.assertTrue(text.startswith("body: 20% of him visible when due (under 50%), hidden by "), text)
+        # At the front edge of a ledge with no lip he is seen whole.
+        due, found = judged(scene([slab]), (0, 4.0, 10.2))
+        self.assertEqual((due["share"], found), (1.0, []))
+        # On the ground in a doorway, the jamb nearer the lane clips one side of him: a WARN, not a MUST FIX.
+        due, found = judged(scene([("DoorJamb", (2.85, 0, 10.9), (3.5, 3, 11.0))]), (3, 0, 12))
+        self.assertEqual(due["share"], .67)
+        self.assertEqual([verdict for verdict, _ in found], [WARN])
+        # Behind a pane of see-through glass he is seen whole, and the same pane drawn solid hides him.
+        pane = [("GlassLip", (0, 4.6, 10.12), (6, 1.2, .04))]
+        due, found = judged(scene([slab], pane), (0, 4.0, 10.25))
+        self.assertEqual((due["share"], found), (1.0, []))
+        self.assertLess(judged(scene([slab], pane, glass_solid=True), (0, 4.0, 10.25))[0]["share"], .5)
+        # Even 1 m back from the edge the ledge's own front takes his feet.
+        self.assertEqual(judged(scene([slab]), (0, 4.0, 11))[0]["share"], .8)
+        # Appearance alone never makes a MUST FIX: under half when he appears and whole when due is a WARN.
+        hidden, whole = {"share": .2, "hidden_by": ["Lip"], "lean": None}, {"share": 1.0, "hidden_by": [], "lean": None}
+        self.assertEqual([verdict for verdict, _ in body_findings(hidden, whole)], [WARN])
+        # A share stopped only by one of the game's pillars is judged at the lean past it, as the torso and head are.
+        pillar = {"share": .2, "hidden_by": ["ShellPillar"], "lean": .93}
+        self.assertEqual([verdict for verdict, _ in body_findings(None, pillar)], [ACCEPTABLE])
 
     @unittest.skip("The oncoming-rider staging was built on estimated range bands; the measured ones are in target_pose.")
     def test_serialized_actors_follow_their_vehicle_through_the_pass(self):

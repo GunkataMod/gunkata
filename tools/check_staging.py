@@ -601,7 +601,9 @@ def check_scene(scene, table, *, barren_seconds=10.0):
     ref = reference()
     sig = signature(enemies, wins, obstacle_gates(grid, scene.beat_data), scene.duration)
     stretches = barren(wins, enemies, ref.get('barren_fill', .018), barren_seconds)
-    return {'enemies': enemies, 'windows': wins, 'signature': sig, 'barren': stretches, 'reference': ref,
+    kind = getattr(scene, 'level_kind', None) or getattr(scene, 'level', {}).get('level_kind')
+    return {'level_kind': kind if kind in ('built', 'mixed', 'open') else None,
+            'enemies': enemies, 'windows': wins, 'signature': sig, 'barren': stretches, 'reference': ref,
             'lonely': lonely(wins, enemies, barren_seconds)}
 
 
@@ -623,9 +625,15 @@ def describe(report):
         how = 'on a pole to the ground' if e.facts['stand'] == 'pole-pad' else 'floating'
         lines.append(f"WARN perch    {e.label()}: stands on a bare pad ({e.facts['stand_on']}, {b.get('plan', '?')} m2, {how})")
     lone = [e for e in enemies if e.facts['nothing']]
+    from gunkata.reference import bounds
+    kind = report.get('level_kind') or 'mixed'
+    # R183: out-of-nothing shares have a pooled median of 23.64%; P1b bounds vary by place.
+    limit = bounds('P1b', kind)[1] / 100
+    lines.append(f'out of nothing bound: {limit:.0%} ({kind}' + (', assumed' if not report.get('level_kind') else '') + ')')
+    over = report['signature']['out of nothing share'] > limit
     for e in lone:
         x, y = e.spawn[0], e.spawn[1]
-        lines.append(f"WARN nothing  {e.label()}: appears at x {x:+.1f} y {y:.1f}, {e.facts['ahead']:.0f} m ahead, "
+        lines.append(f"{'WARN' if over else 'note'} nothing  {e.label()}: appears at x {x:+.1f} y {y:.1f}, {e.facts['ahead']:.0f} m ahead, "
                      f"with nothing 1 m tall within {BESIDE:g} m")
     for start, end, count in report['barren']:
         lines.append(f"WARN barren   {start:.1f}-{end:.1f} s: side fill within 9 m under the first-party 10th percentile "
@@ -648,12 +656,16 @@ def describe(report):
 def too_far(report):
     spread = report['reference'].get('spread', {})
     sig = report['signature']
-    keys = ('raised on bare pad share', 'out of nothing share')
-    return [k for k in keys if k in spread and sig[k] > spread[k][2]]
+    from gunkata.reference import bounds
+    found = [k for k in ('raised on bare pad share',) if k in spread and sig[k] > spread[k][2]]
+    if sig['out of nothing share'] > bounds('P1b', report.get('level_kind') or 'mixed')[1] / 100:
+        found.append('out of nothing share')
+    return found
 
 
 def as_json(report):
-    return {'signature': report['signature'], 'barren': report['barren'], 'lonely': report.get('lonely', []),
+    return {'level_kind': report.get('level_kind') or 'mixed', 'level_kind_assumed': not bool(report.get('level_kind')),
+            'signature': report['signature'], 'barren': report['barren'], 'lonely': report.get('lonely', []),
             'enemies': [{'cue': e.cue, 'kind': e.kind, 'column': e.column, 'row': e.row, 'sequence': e.sequence,
                          'action': [round(v, 2) for v in e.action], 'spawn': [round(v, 2) for v in e.spawn],
                          **{k: v for k, v in e.facts.items() if k != 'body'}} for e in report['enemies']]}

@@ -50,7 +50,10 @@ LEGEND = {
     'runners %': 'shots at enemies that run in (seen for 1.25 s) rather than pop in',
     'centre pillars %': 'leans round a centre pillar (the player chooses the side)',
     'moves on a drum hit %': 'strikes and dodges within 45 ms of a kick, snare, tom or cymbal hit (needs --notes)',
-    'dodges on a drum hit, lift': 'leans and ducks on a drum hit, over chance at the same places in the beat (1 = chance)',
+    # R132: median dodge-on-drum share is 67%, versus 66.1% chance.
+    'dodges on a drum hit, lift': 'weak preference: about 1.1 over chance (1 = chance)',
+    # R132: 96.5% of obstacles land on whole beats in the reference levels.
+    'obstacles on whole beats %': 'obstacle moments on whole beats; aim for 95% or more',
 }
 HIGHER = {k: True for k in LEGEND}
 HIGHER.update({'shots/min': False, 'lean-shots on the body side %': False, 'body moves per quiet bar': False,
@@ -108,6 +111,8 @@ def measure(events, grid, music=None):
     out['shots/min'] = verbs['shoot'] / minutes
     dodges = [a for a in acts if a['verb'] in ('lean', 'duck', 'gate')]
     shots = [a for a in acts if a['verb'] == 'shoot']
+    if dodges:
+        out['obstacles on whole beats %'] = 100 * sum(abs(a['beat'] - round(a['beat'])) < .06 for a in dodges) / len(dodges)
     enemy_beats = [e.get('nbeat', e['beat']) for e in events if e['what'] == 'enemy']
     obstacle_events = [e for e in events if e['what'] in ('lean', 'duck')]
     if obstacle_events:

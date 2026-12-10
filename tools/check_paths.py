@@ -406,7 +406,7 @@ def sweep(enemy, solids, scene, eye_y=1.65, step=STEP):
         found.append(Finding(verdict, kind, enemy, name, round(depth, 2), through,
                              (round(float(times[index[0]]), 2), round(float(times[index[-1]]), 2)),
                              round(float(steps[index].sum()), 1), None if seen_at is None else round(seen_at, 2)))
-    order = {MUST_FIX: 0, WARN: 1, NOTE: 2}
+    order = {MUST_FIX: 0, WARN: 1, NOTE: 2, "allowed": 3}
     return sorted(found, key=lambda f: (order[f.verdict], -f.through, -f.depth))
 
 
@@ -475,12 +475,34 @@ def check_scene(scene, paths, tempo, *, moving=True, eye_y=1.65, geometry=None):
     return found, every
 
 
+def _path_allowances(scene_name):
+    try:
+        from check_world import allowances
+    except ImportError:
+        try:
+            from .check_world import allowances
+        except Exception:
+            return ()
+    return allowances(scene_name)[0]
+
+
 def check(package, *, moving=True, eye_y=1.65, difficulty=None):
     package = Path(package)
     scene = Scene(package, encounters=True, difficulty=difficulty)
     paths = read_paths(package)
     tempo = float(scene.level.get("tempo") or 120)
     found, every = check_scene(scene, paths, tempo, moving=moving, eye_y=eye_y)
+    # A level's own allowances (checks_allow, rule 'paths'): pattern 'PART*@SECONDS' = this part and the enemy written
+    # at that second only, with the level's reason.
+    from fnmatch import fnmatch
+    allow = _path_allowances(scene.level["sceneDisplayName"])
+    for f in found:
+        if f.verdict == MUST_FIX and f.kind == "runs through":
+            for rule, pattern, reason in allow:
+                part, _, at = pattern.partition("@")
+                if rule == "paths" and fnmatch(f.part, part) and at and abs(float(at) - f.enemy.who["written"]) < .02:
+                    f.verdict, f.text = "allowed", f"{f.text} (allowed: {reason})"
+                    break
     return {"scene": scene.level["sceneDisplayName"], "archive": str(package), "grid": tempo_grid(package),
             "moving_enemies": len(every), "findings": found,
             "curved": sorted({e.path.name for e in every if e.path.curved})}
@@ -527,7 +549,7 @@ def describe(report, notes=False):
              f'({bombs_} bombs that never reach), {counts[WARN]} warn, {counts[NOTE]} notes']
     if report.get("curved"):
         lines.append(f'note      curves    {", ".join(report["curved"])}: curve steps drawn as straight lines')
-    order = {MUST_FIX: 0, WARN: 1, NOTE: 2}
+    order = {MUST_FIX: 0, WARN: 1, NOTE: 2, "allowed": 3}
     for item in sorted(findings, key=lambda f: (order[f.verdict], f.enemy.who["written"], f.part)):
         if item.verdict == NOTE and not notes:
             continue

@@ -24,10 +24,10 @@ from PIL import Image, ImageDraw, ImageFont
 MAPPERS = ('Gunkata', 'WhipFit')
 
 if __package__:
-    from .target_pose import pose, sequence_moves, target_position
+    from .target_pose import WORLD_SPEED, pose, sequence_moves, target_position
     from . import enemy_models as enemy_kit
 else:
-    from target_pose import pose, sequence_moves, target_position
+    from target_pose import WORLD_SPEED, pose, sequence_moves, target_position
     import enemy_models as enemy_kit
 
 
@@ -222,6 +222,13 @@ class Scene:
             print(f'Enemy models are not available ({reason}): drawing the stand-ins.', file=sys.stderr)
             self.enemy_models = False
         self.show_colliders = True      # the red boxes for the game's pillars and bars
+        self.pane_colliders = False     # --pane-obstacles: no red box where a see-through pane covers the obstacle
+        self.as_headset = False         # --as-headset: no red box on the kit's Hidden obstacle set (the player sees none)
+        self.pane_fade = False          # --pane-fade: a see-through pane fades out from 4.5 m to 1 m before the camera
+        self.hit_gap = .18
+        self.review = False
+        self.kill_marks = False         # --kill-marks: targets stay until they have arrived, and leave in a burst
+        self.honest = {}                # --honest-shots: (row time, target index) -> the moment an honest player shoots it
         self.draw_depth = DRAW_DEPTH    # nothing deeper is drawn, as in the headset; 0 draws everything
         self.pop_grace = .55        # a pop-in is written a beat ahead of the beat it is shot on (two at fast tempos)
         with zipfile.ZipFile(package) as archive:
@@ -310,6 +317,53 @@ class Scene:
                             for a in sequence['enemySequence']]
                     self.target_leads[sequence['name']] = float(sequence.get('playerActionLerp', 0)) * max(ends, default=0)
 
+    # --kill-marks: how long the kill flash and each earlier hit mark last, how far apart the hits are, the least time
+    # an enemy is on screen, how long a dropped enemy stands on the ground before it is taken, and hits per kind.
+    KILL_FLASH, HIT_MARK, LEAST_SHOWN, SETTLE = .18, .1, .3, .12
+    HITS = {'Tough': 2, 'ChuckNorris': 4, 'Minigun Turret': 3, 'Boss': 8}
+
+    def arrival_end(self, name, cue):
+        """When an enemy's arrival motion ends: the last move that finishes by its action
+        point (a drop's landing, a runner's last stride), never before its cue. A rider galloping on past its
+        action point has arrived at the cue."""
+        lead = self.target_leads.get(name, 0.0)
+        ends = [start + duration for start, duration, *_ in self.target_moves.get(name, ())
+                if start + duration <= lead + .05]
+        return cue - lead + max([lead] + ends)
+
+    def drops(self, name):
+        """Whether a sequence falls or climbs into place (a ship's drop): it then stands SETTLE before it is shot."""
+        return any(abs(last[1] - first[1]) > .5 for _, _, first, last in self.target_moves.get(name, ()))
+
+    def target_span(self, cue, index, target):
+        """(appears, removed, killed): when a target is drawn, and whether it leaves by being shot or punched."""
+        name = target['enemySequence']
+        lead = self.target_leads.get(name, 0.0)
+        # Shown from the moment the game spawns it until just after the player should have dealt with it.
+        gone = cue + (.2 if target['enemyType'] == 'Shield' else .15 if lead else self.pop_grace)
+        killed = True
+        if self.honest:
+            # --honest-shots: until a player who must SEE it first takes it (None: a miss, it stays on)
+            key = (round(cue, 3), index)
+            if key in self.honest:
+                killed = self.honest[key] is not None
+                gone = self.honest[key] if killed else cue + 2.0
+        if getattr(self, 'kill_marks', False) and killed:
+            # Never taken before it has arrived (landed, run in, ridden to its point), stood a moment,
+            # reached its due beat (a pop-in's comes pop_grace after it appears) and been seen a while.
+            due = cue if lead else cue + self.pop_grace - .05
+            arrived = self.arrival_end(name, cue)
+            # A dropped man is shot a beat after he lands (as play would: he is dealt with once he stands), not as
+            # his feet touch the ground.
+            beat = 60.0 / float(self.level.get('tempo') or 120)
+            first = max(due, arrived + (beat if self.drops(name) else 0), cue - lead + self.LEAST_SHOWN)
+            hits = self.HITS.get(target['enemyType'], 1)
+            honest = self.honest.get((round(cue, 3), index))
+            if honest is not None:
+                first = max(first, honest)
+            gone = max(gone, first + (hits - 1) * self.hit_gap)
+        return cue - lead, gone, killed
+
     def visible_targets(self, at):
         """Enemies on stage at a time: (target, where its feet are, 3x3 facing), from spawn to just after its cue."""
         if not self.encounters:
@@ -318,17 +372,69 @@ class Scene:
             cue = float(row['time'])
             if cue > at + 4:
                 break
-            for target in row['targets']:
+            for index, target in enumerate(row['targets']):
                 name = target['enemySequence']
                 lead = self.target_leads.get(name, 0.0)
-                # Shown from the moment the game spawns it until just after the player should have dealt with it.
-                gone = cue + (.2 if target['enemyType'] == 'Shield' else .15 if lead else self.pop_grace)
-                if not cue - lead <= at <= gone:
+                appears, gone, _ = self.target_span(cue, index, target)
+                if not appears <= at <= gone:
                     continue
-                foot, facing = target_position(target, cue)
-                moves = self.target_moves.get(name, ())
-                move = pose(moves, at - (cue - lead)) - pose(moves, lead)
-                yield target, foot + facing @ move, facing
+                yield (target, *self.target_place(target, cue, at))
+
+    def target_place(self, target, cue, at):
+        """Where a target's feet are at a time, and its 3x3 facing."""
+        name = target['enemySequence']
+        lead = self.target_leads.get(name, 0.0)
+        foot, facing = target_position(target, cue)
+        moves = self.target_moves.get(name, ())
+        move = pose(moves, at - (cue - lead)) - pose(moves, lead)
+        return foot + facing @ move, facing
+
+    @staticmethod
+    def _star(centre, radius):
+        """A spiky burst: an octahedron crossed with a smaller one turned 45 degrees."""
+        shapes = []
+        for r, turn in ((radius, 0.0), (radius * .62, math.pi / 4)):
+            c, s = math.cos(turn), math.sin(turn)
+            tips = [np.array(v, dtype=float) * r for v in
+                    ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+            spin = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+            tips = [spin @ tip + centre for tip in tips]
+            for a in (0, 1):
+                for b in (2, 3):
+                    for d in (4, 5):
+                        shapes.append((tips[a], tips[b], tips[d]))
+        return np.asarray(shapes)
+
+    def kill_marks_at(self, at):
+        """--kill-marks: a bright burst at the chest when a target is taken (cyan for a punched shield guard), and
+        for an enemy of several hits a small orange mark for each earlier hit, hit_gap apart before the kill."""
+        if not (self.encounters and getattr(self, 'kill_marks', False)):
+            return
+        for row in self.beat_data:
+            cue = float(row['time'])
+            if cue > at + 4:
+                break
+            for index, target in enumerate(row['targets']):
+                appears, kill, killed = self.target_span(cue, index, target)
+                if not killed or not appears <= at <= kill + self.KILL_FLASH:
+                    continue
+                kind = target['enemyType']
+                chest = np.array([0, 1.6 if kind == 'Mounted Enemy' else 1.25, 0])
+                if at >= kill:
+                    fraction = (at - kill) / self.KILL_FLASH
+                    foot, _ = self.target_place(target, cue, kill)
+                    colour = '120,235,255' if kind == 'Shield' else '255,236,120'
+                    # Sized for the distance, so a guard punched at arm's length does not fill the view.
+                    near = min(1.0, max(.15, (float(foot[2]) - WORLD_SPEED * at) / 6))
+                    yield self._star(foot + chest, (.18 + .4 * fraction) * near), f'kill flash|{colour}', kind
+                    continue
+                hits = self.HITS.get(kind, 1)
+                for k in range(1, hits):
+                    hit = kill - k * self.hit_gap
+                    if hit <= at < hit + self.HIT_MARK:
+                        foot, _ = self.target_place(target, cue, at)
+                        side = np.array([(-1) ** k * .12, .1 * (k % 3) - .1, -.25])
+                        yield self._star(foot + chest + side, .17), 'kill flash|255,120,40', kind
 
     def target_markers(self, at):
         """Enemies until the last authored sequence action ends: stand-ins, or the models with enemy_models."""
@@ -339,6 +445,7 @@ class Scene:
                 kind = target['enemyType']
                 for triangles, colour, lit in enemy_kit.enemy_model(self.enemy_set, kind):
                     yield triangles @ facing.T + foot, f'enemy model|{colour}|{int(lit)}', kind
+            yield from self.kill_marks_at(at)
             return
         # Original marker geometry. Head and shoulders keep the
         # approximate height readable against the actual architecture.
@@ -354,6 +461,7 @@ class Scene:
         proxy = np.asarray(shape)
         for target, foot, facing in self.visible_targets(at):
             yield proxy @ facing.T + foot, 'target marker', target['enemyType']
+        yield from self.kill_marks_at(at)
 
     # -- the game's own obstacles ------------------------------------------
     RISE_KEYS = ((0.0, 0.0), (0.811, 0.322), (1.0, 1.0))      # DynamicObstacleRise curve, from the game data
@@ -412,7 +520,15 @@ class Scene:
         """
         if not self.encounters or not self.show_colliders:
             return
+        if self.as_headset and self.level.get('obstacleSet') == 'Hidden':
+            return
         rises = self.level.get('obstacleSet') == 'Rocks'
+        panes = None
+        if self.pane_colliders:
+            # Where a see-through shell (a pane of glass) stands round an obstacle, the pane is what the player sees:
+            # the collider is left out, so the frame shows the pane and what is behind it, as in the headset.
+            panes = [(tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0))
+                     for tri, material, _ in self.geometry(at, at * speed) if see_through(material) and len(tri)]
         for row in self.beat_data:
             cue = float(row['time'])
             if cue < at - 1 or cue > at + 40:
@@ -426,7 +542,12 @@ class Scene:
                     sink = -4.5 * (1 - float(np.interp(u, [k[0] for k in self.RISE_KEYS], [k[1] for k in self.RISE_KEYS])))
                 entries.append((o, sink))
             for o, sink in entries:
-                for lo, hi in self.collider_boxes(o, z):
+                boxes = list(self.collider_boxes(o, z))
+                if panes and boxes:
+                    middle = [(np.asarray(lo) + np.asarray(hi)) / 2 for lo, hi in boxes]
+                    if all(any((a - .05 <= m).all() and (m <= b + .05).all() for a, b in panes) for m in middle):
+                        continue
+                for lo, hi in boxes:
                     lo, hi = (lo[0], lo[1] + sink, lo[2]), (hi[0], hi[1] + sink, hi[2])
                     if hi[1] > 0:
                         # Drawn 4 mm inside the true faces, so a shell built to exactly collider size hides it
@@ -726,9 +847,12 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
                    (y < -z * max_relative_y).all(1) | (y > z * max_relative_y).all(1))
         material_name = material.casefold()
         model_part = material.startswith('enemy model|')
+        flash = material.startswith('kill flash|')
         clear = see_through(material)
-        kind = 1 if model_part or material == 'target marker' else 2 if label in moving else 0
-        if model_part:
+        kind = 1 if model_part or flash or material == 'target marker' else 2 if label in moving else 0
+        if flash:
+            color = tuple(int(v) for v in material.split('|')[1].split(','))
+        elif model_part:
             _, colour_name, lit = material.split('|')
             # A body paint as the headset shows it: a tint under the enemy shimmer (enemy_models.shown).
             color = enemy_kit.shown(colour_name, hex_rgb(palette['glowColor']))
@@ -771,6 +895,8 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
                     base, shade = (255, 166, 47), .85 + .3 * normal[1]
                 elif material == 'obstacle':
                     base, shade = (236, 78, 86), .8 + .3 * normal[1] - .15 * normal[0]
+                elif flash:
+                    base, shade, haze = color, 1, haze * .5         # a burst of light, seen through the fog
                 else:
                     base = color
                     if model_part and lit != '1':
@@ -791,7 +917,16 @@ def render(scene, at, size, *, eye_x, eye_y, speed, fov, depth_view=False, far=N
             for inside in clip_triangle(triangle, 0.12):
                 for drawn in (clip_far(inside, far) if far else (inside,)):
                     if clear:                                       # drawn after everything solid, far to near
-                        layered.append((float(drawn[:, 2].mean()), drawn, face_color, clear, opacity))
+                        shown = opacity
+                        if getattr(scene, 'pane_fade', False):
+                            # --pane-fade: a pane the camera is about to pass through fades out between 4.5 m and 1 m
+                            # (preview only: the game's glass has a fixed opacity)
+                            shown = opacity * min(1.0, max(0.0, (float(drawn[:, 2].min()) - 1.0) / 3.5)) ** 2
+                            if shown <= 0.01:
+                                continue
+                            if clear == 'additive':
+                                face_color = np.asarray(face_color, dtype=float) * shown / max(opacity, 1e-6)
+                        layered.append((float(drawn[:, 2].mean()), drawn, face_color, clear, shown))
                     else:
                         raster(frame, depth, normals, drawn, focal, face_color, normal, kinds, kind)
     for _, drawn, face_color, clear, opacity in sorted(layered, key=lambda item: -item[0]):
@@ -950,8 +1085,8 @@ def preview_moments(scene, count=3, *, speed=3.0, fov=94, eye_y=1.65, size=(192,
 
 
 def contact_sheet(scene, views, output, fov, speed, eye_y, motion_event, overwrite):
-    tile_w, tile_h = 645, 355
-    width = 1366; column_gap = 16; outer = 30
+    tile_w, tile_h = (960, 540) if scene.review else (645, 355)
+    width = 2 * tile_w + 76; column_gap = 16; outer = 30
     rows = math.ceil(len(views) / 2)
     panel_h = tile_h + 71
     height = 152 + rows * panel_h
@@ -996,7 +1131,8 @@ def contact_sheet(scene, views, output, fov, speed, eye_y, motion_event, overwri
 
 
 def moving_clip(scene, output, start, stop, fov, speed, eye_y, fps, overwrite):
-    width, height, banner = 800, 450, 50
+    width, height = (960, 540) if scene.review else (800, 450)
+    banner = 50
     command = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y' if overwrite else '-n', '-f', 'rawvideo',
                '-pixel_format', 'rgb24', '-video_size', f'{width}x{height + banner}',
                '-framerate', str(fps), '-i', '-', '-c:v', 'libx264', '-crf', '20',
@@ -1025,6 +1161,11 @@ def main():
     parser.add_argument('--times', type=float, nargs='+', default=[],
                         help='Frame times in seconds. Not needed with --motion-event, --stereo or --depth-times.')
     parser.add_argument('--stereo', type=float)
+    parser.add_argument('--review', action='store_true',
+                        help='Review preset: encounters, kill marks and available enemy models;\n'
+                             'uses larger frames for contact sheets and clips.')
+    parser.add_argument('--hit-gap', type=float, default=.18, metavar='SECONDS',
+                        help='Measured: a burst about 0.18 s apart, the first pull on the beat.')
     parser.add_argument('--encounters', action='store_true', help='Show estimated enemy markers and illustrative shading.')
     parser.add_argument('--enemy-models', action='store_true',
                         help='Draw the mod kit\'s Marine and Program models (a grey figure for other enemy sets) '
@@ -1047,9 +1188,33 @@ def main():
     parser.add_argument('--clip-range', type=float, nargs=2, metavar=('START', 'STOP'))
     parser.add_argument('--fps', type=int, default=10, help='Video frame rate, 1 to 60')
     parser.add_argument('--overwrite', action='store_true', help='Replace existing preview outputs')
+    parser.add_argument('--pane-fade', action='store_true',
+                        help='Fade a see-through pane out from 4.5 m to 1 m before the camera, so a pane being dodged does '
+                             'not wash the whole frame (a reading aid: the game draws glass at a fixed opacity).')
+    parser.add_argument('--as-headset', action='store_true',
+                        help="Draw no red collider boxes when the level uses the kit's hidden obstacle set: the player sees only shells and props.")
+    parser.add_argument('--pane-obstacles', action='store_true',
+                        help='Leave out the red collider box of an obstacle covered by a see-through pane (glass): the '
+                             'pane is drawn instead, as the player sees it.')
+    parser.add_argument('--honest-shots', type=Path, metavar='JSON',
+                        help='Draw each target until the moment a player who must see it first shoots it: a JSON '
+                             '{"honest": {id: seconds or null}, "keys": {id: [row time, target index]}} (made by the '
+                             'eyes model outside this repository). Without it a target is drawn until just after its cue.')
+    parser.add_argument('--kill-marks', action='store_true',
+                        help='Show each kill: a target is drawn until it has arrived (landed, run in, ridden to its '
+                             'point), reached its due beat and been seen 0.3 s, then a bright burst at the chest (cyan '
+                             'for a punched shield guard), with a small orange mark for each earlier hit of a Tough or '
+                             'heavier enemy, spaced by --hit-gap. With --honest-shots the honest time is the first hit. '
+                             'Needs --encounters.')
     parser.add_argument('--no-draw-depth', action='store_true',
                         help=f'Draw everything. By default nothing deeper than {DRAW_DEPTH:g} m is drawn, as in the headset.')
     args = parser.parse_args()
+    if args.review:
+        args.encounters = True
+        args.kill_marks = True
+        args.enemy_models = True
+    if args.hit_gap <= 0 or not math.isfinite(args.hit_gap):
+        parser.error('The hit gap must be positive and finite.')
     if (args.clip is None) != (args.clip_range is None):
         parser.error('Use --clip and --clip-range together.')
     if not 1 <= args.fps <= 60 or not 20 <= args.fov <= 145 or args.speed <= 0:
@@ -1069,6 +1234,17 @@ def main():
         parser.error(str(error))
     if args.no_draw_depth:
         scene.draw_depth = 0
+    scene.pane_colliders = args.pane_obstacles
+    scene.as_headset = args.as_headset
+    scene.pane_fade = args.pane_fade
+    if args.honest_shots:
+        data = json.loads(args.honest_shots.read_text())
+        scene.honest = {(round(float(v[0]), 3), int(v[1])): data['honest'].get(k) for k, v in data['keys'].items()}
+    scene.hit_gap = args.hit_gap
+    scene.review = args.review
+    scene.kill_marks = args.kill_marks
+    if args.kill_marks and not args.encounters:
+        parser.error('--kill-marks draws enemies: use it with --encounters.')
     if args.enemy_models and not args.encounters:
         parser.error('--enemy-models draws enemies: use it with --encounters.')
     if args.best is not None and (not args.encounters or not 1 <= args.best <= 12):

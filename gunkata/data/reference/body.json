@@ -1,0 +1,48 @@
+{
+  "schema": "gunkata.reference.body/1",
+  "lean": -0.67,
+  "squat": -0.049,
+  "aim": -0.425,
+  "lean_tight": -0.286,
+  "squat_tight": 0.944,
+  "aim_tight": -0.249,
+  "simul": 6.0,
+  "alive": 8.0,
+  "bullets": 15.0,
+  "_n": {
+    "lean": 909,
+    "squat": 315,
+    "aim": 8536,
+    "simul": 3980,
+    "alive": 3980,
+    "bullets": 3980
+  },
+  "_median": {
+    "lean": 0.197,
+    "squat": 5.639,
+    "aim": 0.231,
+    "simul": 2.0,
+    "alive": 2.0,
+    "bullets": 1.0
+  },
+  "one_hand": {
+    "about": "Short moments of the gun hand (the body model's aim slack below 0: the hand cannot settle on the target by its time) on the built-in Hard levels, measured profile (pull gap 0.18 s; switch max(0.18, 0.15 + angle/250) s, at most 0.55 s). Pooled; no per-level values. A level the reference players play comfortably shows many short moments: only moments shorter than slack_flag_s, or a rate above the built-in range, are flagged.",
+    "slack_flag_s": -0.45,
+    "slack_pooled_p5": -0.56,
+    "slack_pooled_p1": -0.82,
+    "rate_per_min_builtin": {
+      "p10": 13.72,
+      "median": 21.95,
+      "p90": 37.12
+    },
+    "rate_per_min_reference_levels": {
+      "p10": 12.54,
+      "median": 17.78,
+      "p90": 23.0
+    },
+    "worst_per_level_builtin": {
+      "p10": -1.02,
+      "median": -0.73
+    }
+  }
+}

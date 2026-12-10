@@ -1017,10 +1017,10 @@ FEEL_LEGEND = {
     'strikes handed to a shot %': 'strikes with a shot as the moment just before or just after, within two beats',
     'strikes beside a lean %': 'strikes within a beat of a lean',
     'strikes off the beat %': 'strikes whose contact is not on a whole beat',
-    'aim stays %': 'consecutive shots (two beats apart or less) in the same column at the same height',
+    'aim stays %': 'consecutive shots (two beats apart or less) in the same column at the same height; aim for 8% or more (R097: p10 8.1%)',
     'aim crosses centre %': 'consecutive shots that swing from one side of the lane to the other',
     'enemies off the grid %': 'enemies (not guards, riders or bombs) moved off their 3 m grid point sideways, '
-                              'in depth or in height',
+                              'in depth or in height; aim for 15–45% (R098: reference median 28.5%)',
     'spots used': 'different (column, height, range) spots that enemies stand on',
 }
 

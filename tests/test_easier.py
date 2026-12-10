@@ -21,6 +21,20 @@ def kinds(c):
     return [t['enemyType'] for seconds in sorted(c.rows) for t in c.rows[seconds]['targets']]
 
 
+
+_EXTRAS = []
+
+
+def setUpModule():          # the released Derezzed and Genesis use stock names beyond the chart kit's (sequence_fixture)
+    import sequence_fixture
+    context = sequence_fixture.with_extras()
+    context.__enter__()
+    _EXTRAS.append(context)
+
+
+def tearDownModule():
+    _EXTRAS.pop().__exit__(None, None, None)
+
 class ThinnedTests(unittest.TestCase):
     def test_hard_is_the_chart_itself_and_easier_charts_are_new(self):
         c = chart()
@@ -90,7 +104,7 @@ class WorkoutTests(unittest.TestCase):
         lines, flags = c.workout()
         text = '\n'.join(lines)
         self.assertIn('3.0 squats/min (2 deep, 1 shallow; longest run 3 in 2.0s from 5.0s), 3.0 leans/min', text)
-        self.assertIn('strikes: 2 left hand, 1 right, 1 centre', text)
+        self.assertIn('strikes: 2 left side, 1 right, 1 centre', text)
         self.assertIn('2 shots above head height', text)
         self.assertIn('leans 33/67', text)       # two pillars on the left are two leans to the right
         self.assertEqual(flags, [])

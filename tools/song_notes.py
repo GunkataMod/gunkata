@@ -228,6 +228,19 @@ def main(argv=None):
     args = ap.parse_args(argv)
     os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
     result = analyse(args.audio, args.stems, log=lambda m: print(m, file=sys.stderr))
+    missing = []
+    if not any(result.get('drums', {}).values()):
+        missing.append('drums (ADTOF or band detector)')
+    if not any(result.get('notes', {}).values()):
+        missing.append('notes (basic-pitch and instrument stems)')
+    if not result.get('words'):
+        missing.append('words (faster-whisper and a vocal stem)')
+    if len(missing) == 3:
+        print('error: no drum hits, notes or words; missing or failed: ' + ', '.join(missing)
+              + '. See --help for installation and stem instructions.', file=sys.stderr)
+        return 1
+    if missing:
+        print('warning: missing layers: ' + ', '.join(missing) + '. See --help for installation.', file=sys.stderr)
     Path(args.out).write_text(json.dumps(result))
     counts = {k: len(v) for k, v in result['drums'].items()}
     print(f"{args.out}: drums {counts} ({result['tools']['drums']}), notes "

@@ -1,0 +1,199 @@
+{
+ "schema": "gunkata.reference.identity/1",
+ "about": "The identity numbers a design chooses, pooled over the built-in Hard levels (all) and the project's reference levels; no per-level values.",
+ "numbers": {
+  "in_reach": {
+   "label": "in reach %",
+   "all": {
+    "n": 43,
+    "p10": 0.0,
+    "median": 3.7,
+    "p90": 21.9
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 0.0,
+    "median": 4.3,
+    "p90": 25.5
+   }
+  },
+  "movers": {
+   "label": "movers %",
+   "all": {
+    "n": 43,
+    "p10": 11.9,
+    "median": 54.6,
+    "p90": 86.3
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 49.2,
+    "median": 71.2,
+    "p90": 93.9
+   }
+  },
+  "crossing": {
+   "label": "crossing movers %",
+   "all": {
+    "n": 39,
+    "p10": 32.5,
+    "median": 59.7,
+    "p90": 87.7
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 36.1,
+    "median": 61.3,
+    "p90": 94.9
+   }
+  },
+  "hidden": {
+   "label": "hidden %",
+   "all": {
+    "n": 43,
+    "p10": 7.4,
+    "median": 28.5,
+    "p90": 62.8
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 9.2,
+    "median": 40.6,
+    "p90": 75.8
+   }
+  },
+  "near": {
+   "label": "near band %",
+   "all": {
+    "n": 43,
+    "p10": 2.5,
+    "median": 8.6,
+    "p90": 44.9
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 3.5,
+    "median": 33.2,
+    "p90": 48.0
+   }
+  },
+  "raised": {
+   "label": "raised %",
+   "all": {
+    "n": 43,
+    "p10": 14.6,
+    "median": 28.2,
+    "p90": 37.1
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 11.2,
+    "median": 19.3,
+    "p90": 33.7
+   }
+  },
+  "grouped": {
+   "label": "grouped on one beat %",
+   "all": {
+    "n": 43,
+    "p10": 19.2,
+    "median": 44.6,
+    "p90": 64.2
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 17.6,
+    "median": 42.4,
+    "p90": 45.7
+   }
+  },
+  "epm": {
+   "label": "enemies a minute",
+   "all": {
+    "n": 43,
+    "p10": 56.1,
+    "median": 67.6,
+    "p90": 79.4
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 49.5,
+    "median": 59.9,
+    "p90": 71.6
+   }
+  },
+  "air": {
+   "label": "air s/min",
+   "all": {
+    "n": 43,
+    "p10": 5.1,
+    "median": 12.6,
+    "p90": 24.4
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 4.1,
+    "median": 12.1,
+    "p90": 23.2
+   }
+  },
+  "obst": {
+   "label": "obstacles a minute",
+   "all": {
+    "n": 43,
+    "p10": 3.3,
+    "median": 13.6,
+    "p90": 34.5
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 4.4,
+    "median": 21.3,
+    "p90": 35.9
+   }
+  },
+  "heavy": {
+   "label": "four-hit %",
+   "all": {
+    "n": 43,
+    "p10": 2.3,
+    "median": 6.5,
+    "p90": 17.6
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 2.9,
+    "median": 6.7,
+    "p90": 11.5
+   }
+  },
+  "two": {
+   "label": "two-hit %",
+   "all": {
+    "n": 43,
+    "p10": 9.4,
+    "median": 19.2,
+    "p90": 33.9
+   },
+   "reference_levels": {
+    "n": 12,
+    "p10": 2.7,
+    "median": 15.9,
+    "p90": 32.8
+   }
+  }
+ },
+ "density_by_loudness": {
+  "about": "Median over the built-in levels, by the loudness class of the bar (quiet: more than 9 dB under the loud level; loud: within 4 dB).",
+  "enemies_per_minute": {
+   "quiet": 22,
+   "mid": 51,
+   "loud": 74
+  },
+  "empty_bar_share_pct": {
+   "quiet": 67,
+   "mid": 33,
+   "loud": 14
+  }
+ }
+}

@@ -340,17 +340,16 @@ class _Draft:
                 raw[b] = plain[b] = x
                 if j and (j == len(sec['bars']) - 1 or j % 4 == 3):
                     closing[b] = .1
+        # R062: half the bars before a large jump are empty at the median.
+        self.thin = {i - 1 for i in range(1, n) if self.jump[i] >= 6}
         for i in range(1, n):
-            if self.big[i] or self.hit[i]:
-                # Thin for three bars, then silence. The measured curve is 0.74, 0.62, 0.40 of the mean,
+            if self.jump[i] >= 6:
+                # Thin the three preceding bars. The measured curve is 0.74, 0.62, 0.40 of the mean,
                 # but those bars are quieter too and the loudness curve has already taken most of that.
                 for back, factor in ((3, .9), (2, .75)):
                     if i - back >= 0:
                         raw[i - back] *= factor
-                if self.big[i] or self.rng.random() < .5:
-                    self.empty.add(i - 1)
-                else:
-                    raw[i - 1] *= .4
+                raw[i - 1] *= .4
                 raw[i] *= 1.19
             if self.jump[i] <= -4:
                 for ahead, factor in ((0, .6), (1, .8)):
@@ -386,7 +385,7 @@ class _Draft:
         self.budget = [0] * n
         for turn in range(5):
             x = [0 if b in self.breaths else min(caps[b], raw[b] * scale) for b in range(n)]
-            self.budget = [int(v + .5) for v in x]
+            self.budget = [min(1, int(v + .5)) if b in self.thin else int(v + .5) for b, v in enumerate(x)]
             if turn == 0:
                 for lo, hi, share in REST_BY_LEVEL:
                     inside = [b for b in range(n) if lo <= bars[b]['level'] < hi]
@@ -416,12 +415,15 @@ class _Draft:
             item.update(row=0, pop=False)        # a pop-in would appear inside the bar that is kept empty
         if item['dist'] == 'F' and not item['row'] and not item['col']:
             item['col'] = 2
+        if self.bar_of.get(step) in self.thin and any(self.bar_of.get(s) == self.bar_of[step] for s in self.cells):
+            return False
         here = self.cells.get(step, [])
-        if any(i['k'] == 's' for i in here) or sum(i['k'] in 'ntc' for i in here) >= 3:
+        if any(i['k'] == 's' for i in here) or sum(i['k'] in 'ntc' for i in here) >= 6:
             return False
         if any(i['k'] in 'ntc' and (i['col'], i['row']) == (item['col'], item['row']) for i in here):
             return False
-        air = max(3 * self.unit, 1.2) - .01
+        # R024: a median 57.1% of heavies have three clear beats.
+        air = max(.15, self.unit) - .01
         if any(i['k'] == 'c' for dt, _, i in self.near(step, air, 0) if dt < 0):
             return False
         if item['k'] == 'c' and any(dt > 0 for dt, _, _ in self.shooters(step, 0, air)):
@@ -439,18 +441,22 @@ class _Draft:
         mine = self.T(step)
         guns = [self.T(s) for _, s, _ in self.shooters(step, 1.52, 1.52)] + [mine]
         for start in around + [mine]:
-            if start <= mine < start + 1.5 and sum(start <= g < start + 1.5 for g in guns) > 5:
+            if start <= mine < start + 1.5 and sum(start <= g < start + 1.5 for g in guns) > 8:
                 return False
         self.cells.setdefault(step, []).append(item)
         return True
 
     def put_guard(self, step, side='-'):
         t = self.T(step)
+        if self.bar_of.get(step) in self.thin and any(self.bar_of.get(s) == self.bar_of[step] for s in self.cells):
+            return False
         if self.closed(step) or not self.drum(step) or t < 6.0 or not self.playable(step):
             return False
         if self.bars[self.bar_of[step]]['level'] < -14:
             return False
         sides = ('-', '+') if side == 'both' else (side,)
+        if self.bar_of.get(step) in self.thin and len(sides) > 1:
+            return False
         if self.cells.get(step):
             return False
         for dt, s, i in self.near(step, 1.05, 2.02):
@@ -458,7 +464,8 @@ class _Draft:
                 return False
             if i['k'] == 's' and abs(dt) < .72 and (side == 'both' or sum(x['k'] == 's' for x in self.cells[s]) > 1):
                 return False
-            if i['k'] in '|_-' and dt > -.05:
+            # R011: the median minimum guard-to-obstacle gap is 1.546 s.
+            if i['k'] in '|_-' and -.05 < dt < max(.15, self.unit) * (2 if self.bpm > 170 else 1):
                 return False
             if i['k'] in 'ntc':
                 if -.3 < dt < .22 or (side == 'both' and abs(dt) < .72):
@@ -473,8 +480,12 @@ class _Draft:
     def put_move(self, step, kind, where=None):
         if self.closed(step, enemy=False) or not self.playable(step) or self.cells.get(step):
             return False
-        for dt, s, i in self.near(step, 2.02, max(2 * self.unit, .5)):
-            if i['k'] == 's' and dt <= .05:
+        if self.bar_of.get(step) in self.thin and any(self.bar_of.get(s) == self.bar_of[step] for s in self.cells):
+            return False
+        # R011: the median minimum guard-to-obstacle gap is 1.546 s.
+        limit = max(.15, self.unit) * (2 if self.bpm > 170 else 1)
+        for dt, s, i in self.near(step, max(2.02, limit), max(2 * self.unit, .5)):
+            if i['k'] == 's' and -limit < dt <= .05:
                 return False
             if i['k'] in '|_-' and s != step:
                 gap, beats = abs(dt), abs(s - step) / 4
@@ -496,6 +507,9 @@ class _Draft:
         beats = [x for x in order if lo <= x < hi] + [x for x in (0, 1, 2, 3) if lo <= x < hi]
         if self.unit / 2 >= .2 and self.band['half']:
             beats += [x + .5 for x in (1, 3, 0, 2) if lo <= x < hi]
+        # R024: a median 57.1% of heavies have three clear beats; try those slots first.
+        beats.sort(key=lambda x: any(i['k'] == 'c' and 0 < -dt < 3 * self.unit - .01
+                                     for dt, _, i in self.near(base + round(x * 4), 3 * self.unit, 0)))
         picked = []
         for x in beats:
             step = base + round(x * 4)

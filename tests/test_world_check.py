@@ -116,9 +116,9 @@ class WorldCheckTests(unittest.TestCase):
         # A beam through a post touches it.
         self.assertEqual(W.detached_parts(np.concatenate([mast, box((0, 2, 0), (2, .2, .2))])), [])
 
-    def test_dead_air_at_the_end_warns_above_three_seconds(self):
+    def test_dead_air_at_the_end_warns_above_twelve_seconds(self):
         rows = [{"time": 50.0, "targets": [{}], "obstacles": []}]
-        for duration, verdict in ((57.5, W.WARN), (52.0, W.NOTE)):
+        for duration, verdict in ((62.1, W.WARN), (57.5, W.NOTE), (52.0, W.NOTE)):
             # The last colour cue fades until the end: it counts from its start.
             colors = [{"secondsStart": 40.0, "transitionTime": duration - 40.0}]
             world = checker(FakeScene([], {"Last": [49.0]}, duration=duration, rows=rows, colors=colors))

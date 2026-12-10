@@ -36,10 +36,19 @@ class EnemyModelTests(unittest.TestCase):
         self.assertEqual(len(set(keys)), len(keys))
 
     def test_stock_sets_and_unknown_kinds_get_the_plain_figure(self):
-        for enemy_set, kind in (('Normal', 'Normal'), ('Robots', 'Shield'), ('Marines', 'Boss'), ('', 'Tough')):
+        for enemy_set, kind in (('Fantasy', 'Normal'), ('Robots', 'Shield'), ('Marines', 'Boss'), ('', 'Tough')):
             self.assertEqual(enemy_models.model_key(enemy_set, kind), enemy_models.GENERIC)
-        colours = {colour for _, colour, _ in enemy_models.enemy_model('Normal', 'Tough')}
+        colours = {colour for _, colour, _ in enemy_models.enemy_model('Robots', 'Tough')}
         self.assertEqual(colours, {'Generic', 'glow'})
+
+    def test_the_built_in_normal_set_draws_its_tiers_and_the_shield_plainly_different(self):
+        # Genesis uses the game's built-in people: one-hit plain, two-hit bigger, four-hit biggest, a shield drawn.
+        height = {kind: max(float(t[..., 1].max()) for t, _, _ in enemy_models.enemy_model('Normal', kind))
+                  for kind in ('Normal', 'Tough', 'ChuckNorris')}
+        self.assertLess(height['Normal'], height['Tough'])
+        self.assertLess(height['Tough'], height['ChuckNorris'])
+        shield = {colour for _, colour, _ in enemy_models.enemy_model('Normal', 'Shield')}
+        self.assertIn('GlowWhite', shield)
 
     def test_every_model_builds_stands_on_the_ground_and_is_painted_as_its_set(self):
         for enemy_set, kinds in EXPECTED.items():
@@ -123,7 +132,7 @@ class PreviewSceneTests(unittest.TestCase):
         self.assertFalse(plain.enemy_models)
         at = self.on_stage(plain)
         self.assertEqual({material for _, material, _ in plain.target_markers(at)}, {'target marker'})
-        for enemy_set, paint in (('Marines', 'Blue'), ('Programs', 'Black'), ('Normal', 'Generic')):
+        for enemy_set, paint in (('Marines', 'Blue'), ('Programs', 'Black'), ('Normal', 'Bone')):
             drawn = list(self.scene(enemy_set, enemy_models=True).target_markers(at))
             materials = {material for _, material, _ in drawn}
             self.assertTrue(all(material.startswith('enemy model|') for material in materials))

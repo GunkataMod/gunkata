@@ -44,6 +44,9 @@ MODEL_KEYS = {
 }
 # Stock sets have no model in the repository (the game's art stays out of it): one plain figure for every kind.
 GENERIC = 'generic'
+# The stock 'Normal' set (Genesis) figures differ by tier in the game itself; its art is not here, so a frame draws stand-ins that do:
+# one-hit plain, two-hit bigger in blue armour, four-hit biggest in red, a shield guard with the shield drawn.
+GENERIC_TIERS = {'Normal': (1.0, 'Bone'), 'Tough': (1.2, 'Blue'), 'ChuckNorris': (1.45, 'Red'), 'Shield': (1.08, 'Gold')}
 
 # The kit's enemy colours at about what the patched game shows. Paints follow the simulator's MODKIT_PAINTS;
 # 'glow' is the level's own glow colour and is filled in by the renderer.
@@ -229,7 +232,10 @@ def _generic():
 
 def model_key(enemy_set, enemy_type):
     """The kit model a chart's enemy is drawn with, or GENERIC for a set (or a kind) the kit did not remake."""
-    return MODEL_KEYS.get(enemy_set, {}).get(enemy_type, GENERIC)
+    key = MODEL_KEYS.get(enemy_set, {}).get(enemy_type)
+    if key is None and enemy_set == 'Normal' and enemy_type in GENERIC_TIERS:
+        return f'{GENERIC}:{enemy_type}'       # a stock set: still one figure a tier, so a frame tells the tiers apart
+    return key or GENERIC
 
 
 @lru_cache(maxsize=None)
@@ -238,6 +244,18 @@ def build(key):
     if key == GENERIC:
         groups = _generic()
         return _finish(groups, 1.0)
+    if key.startswith(GENERIC + ':'):
+        scale, colour = GENERIC_TIERS[key.split(':', 1)[1]]
+        groups = [(t, colour if c == 'Generic' else c) for t, c in _generic()]
+        if colour == 'Gold':                                # the shield: a lit slab held out in front of the chest
+            _, modelkit = _kit()[0]._kit()
+            slab = modelkit.Shape()
+            slab.box((0, 1.15, .42), (.78, 1.05, .05))
+            frame = modelkit.Shape()
+            frame.box((0, 1.15, .39), (.86, 1.13, .04))
+            groups += [(np.array(frame.triangles, float).reshape(-1, 3, 3), 'Black'),
+                       (np.array(slab.triangles, float).reshape(-1, 3, 3), 'GlowWhite')]
+        return _finish(groups, scale)
     M, P = _kit()
     m = M.MODEL[key]
     main = m.get('main') or 'Blue'

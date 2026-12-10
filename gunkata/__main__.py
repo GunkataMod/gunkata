@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -103,21 +104,25 @@ def _cinematic(args):
 
             if args.motion:
                 raise ValueError("The moving bike cue belongs to Night Run.")
-            if args.track not in SONGS:
-                raise ValueError(f"No level named {args.track}. Registered: {', '.join(SONGS)}.")
+            from .scenes import ENDS, resolve_track
+
+            track = resolve_track(args.track)
+            if track not in SONGS:
+                raise ValueError(f"No level named {track}. Registered: {', '.join(SONGS)}.")
             source = args.audio
-            from .scenes import ENDS
-            if ENDS.get(args.track) and analyze_audio(source).duration > ENDS[args.track] + 0.25:
+            ends = ENDS.get(track)
+            if ends and analyze_audio(source).duration > ends + 0.25:
                 # The level ends before the recording does: its song is the recording up to there, faded out.
                 from .audio import cut_short
                 cut = folder / "song-cut.wav"
-                cut_short(source, cut, ENDS[args.track])
+                cut_short(source, cut, ends)
                 source = cut
-                print(f"The level ends at {ENDS[args.track]:.2f} s: the song is cut there with a short fade.")
-            arrangement, scenery, review = song_scene(args.track, analyze_audio(source).duration, accents=args.accents,
-                                                      modkit=not args.stock, difficulty=args.difficulty)
+                print(f"The level ends at {ends:.2f} s: the song is cut there with a short fade.")
+            arrangement, scenery, review = song_scene(track, analyze_audio(source).duration, accents=args.accents,
+                                                      modkit=not args.stock, difficulty=args.difficulty,
+                                                      places_only=args.places_only)
             print(review)
-            title, artist = SONGS[args.track]
+            title, artist = SONGS[track]
             if args.difficulty != "Hard":
                 # The game loads one chart per scene (docs/format.md), so an easier chart is its own scene.
                 title += f" ({args.difficulty})"
@@ -159,6 +164,10 @@ def _rhythm(args):
 
     features = measure_rhythm(args.audio, bpm=args.bpm, offset=args.offset, beat_file=args.beat_file)
     data = json.dumps(features, separators=(",", ":"), allow_nan=False)
+    grid = features.get('grid')
+    line = (f"grid: {grid['bpm']:.2f} BPM, offset {grid['offset']:.2f} s, "
+            f"confidence {grid['confidence']}") if grid else 'grid: unavailable'
+    print(line, file=sys.stderr if args.output is None else sys.stdout)
     if args.output is None:
         print(data)
     else:
@@ -414,6 +423,8 @@ def _parser():
                                 "charted to a recording you supply with --audio.")
     cinematic.add_argument("--audio", type=Path, help="Path to your recording of the selected song.")
     cinematic.add_argument("--title")
+    cinematic.add_argument("--places-only", action="store_true", help="Omit chart events and shared chart dressing; "
+                           "level-owned dressing requires the builder to check places_only().")
     cinematic.add_argument("--stock", action="store_true",
                            help="Build the stock-game version of --track, for a game without Gunkata's patch: the "
                                 "game's own enemies and obstacles, and \" (stock)\" after the title. Without it the "
@@ -495,6 +506,23 @@ def _parser():
 
 def main(argv=None):
     arguments = list(sys.argv[1:] if argv is None else argv)
+    # The hearing tools (docs/hearing.md) and the paper design have their own command lines.
+    if arguments and arguments[0] == "hear":
+        from .hear.cli import main as hear
+        return hear(arguments[1:])
+    if arguments and arguments[0] == "places":
+        from .places.cli import main as places
+        return places(arguments[1:])
+    if arguments and arguments[0] == "design":
+        from .design.cli import main as design
+        return design(arguments[1:])
+    # The study readers (docs/study.md) and the gates (docs/gates.md) have their own command lines too.
+    if arguments and arguments[0] == "study":
+        from .study.cli import main as study
+        return study(arguments[1:])
+    if arguments and arguments[0] == "gates":
+        from .gates.cli import main as gates
+        return gates(arguments[1:])
     # Keep the first prototype's direct ZIP invocation working.
     if arguments and arguments[0] not in ("studio", "inspect", "generate", "cinematic", "rhythm", "chart", "setup",
                                               "new-level", "pack", "-h", "--help"):

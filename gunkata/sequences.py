@@ -77,6 +77,8 @@ def load():
             f"2b. Otherwise copy it off your headset first (USB, developer mode on):\n"
             f"     mkdir -p local-data && adb pull {OBB_ON_HEADSET} local-data/\n"
             f"     .venv/bin/python -m gunkata setup --game-file local-data/{OBB_NAME}\n"
+            f"2c. With Pistol Whip on Steam (1.6.0.3) instead, read the game folder (only read; no Quest needed):\n"
+            f"     .venv/bin/python modkit/gunkata_modkit.py --platform steam-windows-1.6.0.3 sequences \"/path/to/Pistol Whip\" local-data/sequences.json\n"
             f"setup takes the {GAME_VERSION} original or a file Gunkata patched from it (the game file on a headset\n"
             f"that already has Gunkata works as it is) and refuses anything else, so its success is also the\n"
             f"version check.\n"

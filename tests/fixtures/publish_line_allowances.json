@@ -1,0 +1,161 @@
+{
+ "about": "Findings already in the repository when the publishing-line test was written, counted per file and rule. The owner decided that per-level numbers already public stay; the other entries are public instructions and links that name the project's own account. A count may only fall. docs/lessons/ and examples/ get no allowance.",
+ "files": {
+  "CLAUDE.md": {
+   "private study path": 1
+  },
+  "README.md": {
+   "personal name": 1
+  },
+  "app/RELEASING.md": {
+   "home path": 1,
+   "personal name": 6,
+   "private study path": 4
+  },
+  "app/core/src/platform.rs": {
+   "home path": 4
+  },
+  "app/core/tests/backend.rs": {
+   "home path": 1,
+   "personal name": 6,
+   "serial-shaped id": 1
+  },
+  "app/release-windows-sign.sh": {
+   "personal name": 2,
+   "private study path": 2
+  },
+  "app/release.sh": {
+   "personal name": 2,
+   "private study path": 2
+  },
+  "app/ui/app.test.js": {
+   "home path": 4,
+   "personal name": 7
+  },
+  "app/ui/welcome.js": {
+   "personal name": 1
+  },
+  "docs/authoring.md": {
+   "built-in level in a table row with numbers": 5
+  },
+  "docs/format.md": {
+   "built-in level in a table row with numbers": 6
+  },
+  "docs/index-repo/tests/test_intake.py": {
+   "email address": 2,
+   "personal name": 8
+  },
+  "docs/layout.md": {
+   "built-in level in a table row with numbers": 1
+  },
+  "docs/media/src/app_harness/stub.js": {
+   "serial-shaped id": 2
+  },
+  "docs/packs.md": {
+   "built-in level in a table row with numbers": 1
+  },
+  "docs/patterns.md": {
+   "built-in level in a table row with numbers": 20,
+   "private study path": 4
+  },
+  "docs/sharing.md": {
+   "personal name": 1
+  },
+  "gunkata/levels/fates_chart.py": {
+   "private study path": 1
+  },
+  "gunkata/levels/genesis_pilot_chart.py": {
+   "private study path": 1
+  },
+  "gunkata/levels/halo_ringfall.py": {
+   "private study path": 1
+  },
+  "gunkata/levels/r5/derezzed.py": {
+   "private study path": 1
+  },
+  "modkit/test_steam.py": {
+   "home path": 2
+  },
+  "site/README.md": {
+   "private study path": 1
+  },
+  "site/assets/clips/derezzed.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/emperor.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/fates.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/genesis.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/halo.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/matrix.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/pirates.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/rapture.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/clips/saga.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/gameplay.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/loop-basilica.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/loop-grid.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/assets/loop-hotel.mp4": {
+   "audio, video, archive or level file": 1
+  },
+  "site/build.py": {
+   "private study path": 1
+  },
+  "site/index.html": {
+   "personal name": 1
+  },
+  "site/make_media.py": {
+   "private study path": 7
+  },
+  "site/template.html": {
+   "personal name": 1
+  },
+  "tests/test_grid_arrivals.py": {
+   "private study path": 1
+  },
+  "tests/test_platforms.py": {
+   "home path": 1
+  },
+  "tools/chart_patterns.py": {
+   "private study path": 1
+  },
+  "tools/feel_check.py": {
+   "private study path": 1
+  },
+  "tools/official_study/pattern_study.py": {
+   "private study path": 1
+  },
+  "tools/official_study/rules.json": {
+   "built-in level keyed to numbers in JSON": 43
+  },
+  "tools/pattern_advisor.py": {
+   "private study path": 2
+  },
+  "tools/song_features.py": {
+   "private study path": 3
+  },
+  "tools/song_notes.py": {
+   "private study path": 5
+  }
+ }
+}
