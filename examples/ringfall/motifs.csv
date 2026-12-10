@@ -1,0 +1,35 @@
+motif,bar,beat,time_s,step_of_figure,confidence,source,status,answer,note
+horn lone,69,1,93.87,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,77,1,104.905,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,85,1,115.939,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,93,1,126.974,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,133,1,182.146,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,141,1,193.18,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,149,1,204.215,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn lone,157,1,215.249,1,sure,"by ear, click clips",confirmed,punch,"one shield man, centre"
+horn triple,72,1,98.008,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,72,2.5,98.525,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,72,4.25,99.129,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,80,1,109.043,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,80,2.5,109.56,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,80,4.25,110.163,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,88,1,120.077,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,88,2.5,120.594,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,88,4.25,121.198,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,96,1,131.111,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,96,2.5,131.629,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,96,4.25,132.232,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,136,1,186.284,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,136,2.5,186.801,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,136,4.25,187.405,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,144,1,197.318,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,144,2.5,197.836,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,144,4.25,198.439,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,152,1,208.353,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,152,2.5,208.87,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,152,4.25,209.474,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+horn triple,160,1,219.387,1,sure,"by ear, click clips",confirmed,punch,shield man 1 of 3
+horn triple,160,2.5,219.905,2,sure,"by ear, click clips",confirmed,punch,shield man 2 of 3
+horn triple,160,4.25,220.508,3,sure,"by ear, click clips",confirmed,punch,shield man 3 of 3
+chant swell,9,1,11.111,1,sure,notes and gestures,confirmed,punch,a shield man alone
+chant swell,18,1,23.525,1,sure,notes and gestures,confirmed,punch,a shield man alone

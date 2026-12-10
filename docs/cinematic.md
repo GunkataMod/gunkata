@@ -1,3 +1,5 @@
+Superseded: an earlier workflow that produced weaker levels; see [CLAUDE.md](../CLAUDE.md).
+
 # Cinematic scenes
 
 > Older notes: the brief and the first staging of the example levels, written before `gunkata/chartkit.py` and the measured study. The method now in use is [charting.md](charting.md) and [worlds.md](worlds.md); where this page disagrees with them, they are right.
