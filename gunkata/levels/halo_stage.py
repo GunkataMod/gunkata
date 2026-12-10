@@ -202,10 +202,11 @@ def dropship_landing(world, touch, leave, x, z):
 
 
 # ---------------------------------------------------------------- 2. the landing zone
-def carrier_drop(world, number, passengers, x=None, z=None, first=None, last=None):
+def carrier_drop(world, number, passengers, x=None, z=None, first=None, last=None, hold_until=None):
     """A carrier comes down to hover, opens its bays and lets its passengers drop; then it climbs away ahead.
 
     `passengers` are (seconds each appears, x, z). It hovers over their middle unless `x`, `z` say where.
+    `hold_until` (seconds) overrides the rule that it leaves before the player is under it.
     """
     p = world.p
     name = f'RingCarrier{number}'
@@ -221,6 +222,8 @@ def carrier_drop(world, number, passengers, x=None, z=None, first=None, last=Non
     # It leaves when its last passenger is down, and in any case before the player is under it.
     leave = max(last + .9, arrive + 1.6)
     leave = min(leave + 1.2, (z - 7.0) / SPEED) if (z - 7.0) / SPEED > leave else leave
+    if hold_until is not None:      # Ringfall (C5): it holds over the lane while the player runs under it
+        leave = hold_until
     hover = (x, CARRIER_Y, 0)
     points = [(x + side * 22, 24, 20), (x + side * 5, 9.5, 5), hover]
     steps = [('T', AWAY, points[0], .01), ('T', points[0], points[1], 1.0), ('T', points[1], hover, .8), ('W', max(.05, leave - arrive)),
@@ -505,8 +508,9 @@ def bridge_lights(world, where, at):
         world.stage(root, name + 'Lights', at, 0, z, wake=9.0, until=max(at + 14, _past(z + 8.0) + 1.0))
 
 
-def sentinel_escort(world, name, start, end, side, shots, ahead=8.5, out=6.4, high=5.4):
-    """A sentinel that keeps pace beside the bridge and fires its beam down at the bridge's edge on each of `shots`."""
+def sentinel_escort(world, name, start, end, side, shots, ahead=8.5, out=6.4, high=5.4, edge=None):
+    """A sentinel that keeps pace beside the bridge and fires its beam down at the bridge's edge on each of `shots`
+    (or at `edge` metres out: GUNKATA_HALO_ENTRANCES gen2 aims it at the galleries' outer kerb)."""
     p = world.p
     root = Node(name)
     seconds = end - start
@@ -518,7 +522,7 @@ def sentinel_escort(world, name, start, end, side, shots, ahead=8.5, out=6.4, hi
     c = (side * out, high + .5, ahead + SPEED * seconds)
     fly(hover, name + 'Hunts', [a, b, c, (side * (out + 12), high + 12, c[2] + 14)], [.8, seconds - .8, 1.0])
     # Its beam: from the machine down to the edge of the bridge, a spark where it lands.
-    target = (-side * (out - L.BRIDGE_HALF - .2), -high, -1.5)
+    target = (-side * (out - (L.BRIDGE_HALF + .2 if edge is None else edge)), -high, -1.5)
     beam, off, on = ray(hover, name + 'Beam', p, (0, -.4, 0), target, radius=.09, hot=False)
     spark = hover.child(name + 'Spark', at=target, scale=.001)
     spark.shape(p.pale).dome((0, 0, 0), (.6, .8, .6), sides=6, bands=2, sweep=180)
@@ -955,6 +959,39 @@ def blasts(world, name, at, spots, dirt, debris=0):
     world.stage(root, name + 'Goes', at, 0, at * SPEED, wake=2.0)
 
 
+def shaft_dive(world, name, at, side):
+    """GUNKATA_HALO_ENTRANCES (c4 trial): a flyer banks UNDER the bridge of light, from behind the player to ahead, and
+    climbs out of the shaft on the other side: the void beneath the crossing, before the flyers he shoots arrive."""
+    p = world.p
+    root = Node(name)
+    run = root.child(name + 'Run', at=AWAY)
+    bank = run.child(name + 'Bank', rot=euler(z=-side * 28))
+    C.flyer(bank, p)
+    points = [(side * 8.0, -7.0, -12.0), (side * 3.0, -5.0, 4.0), (-side * 4.0, -3.5, 16.0), (-side * 10.0, 3.0, 30.0)]
+    fly(run, name + 'Dives', points, [.9, .9, 1.1])
+    world.stage(root, name + 'Dives', at, 0, at * SPEED, wake=2.0, until=at + 5)
+
+
+def span_shear(world, name, at, ahead=13.0, hold=2.6, y=7.6):
+    """GUNKATA_HALO_ENTRANCES (c4 trial): a span of the builders across the shaft ahead, high over the bridge, shears away
+    on the drop and falls into the dark. It comes in out of the fog `hold` seconds before `at` (from AWAY, beyond the
+    fog), hangs there, tips and drops; it stays at the bottom of the shaft, out of view."""
+    p = world.p
+    root = Node(name)
+    span = root.child(name + 'Span', at=AWAY)
+    span.shape(p.steel).box((0, 0, 0), (17.0, .7, 2.2), taper=(1, .8))
+    span.shape(p.glow).box((0, -.36, -1.12), (16.2, .08, .06))
+    span.shape(p.white).box((0, .38, 0), (15.0, .06, 1.6))
+    for side in (-1, 1):
+        span.shape(p.steel).box((side * 7.4, 1.1, 0), (1.4, 1.6, 2.0), taper=(.7, .8))
+        span.shape(p.blue).box((side * 7.4, 1.1, -1.02), (.12, 1.0, .04))
+    where, hang = (0.0, y, ahead + SPEED * hold), (0.0, y, ahead + SPEED * hold)
+    tipped, gone = (1.6, y - 9.0, ahead + SPEED * hold + 1.0), (3.0, -60.0, ahead + SPEED * hold + 2.0)
+    fly(span, name + 'Shears', [where, hang, tipped, gone], [hold, .9, 1.6], stay=True)
+    burst(root, name + 'Break', name + 'Shears', p, (6.6, y, ahead + SPEED * hold), hold, size=2.4, debris=1)
+    world.stage(root, name + 'Shears', at - hold, 0, (at - hold) * SPEED, wake=2.0, until=at + 6)
+
+
 def rockfall(world, name, at, side, ahead=13.0):
     """The canyon wall comes down: blocks tumble from its top to the foot of it, beside the lane."""
     p = world.p
@@ -970,3 +1007,22 @@ def rockfall(world, name, at, side, ahead=13.0):
         fly(block, name + 'Falls', [a, b, c], [.35, .3], wait=.1 + .12 * index, stay=True, back=gone - at)
     burst(root, name + 'Blast', name + 'Falls', p, (side * 10.8, 7.5, ahead + 3), .02, size=3.2, debris=1)
     world.stage(root, name + 'Falls', at, 0, at * SPEED, wake=3.0, until=max(at + 9, gone + 1.0))
+
+
+def far_beacon(world, name, start, gate_z, ahead=21.0, half=5.4, top=10.0):
+    """GUNKATA_HALO_ENTRANCES (gen3): the far gate as the bridge's destination. A frame of flat light (the kit's flat
+    paints read through the fog at 24-32 m) that stands ahead of the player from `start`, `ahead` metres off, until the
+    real gate is that far away; then it stays round the gate. Static once it arrives; nothing see-through in it."""
+    p = world.p
+    root = Node(name)
+    frame = root.child(name + 'Frame', at=AWAY)
+    for side in (-1, 1):
+        frame.shape(p.pale).box((side * half, top / 2, 0), (.6, top, .5))
+        frame.shape(p.blue).box((side * (half - .45), top / 2, -.28), (.16, top - 1.0, .06))
+    frame.shape(p.pale).box((0, top, 0), (half * 2 + .6, .7, .5))
+    frame.shape(p.blue).box((0, top - .55, -.28), (half * 2 - 1.0, .16, .06))
+    frame.shape(p.amber).box((0, top + .55, 0), (2.4, .4, .4))                   # the gate's keystone, lit
+    arrive = (gate_z - .6 - ahead) / SPEED
+    seconds = max(.5, arrive - start)
+    fly(frame, name + 'Leads', [(0, 0, ahead), (0, 0, ahead + SPEED * seconds)], [seconds], stay=True)
+    world.stage(root, name + 'Leads', start, 0, start * SPEED, wake=1.0, until=arrive + 20)

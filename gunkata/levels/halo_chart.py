@@ -604,6 +604,9 @@ CHART = 'r4'
 
 
 def halo_chart(duration):
+    if os.environ.get('GUNKATA_HALO_CHART') == 'm1':           # method take 1, a separate take to play against the default
+        from .m1.halo import chart as _m1
+        return _m1(duration)
     if os.environ.get('GUNKATA_HALO_CHART', 'r5') == 'r5':     # the chart the level plays; GUNKATA_HALO_CHART=r4 builds the one before
         from .r5.halo import chart as _r5
         from .r5 import temper_early

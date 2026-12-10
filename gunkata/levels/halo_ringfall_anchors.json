@@ -1,0 +1,7812 @@
+{
+"places": [
+[
+"shore",
+1,
+20,
+"open"
+],
+[
+"pass",
+21,
+28,
+"tight (walls 1.2 m, bays to 3 m)"
+],
+[
+"spans",
+29,
+36,
+"tight"
+],
+[
+"lz",
+37,
+44,
+"open"
+],
+[
+"avenue",
+45,
+52,
+"street (colonnades 3.5 m either side)"
+],
+[
+"corridor",
+53,
+60,
+"tight (walls 1.2 m, door bays to 3.4 m)"
+],
+[
+"ribbon",
+61,
+68,
+"one-sided / piers"
+],
+[
+"crossing",
+69,
+84,
+"piers both sides"
+],
+[
+"hall",
+85,
+100,
+"hall (walls 4.5 m, balconies)"
+],
+[
+"control",
+101,
+108,
+"open, dark"
+],
+[
+"snow",
+109,
+116,
+"open"
+],
+[
+"pylons",
+117,
+132,
+"open with standing columns"
+],
+[
+"under",
+133,
+148,
+"open with standing columns"
+],
+[
+"run",
+149,
+164,
+"open"
+]
+],
+"enemies": [
+{
+"bar": 5,
+"beat": 3,
+"t": 6.284,
+"place": "shore",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": -4.5,
+"y": 0,
+"z": 29.85,
+"start": [
+-9.42,
+30.72
+],
+"appear": 5.034,
+"fires": null,
+"kind": "doorway (hatch 1.75 m)",
+"anchor": "wreck A: blown hatch (door at x -9.4, z 30.7)",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P1 (searches, does not fire)",
+"lift": "G1 NotDeadYet_P1",
+"nkey": "shore|6.284|-4.50"
+},
+{
+"bar": 5,
+"beat": 3,
+"t": 6.284,
+"place": "shore",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": -3.0,
+"y": 0,
+"z": 31.35,
+"start": [
+-7.92,
+32.22
+],
+"appear": 5.034,
+"fires": null,
+"kind": "doorway (hatch 1.75 m)",
+"anchor": "wreck A: second hatch (NEW, 1.5 m beyond and 1.5 m nearer the lane than the first)",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P1 (searches, does not fire)",
+"lift": "G1 NotDeadYet_P1",
+"nkey": "shore|6.284|-3.00"
+},
+{
+"bar": 5,
+"beat": 4.5,
+"t": 6.801,
+"place": "shore",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 4.5,
+"y": 0,
+"z": 26.6,
+"start": [
+9.42,
+27.47
+],
+"appear": 5.551,
+"fires": 7.301,
+"kind": "doorway (hatch 1.75 m)",
+"anchor": "wreck B: hatch (MOVE wreck B to z 32.2: door at x 9.4)",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P1",
+"lift": "G1 NotDeadYet_P1",
+"nkey": "shore|6.801|+4.50"
+},
+{
+"bar": 9,
+"beat": 1,
+"t": 11.111,
+"place": "shore",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 34.33,
+"start": [
+0.0,
+39.33
+],
+"appear": 9.861,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "hull-ring arch 1 across the furrow",
+"role": "punch",
+"figure": "SHIELD MAN TAUGHT"
+},
+{
+"bar": 11,
+"beat": 3,
+"t": 14.56,
+"place": "shore",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -5.0,
+"y": 0,
+"z": 49.68,
+"start": [
+-5.0,
+49.68
+],
+"appear": 14.21,
+"fires": null,
+"kind": "top of structure",
+"anchor": "wreck C: jumps from the tail (4.4 m) to its foot",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P1",
+"lift": "G2 NotDeadYet_P1",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "tail"
+},
+"nkey": "shore|14.560|-5.00"
+},
+{
+"bar": 13,
+"beat": 3,
+"t": 17.318,
+"place": "shore",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 5.0,
+"y": 0,
+"z": 59.55,
+"start": [
+5.0,
+59.55
+],
+"appear": 16.968,
+"fires": null,
+"kind": "top of structure",
+"anchor": "wreck D: jumps from the tail to its foot",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P1",
+"lift": "G2 NotDeadYet_P1",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "tail"
+},
+"nkey": "shore|17.318|+5.00"
+},
+{
+"bar": 15,
+"beat": 3,
+"t": 20.077,
+"place": "shore",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.0,
+"y": 0,
+"z": 61.23,
+"start": [
+2.0,
+66.23
+],
+"appear": 18.827,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "behind hull ring 2",
+"role": "punch",
+"figure": "THE MAN BEHIND IT taught"
+},
+{
+"bar": 17,
+"beat": 1,
+"t": 22.146,
+"place": "shore",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.0,
+"y": 0,
+"z": 67.44,
+"start": [
+0.0,
+72.44
+],
+"appear": 20.896,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "behind hull ring 3",
+"role": "punch",
+"figure": "THE MAN BEHIND IT taught"
+},
+{
+"bar": 18,
+"beat": 1,
+"t": 23.525,
+"place": "shore",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 71.58,
+"start": [
+0.0,
+76.57
+],
+"appear": 22.275,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "hull-ring arch 4 across the furrow",
+"role": "punch",
+"figure": "SHIELD MAN TAUGHT"
+},
+{
+"bar": 19,
+"beat": 3,
+"t": 25.594,
+"place": "shore",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -4.5,
+"y": 0,
+"z": 82.18,
+"start": [
+-8.99,
+84.38
+],
+"appear": 24.344,
+"fires": 26.094,
+"kind": "doorway (hatch 1.75 m)",
+"anchor": "wreck E: hatch pair, left",
+"role": "shoot",
+"figure": "G3: NotDeadYet_P1",
+"lift": "G3 NotDeadYet_P1",
+"nkey": "shore|25.594|-3.00",
+"moved": {
+"x": -3.0,
+"z": 87.78,
+"why": "his run crossed the cruiser crash: stands where take 9's man stood"
+}
+},
+{
+"bar": 19,
+"beat": 4.5,
+"t": 26.111,
+"place": "shore",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.5,
+"y": 0,
+"z": 84.13,
+"start": [
+8.33,
+85.43
+],
+"appear": 24.861,
+"fires": 26.611,
+"kind": "doorway (hatch 1.75 m)",
+"anchor": "wreck E: hatch pair, right",
+"role": "shoot",
+"figure": "G3: NotDeadYet_P1",
+"lift": "G3 NotDeadYet_P1",
+"nkey": "shore|26.111|+3.50"
+},
+{
+"bar": 21,
+"beat": 3,
+"t": 28.353,
+"place": "pass",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 95.56,
+"start": [
+-1.6,
+100.56
+],
+"appear": 27.103,
+"fires": 28.853,
+"kind": "wall top 4 m",
+"anchor": "top of the 4 m wall, left (door in the wall top 5 m beyond)",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|28.353|-1.60"
+},
+{
+"bar": 21,
+"beat": 4,
+"t": 28.698,
+"place": "pass",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.2,
+"y": 0,
+"z": 93.09,
+"start": [
+-2.2,
+93.09
+],
+"appear": 28.348,
+"fires": null,
+"kind": "doorway (bay 1.75 m)",
+"anchor": "bay in the left wall: drops from the wall top",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "perch",
+"mode": "bay"
+},
+"nkey": "pass|28.698|-2.20"
+},
+{
+"bar": 23,
+"beat": 3,
+"t": 31.111,
+"place": "pass",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.6,
+"y": 4,
+"z": 103.83,
+"start": [
+1.6,
+108.83
+],
+"appear": 29.861,
+"fires": 31.611,
+"kind": "wall top 4 m",
+"anchor": "top of the 4 m wall, right (door in the wall top 5 m beyond)",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|31.111|+1.60"
+},
+{
+"bar": 23,
+"beat": 4,
+"t": 31.456,
+"place": "pass",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 1.95,
+"y": 0,
+"z": 101.37,
+"start": [
+1.95,
+101.37
+],
+"appear": 31.106,
+"fires": null,
+"kind": "doorway (bay 1.75 m)",
+"anchor": "bay in the right wall: drops from the wall top",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "perch",
+"mode": "bay"
+},
+"nkey": "pass|31.456|+2.20",
+"moved": {
+"x": 2.2,
+"z": 101.37,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 25,
+"beat": 3,
+"t": 33.87,
+"place": "pass",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 112.11,
+"start": [
+-1.6,
+117.11
+],
+"appear": 32.62,
+"fires": 34.37,
+"kind": "wall top 4 m",
+"anchor": "top of the 4 m wall, left (door in the wall top 5 m beyond)",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|33.870|-1.60"
+},
+{
+"bar": 25,
+"beat": 4,
+"t": 34.215,
+"place": "pass",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.2,
+"y": 0,
+"z": 109.65,
+"start": [
+-2.2,
+109.65
+],
+"appear": 33.865,
+"fires": null,
+"kind": "doorway (bay 1.75 m)",
+"anchor": "bay in the left wall: drops from the wall top",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "perch",
+"mode": "bay"
+},
+"nkey": "pass|34.215|-2.20"
+},
+{
+"bar": 26,
+"beat": 1,
+"t": 34.56,
+"place": "pass",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 115.68,
+"start": [
+-1.6,
+120.68
+],
+"appear": 33.31,
+"fires": 35.06,
+"kind": "wall top 4 m",
+"anchor": "left wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G2: Requiem_P1",
+"lift": "G2 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|34.560|-1.60"
+},
+{
+"bar": 26,
+"beat": 1,
+"t": 34.56,
+"place": "pass",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 112.0,
+"start": [
+-1.6,
+117.0
+],
+"appear": 33.31,
+"fires": 35.06,
+"kind": "wall top 4 m",
+"anchor": "right wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G2: Requiem_P1",
+"lift": "G2 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|34.560|+1.60",
+"moved": {
+"x": 1.6,
+"z": 115.68,
+"why": "pillar R 35.25 covers the right side: the pair becomes a file on the left wall top"
+}
+},
+{
+"bar": 27,
+"beat": 3,
+"t": 36.629,
+"place": "pass",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.6,
+"y": 4,
+"z": 120.39,
+"start": [
+1.6,
+125.39
+],
+"appear": 35.379,
+"fires": 37.129,
+"kind": "wall top 4 m",
+"anchor": "top of the 4 m wall, right (door in the wall top 5 m beyond)",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|36.629|+1.60"
+},
+{
+"bar": 27,
+"beat": 4,
+"t": 36.974,
+"place": "pass",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 2.2,
+"y": 0,
+"z": 117.92,
+"start": [
+2.2,
+117.92
+],
+"appear": 36.624,
+"fires": null,
+"kind": "doorway (bay 1.75 m)",
+"anchor": "bay in the right wall: drops from the wall top",
+"role": "shoot",
+"figure": "G1: Requiem_P1",
+"lift": "G1 Requiem_P1",
+"front": {
+"type": "perch",
+"mode": "bay"
+},
+"nkey": "pass|36.974|+2.20"
+},
+{
+"bar": 28,
+"beat": 1,
+"t": 37.318,
+"place": "pass",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 1.6,
+"y": 4,
+"z": 121.95,
+"start": [
+1.6,
+126.95
+],
+"appear": 36.068,
+"fires": 37.818,
+"kind": "wall top 4 m",
+"anchor": "right wall top at the mouth of the spans",
+"role": "shoot",
+"figure": "G2: Requiem_P1",
+"lift": "G2 Requiem_P1",
+"front": {
+"type": "hut"
+},
+"nkey": "pass|37.318|+1.60"
+},
+{
+"bar": 29,
+"beat": 3,
+"t": 39.387,
+"place": "spans",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 128.16,
+"start": [
+-1.6,
+133.16
+],
+"appear": 38.137,
+"fires": 39.887,
+"kind": "wall top 4 m",
+"anchor": "left wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G1: DestinyIsCalling_P2",
+"lift": "G1 DestinyIsCalling_P2",
+"front": {
+"type": "hut"
+},
+"nkey": "spans|39.387|-1.60"
+},
+{
+"bar": 29,
+"beat": 4,
+"t": 39.732,
+"place": "spans",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -1.0,
+"y": 0,
+"z": 127.2,
+"start": [
+-1.0,
+127.2
+],
+"appear": 39.382,
+"fires": null,
+"kind": "bridge over the lane 8 m",
+"anchor": "span across the pass, LOWERED TO 4 m: drops to the floor under it",
+"role": "shoot",
+"figure": "G1: DestinyIsCalling_P2",
+"lift": "G1 DestinyIsCalling_P2",
+"front": {
+"type": "perch",
+"mode": "span"
+},
+"nkey": "spans|39.732|+0.00",
+"centre11": true
+},
+{
+"bar": 30,
+"beat": 1,
+"t": 40.077,
+"place": "spans",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 130.23,
+"start": [
+-1.6,
+135.23
+],
+"appear": 38.827,
+"fires": 40.577,
+"kind": "wall top 4 m",
+"anchor": "right wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G1: DestinyIsCalling_P2",
+"lift": "G1 DestinyIsCalling_P2",
+"front": {
+"type": "hut"
+},
+"nkey": "spans|40.077|+1.60",
+"moved": {
+"x": 1.6,
+"z": 130.23,
+"why": "pillar R 40.77 covers the right side: mirrored to the left wall top"
+}
+},
+{
+"bar": 31,
+"beat": 3,
+"t": 42.146,
+"place": "spans",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.6,
+"y": 4,
+"z": 136.44,
+"start": [
+1.6,
+141.44
+],
+"appear": 40.896,
+"fires": 42.646,
+"kind": "wall top 4 m",
+"anchor": "right wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G2: DestinyIsCalling_P2",
+"lift": "G2 DestinyIsCalling_P2",
+"front": {
+"type": "hut"
+},
+"nkey": "spans|42.146|+1.60"
+},
+{
+"bar": 31,
+"beat": 4,
+"t": 42.491,
+"place": "spans",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 1.0,
+"y": 0,
+"z": 135.47,
+"start": [
+1.0,
+135.47
+],
+"appear": 42.141,
+"fires": null,
+"kind": "bridge over the lane 8 m",
+"anchor": "span across the pass, LOWERED TO 4 m: drops to the floor under it",
+"role": "shoot",
+"figure": "G2: DestinyIsCalling_P2",
+"lift": "G2 DestinyIsCalling_P2",
+"front": {
+"type": "perch",
+"mode": "span"
+},
+"nkey": "spans|42.491|+0.00",
+"centre11": true
+},
+{
+"bar": 32,
+"beat": 1,
+"t": 42.836,
+"place": "spans",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.6,
+"y": 4,
+"z": 138.51,
+"start": [
+1.6,
+143.51
+],
+"appear": 41.586,
+"fires": 43.336,
+"kind": "wall top 4 m",
+"anchor": "left wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G2: DestinyIsCalling_P2",
+"lift": "G2 DestinyIsCalling_P2",
+"front": {
+"type": "hut"
+},
+"nkey": "spans|42.836|-1.60",
+"moved": {
+"x": -1.6,
+"z": 138.51,
+"why": "pillar L 43.52 covers the left side: mirrored to the right wall top"
+}
+},
+{
+"bar": 33,
+"beat": 2,
+"t": 44.56,
+"place": "spans",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -1.6,
+"y": 4,
+"z": 141.68,
+"start": [
+-1.6,
+146.68
+],
+"appear": 43.31,
+"fires": 45.06,
+"kind": "wall top 4 m",
+"anchor": "left wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G3: DestinyIsCalling_P2",
+"lift": "G3 DestinyIsCalling_P2",
+"front": {
+"type": "hut"
+},
+"nkey": "spans|44.560|-1.60",
+"moved": {
+"x": -1.6,
+"z": 143.68,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 33,
+"beat": 3,
+"t": 44.905,
+"place": "spans",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 1.0,
+"y": 0,
+"z": 138.4,
+"start": [
+1.0,
+138.4
+],
+"appear": 44.555,
+"fires": null,
+"kind": "bridge over the lane 8 m",
+"anchor": "span across the pass, LOWERED TO 4 m: drops to the floor under it",
+"role": "shoot",
+"figure": "G3: DestinyIsCalling_P2",
+"lift": "G3 DestinyIsCalling_P2",
+"front": {
+"type": "perch",
+"mode": "span"
+},
+"nkey": "spans|44.905|+0.00",
+"moved": {
+"x": 0.0,
+"z": 142.72,
+"why": "the duck bar 46.28 stood between: he drops in front of it"
+},
+"centre11": true
+},
+{
+"bar": 33,
+"beat": 4,
+"t": 45.249,
+"place": "spans",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 1.6,
+"y": 4,
+"z": 145.75,
+"start": [
+1.6,
+150.75
+],
+"appear": 43.999,
+"fires": 45.749,
+"kind": "wall top 4 m",
+"anchor": "right wall top (door 5 m beyond)",
+"role": "shoot",
+"figure": "G3: DestinyIsCalling_P2",
+"lift": "G3 DestinyIsCalling_P2",
+"front": {
+"type": "hut"
+},
+"nkey": "spans|45.249|+1.60"
+},
+{
+"bar": 35,
+"beat": 1,
+"t": 46.974,
+"place": "spans",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.0,
+"y": 0,
+"z": 141.92,
+"start": [
+0.0,
+146.92
+],
+"appear": 45.724,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "behind strut 1",
+"role": "punch",
+"figure": "THE MAN BEHIND IT (duck)"
+},
+{
+"bar": 35,
+"beat": 4,
+"t": 48.008,
+"place": "spans",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rbs",
+"x": 1.0,
+"y": 0,
+"z": 152.02,
+"start": [
+2.69,
+155.65
+],
+"appear": 47.008,
+"fires": 48.508,
+"kind": "doorway (bay 1.75 m)",
+"anchor": "bay in the right wall by the mouth",
+"role": "shoot",
+"figure": "G4: DestinyIsCalling_P2",
+"lift": "G4 DestinyIsCalling_P2",
+"nkey": "spans|48.008|+1.00"
+},
+{
+"bar": 37,
+"beat": 2.5,
+"t": 50.249,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -5.5,
+"y": 0,
+"z": 157.75,
+"start": [
+-5.5,
+157.75
+],
+"appear": 49.899,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 1, left",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P2",
+"lift": "G1 NotDeadYet_P2",
+"nkey": "lz|50.249|-5.50"
+},
+{
+"bar": 37,
+"beat": 2.5,
+"t": 50.249,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -4.0,
+"y": 0,
+"z": 156.75,
+"start": [
+-4.0,
+156.75
+],
+"appear": 49.899,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 1, left",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P2",
+"lift": "G1 NotDeadYet_P2",
+"nkey": "lz|50.249|-4.00"
+},
+{
+"bar": 37,
+"beat": 2.5,
+"t": 50.249,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.5,
+"y": 0,
+"z": 158.55,
+"start": [
+-2.5,
+158.55
+],
+"appear": 49.899,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 1, left",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P2",
+"lift": "G1 NotDeadYet_P2",
+"nkey": "lz|50.249|-2.50"
+},
+{
+"bar": 37,
+"beat": 4.5,
+"t": 50.939,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 2.5,
+"y": 0,
+"z": 159.02,
+"start": [
+2.5,
+159.02
+],
+"appear": 50.589,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 1, right",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P2",
+"lift": "G1 NotDeadYet_P2",
+"nkey": "lz|50.939|+2.50"
+},
+{
+"bar": 37,
+"beat": 4.5,
+"t": 50.939,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 4.0,
+"y": 0,
+"z": 159.82,
+"start": [
+4.0,
+159.82
+],
+"appear": 50.589,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 1, right",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P2",
+"lift": "G1 NotDeadYet_P2",
+"nkey": "lz|50.939|+4.00"
+},
+{
+"bar": 37,
+"beat": 4.5,
+"t": 50.939,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 5.5,
+"y": 0,
+"z": 158.82,
+"start": [
+5.5,
+158.82
+],
+"appear": 50.589,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 1, right",
+"role": "shoot",
+"figure": "G1: NotDeadYet_P2",
+"lift": "G1 NotDeadYet_P2",
+"nkey": "lz|50.939|+5.50"
+},
+{
+"bar": 38,
+"beat": 4,
+"t": 52.146,
+"place": "lz",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 2.0,
+"y": 0,
+"z": 164.84,
+"start": [
+6.92,
+165.71
+],
+"appear": 50.896,
+"fires": 52.646,
+"kind": "cover 1.6 m; he stands up beside it",
+"anchor": "supply-case stack R1: runs out from behind it",
+"role": "shoot",
+"figure": "G4: NotDeadYet_P2",
+"lift": "G4 NotDeadYet_P2",
+"nkey": "lz|52.146|+2.00"
+},
+{
+"bar": 39,
+"beat": 2.5,
+"t": 53.008,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 2.5,
+"y": 0,
+"z": 165.22,
+"start": [
+2.5,
+165.22
+],
+"appear": 52.658,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 2, right",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P2",
+"lift": "G2 NotDeadYet_P2",
+"nkey": "lz|53.008|+2.50"
+},
+{
+"bar": 39,
+"beat": 2.5,
+"t": 53.008,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 4.0,
+"y": 0,
+"z": 166.02,
+"start": [
+4.0,
+166.02
+],
+"appear": 52.658,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 2, right",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P2",
+"lift": "G2 NotDeadYet_P2",
+"nkey": "lz|53.008|+4.00"
+},
+{
+"bar": 39,
+"beat": 2.5,
+"t": 53.008,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 5.5,
+"y": 0,
+"z": 165.02,
+"start": [
+5.5,
+165.02
+],
+"appear": 52.658,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 2, right",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P2",
+"lift": "G2 NotDeadYet_P2",
+"nkey": "lz|53.008|+5.50"
+},
+{
+"bar": 39,
+"beat": 4.5,
+"t": 53.698,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -5.5,
+"y": 0,
+"z": 168.89,
+"start": [
+-5.5,
+168.89
+],
+"appear": 53.348,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 2, left",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P2",
+"lift": "G2 NotDeadYet_P2",
+"nkey": "lz|53.698|-5.50"
+},
+{
+"bar": 39,
+"beat": 4.5,
+"t": 53.698,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -4.0,
+"y": 0,
+"z": 167.29,
+"start": [
+-4.0,
+167.29
+],
+"appear": 53.348,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 2, left",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P2",
+"lift": "G2 NotDeadYet_P2",
+"nkey": "lz|53.698|-4.00"
+},
+{
+"bar": 39,
+"beat": 4.5,
+"t": 53.698,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.5,
+"y": 0,
+"z": 168.09,
+"start": [
+-2.5,
+168.09
+],
+"appear": 53.348,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 2, left",
+"role": "shoot",
+"figure": "G2: NotDeadYet_P2",
+"lift": "G2 NotDeadYet_P2",
+"nkey": "lz|53.698|-2.50"
+},
+{
+"bar": 41,
+"beat": 2.5,
+"t": 55.767,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.0,
+"y": 0,
+"z": 173.3,
+"start": [
+-2.0,
+173.3
+],
+"appear": 55.417,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 3, centre",
+"role": "shoot",
+"figure": "G3: NotDeadYet_P2",
+"lift": "G3 NotDeadYet_P2",
+"nkey": "lz|55.767|-1.00",
+"moved": {
+"x": -1.0,
+"z": 176.8,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 41,
+"beat": 2.5,
+"t": 55.767,
+"place": "lz",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 1.0,
+"y": 0,
+"z": 175.1,
+"start": [
+1.0,
+175.1
+],
+"appear": 55.417,
+"fires": null,
+"kind": "ground mark under the prongs (drop)",
+"anchor": "under the dropship, bay row 3, centre",
+"role": "shoot",
+"figure": "G3: NotDeadYet_P2",
+"lift": "G3 NotDeadYet_P2",
+"nkey": "lz|55.767|+1.00"
+},
+{
+"bar": 42,
+"beat": 4,
+"t": 57.663,
+"place": "lz",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rss",
+"x": -2.0,
+"y": 0,
+"z": 180.59,
+"start": [
+-7.91,
+181.63
+],
+"appear": 56.163,
+"fires": 58.163,
+"kind": "cover 1.6 m; he stands up beside it",
+"anchor": "supply-case stack L2 (NEW, mirror of R2 at z 180.0)",
+"role": "shoot",
+"figure": "G4: NotDeadYet_P2",
+"lift": "G4 NotDeadYet_P2",
+"nkey": "lz|57.663|-2.00"
+},
+{
+"bar": 43,
+"beat": 1,
+"t": 58.008,
+"place": "lz",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": -4.5,
+"y": 0,
+"z": 186.02,
+"start": [
+-4.5,
+197.02
+],
+"appear": 56.908,
+"fires": 58.358,
+"kind": "drawn track on the ground",
+"anchor": "the track beside the lane, left",
+"role": "shoot",
+"figure": "RIDER"
+},
+{
+"bar": 43,
+"beat": 3,
+"t": 58.698,
+"place": "lz",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": 4.5,
+"y": 0,
+"z": 188.09,
+"start": [
+4.5,
+199.09
+],
+"appear": 57.598,
+"fires": 59.048,
+"kind": "drawn track on the ground",
+"anchor": "the track beside the lane, right",
+"role": "shoot",
+"figure": "RIDER"
+},
+{
+"bar": 45,
+"beat": 2,
+"t": 61.111,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.0,
+"y": 0,
+"z": 190.33,
+"start": [
+7.33,
+192.83
+],
+"appear": 59.861,
+"fires": 61.611,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "right colonnade: gap 2",
+"role": "shoot",
+"figure": "G1: EverBurningFlame_P1",
+"lift": "G1 EverBurningFlame_P1",
+"nkey": "avenue|61.111|+3.00"
+},
+{
+"bar": 45,
+"beat": 2,
+"t": 61.111,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rbs",
+"x": 3.5,
+"y": 0,
+"z": 189.33,
+"start": [
+6.96,
+191.33
+],
+"appear": 60.111,
+"fires": 61.611,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "right colonnade: gap 1",
+"role": "shoot",
+"figure": "G1: EverBurningFlame_P1",
+"lift": "G1 EverBurningFlame_P1",
+"nkey": "avenue|61.111|+3.50"
+},
+{
+"bar": 45,
+"beat": 4,
+"t": 61.801,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.5,
+"y": 0,
+"z": 193.2,
+"start": [
+3.5,
+193.2
+],
+"appear": 60.551,
+"fires": 62.301,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "crosses from the right colonnade gap 3 (x 3.5) to the other half",
+"role": "shoot",
+"figure": "G1: EverBurningFlame_P1",
+"lift": "G1 EverBurningFlame_P1",
+"nkey": "avenue|61.801|-1.50"
+},
+{
+"bar": 45,
+"beat": 4,
+"t": 61.801,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rbs",
+"x": 3.0,
+"y": 0,
+"z": 191.6,
+"start": [
+-1.0,
+191.6
+],
+"appear": 60.801,
+"fires": 62.301,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "crosses from the left colonnade gap 3 (x -3.5) the other way",
+"role": "shoot",
+"figure": "G1: EverBurningFlame_P1",
+"lift": "G1 EverBurningFlame_P1",
+"nkey": "avenue|61.801|+1.50",
+"moved": {
+"x": 1.5,
+"z": 197.4,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 46,
+"beat": 2,
+"t": 62.491,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": -0.5,
+"y": 0,
+"z": 188.47,
+"start": [
+-3.71,
+192.3
+],
+"appear": 61.241,
+"fires": null,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "cover at the far side: left",
+"role": "punch",
+"figure": "FILE, LEAN, PUNCH taught (the colonnade)"
+},
+{
+"bar": 47,
+"beat": 2,
+"t": 63.87,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.5,
+"y": 0,
+"z": 197.61,
+"start": [
+-7.83,
+200.11
+],
+"appear": 62.62,
+"fires": 64.37,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "left colonnade: gap 1",
+"role": "shoot",
+"figure": "G2: EverBurningFlame_P1",
+"lift": "G2 EverBurningFlame_P1",
+"nkey": "avenue|63.870|-3.50"
+},
+{
+"bar": 47,
+"beat": 2,
+"t": 63.87,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rbs",
+"x": -3.0,
+"y": 0,
+"z": 197.21,
+"start": [
+-6.46,
+199.21
+],
+"appear": 62.87,
+"fires": 64.37,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "left colonnade: gap 2",
+"role": "shoot",
+"figure": "G2: EverBurningFlame_P1",
+"lift": "G2 EverBurningFlame_P1",
+"nkey": "avenue|63.870|-3.00"
+},
+{
+"bar": 47,
+"beat": 4,
+"t": 64.56,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rbs",
+"x": -3.0,
+"y": 0,
+"z": 201.48,
+"start": [
+1.0,
+201.48
+],
+"appear": 63.56,
+"fires": 65.06,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "crosses from the right colonnade gap 3 (x 3.5) the other way",
+"role": "shoot",
+"figure": "G2: EverBurningFlame_P1",
+"lift": "G2 EverBurningFlame_P1",
+"nkey": "avenue|64.560|-1.50",
+"moved": {
+"x": -1.5,
+"z": 205.68,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 47,
+"beat": 4,
+"t": 64.56,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rss",
+"x": 1.5,
+"y": 0,
+"z": 199.88,
+"start": [
+-4.5,
+199.88
+],
+"appear": 63.06,
+"fires": 65.06,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "crosses from the left colonnade gap 3 (x -3.5) to the other half",
+"role": "shoot",
+"figure": "G2: EverBurningFlame_P1",
+"lift": "G2 EverBurningFlame_P1",
+"nkey": "avenue|64.560|+1.50"
+},
+{
+"bar": 48,
+"beat": 2,
+"t": 65.249,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.5,
+"y": 0,
+"z": 196.75,
+"start": [
+3.71,
+200.58
+],
+"appear": 63.999,
+"fires": null,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "cover at the far side: right",
+"role": "punch",
+"figure": "FILE, LEAN, PUNCH taught (the colonnade)"
+},
+{
+"bar": 49,
+"beat": 2,
+"t": 66.629,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.5,
+"y": 0,
+"z": 208.29,
+"start": [
+7.83,
+210.79
+],
+"appear": 65.379,
+"fires": 67.129,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "right colonnade: gap 1",
+"role": "shoot",
+"figure": "G3: EverBurningFlame_P1",
+"lift": "G3 EverBurningFlame_P1",
+"nkey": "avenue|66.629|+3.50"
+},
+{
+"bar": 49,
+"beat": 4,
+"t": 67.318,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rbs",
+"x": -1.5,
+"y": 0,
+"z": 207.55,
+"start": [
+2.5,
+207.55
+],
+"appear": 66.318,
+"fires": 67.818,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "crosses from the right colonnade gap 3 (x 3.5) to the other half",
+"role": "shoot",
+"figure": "G3: EverBurningFlame_P1",
+"lift": "G3 EverBurningFlame_P1",
+"nkey": "avenue|67.318|-1.50",
+"moved": {
+"x": -1.5,
+"z": 212.45,
+"why": "the X 1.25 m nearer (its partner's start was in the great door's frame)"
+}
+},
+{
+"bar": 49,
+"beat": 4,
+"t": 67.318,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.5,
+"y": 0,
+"z": 209.75,
+"start": [
+-3.5,
+209.75
+],
+"appear": 66.068,
+"fires": 67.818,
+"kind": "gap between two spire bases (1.75 m); he steps out from behind the base",
+"anchor": "crosses from the left colonnade gap 3 (x -3.5) the other way",
+"role": "shoot",
+"figure": "G3: EverBurningFlame_P1",
+"lift": "G3 EverBurningFlame_P1",
+"nkey": "avenue|67.318|+1.50",
+"moved": {
+"x": 1.5,
+"z": 213.95,
+"why": "his start was inside the great door's frame: the X 1.25 m nearer"
+}
+},
+{
+"bar": 50,
+"beat": 2,
+"t": 68.008,
+"place": "avenue",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 205.02,
+"start": [
+-3.71,
+208.85
+],
+"appear": 66.758,
+"fires": 67.608,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "cover at the far side: left",
+"role": "punch",
+"figure": "FILE, LEAN, PUNCH taught (the colonnade)"
+},
+{
+"bar": 50,
+"beat": 4,
+"t": 68.698,
+"place": "avenue",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -3.5,
+"y": 0,
+"z": 212.5,
+"start": [
+-3.5,
+212.5
+],
+"appear": 68.348,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "top of a broken spire base, left: drops to its foot",
+"role": "shoot",
+"figure": "G4: EverBurningFlame_P1",
+"lift": "G4 EverBurningFlame_P1",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "base"
+},
+"nkey": "avenue|68.698|-3.50",
+"moved": {
+"z": 213.09,
+"why": "inside the great door frame (take 9 put him at 212.5 too)"
+}
+},
+{
+"bar": 51,
+"beat": 3,
+"t": 69.732,
+"place": "avenue",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "def",
+"x": 0.0,
+"y": 0,
+"z": 214.2,
+"start": [
+0.0,
+219.2
+],
+"appear": 68.137,
+"fires": 70.232,
+"kind": "doorway (the gate, centre line)",
+"anchor": "the great door: walks out of it down the centre line",
+"role": "shoot",
+"figure": "G5: EverBurningFlame_P1",
+"lift": "G5 EverBurningFlame_P1",
+"hold": 1,
+"nkey": "avenue|69.732|+0.00"
+},
+{
+"bar": 53,
+"beat": 1,
+"t": 71.801,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.2,
+"y": 0,
+"z": 221.9,
+"start": [
+-3.31,
+226.43
+],
+"appear": 70.551,
+"fires": 72.301,
+"kind": "doorway (1.75 m) in a face turned to the player; start 5 m inside the wall",
+"anchor": "door bay 1 in the left wall",
+"role": "shoot",
+"figure": "G1: Requiem_P5",
+"lift": "G1 Requiem_P5",
+"nkey": "corridor|71.801|-1.20"
+},
+{
+"bar": 53,
+"beat": 3,
+"t": 72.491,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -0.6,
+"y": 0,
+"z": 225.97,
+"start": [
+-2.71,
+230.5
+],
+"appear": 71.241,
+"fires": 72.991,
+"kind": "doorway (1.75 m) in a face turned to the player; start 5 m inside the wall",
+"anchor": "door bay 2 in the left wall",
+"role": "shoot",
+"figure": "G1: Requiem_P5",
+"lift": "G1 Requiem_P5",
+"nkey": "corridor|72.491|-0.60"
+},
+{
+"bar": 54,
+"beat": 1,
+"t": 73.18,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.0,
+"y": 0,
+"z": 228.6,
+"start": [
+-5.52,
+230.74
+],
+"appear": 71.93,
+"fires": 73.68,
+"kind": "doorway (1.75 m) in a face turned to the player; start 5 m inside the wall",
+"anchor": "door bay 3 in the left wall",
+"role": "shoot",
+"figure": "G1: Requiem_P5",
+"lift": "G1 Requiem_P5",
+"nkey": "corridor|73.180|-1.00",
+"moved": {
+"x": -1.0,
+"z": 231.04,
+"why": "the shut bulkhead and the bow 76.63: in front of the bulkhead, his run turned to miss the bow's post"
+}
+},
+{
+"bar": 55,
+"beat": 1,
+"t": 74.56,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": 0.0,
+"y": 0,
+"z": 224.68,
+"start": [
+0.0,
+229.68
+],
+"appear": 73.31,
+"fires": 74.16,
+"kind": "lit doorway on the centre line, 6 m beyond his end point",
+"anchor": "bulkhead door 1",
+"role": "punch",
+"figure": "THE DOOR AT THE END"
+},
+{
+"bar": 55,
+"beat": 3,
+"t": 75.249,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -0.8,
+"y": 0,
+"z": 229.0,
+"start": [
+-5.27,
+231.24
+],
+"appear": 73.999,
+"fires": 75.749,
+"kind": "lit doorway on the centre line, 6 m beyond his end point",
+"anchor": "bulkhead door 1 (open from 54.3): down the centre line",
+"role": "shoot",
+"figure": "G2: Requiem_P5",
+"lift": "G2 Requiem_P5",
+"nkey": "corridor|75.249|-0.80",
+"moved": {
+"x": -0.8,
+"z": 234.75,
+"why": "the bow 76.63 hid him: he comes through the bulkhead and stops in front of it"
+}
+},
+{
+"bar": 55,
+"beat": 3,
+"t": 75.249,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 0.8,
+"y": 0,
+"z": 229.0,
+"start": [
+5.27,
+231.24
+],
+"appear": 73.999,
+"fires": 75.749,
+"kind": "lit doorway on the centre line, 6 m beyond his end point",
+"anchor": "bulkhead door 1: down the centre line",
+"role": "shoot",
+"figure": "G2: Requiem_P5",
+"lift": "G2 Requiem_P5",
+"nkey": "corridor|75.249|+0.80",
+"moved": {
+"x": 0.8,
+"z": 234.75,
+"why": "the bow 76.63 hid him: he comes through the bulkhead and stops in front of it"
+}
+},
+{
+"bar": 57,
+"beat": 1,
+"t": 77.318,
+"place": "corridor",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0,
+"y": 0,
+"z": 232.954,
+"start": [
+2,
+237.954
+],
+"appear": 76.068,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "door bay in the right wall",
+"role": "punch",
+"figure": "ONE IN EACH DOORWAY"
+},
+{
+"bar": 57,
+"beat": 3,
+"t": 78.008,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.2,
+"y": 0,
+"z": 240.52,
+"start": [
+3.31,
+245.06
+],
+"appear": 76.758,
+"fires": 78.508,
+"kind": "doorway (1.75 m) in a face turned to the player; start 5 m inside the wall",
+"anchor": "door bay 1 in the right wall",
+"role": "shoot",
+"figure": "G3: Requiem_P5",
+"lift": "G3 Requiem_P5",
+"nkey": "corridor|78.008|+1.20"
+},
+{
+"bar": 58,
+"beat": 1,
+"t": 78.698,
+"place": "corridor",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.0,
+"y": 0,
+"z": 245.0,
+"start": [
+3.11,
+249.54
+],
+"appear": 77.448,
+"fires": 79.198,
+"kind": "doorway (1.75 m) in a face turned to the player; start 5 m inside the wall",
+"anchor": "door bay 2 in the right wall",
+"role": "shoot",
+"figure": "G3: Requiem_P5",
+"lift": "G3 Requiem_P5",
+"nkey": "corridor|78.698|+1.00",
+"moved": {
+"z": 247.59,
+"why": "stood where a corridor obstacle comes"
+}
+},
+{
+"bar": 59,
+"beat": 1,
+"t": 80.077,
+"place": "corridor",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": 0.0,
+"y": 0,
+"z": 241.23,
+"start": [
+0.0,
+246.23
+],
+"appear": 78.827,
+"fires": 79.677,
+"kind": "lit doorway on the centre line, 6 m beyond his end point",
+"anchor": "bulkhead door 2 (the mouth on the shaft)",
+"role": "punch",
+"figure": "THE DOOR AT THE END"
+},
+{
+"bar": 59,
+"beat": 3,
+"t": 80.767,
+"place": "corridor",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -0.8,
+"y": 0,
+"z": 246.1,
+"start": [
+-5.27,
+248.34
+],
+"appear": 79.517,
+"fires": 81.267,
+"kind": "lit doorway on the centre line, 6 m beyond his end point",
+"anchor": "bulkhead door 2 (open from 58.3): down the centre line",
+"role": "shoot",
+"figure": "G4: Requiem_P5",
+"lift": "G4 Requiem_P5",
+"nkey": "corridor|80.767|-0.80",
+"moved": {
+"x": -0.8,
+"z": 251.3,
+"why": "the bow 82.49 hid him: he stops in front of it"
+}
+},
+{
+"bar": 59,
+"beat": 3,
+"t": 80.767,
+"place": "corridor",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 0.8,
+"y": 0,
+"z": 246.1,
+"start": [
+5.27,
+248.34
+],
+"appear": 79.517,
+"fires": 81.267,
+"kind": "lit doorway on the centre line, 6 m beyond his end point",
+"anchor": "bulkhead door 2: down the centre line",
+"role": "shoot",
+"figure": "G4: Requiem_P5",
+"lift": "G4 Requiem_P5",
+"nkey": "corridor|80.767|+0.80",
+"moved": {
+"x": 0.8,
+"z": 251.3,
+"why": "the bow 82.49 hid him: he stops in front of it"
+}
+},
+{
+"bar": 61,
+"beat": 3,
+"t": 83.525,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 259.97,
+"start": [
+-8.4,
+259.97
+],
+"appear": 82.275,
+"fires": 84.025,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L1: floor, out of its side door",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P1",
+"lift": "G1 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|83.525|-3.00",
+"raised11": true
+},
+{
+"bar": 63,
+"beat": 2,
+"t": 85.939,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rss",
+"x": 3.0,
+"y": 0,
+"z": 264.02,
+"start": [
+9.0,
+264.02
+],
+"appear": 84.439,
+"fires": 86.439,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R1: floor, across its front face",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P1",
+"lift": "G1 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|85.939|+3.00"
+},
+{
+"bar": 63,
+"beat": 2,
+"t": 85.939,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 267.21,
+"start": [
+8.4,
+267.21
+],
+"appear": 84.689,
+"fires": 86.439,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R1: 4 m balcony, across its front face",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P1",
+"lift": "G1 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|85.939|+3.40"
+},
+{
+"bar": 65,
+"beat": 1,
+"t": 88.353,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 274.45,
+"start": [
+-8.4,
+274.45
+],
+"appear": 87.103,
+"fires": 88.853,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 2: floor, left",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P1",
+"lift": "G2 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|88.353|-3.00",
+"raised11": true
+},
+{
+"bar": 65,
+"beat": 2.5,
+"t": 88.87,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 276.0,
+"start": [
+8.4,
+276.0
+],
+"appear": 87.62,
+"fires": 89.37,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 2: floor, right",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P1",
+"lift": "G2 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|88.870|+3.00",
+"raised11": true
+},
+{
+"bar": 65,
+"beat": 4,
+"t": 89.387,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 277.55,
+"start": [
+8.4,
+277.55
+],
+"appear": 88.137,
+"fires": 89.887,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 2: 4 m, right",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P1",
+"lift": "G2 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|89.387|+3.40"
+},
+{
+"bar": 66,
+"beat": 2,
+"t": 90.077,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 279.62,
+"start": [
+-8.4,
+279.62
+],
+"appear": 88.827,
+"fires": 90.577,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 2: 4 m, left",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P1",
+"lift": "G2 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|90.077|-3.40"
+},
+{
+"bar": 67,
+"beat": 1,
+"t": 91.111,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": 0.0,
+"y": 0,
+"z": 274.33,
+"start": [
+0.0,
+279.33
+],
+"appear": 89.861,
+"fires": 90.711,
+"kind": "lit arch on the centre line",
+"anchor": "arch between piers 2",
+"role": "punch",
+"figure": "THE DOOR AT THE END"
+},
+{
+"bar": 67,
+"beat": 3,
+"t": 91.801,
+"place": "ribbon",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -3.0,
+"y": 0,
+"z": 282.4,
+"start": [
+-8.0,
+282.4
+],
+"appear": 90.551,
+"fires": 92.301,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 2b: floor, left",
+"role": "shoot",
+"figure": "G3: ShortChangeHero_P1",
+"lift": "G3 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|91.801|-2.50",
+"moved": {
+"x": -2.5,
+"why": "sight line (cover block) / no floor in front of the pier face"
+}
+},
+{
+"bar": 67,
+"beat": 4.5,
+"t": 92.318,
+"place": "ribbon",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rbs",
+"x": 3.0,
+"y": 0,
+"z": 282.55,
+"start": [
+7.0,
+282.55
+],
+"appear": 91.318,
+"fires": 92.818,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 2b: floor, right (NEW door, mirror of the left)",
+"role": "shoot",
+"figure": "G3: ShortChangeHero_P1",
+"lift": "G3 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|92.318|+2.50",
+"moved": {
+"x": 2.5,
+"why": "sight line (cover block) / no floor in front of the pier face"
+}
+},
+{
+"bar": 68,
+"beat": 3.5,
+"t": 93.353,
+"place": "ribbon",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 289.45,
+"start": [
+-8.4,
+289.45
+],
+"appear": 92.103,
+"fires": 93.853,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 3: 4 m, left",
+"role": "shoot",
+"figure": "G3: ShortChangeHero_P1",
+"lift": "G3 ShortChangeHero_P1",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "ribbon|93.353|-3.40"
+},
+{
+"bar": 69,
+"beat": 1,
+"t": 93.87,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 282.61,
+"start": [
+0.0,
+287.61
+],
+"appear": 92.62,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 3",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 69,
+"beat": 3,
+"t": 94.56,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 293.07,
+"start": [
+-8.4,
+293.07
+],
+"appear": 93.31,
+"fires": 95.06,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L: 4 m balcony above him, across its front",
+"role": "shoot",
+"figure": "S1: EverBurningFlame_P5",
+"lift": "S1 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|94.560|-3.40"
+},
+{
+"bar": 69,
+"beat": 3,
+"t": 94.56,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 293.07,
+"start": [
+-8.4,
+293.07
+],
+"appear": 93.31,
+"fires": 95.06,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L: floor, across its front",
+"role": "shoot",
+"figure": "S1: EverBurningFlame_P5",
+"lift": "S1 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|94.560|-3.00",
+"raised11": true
+},
+{
+"bar": 70,
+"beat": 1,
+"t": 95.249,
+"place": "crossing",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -1.6,
+"y": 0,
+"z": 293.75,
+"start": [
+-1.6,
+293.75
+],
+"appear": 94.899,
+"fires": null,
+"kind": "balcony with a dark door behind",
+"anchor": "arch between the piers: drops from its top to the floor",
+"role": "shoot",
+"figure": "S1: EverBurningFlame_P2",
+"lift": "S1 EverBurningFlame_P2",
+"front": {
+"type": "perch",
+"mode": "beam"
+},
+"nkey": "crossing|95.249|+0.00",
+"centre11": true
+},
+{
+"bar": 70,
+"beat": 3,
+"t": 95.939,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.0,
+"y": 0,
+"z": 294.02,
+"start": [
+8.0,
+294.02
+],
+"appear": 94.689,
+"fires": 96.439,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R: floor below him, across its front",
+"role": "shoot",
+"figure": "S1: EverBurningFlame_P5",
+"lift": "S1 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|95.939|+3.00"
+},
+{
+"bar": 70,
+"beat": 3,
+"t": 95.939,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 297.21,
+"start": [
+8.4,
+297.21
+],
+"appear": 94.689,
+"fires": 96.439,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R: 4 m balcony, across its front",
+"role": "shoot",
+"figure": "S1: EverBurningFlame_P5",
+"lift": "S1 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|95.939|+3.40"
+},
+{
+"bar": 72,
+"beat": 1,
+"t": 98.008,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 295.02,
+"start": [
+-0.5,
+300.02
+],
+"appear": 96.758,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 4",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 72,
+"beat": 2.5,
+"t": 98.525,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 296.58,
+"start": [
+0.5,
+301.58
+],
+"appear": 97.275,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 4",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 72,
+"beat": 4.25,
+"t": 99.129,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 298.39,
+"start": [
+0.0,
+303.39
+],
+"appear": 97.879,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 4",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 73,
+"beat": 3,
+"t": 100.077,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 309.62,
+"start": [
+8.4,
+309.62
+],
+"appear": 98.827,
+"fires": 100.577,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R: floor, across its front",
+"role": "shoot",
+"figure": "S2: EverBurningFlame_P5",
+"lift": "S2 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|100.077|+3.00",
+"raised11": true
+},
+{
+"bar": 73,
+"beat": 3,
+"t": 100.077,
+"place": "crossing",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 309.62,
+"start": [
+8.4,
+309.62
+],
+"appear": 98.827,
+"fires": 100.577,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R: 4 m balcony above him, across its front",
+"role": "shoot",
+"figure": "S2: EverBurningFlame_P5",
+"lift": "S2 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|100.077|+3.40"
+},
+{
+"bar": 74,
+"beat": 1,
+"t": 100.767,
+"place": "crossing",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 1.6,
+"y": 0,
+"z": 309.0,
+"start": [
+1.6,
+309.0
+],
+"appear": 100.417,
+"fires": null,
+"kind": "balcony with a dark door behind",
+"anchor": "arch between the piers: drops from its top to the floor",
+"role": "shoot",
+"figure": "S2: EverBurningFlame_P2",
+"lift": "S2 EverBurningFlame_P2",
+"front": {
+"type": "perch",
+"mode": "beam"
+},
+"nkey": "crossing|100.767|+0.00",
+"moved": {
+"x": 0.0,
+"z": 312.3,
+"why": "the duck bar 103.18 stood between: he drops in front of it"
+},
+"centre11": true
+},
+{
+"bar": 74,
+"beat": 3,
+"t": 101.456,
+"place": "crossing",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 313.76,
+"start": [
+-8.4,
+313.76
+],
+"appear": 100.206,
+"fires": 101.956,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L: 4 m balcony, across its front",
+"role": "shoot",
+"figure": "S2: EverBurningFlame_P5",
+"lift": "S2 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|101.456|-3.40",
+"moved": {
+"x": -3.4,
+"z": 315.87,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 74,
+"beat": 3,
+"t": 101.456,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rss",
+"x": -3.0,
+"y": 0,
+"z": 309.97,
+"start": [
+-9.0,
+309.97
+],
+"appear": 99.956,
+"fires": 101.956,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L: floor below him, across its front",
+"role": "shoot",
+"figure": "S2: EverBurningFlame_P5",
+"lift": "S2 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|101.456|-3.00",
+"moved": {
+"x": -3.0,
+"z": 314.37,
+"why": "the duck bar 103.18 hid him at his shot: he stands in front of it, on a pier of his own"
+}
+},
+{
+"bar": 76,
+"beat": 1.9997,
+"t": 103.87,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0,
+"y": 0,
+"z": 312.61,
+"start": [
+0,
+317.61
+],
+"appear": 102.62,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "centre line through the crossing",
+"role": "punch",
+"figure": "take 7 centre guard"
+},
+{
+"bar": 77,
+"beat": 1,
+"t": 104.905,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 315.71,
+"start": [
+0.0,
+320.72
+],
+"appear": 103.655,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 5",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 77,
+"beat": 3,
+"t": 105.594,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 326.17,
+"start": [
+-8.4,
+326.17
+],
+"appear": 104.344,
+"fires": 106.094,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 5: floor, left",
+"role": "shoot",
+"figure": "S3: EverBurningFlame_P5",
+"lift": "S3 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|105.594|-3.00",
+"raised11": true
+},
+{
+"bar": 77,
+"beat": 4.5,
+"t": 106.111,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 327.72,
+"start": [
+8.4,
+327.72
+],
+"appear": 104.861,
+"fires": 106.611,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 5: floor, right",
+"role": "shoot",
+"figure": "S3: EverBurningFlame_P5",
+"lift": "S3 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|106.111|+3.00",
+"raised11": true
+},
+{
+"bar": 78,
+"beat": 2,
+"t": 106.629,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 329.28,
+"start": [
+-8.4,
+329.28
+],
+"appear": 105.379,
+"fires": 107.129,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 5: 4 m, left",
+"role": "shoot",
+"figure": "S3: EverBurningFlame_P5",
+"lift": "S3 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|106.629|-3.40"
+},
+{
+"bar": 78,
+"beat": 3.5,
+"t": 107.146,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 330.83,
+"start": [
+8.4,
+330.83
+],
+"appear": 105.896,
+"fires": 107.646,
+"kind": "balcony with a dark door behind",
+"anchor": "piers 5: 4 m, right",
+"role": "shoot",
+"figure": "S3: EverBurningFlame_P5",
+"lift": "S3 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|107.146|+3.40"
+},
+{
+"bar": 80,
+"beat": 1,
+"t": 109.043,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 328.13,
+"start": [
+-0.5,
+333.13
+],
+"appear": 107.793,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 6",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 80,
+"beat": 2.5,
+"t": 109.56,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 329.68,
+"start": [
+0.5,
+334.68
+],
+"appear": 108.31,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 6",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 80,
+"beat": 4.25,
+"t": 110.163,
+"place": "crossing",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 331.49,
+"start": [
+0.0,
+336.49
+],
+"appear": 108.913,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch of piers 6",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 81,
+"beat": 3,
+"t": 111.111,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 342.72,
+"start": [
+-8.4,
+342.72
+],
+"appear": 109.861,
+"fires": 111.611,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L: 4 m balcony above him, across its front",
+"role": "shoot",
+"figure": "S4: EverBurningFlame_P5",
+"lift": "S4 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|111.111|-3.40"
+},
+{
+"bar": 81,
+"beat": 3,
+"t": 111.111,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.4,
+"y": 4,
+"z": 342.72,
+"start": [
+-8.4,
+342.72
+],
+"appear": 109.861,
+"fires": 111.611,
+"kind": "balcony with a dark door behind",
+"anchor": "pier L: floor, across its front",
+"role": "shoot",
+"figure": "S4: EverBurningFlame_P5",
+"lift": "S4 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|111.111|-3.00",
+"raised11": true
+},
+{
+"bar": 82,
+"beat": 1,
+"t": 111.801,
+"place": "crossing",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -1.6,
+"y": 0,
+"z": 343.0,
+"start": [
+-1.6,
+343.0
+],
+"appear": 111.451,
+"fires": null,
+"kind": "balcony with a dark door behind",
+"anchor": "arch between the piers: drops from its top to the floor",
+"role": "shoot",
+"figure": "S4: EverBurningFlame_P2",
+"lift": "S4 EverBurningFlame_P2",
+"front": {
+"type": "perch",
+"mode": "beam"
+},
+"nkey": "crossing|111.801|+0.00",
+"centre11": true
+},
+{
+"bar": 82,
+"beat": 3,
+"t": 112.491,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 345.36,
+"start": [
+8.4,
+345.36
+],
+"appear": 111.241,
+"fires": 112.991,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R: floor below him, across its front",
+"role": "shoot",
+"figure": "S4: EverBurningFlame_P5",
+"lift": "S4 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|112.491|+3.00",
+"moved": {
+"z": 347.47,
+"why": "behind the far gate plane"
+},
+"raised11": true
+},
+{
+"bar": 82,
+"beat": 3,
+"t": 112.491,
+"place": "crossing",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.4,
+"y": 4,
+"z": 345.36,
+"start": [
+8.4,
+345.36
+],
+"appear": 111.241,
+"fires": 112.991,
+"kind": "balcony with a dark door behind",
+"anchor": "pier R: 4 m balcony, across its front",
+"role": "shoot",
+"figure": "S4: EverBurningFlame_P5",
+"lift": "S4 EverBurningFlame_P5",
+"front": {
+"type": "passage",
+"face": 2.9
+},
+"nkey": "crossing|112.491|+3.40",
+"moved": {
+"z": 348.97,
+"why": "behind the far gate plane"
+}
+},
+{
+"bar": 83,
+"beat": 4,
+"t": 114.215,
+"place": "crossing",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "def",
+"x": 0.0,
+"y": 0,
+"z": 346.64,
+"start": [
+0.0,
+351.64
+],
+"appear": 112.62,
+"fires": 114.715,
+"kind": "doorway (the gate, centre line)",
+"anchor": "the far gate: walks out of it down the centre line",
+"role": "shoot",
+"figure": "S4: EverBurningFlame_P2",
+"lift": "S4 EverBurningFlame_P2",
+"hold": 1,
+"nkey": "crossing|114.215|+0.00"
+},
+{
+"bar": 85,
+"beat": 1,
+"t": 115.939,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 348.82,
+"start": [
+0.0,
+353.82
+],
+"appear": 114.689,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 1 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 87,
+"beat": 1,
+"t": 118.698,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.8,
+"y": 4,
+"z": 365.33,
+"start": [
+6.15,
+369.74
+],
+"appear": 117.448,
+"fires": 119.198,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H1: Requiem_P2",
+"lift": "H1 Requiem_P2",
+"nkey": "hall|118.698|+1.80",
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 87,
+"beat": 1,
+"t": 118.698,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 2.6,
+"y": 0,
+"z": 363.89,
+"start": [
+7.3,
+365.6
+],
+"appear": 117.448,
+"fires": 119.198,
+"kind": "doorway (1.75 m) under the balcony, in a face turned to the player; he stands in it",
+"anchor": "right wall, door 2 under the balcony",
+"role": "shoot",
+"figure": "H1: Requiem_P2",
+"lift": "H1 Requiem_P2",
+"nkey": "hall|118.698|+2.60"
+},
+{
+"bar": 87,
+"beat": 1,
+"t": 118.698,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.8,
+"y": 4,
+"z": 365.33,
+"start": [
+6.15,
+369.74
+],
+"appear": 117.448,
+"fires": 119.198,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H1: Requiem_P2",
+"lift": "H1 Requiem_P2",
+"nkey": "hall|118.698|+3.40",
+"moved": {
+"x": 3.4,
+"z": 365.09,
+"why": "his run crossed a door panel: out of the door along the wall, as take 9"
+},
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 88,
+"beat": 1,
+"t": 120.077,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 361.23,
+"start": [
+-0.5,
+366.23
+],
+"appear": 118.827,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 2 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 88,
+"beat": 2.5,
+"t": 120.594,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 362.78,
+"start": [
+0.5,
+367.78
+],
+"appear": 119.344,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 2 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 88,
+"beat": 4.25,
+"t": 121.198,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 364.59,
+"start": [
+0.0,
+369.59
+],
+"appear": 119.948,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 2 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 89,
+"beat": 3,
+"t": 122.146,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.8,
+"y": 4,
+"z": 375.67,
+"start": [
+-6.15,
+380.08
+],
+"appear": 120.896,
+"fires": 122.646,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H2: Requiem_P2",
+"lift": "H2 Requiem_P2",
+"nkey": "hall|122.146|-3.40",
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 89,
+"beat": 3,
+"t": 122.146,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rbs",
+"x": -2.6,
+"y": 0,
+"z": 372.64,
+"start": [
+-6.36,
+374.01
+],
+"appear": 121.146,
+"fires": 122.646,
+"kind": "doorway (1.75 m) under the balcony, in a face turned to the player; he stands in it",
+"anchor": "left wall, door 2 under the balcony",
+"role": "shoot",
+"figure": "H2: Requiem_P2",
+"lift": "H2 Requiem_P2",
+"nkey": "hall|122.146|-2.60"
+},
+{
+"bar": 89,
+"beat": 3,
+"t": 122.146,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.8,
+"y": 4,
+"z": 375.67,
+"start": [
+-6.15,
+380.08
+],
+"appear": 120.896,
+"fires": 122.646,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H2: Requiem_P2",
+"lift": "H2 Requiem_P2",
+"nkey": "hall|122.146|-1.80",
+"moved": {
+"x": -1.8,
+"z": 377.44,
+"why": "his door turned along the wall (a narrow doorway, as take 9; W5)"
+},
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 90,
+"beat": 3.5,
+"t": 123.698,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 372.09,
+"start": [
+3.71,
+375.92
+],
+"appear": 122.448,
+"fires": 123.298,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "door of the right wall",
+"role": "punch",
+"figure": "FILE, LEAN, PUNCH in the gallery (door, balcony, door)"
+},
+{
+"bar": 91,
+"beat": 2,
+"t": 124.56,
+"place": "hall",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -2.5,
+"y": 4,
+"z": 383.36,
+"start": [
+-7.5,
+383.36
+],
+"appear": 123.31,
+"fires": 125.06,
+"kind": "balcony with a dark door behind",
+"anchor": "gallery across the hall at 4 m (NEW), from the left side door",
+"role": "shoot",
+"figure": "H3: Requiem_P2",
+"lift": "H3 Requiem_P2",
+"front": {
+"type": "passage",
+"face": 5.2,
+"gallery": true
+},
+"nkey": "hall|124.560|-2.50"
+},
+{
+"bar": 91,
+"beat": 2,
+"t": 124.56,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -1.3,
+"y": 4,
+"z": 383.59,
+"start": [
+-6.3,
+383.59
+],
+"appear": 123.31,
+"fires": 125.06,
+"kind": "balcony with a dark door behind",
+"anchor": "gallery across the hall at 4 m (NEW), second man from the left side door",
+"role": "shoot",
+"figure": "H3: Requiem_P2",
+"lift": "H3 Requiem_P2",
+"front": {
+"type": "passage",
+"face": 5.2,
+"gallery": true
+},
+"nkey": "hall|124.560|-1.30"
+},
+{
+"bar": 91,
+"beat": 3,
+"t": 124.905,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 1.3,
+"y": 4,
+"z": 384.63,
+"start": [
+6.3,
+384.63
+],
+"appear": 123.655,
+"fires": 125.405,
+"kind": "balcony with a dark door behind",
+"anchor": "gallery across the hall at 4 m (NEW), second man from the right side door",
+"role": "shoot",
+"figure": "H3: Requiem_P2",
+"lift": "H3 Requiem_P2",
+"front": {
+"type": "passage",
+"face": 5.2,
+"gallery": true
+},
+"nkey": "hall|124.905|+1.30"
+},
+{
+"bar": 91,
+"beat": 3,
+"t": 124.905,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 2.5,
+"y": 4,
+"z": 384.39,
+"start": [
+7.5,
+384.39
+],
+"appear": 123.655,
+"fires": 125.405,
+"kind": "balcony with a dark door behind",
+"anchor": "gallery across the hall at 4 m (NEW), from the right side door",
+"role": "shoot",
+"figure": "H3: Requiem_P2",
+"lift": "H3 Requiem_P2",
+"front": {
+"type": "passage",
+"face": 5.2,
+"gallery": true
+},
+"nkey": "hall|124.905|+2.50"
+},
+{
+"bar": 93,
+"beat": 1,
+"t": 126.974,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 381.92,
+"start": [
+0.0,
+386.92
+],
+"appear": 125.724,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 3 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 94,
+"beat": 1,
+"t": 128.353,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.8,
+"y": 4,
+"z": 394.29,
+"start": [
+-6.15,
+398.7
+],
+"appear": 127.103,
+"fires": 128.853,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H4: Requiem_P2",
+"lift": "H4 Requiem_P2",
+"nkey": "hall|128.353|-3.00",
+"moved": {
+"x": -3.0,
+"z": 394.06,
+"why": "his run crossed a door panel: out of the door along the wall, as take 9"
+},
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 94,
+"beat": 1,
+"t": 128.353,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -2.0,
+"y": 0,
+"z": 392.06,
+"start": [
+-3.58,
+396.8
+],
+"appear": 127.103,
+"fires": 128.853,
+"kind": "doorway (1.75 m) under the balcony, in a face turned to the player; he stands in it",
+"anchor": "left wall, door 5",
+"role": "shoot",
+"figure": "H4: Requiem_P2",
+"lift": "H4 Requiem_P2",
+"nkey": "hall|128.353|-2.00",
+"moved": {
+"x": -2.0,
+"z": 395.06,
+"why": "his door turned along the wall (a narrow doorway, as take 9; W5)"
+}
+},
+{
+"bar": 94,
+"beat": 2.5,
+"t": 128.87,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rss",
+"x": 2.0,
+"y": 0,
+"z": 392.21,
+"start": [
+3.9,
+397.9
+],
+"appear": 127.37,
+"fires": 129.37,
+"kind": "doorway (1.75 m) under the balcony, in a face turned to the player; he stands in it",
+"anchor": "right wall, door 5",
+"role": "shoot",
+"figure": "H4: Requiem_P2",
+"lift": "H4 Requiem_P2",
+"nkey": "hall|128.870|+2.00",
+"moved": {
+"x": 2.0,
+"z": 396.61,
+"why": "his door turned along the wall (a narrow doorway, as take 9; W5)"
+}
+},
+{
+"bar": 94,
+"beat": 2.5,
+"t": 128.87,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.8,
+"y": 4,
+"z": 395.84,
+"start": [
+6.15,
+400.25
+],
+"appear": 127.62,
+"fires": 129.37,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H4: Requiem_P2",
+"lift": "H4 Requiem_P2",
+"nkey": "hall|128.870|+3.00",
+"moved": {
+"x": 3.0,
+"z": 395.61,
+"why": "his run crossed a pilaster: out of the door along the wall, as take 9"
+},
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 95,
+"beat": 1,
+"t": 129.732,
+"place": "hall",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 390.2,
+"start": [
+3.71,
+394.03
+],
+"appear": 128.482,
+"fires": 129.332,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "door of the right wall",
+"role": "punch",
+"figure": "FILE, LEAN, PUNCH in the gallery (door, balcony, door)"
+},
+{
+"bar": 96,
+"beat": 1,
+"t": 131.111,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 394.33,
+"start": [
+0.5,
+399.33
+],
+"appear": 129.861,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 4 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 96,
+"beat": 2.5,
+"t": 131.629,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 395.89,
+"start": [
+-0.5,
+400.89
+],
+"appear": 130.379,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 4 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 96,
+"beat": 4.25,
+"t": 132.232,
+"place": "hall",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 397.7,
+"start": [
+0.0,
+402.7
+],
+"appear": 130.982,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "arch 4 of the hall",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 97,
+"beat": 3,
+"t": 133.18,
+"place": "hall",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 3.8,
+"y": 4,
+"z": 408.77,
+"start": [
+6.15,
+413.18
+],
+"appear": 131.93,
+"fires": 133.68,
+"kind": "balcony 4 m",
+"anchor": "the hall balcony: out of a door in the wall, along the balcony",
+"role": "shoot",
+"figure": "H5: Requiem_P2",
+"lift": "H5 Requiem_P2",
+"nkey": "hall|133.180|+3.40",
+"moved": {
+"x": 3.4,
+"z": 408.54,
+"why": "his door turned along the wall (a narrow doorway, as take 9; W5)"
+},
+"front": {
+"type": "ledge",
+"on": "balcony",
+"face": 5.2,
+"deep": 4.8
+},
+"raised11": true
+},
+{
+"bar": 97,
+"beat": 4,
+"t": 133.525,
+"place": "hall",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 2.6,
+"y": 0,
+"z": 406.18,
+"start": [
+7.3,
+407.89
+],
+"appear": 132.275,
+"fires": 134.025,
+"kind": "doorway (1.75 m) under the balcony, in a face turned to the player; he stands in it",
+"anchor": "right wall, door 2 under the balcony",
+"role": "shoot",
+"figure": "H5: Requiem_P2",
+"lift": "H5 Requiem_P2",
+"nkey": "hall|133.525|+2.60"
+},
+{
+"bar": 98,
+"beat": 1,
+"t": 133.87,
+"place": "hall",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rbs",
+"x": 1.8,
+"y": 0,
+"z": 409.21,
+"start": [
+5.73,
+409.96
+],
+"appear": 132.87,
+"fires": 134.37,
+"kind": "doorway (1.75 m) under the balcony, in a face turned to the player; he stands in it",
+"anchor": "right wall, door 3 under the balcony",
+"role": "shoot",
+"figure": "H5: Requiem_P2",
+"lift": "H5 Requiem_P2",
+"nkey": "hall|133.870|+1.80",
+"moved": {
+"x": 1.8,
+"z": 412.61,
+"why": "his door was inside the control gate's frame (the eyes)"
+}
+},
+{
+"bar": 98,
+"beat": 3.5,
+"t": 134.732,
+"place": "hall",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 405.2,
+"start": [
+-3.71,
+409.03
+],
+"appear": 133.482,
+"fires": 134.332,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "door of the left wall",
+"role": "punch",
+"figure": "FILE, LEAN, PUNCH in the gallery (door, balcony, door)"
+},
+{
+"bar": 99,
+"beat": 3,
+"t": 135.939,
+"place": "hall",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "def",
+"x": 0.0,
+"y": 0,
+"z": 413.32,
+"start": [
+0.0,
+418.32
+],
+"appear": 134.344,
+"fires": 136.439,
+"kind": "doorway (the gate, centre line)",
+"anchor": "the control room gate: walks out of it down the centre line",
+"role": "shoot",
+"figure": "H6: Requiem_P3",
+"lift": "H6 Requiem_P3",
+"hold": 1,
+"nkey": "hall|135.939|+0.00"
+},
+{
+"bar": 107,
+"beat": 3,
+"t": 146.974,
+"place": "control",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "def",
+"x": 0.0,
+"y": 0,
+"z": 446.92,
+"start": [
+2.87,
+451.02
+],
+"appear": 145.379,
+"fires": 147.474,
+"kind": "doorway (the gate, centre line)",
+"anchor": "the exit door: out of its right leaf, diagonal to the centre line",
+"role": "shoot",
+"figure": "C1: EverBurningFlame_P2",
+"lift": "C1 EverBurningFlame_P2",
+"hold": 1,
+"nkey": "control|146.974|+0.00"
+},
+{
+"bar": 109,
+"beat": 3,
+"t": 149.732,
+"place": "snow",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": -4.5,
+"y": 0,
+"z": 461.2,
+"start": [
+-4.5,
+472.2
+],
+"appear": 148.632,
+"fires": 150.082,
+"kind": "drawn track on the ground",
+"anchor": "track in the snow, left",
+"role": "shoot",
+"figure": "RIDERS"
+},
+{
+"bar": 110,
+"beat": 1,
+"t": 150.422,
+"place": "snow",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": 4.5,
+"y": 0,
+"z": 463.27,
+"start": [
+4.5,
+474.27
+],
+"appear": 149.322,
+"fires": 150.772,
+"kind": "drawn track on the ground",
+"anchor": "track in the snow, right",
+"role": "shoot",
+"figure": "RIDERS"
+},
+{
+"bar": 110,
+"beat": 2.5,
+"t": 150.939,
+"place": "snow",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -6.0,
+"y": 0,
+"z": 459.82,
+"start": [
+-10.92,
+460.69
+],
+"appear": 149.689,
+"fires": 151.439,
+"kind": "front: door in a rock block, across to the barricade",
+"anchor": "rock outcrop, left: door in its lane face",
+"role": "shoot",
+"figure": "G1: DestinyIsCalling_P1",
+"lift": "G1 DestinyIsCalling_P1",
+"front": {
+"type": "ground",
+"style": "rock"
+},
+"nkey": "snow|150.939|-6.00"
+},
+{
+"bar": 110,
+"beat": 4,
+"t": 151.456,
+"place": "snow",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 6.0,
+"y": 0,
+"z": 463.37,
+"start": [
+10.92,
+464.24
+],
+"appear": 150.206,
+"fires": 151.956,
+"kind": "front: door in a rock block, across to the barricade",
+"anchor": "rock outcrop, right: door in its lane face",
+"role": "shoot",
+"figure": "G1: DestinyIsCalling_P1",
+"lift": "G1 DestinyIsCalling_P1",
+"front": {
+"type": "ground",
+"style": "rock"
+},
+"nkey": "snow|151.456|+6.00"
+},
+{
+"bar": 115,
+"beat": 1,
+"t": 157.318,
+"place": "snow",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 472.96,
+"start": [
+0.0,
+477.95
+],
+"appear": 156.068,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between the walker's forelegs",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 117,
+"beat": 4,
+"t": 161.111,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 2.0,
+"y": 0,
+"z": 490.33,
+"start": [
+2.0,
+490.33
+],
+"appear": 160.766,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon right: drops from the 4 m pylon top (the mirrored trio, take 11)",
+"role": "shoot",
+"figure": "U1: NotDeadYet_P4",
+"lift": "U1 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|161.111|+2.60"
+},
+{
+"bar": 117,
+"beat": 4,
+"t": 161.111,
+"place": "pylons",
+"arrival": "drop",
+"what": "elite",
+"tier": 2,
+"seq": "drop",
+"x": 3.5,
+"y": 0,
+"z": 490.33,
+"start": [
+3.5,
+490.33
+],
+"appear": 160.766,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon right: drops from the 4 m pylon top (the mirrored trio, take 11)",
+"role": "shoot",
+"figure": "U1: NotDeadYet_P4",
+"lift": "U1 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|161.111|+4.00"
+},
+{
+"bar": 117,
+"beat": 4,
+"t": 161.111,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 5.0,
+"y": 0,
+"z": 490.33,
+"start": [
+5.0,
+490.33
+],
+"appear": 160.766,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon right: drops from the 4 m pylon top (the mirrored trio, take 11)",
+"role": "shoot",
+"figure": "U1: NotDeadYet_P4",
+"lift": "U1 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|161.111|+5.40",
+"moved": {
+"x": 5.4,
+"z": 495.83,
+"why": "behind the inner man's bunker block on his run (the eyes): stands 0.8 m nearer the lane"
+}
+},
+{
+"bar": 118,
+"beat": 2,
+"t": 161.801,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 486.4,
+"start": [
+-3.71,
+490.23
+],
+"appear": 160.551,
+"fires": 161.401,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the left",
+"role": "punch",
+"figure": "LINE, LEAN, PUNCH in the pylon field"
+},
+{
+"bar": 119,
+"beat": 3,
+"t": 163.525,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -5.0,
+"y": 0,
+"z": 497.08,
+"start": [
+-5.0,
+497.08
+],
+"appear": 163.18,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon left: drops from the 4 m pylon top (the mirrored trio, take 11)",
+"role": "shoot",
+"figure": "U2: NotDeadYet_P4",
+"lift": "U2 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|163.525|-5.40",
+"moved": {
+"x": -5.4,
+"z": 503.08,
+"why": "behind the inner man's bunker block on his run (the eyes): stands 0.8 m nearer the lane"
+}
+},
+{
+"bar": 119,
+"beat": 3,
+"t": 163.525,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -3.5,
+"y": 0,
+"z": 497.58,
+"start": [
+-3.5,
+497.58
+],
+"appear": 163.18,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon left: drops from the 4 m pylon top (the mirrored trio, take 11)",
+"role": "shoot",
+"figure": "U2: NotDeadYet_P4",
+"lift": "U2 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|163.525|-4.00"
+},
+{
+"bar": 119,
+"beat": 3,
+"t": 163.525,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.0,
+"y": 0,
+"z": 497.58,
+"start": [
+-2.0,
+497.58
+],
+"appear": 163.18,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon left: drops from the 4 m pylon top (the mirrored trio, take 11)",
+"role": "shoot",
+"figure": "U2: NotDeadYet_P4",
+"lift": "U2 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|163.525|-2.60"
+},
+{
+"bar": 120,
+"beat": 2,
+"t": 164.56,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 494.68,
+"start": [
+3.71,
+498.51
+],
+"appear": 163.31,
+"fires": 164.16,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the right",
+"role": "punch",
+"figure": "LINE, LEAN, PUNCH in the pylon field"
+},
+{
+"bar": 121,
+"beat": 2,
+"t": 165.939,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 3.5,
+"y": 0,
+"z": 503.82,
+"start": [
+3.5,
+503.82
+],
+"appear": 165.589,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon group 3: drops from the 4 m pylon top",
+"role": "shoot",
+"figure": "U3: NotDeadYet_P4",
+"lift": "U3 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|165.939|+3.50"
+},
+{
+"bar": 121,
+"beat": 3,
+"t": 166.284,
+"place": "pylons",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": 3.5,
+"y": 4,
+"z": 508.05,
+"start": [
+3.5,
+508.05
+],
+"appear": 165.594,
+"fires": 166.784,
+"kind": "top of structure 4 m",
+"anchor": "pylons: 4 m pylon top (take 11)",
+"role": "shoot",
+"figure": "U3: NotDeadYet_P4",
+"lift": "U3 NotDeadYet_P4",
+"nkey": "pylons|166.284|+2.00",
+"raised11": true
+},
+{
+"bar": 121,
+"beat": 4.5,
+"t": 166.801,
+"place": "pylons",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": -4.5,
+"y": 4,
+"z": 509.6,
+"start": [
+-4.5,
+509.6
+],
+"appear": 166.111,
+"fires": 167.301,
+"kind": "top of structure 4 m",
+"anchor": "pylons: 4 m pylon top (take 11)",
+"role": "shoot",
+"figure": "U3: NotDeadYet_P4",
+"lift": "U3 NotDeadYet_P4",
+"nkey": "pylons|166.801|-2.50",
+"raised11": true
+},
+{
+"bar": 122,
+"beat": 2,
+"t": 167.318,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 502.96,
+"start": [
+-3.71,
+506.78
+],
+"appear": 166.068,
+"fires": 166.918,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the left",
+"role": "punch",
+"figure": "LINE, LEAN, PUNCH in the pylon field"
+},
+{
+"bar": 122,
+"beat": 4,
+"t": 168.008,
+"place": "pylons",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -4.0,
+"y": 0,
+"z": 515.52,
+"start": [
+-8.92,
+516.39
+],
+"appear": 166.758,
+"fires": 168.508,
+"kind": "front: door in a bunker block, across to the barricade",
+"anchor": "bunker block left (group 4), second door",
+"role": "shoot",
+"figure": "U4: NotDeadYet_P4",
+"lift": "U4 NotDeadYet_P4",
+"front": {
+"type": "ground",
+"style": "bunker"
+},
+"nkey": "pylons|168.008|-4.00"
+},
+{
+"bar": 122,
+"beat": 4,
+"t": 168.008,
+"place": "pylons",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -2.6,
+"y": 0,
+"z": 514.52,
+"start": [
+-7.52,
+515.39
+],
+"appear": 166.758,
+"fires": 168.508,
+"kind": "front: door in a bunker block, across to the barricade",
+"anchor": "bunker block left (group 4)",
+"role": "shoot",
+"figure": "U4: NotDeadYet_P4",
+"lift": "U4 NotDeadYet_P4",
+"front": {
+"type": "ground",
+"style": "bunker"
+},
+"nkey": "pylons|168.008|-2.60"
+},
+{
+"bar": 123,
+"beat": 3,
+"t": 169.043,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 2.6,
+"y": 0,
+"z": 514.93,
+"start": [
+7.52,
+515.8
+],
+"appear": 167.793,
+"fires": 169.543,
+"kind": "front: door in a bunker block, across to the barricade",
+"anchor": "bunker block right (group 4)",
+"role": "shoot",
+"figure": "U4: NotDeadYet_P4",
+"lift": "U4 NotDeadYet_P4",
+"front": {
+"type": "ground",
+"style": "bunker"
+},
+"nkey": "pylons|169.043|+2.60"
+},
+{
+"bar": 124,
+"beat": 1,
+"t": 169.732,
+"place": "pylons",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 510.2,
+"start": [
+3.71,
+514.03
+],
+"appear": 168.482,
+"fires": 169.332,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the right",
+"role": "punch",
+"figure": "THE STOMP ANSWER (lean, two, a heavier punch)"
+},
+{
+"bar": 125,
+"beat": 2,
+"t": 171.456,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.75,
+"y": 0,
+"z": 519.57,
+"start": [
+8.92,
+520.44
+],
+"appear": 170.206,
+"fires": 171.956,
+"kind": "front: door in a bunker block, across to the barricade",
+"anchor": "bunker block left (group 5)",
+"role": "shoot",
+"figure": "U5: NotDeadYet_P4",
+"lift": "U5 NotDeadYet_P4",
+"front": {
+"type": "ground",
+"style": "bunker"
+},
+"nkey": "pylons|171.456|-4.00",
+"moved": {
+"x": -4.0,
+"z": 526.37,
+"why": "a locked runner's cover block and the walker's beam covered the left side: mirrored to the right bunker"
+}
+},
+{
+"bar": 125,
+"beat": 3,
+"t": 171.801,
+"place": "pylons",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": -3.5,
+"y": 4,
+"z": 524.6,
+"start": [
+-3.5,
+524.6
+],
+"appear": 171.111,
+"fires": 172.301,
+"kind": "top of structure 4 m",
+"anchor": "pylons: 4 m pylon top (take 11)",
+"role": "shoot",
+"figure": "U5: NotDeadYet_P4",
+"lift": "U5 NotDeadYet_P4",
+"nkey": "pylons|171.801|-2.00",
+"raised11": true
+},
+{
+"bar": 125,
+"beat": 4,
+"t": 172.146,
+"place": "pylons",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": 4.5,
+"y": 4,
+"z": 525.64,
+"start": [
+4.5,
+525.64
+],
+"appear": 171.456,
+"fires": 172.646,
+"kind": "top of structure 4 m",
+"anchor": "pylons: 4 m pylon top (take 11)",
+"role": "shoot",
+"figure": "U5: NotDeadYet_P4",
+"lift": "U5 NotDeadYet_P4",
+"nkey": "pylons|172.146|+2.00",
+"moved": {
+"x": 2.0,
+"z": 527.94,
+"why": "sight line past a locked obstacle (search)"
+},
+"raised11": true
+},
+{
+"bar": 126,
+"beat": 2,
+"t": 172.836,
+"place": "pylons",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 519.51,
+"start": [
+-3.71,
+523.34
+],
+"appear": 171.586,
+"fires": 172.436,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the left",
+"role": "punch",
+"figure": "LINE, LEAN, PUNCH in the pylon field"
+},
+{
+"bar": 126,
+"beat": 4,
+"t": 173.525,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -5.5,
+"y": 0,
+"z": 532.58,
+"start": [
+-8.92,
+533.44
+],
+"appear": 172.275,
+"fires": 174.025,
+"kind": "front: door in a bunker block, across to the barricade",
+"anchor": "bunker block right (group 5)",
+"role": "shoot",
+"figure": "U5: NotDeadYet_P4",
+"lift": "U5 NotDeadYet_P4",
+"front": {
+"type": "ground",
+"style": "bunker"
+},
+"nkey": "pylons|173.525|+4.00",
+"moved": {
+"x": 4.0,
+"z": 532.58,
+"why": "pillar R 173.87 covers the right side: mirrored to the left bunker"
+}
+},
+{
+"bar": 127,
+"beat": 3,
+"t": 174.56,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -3.5,
+"y": 0,
+"z": 530.68,
+"start": [
+-3.5,
+530.68
+],
+"appear": 174.21,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon group 6, left: drops from the 4 m top",
+"role": "shoot",
+"figure": "U6: NotDeadYet_P4",
+"lift": "U6 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|174.560|-3.50"
+},
+{
+"bar": 127,
+"beat": 4.5,
+"t": 175.077,
+"place": "pylons",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 3.5,
+"y": 0,
+"z": 536.23,
+"start": [
+3.5,
+536.23
+],
+"appear": 174.727,
+"fires": null,
+"kind": "top of structure 4 m",
+"anchor": "pylon group 6, right (NEW 4 m pylon, mirror): drops",
+"role": "shoot",
+"figure": "U6: NotDeadYet_P4",
+"lift": "U6 NotDeadYet_P4",
+"front": {
+"type": "perch",
+"mode": "behind",
+"style": "pylon"
+},
+"nkey": "pylons|175.077|+3.50"
+},
+{
+"bar": 128,
+"beat": 2,
+"t": 175.594,
+"place": "pylons",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 527.78,
+"start": [
+3.71,
+531.61
+],
+"appear": 174.344,
+"fires": 175.194,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the right",
+"role": "punch",
+"figure": "THE STOMP ANSWER (lean, two, a heavier punch)"
+},
+{
+"bar": 130,
+"beat": 2,
+"t": 178.353,
+"place": "pylons",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 536.06,
+"start": [
+-3.71,
+539.89
+],
+"appear": 177.103,
+"fires": 177.953,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "stump on the left",
+"role": "punch",
+"figure": "LINE, LEAN, PUNCH in the pylon field"
+},
+{
+"bar": 133,
+"beat": 1,
+"t": 182.146,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 547.44,
+"start": [
+0.0,
+552.44
+],
+"appear": 180.896,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between the walker's forelegs",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 134,
+"beat": 1,
+"t": 183.525,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -3.5,
+"y": 0,
+"z": 556.58,
+"start": [
+-3.5,
+556.58
+],
+"appear": 183.175,
+"fires": null,
+"kind": "ground mark under the belly (drop)",
+"anchor": "under the walker's hatch, left of centre",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"nkey": "under|183.525|-3.50"
+},
+{
+"bar": 134,
+"beat": 1,
+"t": 183.525,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.0,
+"y": 0,
+"z": 558.38,
+"start": [
+-2.0,
+558.38
+],
+"appear": 183.175,
+"fires": null,
+"kind": "ground mark under the belly (drop)",
+"anchor": "under the walker's hatch, left of centre",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"nkey": "under|183.525|-2.00"
+},
+{
+"bar": 134,
+"beat": 1,
+"t": 183.525,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -1.6,
+"y": 0,
+"z": 556.78,
+"start": [
+-1.6,
+556.78
+],
+"appear": 183.175,
+"fires": null,
+"kind": "ground mark under the belly (drop)",
+"anchor": "under the walker's hatch, left of centre",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"nkey": "under|183.525|-0.50",
+"centre11": true
+},
+{
+"bar": 134,
+"beat": 3,
+"t": 184.215,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.0,
+"y": 0,
+"z": 559.64,
+"start": [
+-7.92,
+560.51
+],
+"appear": 182.965,
+"fires": 184.715,
+"kind": "front: door in a hull block, across to the barricade",
+"anchor": "hull block left: door in its lane face",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"front": {
+"type": "ground",
+"style": "hull"
+},
+"nkey": "under|184.215|-3.00"
+},
+{
+"bar": 134,
+"beat": 4.5,
+"t": 184.732,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.0,
+"y": 0,
+"z": 559.8,
+"start": [
+7.92,
+560.66
+],
+"appear": 183.482,
+"fires": 185.232,
+"kind": "front: door in a hull block, across to the barricade",
+"anchor": "hull block right: door in its lane face (NEW)",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"front": {
+"type": "ground",
+"style": "hull"
+},
+"nkey": "under|184.732|+3.00"
+},
+{
+"bar": 135,
+"beat": 1,
+"t": 184.905,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 1.6,
+"y": 0,
+"z": 562.51,
+"start": [
+1.6,
+562.51
+],
+"appear": 184.555,
+"fires": null,
+"kind": "ground mark under the belly (drop)",
+"anchor": "under the walker's hatch, right of centre",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"nkey": "under|184.905|+0.50",
+"centre11": true
+},
+{
+"bar": 135,
+"beat": 1,
+"t": 184.905,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 2.0,
+"y": 0,
+"z": 560.92,
+"start": [
+2.0,
+560.92
+],
+"appear": 184.555,
+"fires": null,
+"kind": "ground mark under the belly (drop)",
+"anchor": "under the walker's hatch, right of centre",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"nkey": "under|184.905|+2.00"
+},
+{
+"bar": 135,
+"beat": 1,
+"t": 184.905,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 3.5,
+"y": 0,
+"z": 562.22,
+"start": [
+3.5,
+562.22
+],
+"appear": 184.555,
+"fires": null,
+"kind": "ground mark under the belly (drop)",
+"anchor": "under the walker's hatch, right of centre",
+"role": "shoot",
+"figure": "W1: Requiem_P3",
+"lift": "W1 Requiem_P3",
+"nkey": "under|184.905|+3.50"
+},
+{
+"bar": 136,
+"beat": 1,
+"t": 186.284,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 559.85,
+"start": [
+-0.5,
+564.85
+],
+"appear": 185.034,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between the walker's hind legs",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 136,
+"beat": 2.5,
+"t": 186.801,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 561.4,
+"start": [
+0.5,
+566.4
+],
+"appear": 185.551,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between the walker's hind legs",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 136,
+"beat": 4.25,
+"t": 187.405,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 563.21,
+"start": [
+0.0,
+568.22
+],
+"appear": 186.155,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between the walker's hind legs",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 137,
+"beat": 3,
+"t": 188.353,
+"place": "under",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": -4.5,
+"y": 0,
+"z": 575.56,
+"start": [
+-8.33,
+578.77
+],
+"appear": 187.103,
+"fires": 188.853,
+"kind": "front: door in a hull block, across to the barricade",
+"anchor": "hull block left, door 2 (diagonal)",
+"role": "shoot",
+"figure": "W2: Majesty_P2",
+"lift": "W2 Majesty_P2",
+"front": {
+"type": "ground",
+"style": "hull"
+},
+"nkey": "under|188.353|-4.50"
+},
+{
+"bar": 137,
+"beat": 3,
+"t": 188.353,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.0,
+"y": 0,
+"z": 574.06,
+"start": [
+-6.83,
+577.27
+],
+"appear": 187.103,
+"fires": 188.853,
+"kind": "front: door in a hull block, across to the barricade",
+"anchor": "hull block left, door 1 (diagonal)",
+"role": "shoot",
+"figure": "W2: Majesty_P2",
+"lift": "W2 Majesty_P2",
+"front": {
+"type": "ground",
+"style": "hull"
+},
+"nkey": "under|188.353|-3.00"
+},
+{
+"bar": 137,
+"beat": 4.5,
+"t": 188.87,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.0,
+"y": 0,
+"z": 573.11,
+"start": [
+6.83,
+576.32
+],
+"appear": 187.62,
+"fires": 189.37,
+"kind": "front: door in a hull block, across to the barricade",
+"anchor": "hull block right, door 1 (diagonal)",
+"role": "shoot",
+"figure": "W2: Majesty_P2",
+"lift": "W2 Majesty_P2",
+"front": {
+"type": "ground",
+"style": "hull"
+},
+"nkey": "under|188.870|+3.00",
+"moved": {
+"x": 3.0,
+"z": 575.61,
+"why": "ran behind the locked runner's cover block (the eyes): the pair 2.5 m nearer"
+}
+},
+{
+"bar": 137,
+"beat": 4.5,
+"t": 188.87,
+"place": "under",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "def",
+"x": 3.6,
+"y": 0,
+"z": 574.41,
+"start": [
+8.33,
+577.62
+],
+"appear": 187.62,
+"fires": 189.37,
+"kind": "front: door in a hull block, across to the barricade",
+"anchor": "hull block right, door 2 (diagonal)",
+"role": "shoot",
+"figure": "W2: Majesty_P2",
+"lift": "W2 Majesty_P2",
+"front": {
+"type": "ground",
+"style": "hull"
+},
+"nkey": "under|188.870|+4.50",
+"moved": {
+"x": 4.5,
+"z": 577.11,
+"why": "ran behind the locked runner's cover block (the eyes): the pair 2.5 m nearer"
+}
+},
+{
+"bar": 139,
+"beat": 2,
+"t": 190.767,
+"place": "under",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 573.3,
+"start": [
+3.71,
+577.13
+],
+"appear": 189.517,
+"fires": 190.367,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "broken pylon stump",
+"role": "punch",
+"figure": "THE PEAK RUN",
+"peak_v2": true
+},
+{
+"bar": 139,
+"beat": 4,
+"t": 191.456,
+"place": "under",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 575.37,
+"start": [
+-3.71,
+579.2
+],
+"appear": 190.206,
+"fires": 191.056,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "broken pylon stump",
+"role": "punch",
+"figure": "THE PEAK RUN",
+"peak_v2": true
+},
+{
+"bar": 140,
+"beat": 2,
+"t": 192.146,
+"place": "under",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 577.44,
+"start": [
+3.71,
+581.27
+],
+"appear": 190.896,
+"fires": 191.746,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "broken pylon stump",
+"role": "punch",
+"figure": "THE PEAK RUN",
+"peak_v2": true
+},
+{
+"bar": 141,
+"beat": 1,
+"t": 193.18,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 580.54,
+"start": [
+0.0,
+585.54
+],
+"appear": 191.93,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the arch between the two towers",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 141,
+"beat": 3,
+"t": 193.87,
+"place": "under",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": -3.9,
+"y": 4,
+"z": 590.81,
+"start": [
+-3.9,
+590.81
+],
+"appear": 193.18,
+"fires": 194.37,
+"kind": "ledge of a standing tower, a dark door behind",
+"anchor": "tower left: 4 m balcony (take 11)",
+"role": "shoot",
+"figure": "W3: Majesty_P2",
+"lift": "W3 Majesty_P2",
+"nkey": "under|193.870|-3.00",
+"raised11": true
+},
+{
+"bar": 141,
+"beat": 4.5,
+"t": 194.387,
+"place": "under",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": 3.9,
+"y": 4,
+"z": 592.36,
+"start": [
+3.9,
+592.36
+],
+"appear": 193.697,
+"fires": 194.887,
+"kind": "ledge of a standing tower, a dark door behind",
+"anchor": "tower right: 4 m balcony (take 11)",
+"role": "shoot",
+"figure": "W3: Majesty_P2",
+"lift": "W3 Majesty_P2",
+"nkey": "under|194.387|+3.00",
+"raised11": true
+},
+{
+"bar": 142,
+"beat": 2,
+"t": 194.905,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": -2.6,
+"y": 0,
+"z": 590.92,
+"start": [
+-2.6,
+590.92
+],
+"appear": 194.555,
+"fires": null,
+"kind": "ledge of a standing tower, a dark door behind",
+"anchor": "tower left: jumps from the 4 m ledge",
+"role": "shoot",
+"figure": "W3: Majesty_P2",
+"lift": "W3 Majesty_P2",
+"front": {
+"type": "perch",
+"mode": "side",
+"face": 3.6
+},
+"nkey": "under|194.905|-3.00"
+},
+{
+"bar": 142,
+"beat": 3.5,
+"t": 195.422,
+"place": "under",
+"arrival": "drop",
+"what": "grunt",
+"tier": 1,
+"seq": "drop",
+"x": 2.6,
+"y": 0,
+"z": 593.27,
+"start": [
+2.6,
+593.27
+],
+"appear": 195.072,
+"fires": null,
+"kind": "ledge of a standing tower, a dark door behind",
+"anchor": "tower right: jumps from the 4 m ledge",
+"role": "shoot",
+"figure": "W3: Majesty_P2",
+"lift": "W3 Majesty_P2",
+"front": {
+"type": "perch",
+"mode": "side",
+"face": 3.6
+},
+"nkey": "under|195.422|+3.00"
+},
+{
+"bar": 143,
+"beat": 1,
+"t": 195.939,
+"place": "under",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": -4.5,
+"y": 0,
+"z": 599.82,
+"start": [
+-4.5,
+610.82
+],
+"appear": 194.839,
+"fires": 196.289,
+"kind": "drawn track on the ground",
+"anchor": "track in the snow, left",
+"role": "shoot",
+"figure": "RIDERS"
+},
+{
+"bar": 143,
+"beat": 2,
+"t": 196.284,
+"place": "under",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": 4.5,
+"y": 0,
+"z": 600.85,
+"start": [
+4.5,
+611.85
+],
+"appear": 195.184,
+"fires": 196.634,
+"kind": "drawn track on the ground",
+"anchor": "track in the snow, right",
+"role": "shoot",
+"figure": "RIDERS"
+},
+{
+"bar": 144,
+"beat": 1,
+"t": 197.318,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 592.96,
+"start": [
+-0.5,
+597.95
+],
+"appear": 196.068,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "gap in the rubble ahead",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 144,
+"beat": 2.5,
+"t": 197.836,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 594.51,
+"start": [
+0.5,
+599.51
+],
+"appear": 196.586,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "gap in the rubble ahead",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 144,
+"beat": 4.25,
+"t": 198.439,
+"place": "under",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 596.32,
+"start": [
+0.0,
+601.32
+],
+"appear": 197.189,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "gap in the rubble ahead",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 145,
+"beat": 3,
+"t": 199.387,
+"place": "under",
+"arrival": "pop",
+"what": "grunt",
+"tier": 1,
+"seq": "bs",
+"x": 4.5,
+"y": 4,
+"z": 607.36,
+"start": [
+4.5,
+607.36
+],
+"appear": 198.697,
+"fires": 199.887,
+"kind": "top of structure 4 m",
+"anchor": "under: 4 m pylon top (take 11)",
+"role": "shoot",
+"figure": "W4: Majesty_P2",
+"lift": "W4 Majesty_P2",
+"nkey": "under|199.387|+4.00",
+"moved": {
+"x": 4.0,
+"z": 609.16,
+"why": "stood in a locked runner's cover block: 1.5 m nearer"
+},
+"raised11": true
+},
+{
+"bar": 145,
+"beat": 4.5,
+"t": 199.905,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.5,
+"y": 0,
+"z": 607.32,
+"start": [
+-8.2,
+609.03
+],
+"appear": 198.655,
+"fires": 200.405,
+"kind": "cover 1.8 m; he steps out from behind it",
+"anchor": "left rubble: steps out from behind it",
+"role": "shoot",
+"figure": "W4: Majesty_P2",
+"lift": "W4 Majesty_P2",
+"nkey": "under|199.905|-3.50",
+"moved": {
+"x": -3.5,
+"z": 609.72,
+"why": "ran through a locked runner's cover block: 1.2 m nearer"
+}
+},
+{
+"bar": 146,
+"beat": 2,
+"t": 200.422,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -6.5,
+"y": 0,
+"z": 611.8,
+"start": [
+-10.3,
+613.4
+],
+"appear": 199.172,
+"fires": 200.922,
+"kind": "cover 1.8 m; he steps out from behind it",
+"anchor": "right rubble: steps out from behind it",
+"role": "shoot",
+"figure": "W4: Majesty_P2",
+"lift": "W4 Majesty_P2",
+"nkey": "under|200.422|+3.00",
+"moved": {
+"x": 3.0,
+"z": 610.27,
+"why": "pillar R 201.11 covers the right side: mirrored to the left rubble, out past a cover block"
+}
+},
+{
+"bar": 146,
+"beat": 3.5,
+"t": 200.939,
+"place": "under",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -6.0,
+"y": 0,
+"z": 610.42,
+"start": [
+-9.9,
+612.13
+],
+"appear": 199.689,
+"fires": 201.439,
+"kind": "cover 1.8 m; he steps out from behind it",
+"anchor": "left rubble: steps out from behind it",
+"role": "shoot",
+"figure": "W4: Majesty_P2",
+"lift": "W4 Majesty_P2",
+"nkey": "under|200.939|-2.50",
+"moved": {
+"x": -2.5,
+"z": 610.82,
+"why": "the pillars 201.11 R / 201.80 L and their beams cover the lane at his beat and his shot: he stands out wide on the left, 1.2 m nearer"
+}
+},
+{
+"bar": 147,
+"beat": 2,
+"t": 201.801,
+"place": "under",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 606.4,
+"start": [
+3.71,
+610.23
+],
+"appear": 200.551,
+"fires": 201.401,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "broken pylon stump",
+"role": "punch",
+"figure": "THE PEAK RUN",
+"peak_v2": true
+},
+{
+"bar": 147,
+"beat": 4,
+"t": 202.491,
+"place": "under",
+"arrival": "run",
+"what": "elite",
+"tier": 2,
+"seq": "rfs",
+"x": -0.5,
+"y": 0,
+"z": 608.47,
+"start": [
+-3.71,
+612.3
+],
+"appear": 201.241,
+"fires": 202.091,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "broken pylon stump",
+"role": "punch",
+"figure": "THE PEAK RUN",
+"peak_v2": true
+},
+{
+"bar": 148,
+"beat": 2,
+"t": 203.18,
+"place": "under",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "rfs",
+"x": 0.5,
+"y": 0,
+"z": 610.54,
+"start": [
+3.71,
+614.37
+],
+"appear": 201.93,
+"fires": 202.78,
+"kind": "cover 1.8 m tall at his start, 3.7 m out and 4.8 m beyond his end point",
+"anchor": "broken pylon stump",
+"role": "punch",
+"figure": "THE PEAK RUN",
+"peak_v2": true
+},
+{
+"bar": 149,
+"beat": 1,
+"t": 204.215,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 613.64,
+"start": [
+0.0,
+618.64
+],
+"appear": 202.965,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between two tilted plates",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 149,
+"beat": 3,
+"t": 204.905,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 3.0,
+"y": 0,
+"z": 619.12,
+"start": [
+7.92,
+619.98
+],
+"appear": 203.655,
+"fires": 205.405,
+"kind": "front: door in a barricade block, across to the barricade",
+"anchor": "barricade block right: door in its lane face",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P5",
+"lift": "G1 ShortChangeHero_P5",
+"front": {
+"type": "ground",
+"style": "barricade"
+},
+"nkey": "run|204.905|+3.00"
+},
+{
+"bar": 150,
+"beat": 1,
+"t": 205.594,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 4.0,
+"y": 4,
+"z": 625.98,
+"start": [
+9.0,
+625.98
+],
+"appear": 204.344,
+"fires": 206.094,
+"kind": "slab top 4 m (one of a set)",
+"anchor": "up-tilted plate, left: runs across its top",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P5",
+"lift": "G1 ShortChangeHero_P5",
+"front": {
+"type": "hut",
+"plate": true
+},
+"nkey": "run|205.594|-4.00",
+"moved": {
+"x": -4.0,
+"z": 626.78,
+"why": "pillar L 206.28 covers the left side at his first shot: mirrored to the right"
+}
+},
+{
+"bar": 150,
+"beat": 2.5,
+"t": 206.111,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 4.0,
+"y": 4,
+"z": 627.53,
+"start": [
+9.0,
+627.53
+],
+"appear": 204.861,
+"fires": 206.611,
+"kind": "slab top 4 m (one of a set)",
+"anchor": "up-tilted plate, right: runs across its top",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P5",
+"lift": "G1 ShortChangeHero_P5",
+"front": {
+"type": "hut",
+"plate": true
+},
+"nkey": "run|206.111|+4.00"
+},
+{
+"bar": 150,
+"beat": 4,
+"t": 206.629,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.5,
+"y": 0,
+"z": 620.89,
+"start": [
+1.79,
+625.72
+],
+"appear": 205.379,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "round the slab just dodged",
+"role": "punch",
+"figure": "THE GAUNTLET (lean wide round the slab, hit the man who comes round it)"
+},
+{
+"bar": 151,
+"beat": 2,
+"t": 207.318,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.5,
+"y": 0,
+"z": 626.45,
+"start": [
+-6.83,
+628.95
+],
+"appear": 206.068,
+"fires": 207.818,
+"kind": "cover 1.8 m; he steps out from behind it",
+"anchor": "shard beside the lane, left: round it on a diagonal",
+"role": "shoot",
+"figure": "G1: ShortChangeHero_P5",
+"lift": "G1 ShortChangeHero_P5",
+"nkey": "run|207.318|-2.50",
+"moved": {
+"x": -2.5,
+"z": 627.95,
+"why": "sight line past a locked obstacle (search)"
+}
+},
+{
+"bar": 152,
+"beat": 1,
+"t": 208.353,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 626.06,
+"start": [
+0.5,
+631.06
+],
+"appear": 207.103,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between two tilted plates",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 152,
+"beat": 2.5,
+"t": 208.87,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 627.61,
+"start": [
+-0.5,
+632.61
+],
+"appear": 207.62,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between two tilted plates",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 152,
+"beat": 4.25,
+"t": 209.474,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 629.42,
+"start": [
+0.0,
+634.42
+],
+"appear": 208.224,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "between two tilted plates",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 153,
+"beat": 3,
+"t": 210.422,
+"place": "run",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": -4.5,
+"y": 0,
+"z": 643.27,
+"start": [
+-4.5,
+654.27
+],
+"appear": 209.322,
+"fires": 210.772,
+"kind": "drawn track on the ground",
+"anchor": "track on the plating, left",
+"role": "shoot",
+"figure": "RIDERS"
+},
+{
+"bar": 153,
+"beat": 4,
+"t": 210.767,
+"place": "run",
+"arrival": "rider",
+"what": "ghost",
+"tier": 1,
+"seq": "rideLate",
+"x": 4.5,
+"y": 0,
+"z": 644.3,
+"start": [
+4.5,
+655.3
+],
+"appear": 209.667,
+"fires": 211.117,
+"kind": "drawn track on the ground",
+"anchor": "track on the plating, right",
+"role": "shoot",
+"figure": "RIDERS"
+},
+{
+"bar": 154,
+"beat": 1,
+"t": 211.111,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 4.0,
+"y": 4,
+"z": 642.53,
+"start": [
+9.0,
+642.53
+],
+"appear": 209.861,
+"fires": 211.611,
+"kind": "slab top 4 m (one of a set)",
+"anchor": "up-tilted plate, right: across its top",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P5",
+"lift": "G2 ShortChangeHero_P5",
+"front": {
+"type": "hut",
+"plate": true
+},
+"nkey": "run|211.111|+4.00"
+},
+{
+"bar": 154,
+"beat": 4,
+"t": 212.146,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.5,
+"y": 0,
+"z": 637.44,
+"start": [
+1.79,
+642.27
+],
+"appear": 210.896,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "round the slab just dodged",
+"role": "punch",
+"figure": "THE GAUNTLET (lean wide round the slab, hit the man who comes round it)"
+},
+{
+"bar": 155,
+"beat": 2,
+"t": 212.836,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -2.5,
+"y": 0,
+"z": 644.51,
+"start": [
+-6.83,
+647.01
+],
+"appear": 211.586,
+"fires": 213.336,
+"kind": "cover 1.8 m; he steps out from behind it",
+"anchor": "shard, left: round it on a diagonal",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P5",
+"lift": "G2 ShortChangeHero_P5",
+"nkey": "run|212.836|-2.50"
+},
+{
+"bar": 156,
+"beat": 1,
+"t": 213.87,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": -0.5,
+"y": 0,
+"z": 642.61,
+"start": [
+-1.79,
+647.44
+],
+"appear": 212.62,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "round the slab just dodged",
+"role": "punch",
+"figure": "THE GAUNTLET (lean wide round the slab, hit the man who comes round it)"
+},
+{
+"bar": 156,
+"beat": 3,
+"t": 214.56,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 2.5,
+"y": 0,
+"z": 649.68,
+"start": [
+7.43,
+652.18
+],
+"appear": 213.31,
+"fires": 215.06,
+"kind": "cover 1.8 m; he steps out from behind it",
+"anchor": "shard, right: round it on a diagonal",
+"role": "shoot",
+"figure": "G2: ShortChangeHero_P5",
+"lift": "G2 ShortChangeHero_P5",
+"nkey": "run|214.560|+2.50",
+"moved": {
+"x": 2.5,
+"z": 649.68,
+"why": "his cover block grazed the take-9 rider's track"
+}
+},
+{
+"bar": 157,
+"beat": 1,
+"t": 215.249,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 646.75,
+"start": [
+0.0,
+651.75
+],
+"appear": 213.999,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the road to the dropship",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 158,
+"beat": 1,
+"t": 216.629,
+"place": "run",
+"arrival": "run",
+"what": "brute",
+"tier": 4,
+"seq": "def",
+"x": 0.0,
+"y": 0,
+"z": 656.89,
+"start": [
+0.0,
+661.89
+],
+"appear": 215.034,
+"fires": 217.129,
+"kind": "doorway (the gate, centre line)",
+"anchor": "the road in front of the dropship's approach: walks at you",
+"role": "shoot",
+"figure": "G3: ShortChangeHero_P5",
+"lift": "G3 ShortChangeHero_P5",
+"hold": 1,
+"nkey": "run|216.629|+0.00"
+},
+{
+"bar": 160,
+"beat": 1,
+"t": 219.387,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -0.5,
+"y": 0,
+"z": 659.16,
+"start": [
+-0.5,
+664.16
+],
+"appear": 218.137,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the road to the dropship",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 160,
+"beat": 2.5,
+"t": 219.905,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.5,
+"y": 0,
+"z": 660.71,
+"start": [
+0.5,
+665.72
+],
+"appear": 218.655,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the road to the dropship",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 160,
+"beat": 4.25,
+"t": 220.508,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 662.52,
+"start": [
+0.0,
+667.52
+],
+"appear": 219.258,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the road to the dropship",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 161,
+"beat": 3,
+"t": 221.456,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": -3.0,
+"y": 0,
+"z": 670.17,
+"start": [
+-7.92,
+671.04
+],
+"appear": 220.206,
+"fires": 221.956,
+"kind": "front: door in a barricade block, across to the barricade",
+"anchor": "barricade block left: door in its lane face",
+"role": "shoot",
+"figure": "G4: ShortChangeHero_P5",
+"lift": "G4 ShortChangeHero_P5",
+"front": {
+"type": "ground",
+"style": "barricade"
+},
+"nkey": "run|221.456|-3.00"
+},
+{
+"bar": 161,
+"beat": 4.5,
+"t": 221.974,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "def",
+"x": 6.0,
+"y": 0,
+"z": 673.4,
+"start": [
+10.92,
+674.27
+],
+"appear": 220.724,
+"fires": 222.474,
+"kind": "front: door in a barricade block, across to the barricade",
+"anchor": "barricade block right: door in its lane face",
+"role": "shoot",
+"figure": "G4: ShortChangeHero_P5",
+"lift": "G4 ShortChangeHero_P5",
+"front": {
+"type": "ground",
+"style": "barricade"
+},
+"nkey": "run|221.974|+3.00",
+"moved": {
+"x": 3.0,
+"z": 674.92,
+"why": "the gate 222.84 covers x up to 1.1 at his first shot: he stands out at 6 m"
+}
+},
+{
+"bar": 163,
+"beat": 1,
+"t": 223.525,
+"place": "run",
+"arrival": "run",
+"what": "grunt",
+"tier": 1,
+"seq": "nofire",
+"x": 0.0,
+"y": 0,
+"z": 671.58,
+"start": [
+0.0,
+676.58
+],
+"appear": 222.275,
+"fires": null,
+"kind": "behind the obstacle just dodged",
+"anchor": "behind the gate of shards",
+"role": "punch",
+"figure": "THE MAN BEHIND IT"
+},
+{
+"bar": 163,
+"beat": 2.252,
+"t": 223.957,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": -1.0,
+"y": 0,
+"z": 672.865,
+"start": [
+-1.0,
+677.875
+],
+"appear": 222.707,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the dropship's ramp",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 163,
+"beat": 3.7513,
+"t": 224.474,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 1.0,
+"y": 0,
+"z": 674.417,
+"start": [
+1.0,
+679.427
+],
+"appear": 223.224,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the dropship's ramp",
+"role": "punch",
+"figure": "HORN GUARD"
+},
+{
+"bar": 164,
+"beat": 1,
+"t": 224.905,
+"place": "run",
+"arrival": "guard",
+"what": "jackal",
+"tier": 0,
+"seq": "shield",
+"x": 0.0,
+"y": 0,
+"z": 675.71,
+"start": [
+0.0,
+680.72
+],
+"appear": 223.655,
+"fires": null,
+"kind": "centre line from the lit arch or door",
+"anchor": "the dropship's ramp",
+"role": "punch",
+"figure": "HORN GUARD"
+}
+],
+"obstacles": [
+{
+"bar": 15,
+"beat": 1,
+"t": 19.387,
+"place": "shore",
+"what": "pillar",
+"where": "R",
+"z": 58.16,
+"prop": "torn hull ring broken on the right half: lean left, toward the middle lane",
+"see_through": false
+},
+{
+"bar": 16,
+"beat": 3,
+"t": 21.456,
+"place": "shore",
+"what": "pillar",
+"where": "L",
+"z": 64.37,
+"prop": "torn hull ring broken on the left half: lean right, toward the middle lane",
+"see_through": false
+},
+{
+"bar": 22,
+"beat": 3,
+"t": 29.732,
+"place": "pass",
+"what": "pillar",
+"where": "R",
+"z": 89.2,
+"prop": "rock rib from the right wall",
+"see_through": false
+},
+{
+"bar": 24,
+"beat": 3,
+"t": 32.491,
+"place": "pass",
+"what": "pillar",
+"where": "L",
+"z": 97.47,
+"prop": "rock rib",
+"see_through": false
+},
+{
+"bar": 26,
+"beat": 3,
+"t": 35.249,
+"place": "pass",
+"what": "pillar",
+"where": "R",
+"z": 105.75,
+"prop": "rock rib",
+"see_through": false
+},
+{
+"bar": 28,
+"beat": 3,
+"t": 38.008,
+"place": "pass",
+"what": "pillar",
+"where": "L",
+"z": 114.02,
+"prop": "rock rib",
+"see_through": false
+},
+{
+"bar": 30,
+"beat": 3,
+"t": 40.767,
+"place": "spans",
+"what": "pillar",
+"where": "R",
+"z": 122.3,
+"prop": "builders' buttress",
+"see_through": false
+},
+{
+"bar": 32,
+"beat": 3,
+"t": 43.525,
+"place": "spans",
+"what": "pillar",
+"where": "L",
+"z": 130.58,
+"prop": "builders' buttress",
+"see_through": false
+},
+{
+"bar": 34,
+"beat": 3,
+"t": 46.284,
+"place": "spans",
+"what": "duck",
+"where": "",
+"z": 138.85,
+"prop": "builders' strut low across the pass",
+"see_through": false
+},
+{
+"bar": 38,
+"beat": 2,
+"t": 51.456,
+"place": "lz",
+"what": "pillar",
+"where": "C",
+"z": 154.37,
+"prop": "plasma battery in the middle of the track",
+"see_through": false
+},
+{
+"bar": 40,
+"beat": 2,
+"t": 54.215,
+"place": "lz",
+"what": "pillar",
+"where": "C",
+"z": 162.64,
+"prop": "plasma battery",
+"see_through": false
+},
+{
+"bar": 42,
+"beat": 2,
+"t": 56.974,
+"place": "lz",
+"what": "pillar",
+"where": "C",
+"z": 170.92,
+"prop": "plasma battery",
+"see_through": false
+},
+{
+"bar": 45,
+"beat": 1,
+"t": 60.767,
+"place": "avenue",
+"what": "pillar",
+"where": "C",
+"z": 182.3,
+"prop": "fallen spire prong in the middle of the avenue",
+"see_through": false
+},
+{
+"bar": 45,
+"beat": 1,
+"t": 60.767,
+"place": "avenue",
+"what": "pillar",
+"where": "EL",
+"z": 182.3,
+"prop": "fallen spire prong in the middle of the avenue (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 47,
+"beat": 1,
+"t": 63.525,
+"place": "avenue",
+"what": "pillar",
+"where": "C",
+"z": 190.58,
+"prop": "fallen spire prong",
+"see_through": false
+},
+{
+"bar": 47,
+"beat": 1,
+"t": 63.525,
+"place": "avenue",
+"what": "pillar",
+"where": "ER",
+"z": 190.58,
+"prop": "fallen spire prong (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 49,
+"beat": 1,
+"t": 66.284,
+"place": "avenue",
+"what": "pillar",
+"where": "C",
+"z": 198.85,
+"prop": "fallen spire prong",
+"see_through": false
+},
+{
+"bar": 49,
+"beat": 1,
+"t": 66.284,
+"place": "avenue",
+"what": "pillar",
+"where": "EL",
+"z": 198.85,
+"prop": "fallen spire prong (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 56,
+"beat": 3,
+"t": 76.629,
+"place": "corridor",
+"what": "bow",
+"where": "",
+"z": 229.89,
+"prop": "bulkhead lintel: pane of hard light",
+"see_through": true
+},
+{
+"bar": 60,
+"beat": 3,
+"t": 82.146,
+"place": "corridor",
+"what": "bow",
+"where": "",
+"z": 246.44,
+"prop": "the mouth's lintel: pane of hard light",
+"see_through": true
+},
+{
+"bar": 62,
+"beat": 3,
+"t": 84.905,
+"place": "ribbon",
+"what": "bow",
+"where": "",
+"z": 254.71,
+"prop": "pane of hard light in the arch of pier L1",
+"see_through": true
+},
+{
+"bar": 64,
+"beat": 3,
+"t": 87.663,
+"place": "ribbon",
+"what": "bow",
+"where": "",
+"z": 262.99,
+"prop": "pane of hard light in the arch of pier R1",
+"see_through": true
+},
+{
+"bar": 75,
+"beat": 3,
+"t": 102.836,
+"place": "crossing",
+"what": "duck",
+"where": "",
+"z": 308.51,
+"prop": "a low sheet of hard light in the arch of piers 4: pane",
+"see_through": true
+},
+{
+"bar": 79,
+"beat": 2,
+"t": 108.008,
+"place": "crossing",
+"what": "pillar",
+"where": "L",
+"z": 324.02,
+"prop": "sentinel beam planted on the left half of the bridge",
+"see_through": false
+},
+{
+"bar": 79,
+"beat": 4,
+"t": 108.698,
+"place": "crossing",
+"what": "pillar",
+"where": "R",
+"z": 326.09,
+"prop": "sentinel beam on the right half",
+"see_through": false
+},
+{
+"bar": 86,
+"beat": 4,
+"t": 118.353,
+"place": "hall",
+"what": "pillar",
+"where": "C",
+"z": 355.06,
+"prop": "column standing in the aisle",
+"see_through": false
+},
+{
+"bar": 86,
+"beat": 4,
+"t": 118.353,
+"place": "hall",
+"what": "pillar",
+"where": "EL",
+"z": 355.06,
+"prop": "column standing in the aisle (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 92,
+"beat": 3,
+"t": 126.284,
+"place": "hall",
+"what": "duck",
+"where": "",
+"z": 378.85,
+"prop": "a low beam of hard light across the aisle: pane",
+"see_through": true
+},
+{
+"bar": 105,
+"beat": 1,
+"t": 143.525,
+"place": "control",
+"what": "bow",
+"where": "",
+"z": 430.58,
+"prop": "the hologram ring's lower arc: see-through light",
+"see_through": true
+},
+{
+"bar": 111,
+"beat": 1,
+"t": 151.801,
+"place": "snow",
+"what": "pillar",
+"where": "L",
+"z": 455.4,
+"prop": "the walker's beam stabbed into one half of the lane",
+"see_through": false
+},
+{
+"bar": 111,
+"beat": 3,
+"t": 152.491,
+"place": "snow",
+"what": "pillar",
+"where": "R",
+"z": 457.47,
+"prop": "the walker's beam stabbed into one half of the lane",
+"see_through": false
+},
+{
+"bar": 112,
+"beat": 1,
+"t": 153.18,
+"place": "snow",
+"what": "pillar",
+"where": "R",
+"z": 459.54,
+"prop": "the walker's beam stabbed into one half of the lane",
+"see_through": false
+},
+{
+"bar": 112,
+"beat": 3,
+"t": 153.87,
+"place": "snow",
+"what": "pillar",
+"where": "L",
+"z": 461.61,
+"prop": "the walker's beam stabbed into one half of the lane",
+"see_through": false
+},
+{
+"bar": 113,
+"beat": 1,
+"t": 154.56,
+"place": "snow",
+"what": "pillar",
+"where": "L",
+"z": 463.68,
+"prop": "the walker's beam stabbed into one half of the lane",
+"see_through": false
+},
+{
+"bar": 113,
+"beat": 3,
+"t": 155.249,
+"place": "snow",
+"what": "pillar",
+"where": "R",
+"z": 465.75,
+"prop": "the walker's beam stabbed into one half of the lane",
+"see_through": false
+},
+{
+"bar": 114,
+"beat": 1,
+"t": 155.939,
+"place": "snow",
+"what": "duck",
+"where": "",
+"z": 467.82,
+"prop": "the walker's beam swept across the lane",
+"see_through": false
+},
+{
+"bar": 117,
+"beat": 1,
+"t": 160.077,
+"place": "pylons",
+"what": "pillar",
+"where": "C",
+"z": 480.23,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 117,
+"beat": 1,
+"t": 160.077,
+"place": "pylons",
+"what": "pillar",
+"where": "EL",
+"z": 480.23,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 119,
+"beat": 1,
+"t": 162.836,
+"place": "pylons",
+"what": "pillar",
+"where": "C",
+"z": 488.51,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 119,
+"beat": 1,
+"t": 162.836,
+"place": "pylons",
+"what": "pillar",
+"where": "ER",
+"z": 488.51,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 121,
+"beat": 1,
+"t": 165.594,
+"place": "pylons",
+"what": "pillar",
+"where": "C",
+"z": 496.78,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 121,
+"beat": 1,
+"t": 165.594,
+"place": "pylons",
+"what": "pillar",
+"where": "EL",
+"z": 496.78,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 123,
+"beat": 1,
+"t": 168.353,
+"place": "pylons",
+"what": "pillar",
+"where": "C",
+"z": 505.06,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 123,
+"beat": 1,
+"t": 168.353,
+"place": "pylons",
+"what": "pillar",
+"where": "ER",
+"z": 505.06,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 125,
+"beat": 1,
+"t": 171.111,
+"place": "pylons",
+"what": "pillar",
+"where": "C",
+"z": 513.33,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 125,
+"beat": 1,
+"t": 171.111,
+"place": "pylons",
+"what": "pillar",
+"where": "EL",
+"z": 513.33,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 127,
+"beat": 1,
+"t": 173.87,
+"place": "pylons",
+"what": "pillar",
+"where": "C",
+"z": 521.61,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 127,
+"beat": 1,
+"t": 173.87,
+"place": "pylons",
+"what": "pillar",
+"where": "ER",
+"z": 521.61,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 129,
+"beat": 1,
+"t": 176.629,
+"place": "pylons",
+"what": "pillar",
+"where": "L",
+"z": 529.89,
+"prop": "the walker's beam in the left half",
+"see_through": false
+},
+{
+"bar": 131,
+"beat": 1,
+"t": 179.387,
+"place": "pylons",
+"what": "duck",
+"where": "",
+"z": 538.16,
+"prop": "the walker's beam swept across on the cut",
+"see_through": false
+},
+{
+"bar": 138,
+"beat": 4,
+"t": 190.077,
+"place": "under",
+"what": "pillar",
+"where": "C",
+"z": 570.23,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 138,
+"beat": 4,
+"t": 190.077,
+"place": "under",
+"what": "pillar",
+"where": "EL",
+"z": 570.23,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 139,
+"beat": 2,
+"t": 190.767,
+"place": "under",
+"what": "pillar",
+"where": "L",
+"z": 572.3,
+"prop": "the walker's beam, fired from behind over his head",
+"see_through": false
+},
+{
+"bar": 139,
+"beat": 4,
+"t": 191.456,
+"place": "under",
+"what": "pillar",
+"where": "R",
+"z": 574.37,
+"prop": "the walker's beam, fired from behind over his head",
+"see_through": false
+},
+{
+"bar": 140,
+"beat": 2,
+"t": 192.146,
+"place": "under",
+"what": "pillar",
+"where": "L",
+"z": 576.44,
+"prop": "the walker's beam, fired from behind over his head",
+"see_through": false
+},
+{
+"bar": 146,
+"beat": 4,
+"t": 201.111,
+"place": "under",
+"what": "pillar",
+"where": "C",
+"z": 603.33,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side",
+"see_through": false
+},
+{
+"bar": 146,
+"beat": 4,
+"t": 201.111,
+"place": "under",
+"what": "pillar",
+"where": "ER",
+"z": 603.33,
+"prop": "the walker's beam planted dead centre, a sheared stump on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 147,
+"beat": 2,
+"t": 201.801,
+"place": "under",
+"what": "pillar",
+"where": "L",
+"z": 605.4,
+"prop": "the walker's beam, fired from behind over his head",
+"see_through": false
+},
+{
+"bar": 147,
+"beat": 4,
+"t": 202.491,
+"place": "under",
+"what": "pillar",
+"where": "R",
+"z": 607.47,
+"prop": "the walker's beam, fired from behind over his head",
+"see_through": false
+},
+{
+"bar": 148,
+"beat": 2,
+"t": 203.18,
+"place": "under",
+"what": "pillar",
+"where": "L",
+"z": 609.54,
+"prop": "the walker's beam, fired from behind over his head",
+"see_through": false
+},
+{
+"bar": 150,
+"beat": 3,
+"t": 206.284,
+"place": "run",
+"what": "pillar",
+"where": "C",
+"z": 618.85,
+"prop": "a slab of plating fallen across the middle of the lane",
+"see_through": false
+},
+{
+"bar": 151,
+"beat": 4,
+"t": 208.008,
+"place": "run",
+"what": "pillar",
+"where": "L",
+"z": 624.02,
+"prop": "a shard in the left half",
+"see_through": false
+},
+{
+"bar": 154,
+"beat": 3,
+"t": 211.801,
+"place": "run",
+"what": "pillar",
+"where": "C",
+"z": 635.4,
+"prop": "a slab of plating fallen across the middle of the lane, a shard on the off side",
+"see_through": false
+},
+{
+"bar": 154,
+"beat": 3,
+"t": 211.801,
+"place": "run",
+"what": "pillar",
+"where": "EL",
+"z": 635.4,
+"prop": "a slab of plating fallen across the middle of the lane, a shard on the off side (its off-side piece)",
+"see_through": false
+},
+{
+"bar": 155,
+"beat": 3,
+"t": 213.18,
+"place": "run",
+"what": "pillar",
+"where": "R",
+"z": 639.54,
+"prop": "a shard in the right half",
+"see_through": false
+},
+{
+"bar": 162,
+"beat": 3,
+"t": 222.836,
+"place": "run",
+"what": "gate",
+"where": "",
+"z": 668.51,
+"prop": "two shards of plating either side of the lane: a gap 0.65 m wide",
+"see_through": false
+}
+],
+"setpieces": [
+{
+"bar": 1,
+"beat": 1,
+"t": 0.077,
+"place": "shore",
+"what": "opening"
+},
+{
+"bar": 3,
+"beat": 1,
+"t": 2.836,
+"place": "shore",
+"what": "lifeboat falls"
+},
+{
+"bar": 9,
+"beat": 1,
+"t": 11.111,
+"place": "shore",
+"what": "cruiser overhead"
+},
+{
+"bar": 18,
+"beat": 1,
+"t": 23.525,
+"place": "shore",
+"what": "dropship over"
+},
+{
+"bar": 21,
+"beat": 1,
+"t": 27.663,
+"place": "pass",
+"what": "into the pass"
+},
+{
+"bar": 29,
+"beat": 1,
+"t": 38.698,
+"place": "spans",
+"what": "dropship along the slot"
+},
+{
+"bar": 37,
+"beat": 1,
+"t": 49.732,
+"place": "lz",
+"what": "OUT OF THE PASS"
+},
+{
+"bar": 43,
+"beat": 1,
+"t": 58.008,
+"place": "lz",
+"what": "dropship leaves"
+},
+{
+"bar": 44,
+"beat": 1,
+"t": 59.387,
+"place": "lz",
+"what": "scout car"
+},
+{
+"bar": 52,
+"beat": 1,
+"t": 70.422,
+"place": "avenue",
+"what": "the great door"
+},
+{
+"bar": 53,
+"beat": 1,
+"t": 71.801,
+"place": "corridor",
+"what": "inside"
+},
+{
+"bar": 54,
+"beat": 3,
+"t": 73.87,
+"place": "corridor",
+"what": "bulkhead 1 opens"
+},
+{
+"bar": 58,
+"beat": 3,
+"t": 79.387,
+"place": "corridor",
+"what": "bulkhead 2 opens"
+},
+{
+"bar": 61,
+"beat": 1,
+"t": 82.836,
+"place": "ribbon",
+"what": "the shaft"
+},
+{
+"bar": 69,
+"beat": 1,
+"t": 93.87,
+"place": "crossing",
+"what": "THE SHAFT WAKES"
+},
+{
+"bar": 77,
+"beat": 1,
+"t": 104.905,
+"place": "crossing",
+"what": "the island"
+},
+{
+"bar": 85,
+"beat": 1,
+"t": 115.939,
+"place": "hall",
+"what": "the hall"
+},
+{
+"bar": 101,
+"beat": 1,
+"t": 138.008,
+"place": "control",
+"what": "the control room"
+},
+{
+"bar": 107,
+"beat": 1,
+"t": 146.284,
+"place": "control",
+"what": "the exit parts"
+},
+{
+"bar": 109,
+"beat": 1,
+"t": 149.043,
+"place": "snow",
+"what": "OUT"
+},
+{
+"bar": 117,
+"beat": 1,
+"t": 160.077,
+"place": "pylons",
+"what": "the pylon field"
+},
+{
+"bar": 131,
+"beat": 3,
+"t": 180.077,
+"place": "pylons",
+"what": "the walker steps over"
+},
+{
+"bar": 133,
+"beat": 1,
+"t": 182.146,
+"place": "under",
+"what": "THE LAST DROP"
+},
+{
+"bar": 141,
+"beat": 1,
+"t": 193.18,
+"place": "under",
+"what": "the two towers"
+},
+{
+"bar": 145,
+"beat": 1,
+"t": 198.698,
+"place": "under",
+"what": "the sky"
+},
+{
+"bar": 149,
+"beat": 1,
+"t": 204.215,
+"place": "run",
+"what": "THE RUN"
+},
+{
+"bar": 154,
+"beat": 1,
+"t": 211.111,
+"place": "run",
+"what": "scout car"
+},
+{
+"bar": 164,
+"beat": 3.5,
+"t": 225.767,
+"place": "run",
+"what": "aboard"
+}
+],
+"reloads": [
+{
+"bar": 1,
+"beat": 4.78,
+"t": 0.0
+},
+{
+"bar": 5,
+"beat": 3.0,
+"t": 6.284
+},
+{
+"bar": 7,
+"beat": 3.0,
+"t": 9.043
+},
+{
+"bar": 8,
+"beat": 5.0,
+"t": 11.111
+},
+{
+"bar": 11,
+"beat": 3.0,
+"t": 14.56
+},
+{
+"bar": 13,
+"beat": 3.0,
+"t": 17.318
+},
+{
+"bar": 15,
+"beat": 3.0,
+"t": 20.077
+},
+{
+"bar": 17,
+"beat": 1.0,
+"t": 22.146
+},
+{
+"bar": 17,
+"beat": 5.0,
+"t": 23.525
+},
+{
+"bar": 19,
+"beat": 4.0,
+"t": 25.939
+},
+{
+"bar": 22,
+"beat": 3.0,
+"t": 29.732
+},
+{
+"bar": 24,
+"beat": 3.0,
+"t": 32.491
+},
+{
+"bar": 26,
+"beat": 3.0,
+"t": 35.249
+},
+{
+"bar": 32,
+"beat": 3.0,
+"t": 43.525
+},
+{
+"bar": 35,
+"beat": 4.0,
+"t": 48.008
+},
+{
+"bar": 40,
+"beat": 2.0,
+"t": 54.215
+},
+{
+"bar": 43,
+"beat": 3.0,
+"t": 58.698
+},
+{
+"bar": 51,
+"beat": 3.0,
+"t": 69.732
+},
+{
+"bar": 58,
+"beat": 1.0,
+"t": 78.698
+},
+{
+"bar": 61,
+"beat": 3.0,
+"t": 83.525
+},
+{
+"bar": 63,
+"beat": 3.0,
+"t": 86.284
+},
+{
+"bar": 66,
+"beat": 5.0,
+"t": 91.111
+},
+{
+"bar": 71,
+"beat": 1.0,
+"t": 96.629
+},
+{
+"bar": 75,
+"beat": 3.0,
+"t": 102.836
+},
+{
+"bar": 82,
+"beat": 4.0,
+"t": 112.836
+},
+{
+"bar": 83,
+"beat": 4.0,
+"t": 114.215
+},
+{
+"bar": 84,
+"beat": 5.0,
+"t": 115.939
+},
+{
+"bar": 93,
+"beat": 1.0,
+"t": 126.974
+},
+{
+"bar": 98,
+"beat": 3.5,
+"t": 134.732
+},
+{
+"bar": 99,
+"beat": 3.0,
+"t": 135.939
+},
+{
+"bar": 104,
+"beat": 5.0,
+"t": 143.525
+},
+{
+"bar": 107,
+"beat": 3.0,
+"t": 146.974
+},
+{
+"bar": 113,
+"beat": 5.0,
+"t": 155.939
+},
+{
+"bar": 114,
+"beat": 5.0,
+"t": 157.318
+},
+{
+"bar": 123,
+"beat": 5.0,
+"t": 169.732
+},
+{
+"bar": 129,
+"beat": 1.0,
+"t": 176.629
+},
+{
+"bar": 130,
+"beat": 5.0,
+"t": 179.387
+},
+{
+"bar": 133,
+"beat": 1.0,
+"t": 182.146
+},
+{
+"bar": 136,
+"beat": 4.25,
+"t": 187.405
+},
+{
+"bar": 139,
+"beat": 5.0,
+"t": 191.801
+},
+{
+"bar": 144,
+"beat": 4.25,
+"t": 198.439
+},
+{
+"bar": 148,
+"beat": 1.0,
+"t": 202.836
+},
+{
+"bar": 156,
+"beat": 5.0,
+"t": 215.249
+},
+{
+"bar": 158,
+"beat": 1.0,
+"t": 216.629
+},
+{
+"bar": 162,
+"beat": 5.0,
+"t": 223.525
+}
+],
+"note": "revision 3, with the peak runs of bars 139-140 and 147-148 in their revision-2 form (the coordinator, 2026-12-07)"
+}

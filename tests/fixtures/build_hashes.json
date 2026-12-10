@@ -1,0 +1,262 @@
+{
+ "derezzed": {
+  "modkit": {
+   "all": "ffc6bb92df96ac560e815f9b916500597d1dfa749eaf3e9ded3f71e423e776ca",
+   "members": {
+    "Gunkata-636c32117bbc.pw_beat": "0b6645e7b730ec85648c598498c1deda904eb6fe1689b79d1c8807e0a73465e3",
+    "Gunkata-636c32117bbc.pw_event": "eeef01d73455dab7ac03ed3892a898f818fcf5e786f152a8d00e025842a2a57a",
+    "Gunkata-636c32117bbc.pw_geo": "f5a0f44a40cc911633047caf074ecac98ffcae78e7457242e386332cabd7596d",
+    "Gunkata-636c32117bbc_SharedArt.pw_art": "c385994f8cfbdf79a2a5c602a74e5c7673b7daf0e5981fc080c9440c70fcffba",
+    "Gunkata-636c32117bbc_sequenceDictionary.pw_seq": "45a607f232784ef492814fc332067f4f18a2faaeeb0f12ef2ce89fdbe1a0a91d",
+    "cover.png": "6ddd858be04490f9bb7ecc8dfa7d39f0075e4520bb94f916ce6476bf5a67391d",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "07c463f8679bd11776dfe590c3bc3ff95a2f0837a1ee65de1c29a44bab11a89e",
+    "level.pw": "4110ae0cc956f04d725cff1a67777c9ef82fa68372b010393b74ed81e759323d"
+   }
+  },
+  "stock": {
+   "all": "3ebdc50c707a021f4b5fbd8680c70e07765f01a73d9fdb8afffee3f660999fcb",
+   "members": {
+    "Gunkata-4596f3f7207d.pw_beat": "0b6645e7b730ec85648c598498c1deda904eb6fe1689b79d1c8807e0a73465e3",
+    "Gunkata-4596f3f7207d.pw_event": "eeef01d73455dab7ac03ed3892a898f818fcf5e786f152a8d00e025842a2a57a",
+    "Gunkata-4596f3f7207d.pw_geo": "f5a0f44a40cc911633047caf074ecac98ffcae78e7457242e386332cabd7596d",
+    "Gunkata-4596f3f7207d_SharedArt.pw_art": "a7167bd50842405a45b1c7d77a2326775e20de347333aa29d690f9672b5bdd9d",
+    "Gunkata-4596f3f7207d_sequenceDictionary.pw_seq": "45a607f232784ef492814fc332067f4f18a2faaeeb0f12ef2ce89fdbe1a0a91d",
+    "cover.png": "6ddd858be04490f9bb7ecc8dfa7d39f0075e4520bb94f916ce6476bf5a67391d",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "463fb17aa3ae5712b90f6133e63353b5af8618a4a8643be958c08cda4bff67b3"
+   }
+  }
+ },
+ "emperor": {
+  "modkit": {
+   "all": "397ac83562135fee1bd6fe941a950609b2847ef62501bc597ce72f0bc085434c",
+   "members": {
+    "Gunkata-ac7214c5e954.pw_beat": "2ac559875f60b89bf7203a05865d1967efbcc671ee5921a398848d19e1239063",
+    "Gunkata-ac7214c5e954.pw_event": "d206961495193d5b4fe93fe74e566d86e9c79aaae05db2148f0821f90123e469",
+    "Gunkata-ac7214c5e954.pw_geo": "d7fa7db4e7450f830489330589b15ddfaaa0395da09305ddfe6e0c03a4b33355",
+    "Gunkata-ac7214c5e954_SharedArt.pw_art": "302ea885176783bb3e8c8ba54e0a39aafb5878016cc30b2a8f3b29e25279b965",
+    "Gunkata-ac7214c5e954_sequenceDictionary.pw_seq": "348f67199c838cf8125ad28cec718a69900fe058b8c55e796b7d66a1e7132b64",
+    "cover.png": "851cb678a01895e16d17bddacb33919b3f0745a3a06cb770b57397232cad3292",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "c55caf10308468d9ed888eba88821055b0101691e7f4a3c1b60817384e8e943e",
+    "level.pw": "6622e845bdb902d06f4678ba89a77538b54772f04a4c0d2e18c31a092182771b"
+   }
+  },
+  "stock": {
+   "all": "17746dc906580ec1ea385f03048b62808a487a1157bf814ce0029f548f2202c7",
+   "members": {
+    "Gunkata-b44a9102e27d.pw_beat": "0dded993166707ee31b7d7ea8aed9910399197e227df3ba365eb8b1afd15bd33",
+    "Gunkata-b44a9102e27d.pw_event": "d206961495193d5b4fe93fe74e566d86e9c79aaae05db2148f0821f90123e469",
+    "Gunkata-b44a9102e27d.pw_geo": "d7fa7db4e7450f830489330589b15ddfaaa0395da09305ddfe6e0c03a4b33355",
+    "Gunkata-b44a9102e27d_SharedArt.pw_art": "adf316aed7b24708a2ab47981b26b1087d355f9705c7edf0d2dc5c85739c6b68",
+    "Gunkata-b44a9102e27d_sequenceDictionary.pw_seq": "348f67199c838cf8125ad28cec718a69900fe058b8c55e796b7d66a1e7132b64",
+    "cover.png": "851cb678a01895e16d17bddacb33919b3f0745a3a06cb770b57397232cad3292",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "03661f4fddbead5ba69e721d0d74b9dc6288d8f7b1a302f1287eeef441910bfd"
+   }
+  }
+ },
+ "fates": {
+  "modkit": {
+   "all": "e2dda0f1d2394d7d8862155b5ce15edaec8114de8457479d1600ed2add86538d",
+   "members": {
+    "Gunkata-085c6f71b3c0.pw_beat": "202fd8dffda3b8036d3bd3d17fb9e68e931f55b50b767e71912c429f2c4bf0b3",
+    "Gunkata-085c6f71b3c0.pw_event": "770e1daae10f4138fd9a558bb78ec0bc1a076958bd47771524fa2700d1f7286c",
+    "Gunkata-085c6f71b3c0.pw_geo": "ee22fbda7f63a34404fa93b4db1167f323f107bc1c4aca962c312ec69938bdf1",
+    "Gunkata-085c6f71b3c0_SharedArt.pw_art": "8f6284e0becb65316b74beed32d88ee2e738f8f6095920e54cf2084df844f5fd",
+    "Gunkata-085c6f71b3c0_sequenceDictionary.pw_seq": "021dc7d3bddc8010ce9884f7eedbf3baf9d58953c8381573dceea2367ead1d47",
+    "cover.png": "7dc0ffd2420bd9ef2b710fcee2c002bdb6f9b2a9aa02b909bf566788b14ef6a6",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "0fdf8163619e071eab4216ab8263b9521bd76343466b5a87e1d9984b15f7faa2",
+    "level.pw": "09264aac3b64109de1ac07c6830c500f2b698d6d1a74101b90a130255e28345d"
+   }
+  },
+  "stock": {
+   "all": "936c8bc78e6892d97a4d88024fea7e51c8762c1ff4d712a901b5c3f86c564102",
+   "members": {
+    "Gunkata-12eb2654aa8e.pw_beat": "202fd8dffda3b8036d3bd3d17fb9e68e931f55b50b767e71912c429f2c4bf0b3",
+    "Gunkata-12eb2654aa8e.pw_event": "770e1daae10f4138fd9a558bb78ec0bc1a076958bd47771524fa2700d1f7286c",
+    "Gunkata-12eb2654aa8e.pw_geo": "ee22fbda7f63a34404fa93b4db1167f323f107bc1c4aca962c312ec69938bdf1",
+    "Gunkata-12eb2654aa8e_SharedArt.pw_art": "d9e0cad49dc804b3f2b178cc7d72b9fd8d906caaaba3bb6ba38f953a3fc97d33",
+    "Gunkata-12eb2654aa8e_sequenceDictionary.pw_seq": "021dc7d3bddc8010ce9884f7eedbf3baf9d58953c8381573dceea2367ead1d47",
+    "cover.png": "7dc0ffd2420bd9ef2b710fcee2c002bdb6f9b2a9aa02b909bf566788b14ef6a6",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "e7f797fb385a9d56529117d32857e0dec63eaa74fa628959b705dd660f330936"
+   }
+  }
+ },
+ "genesis": {
+  "modkit": {
+   "all": "7a0d0921e50c6d33672cbf9c69fbe8da6eb45596289d6605113b3563e065cae9",
+   "members": {
+    "Gunkata-a7f8a6eb2584.pw_beat": "c4b3d40876c967f12c011253c395dadaeb233774ada9fd7b7810f191f10ada3f",
+    "Gunkata-a7f8a6eb2584.pw_event": "421dd5c28e515bdc376477f9f18e21aea73f2b9c35a53dcf4317b3c58fc077ae",
+    "Gunkata-a7f8a6eb2584.pw_geo": "5f1e8a2f73207dd95657f3d6c666219cc7bba7fb67a2a0492092847ea73f91cc",
+    "Gunkata-a7f8a6eb2584_SharedArt.pw_art": "dfb93ee9f1f08e2a7bc702eb81ef71e2f20e686adc589e49963d3511f993af9b",
+    "Gunkata-a7f8a6eb2584_sequenceDictionary.pw_seq": "ab709a2114c15b0864fc1af1159ec76b98aa8059491aee4c26fd50e952d8234f",
+    "cover.png": "94b70d078737d2955559e7b290f74a7843e9405cbcd598da7228b6e96d1dd242",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "071923249cea4f6602058b6835c28a5959a8d846c6e4a6ac221809302abe2f1b"
+   }
+  },
+  "stock": {
+   "all": "6f48fcad5ee1177cb218a2ca5927c6c34944f49b7a8889297c0d5ca13f7721ac",
+   "members": {
+    "Gunkata-5c75333af357.pw_beat": "c4b3d40876c967f12c011253c395dadaeb233774ada9fd7b7810f191f10ada3f",
+    "Gunkata-5c75333af357.pw_event": "421dd5c28e515bdc376477f9f18e21aea73f2b9c35a53dcf4317b3c58fc077ae",
+    "Gunkata-5c75333af357.pw_geo": "5f1e8a2f73207dd95657f3d6c666219cc7bba7fb67a2a0492092847ea73f91cc",
+    "Gunkata-5c75333af357_SharedArt.pw_art": "93f712911f182e6f48dc4ffba4fa2837b67543ef05593362b5faa61915a35292",
+    "Gunkata-5c75333af357_sequenceDictionary.pw_seq": "ab709a2114c15b0864fc1af1159ec76b98aa8059491aee4c26fd50e952d8234f",
+    "cover.png": "94b70d078737d2955559e7b290f74a7843e9405cbcd598da7228b6e96d1dd242",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "d47a5a9128d4dd24857ca5e18f5f67242b68a840431df4d8caba0a418152beb1"
+   }
+  }
+ },
+ "halo": {
+  "modkit": {
+   "all": "3779631be50c716543957010d1b41902ca16fd7c7332ad855a96c54ee1f53d31",
+   "members": {
+    "Gunkata-d6b18556ce10.pw_beat": "d3796290a3e5556c0a3abf4aae34f21fabaecf55d38d9b050e39840b64b1f1b3",
+    "Gunkata-d6b18556ce10.pw_event": "69ad10c84c5c4b2b27df68267e4fb870e25e17c40b500c67982b338888076d66",
+    "Gunkata-d6b18556ce10.pw_geo": "b69aa8bb90a40e8ed71da873aa7952dc62f351adf72ee3a54b41591f938c916d",
+    "Gunkata-d6b18556ce10_SharedArt.pw_art": "2ff91e28cb03a3cabba9d6d565d745010ea8c67a772959f429361768934c97a6",
+    "Gunkata-d6b18556ce10_sequenceDictionary.pw_seq": "0fb178b680dd4b85b55590bd25d92d70303f742b54bc627d839b20fc913c3817",
+    "cover.png": "23c87589c9be306c0ff6f7a8c86d100e6b9c023f5b765f581e433102971ef331",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "fd2ef3f51290553c6581f29bd21e60c9a683e49b3eafafd3ac0856ffe2e51553",
+    "level.pw": "106af28d90bb96c88cf0b8369fccdfdda53c60ea28de1c12d1257e7f056ddbb1"
+   }
+  },
+  "stock": {
+   "all": "442c4080cdb62e7e53ded19bf3cafc039b66c5f67c3fbca85831fae61cc4eda2",
+   "members": {
+    "Gunkata-aad195119f3b.pw_beat": "d3796290a3e5556c0a3abf4aae34f21fabaecf55d38d9b050e39840b64b1f1b3",
+    "Gunkata-aad195119f3b.pw_event": "69ad10c84c5c4b2b27df68267e4fb870e25e17c40b500c67982b338888076d66",
+    "Gunkata-aad195119f3b.pw_geo": "b69aa8bb90a40e8ed71da873aa7952dc62f351adf72ee3a54b41591f938c916d",
+    "Gunkata-aad195119f3b_SharedArt.pw_art": "b62998b1e1cc83dbe46eea664b88e988ef14e11418bd1ee18d3547509603ae9c",
+    "Gunkata-aad195119f3b_sequenceDictionary.pw_seq": "0fb178b680dd4b85b55590bd25d92d70303f742b54bc627d839b20fc913c3817",
+    "cover.png": "23c87589c9be306c0ff6f7a8c86d100e6b9c023f5b765f581e433102971ef331",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "b6dff17e5a8a2a4a9a76b99a960472426cfb01fcd9ee7016cdfed193b02b129d"
+   }
+  }
+ },
+ "matrix": {
+  "modkit": {
+   "all": "0d40babe6bb23d7f70a635f609ecf5853683718db91fb1d3edc5622299bef0d2",
+   "members": {
+    "Gunkata-43752a6c1e8c.pw_beat": "756dcd25953c6d4df285257020ef05b57b0d6044813e8d298b2e4df3efcd726c",
+    "Gunkata-43752a6c1e8c.pw_event": "867765073c594340dfae770ac255818b5d6c2fdb64f35119dfca5c5903b3c45c",
+    "Gunkata-43752a6c1e8c.pw_geo": "66b6534175c6d88ddb77f2e9508eb405343070ba8e0ab6e88b71459f0446049c",
+    "Gunkata-43752a6c1e8c_SharedArt.pw_art": "c5c0a9551cefa6eea502f71d502b6c8da156eb6ffb2c88ae5dad222047083e39",
+    "Gunkata-43752a6c1e8c_sequenceDictionary.pw_seq": "0e8984fcb66565719c395021a8e9013e41ef6af2ec1471a76cf3110b2918eaf3",
+    "cover.png": "581490b8755268e6e18c169f46bb8cf397f262c69c5cd9b6444101907782203c",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "3458265dcbefce19c0d75d886759bd27f4c139b9b7c6e9ffaba777eaed3b52d3",
+    "level.pw": "0a7902a7f8c9cc8f4262cb30da96b90d68dc4a5dbb712bcca6c394509d254cb4"
+   }
+  },
+  "stock": {
+   "all": "dc1eb504a239d9d1519cf3b43511484436e2d0ba837bb7a9a1ff3219d2ed32da",
+   "members": {
+    "Gunkata-2b83e42ae9b8.pw_beat": "756dcd25953c6d4df285257020ef05b57b0d6044813e8d298b2e4df3efcd726c",
+    "Gunkata-2b83e42ae9b8.pw_event": "867765073c594340dfae770ac255818b5d6c2fdb64f35119dfca5c5903b3c45c",
+    "Gunkata-2b83e42ae9b8.pw_geo": "66b6534175c6d88ddb77f2e9508eb405343070ba8e0ab6e88b71459f0446049c",
+    "Gunkata-2b83e42ae9b8_SharedArt.pw_art": "1872b6d78f3f606f407d02fc3e5b0078d6face11b7fa01429e3be15ba1904992",
+    "Gunkata-2b83e42ae9b8_sequenceDictionary.pw_seq": "0e8984fcb66565719c395021a8e9013e41ef6af2ec1471a76cf3110b2918eaf3",
+    "cover.png": "581490b8755268e6e18c169f46bb8cf397f262c69c5cd9b6444101907782203c",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "124f59d5e3c9ee600402898adbd1193e9b723238c948df8ae505dc7360f121db"
+   }
+  }
+ },
+ "pirates": {
+  "modkit": {
+   "all": "aa63a1f003f1b3719de8a8b4ca28fa6d6f5c3e373b6992594a2425b9fef5d41a",
+   "members": {
+    "Gunkata-040073ea49dd.pw_beat": "8fe5596f84f8ee7465f5cb02999b9baec37d2e81c66eb9071bb7a4b7acaa53b3",
+    "Gunkata-040073ea49dd.pw_event": "387ece311af4b0ce100e40d577f0b6897f82a3bdce2f28e10290274ad0d92d32",
+    "Gunkata-040073ea49dd.pw_geo": "d7d3685f5e3d62d756d269dbaf42af3b4b5baf0eb9e740eab445ca285e26ce09",
+    "Gunkata-040073ea49dd_SharedArt.pw_art": "3f8b4a3f13dd7778825efbbaa466d208374c58b191ea801a84f1460f79f727c2",
+    "Gunkata-040073ea49dd_sequenceDictionary.pw_seq": "975c91231a025567fd1bff563387eb551c3aa8bcdb83effd53f96eccf767a0a7",
+    "cover.png": "a5bc9f6b17d2cfe7282673f47306ff679c7c47dabda0661343df06879bc24d16",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "91b588319e876105b5c025cd26f3b4a599adf2892af2e4ddef66d89b74a36224",
+    "level.pw": "b41ee81d67187bef8e74ede501170d6c8024cde149244ae6d201a66ef9555874"
+   }
+  },
+  "stock": {
+   "all": "8d9e64925441750a3a6f90e5a711ef2f524b24e0b7bbe6c1d7b7de54df450477",
+   "members": {
+    "Gunkata-d713b9db0184.pw_beat": "8fe5596f84f8ee7465f5cb02999b9baec37d2e81c66eb9071bb7a4b7acaa53b3",
+    "Gunkata-d713b9db0184.pw_event": "387ece311af4b0ce100e40d577f0b6897f82a3bdce2f28e10290274ad0d92d32",
+    "Gunkata-d713b9db0184.pw_geo": "d7d3685f5e3d62d756d269dbaf42af3b4b5baf0eb9e740eab445ca285e26ce09",
+    "Gunkata-d713b9db0184_SharedArt.pw_art": "fc00d76dc5d47c9dfd8c365bf7ee7ba87f609503672648d68f242a3684621f00",
+    "Gunkata-d713b9db0184_sequenceDictionary.pw_seq": "975c91231a025567fd1bff563387eb551c3aa8bcdb83effd53f96eccf767a0a7",
+    "cover.png": "a5bc9f6b17d2cfe7282673f47306ff679c7c47dabda0661343df06879bc24d16",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "5ba4976c52b7077b161b8f7f8d73f8431c654755cee1fcba5bfe801c9285e22d"
+   }
+  }
+ },
+ "rapture": {
+  "modkit": {
+   "all": "916d8d939d68ce210a84def6f595eb203f571c1f4a03270861f1bb1dfc9455c2",
+   "members": {
+    "Gunkata-77be018b4905.pw_beat": "701e5ee976f997004e96ad1b9e97253d4e3ce52aaa28dcb01bf0f77b2effb028",
+    "Gunkata-77be018b4905.pw_event": "48727ba3559eb942985df0c13400f6bdb9504bf38adb410f2d497f4cdc8dc654",
+    "Gunkata-77be018b4905.pw_geo": "046655636b1cc5f3b1ce36ef2d5f7cf67ed4be75c75d27530223c48f223e2edb",
+    "Gunkata-77be018b4905_SharedArt.pw_art": "668f5efab38e73b5c5d393450491708b24d5dcd9fe286883d2a3f62d0e1e2d6f",
+    "Gunkata-77be018b4905_sequenceDictionary.pw_seq": "6ebbdcef0d0d408fad701091da498a7b745524d2544f1401431d4e7bd56ed3b2",
+    "cover.png": "c9165a1ab2b60fd178c9f3a068d7d0836e55108ce22fb83cb7c3db9bf136e7ff",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "c1ac90d54b0ba8d5a1f5c0e5258026f82d4af7f781c4914dd31e3b103d89aa39",
+    "level.pw": "b5aea0f968618a4a6a5d0482cf43b3aec338773db48a906b580f3bbe0d48bd29"
+   }
+  },
+  "stock": {
+   "all": "6df3198053fb8cb2c29f00b7e4a25157fa6fb25308b6d28e708209e2e6f13742",
+   "members": {
+    "Gunkata-1f23fb52029f.pw_beat": "701e5ee976f997004e96ad1b9e97253d4e3ce52aaa28dcb01bf0f77b2effb028",
+    "Gunkata-1f23fb52029f.pw_event": "48727ba3559eb942985df0c13400f6bdb9504bf38adb410f2d497f4cdc8dc654",
+    "Gunkata-1f23fb52029f.pw_geo": "046655636b1cc5f3b1ce36ef2d5f7cf67ed4be75c75d27530223c48f223e2edb",
+    "Gunkata-1f23fb52029f_SharedArt.pw_art": "ebc214044e0f75ec7afd3e4550b06a87c5feb4f868927b3508926b736fee4026",
+    "Gunkata-1f23fb52029f_sequenceDictionary.pw_seq": "6ebbdcef0d0d408fad701091da498a7b745524d2544f1401431d4e7bd56ed3b2",
+    "cover.png": "c9165a1ab2b60fd178c9f3a068d7d0836e55108ce22fb83cb7c3db9bf136e7ff",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "28a2616cbdb4153364a781004b7ad2349d9f09208ea5dbbec31bf3a13a46b628"
+   }
+  }
+ },
+ "saga": {
+  "modkit": {
+   "all": "891b67467d36002d649bf6f8cffb64b2c410cb6f2212db86b15a8b69ff23960a",
+   "members": {
+    "Gunkata-9b1e0ab5a581.pw_beat": "27f5d82ca9e84ee137cfae71327c5c62a301e02b4730a295db4cd6b2fd40c173",
+    "Gunkata-9b1e0ab5a581.pw_event": "2dcf5e9039986c04c66bd06440aa4964d43ac4b3346344ce64ee7d4a4d6022a7",
+    "Gunkata-9b1e0ab5a581.pw_geo": "cc5cbf36d826afa4df71bde03d8b20d1fedaa923ef8c3bf8c466c19bd06ae171",
+    "Gunkata-9b1e0ab5a581_SharedArt.pw_art": "f947a10916d1274e644f4cc8d8bdc0643f48fee9bebc50e063b343613388b82c",
+    "Gunkata-9b1e0ab5a581_sequenceDictionary.pw_seq": "241adea11e158d87a5b5d956819e1f5fb6556a849d6b889f0d06fa9b7e600785",
+    "cover.png": "73d69c554e19e48923e5a22df788b5c22da67b1c287458dd95a40320784f3f94",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "gunkata.pw_meta": "8356a6f90610ff338a66cd99a65827366c434998d0177802693b021fe23752f3",
+    "level.pw": "3a6480c51c1583932bafacd657f80270e9fbbc15e751972361c4428d413885f5"
+   }
+  },
+  "stock": {
+   "all": "8fa07662593f45f09b754cd8160f6b2467666c35f5e6e943391a586cc2e4ee77",
+   "members": {
+    "Gunkata-13ec4796b125.pw_beat": "27f5d82ca9e84ee137cfae71327c5c62a301e02b4730a295db4cd6b2fd40c173",
+    "Gunkata-13ec4796b125.pw_event": "2dcf5e9039986c04c66bd06440aa4964d43ac4b3346344ce64ee7d4a4d6022a7",
+    "Gunkata-13ec4796b125.pw_geo": "cc5cbf36d826afa4df71bde03d8b20d1fedaa923ef8c3bf8c466c19bd06ae171",
+    "Gunkata-13ec4796b125_SharedArt.pw_art": "2698546c1ef007b1925a958eb13d15c33dc89c7bc43d2dad97039e182f6dca9d",
+    "Gunkata-13ec4796b125_sequenceDictionary.pw_seq": "241adea11e158d87a5b5d956819e1f5fb6556a849d6b889f0d06fa9b7e600785",
+    "cover.png": "73d69c554e19e48923e5a22df788b5c22da67b1c287458dd95a40320784f3f94",
+    "do_not_ship.pw_meta": "1ad5674f0a00659ae25d9aecbeff7a29b9b66068808884ce40f206743cbc39ad",
+    "level.pw": "27f8cb35e57be82a315a0b96ec4bc6690c7d53529dddc9fbcceda80484ad1d21"
+   }
+  }
+ }
+}
