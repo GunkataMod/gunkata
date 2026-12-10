@@ -43,6 +43,10 @@
     steamDetails: false,  // the Setup page shows the folders (opened by the person)
     switching: false,     // the person asked to choose again between the Quest and Steam
     installedLevels: null, // the levels on the game in use, for the Library's "Installed" and "Update available": { place, levels }
+    // My levels: the levels the person built, as the backend's `my_levels` lists them (null before the first read),
+    // the files it could not take, and what this page has to say.
+    mine: { levels: null, rejected: [], error: null, loading: false, last: 0, news: false, announce: [], adding: false, added: null, addError: null,
+      removing: '', orphans: null, notice: null, restored: '', restoring: '' },
   };
   // The library's wall of posters, in pixels (style.css: .grid.virtual): the narrowest a card may be, the gap
   // between cards, and the lines under each poster. A card's poster is 9:16 at the card's width.
@@ -168,7 +172,7 @@
   }
 
   // The pages by the names their tabs carry, for "Back to …".
-  const PAGE_NAMES = { setup: 'Setup', device: 'Device', library: 'Library', installed: 'Installed', make: 'Make a level',
+  const PAGE_NAMES = { setup: 'Setup', device: 'Device', library: 'Library', mine: 'My levels', installed: 'Installed', make: 'Make a level',
     submit: 'Submit a level', maintainer: 'Maintainer', settings: 'Settings', about: 'About Gunkata' };
 
   // `from` is the page a button on another page led here from: the page then offers "Back to" it. A tab, or
@@ -179,7 +183,7 @@
     state.page = name;
     for (const tab of document.querySelectorAll('.tab')) tab.classList.toggle('current', tab.dataset.page === name);
     for (const section of document.querySelectorAll('.page')) section.classList.toggle('current', section.id === 'page-' + name);
-    ({ setup: loadSetup, device: loadDevices, library: loadLibrary, installed: loadInstalled, settings: renderSettings,
+    ({ setup: loadSetup, device: loadDevices, library: loadLibrary, mine: openMine, installed: loadInstalled, settings: renderSettings,
       make: renderMake, submit: renderSubmit, maintainer: loadMaintainer, about: renderAbout })[name]();
     renderBack();
     renderActivity();
@@ -377,7 +381,7 @@
     job.starting = true;
     try {
       // A send, a setup, a restore or a rebuild goes to the game in use: the headset, or Steam on this PC.
-      const steam = job.steam && ['install', 'patch', 'restore', 'packs_sync'].includes(kind);
+      const steam = job.steam && ['install', 'install_mine', 'patch', 'restore', 'packs_sync'].includes(kind);
       const labels = await invoke('start_job', { kind, serial: (args && args.saveOnly) || steam ? '' : state.serial, request: (args && args.request) || null,
         draft: (args && args.draft) || null, target: steam ? 'steam' : null });
       job.starting = false;
@@ -481,7 +485,8 @@
   // The page a job's own panel is on, and whether that page is the one in view.
   function jobPage(job) {
     if (job.kind === 'install') return job.context && job.context.review ? 'maintainer' : 'library';
-    if (job.kind === 'packs_sync') return state.page === 'installed' ? 'installed' : 'settings';
+    if (job.kind === 'packs_sync') return state.page === 'installed' || state.page === 'mine' ? state.page : 'settings';
+    if (job.kind === 'install_mine') return 'mine';
     return { patch: 'setup', restore: 'settings', helper_install: 'settings', helper_update: 'settings', submit: 'submit' }[job.kind] || 'library';
   }
 
@@ -555,7 +560,14 @@
     if (job.result && job.onDone) await job.onDone(job.result);
     if (state.job !== job) return undefined;       // what followed it has taken over (the send after the helper)
     if (job.kind === 'patch' || job.kind === 'restore') return job.steam ? loadSteam() : loadModkit();
-    if (job.kind === 'packs_sync') { if (job.steam) loadSteam(); if (state.page === 'installed') loadInstalled(); return rerender(); }
+    if (job.kind === 'packs_sync') { if (job.steam) loadSteam(); if (state.page === 'installed') loadInstalled(); if (state.page === 'mine') loadInstalledVersions(true); return rerender(); }
+    // A level of one's own: what is on the game, and the app's record of which build went there, changed.
+    if (job.kind === 'install_mine') {
+      if (job.result) { loadInstalledVersions(true); loadMine('after'); }
+      if (job.result && job.options && job.options.allow_rebuild) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
+      if (job.error && ['needs_setup', 'needs_kit_update'].includes(job.error.code)) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
+      return rerender();
+    }
     // A send that rebuilt the game file changed what the game has.
     if (job.kind === 'install' && job.result && job.steps.length === 9) { if (job.steam) loadSteam(); else { state.modkit = null; loadModkit(); } }
     if (job.kind !== 'install') return rerender();
@@ -571,7 +583,7 @@
   });
 
   function rerender() {
-    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, installed: () => {}, settings: () => { renderGamePanel(); renderPacksPanel(); renderHelperPanel(); },
+    ({ setup: renderSetup, device: renderDevices, library: renderLibrary, mine: renderMine, installed: () => {}, settings: () => { renderGamePanel(); renderPacksPanel(); renderHelperPanel(); },
       make: () => {}, submit: renderSubmit, maintainer: renderMaintainer, about: () => {} })[state.page]();
     renderSongDialog();
     renderActivity();
@@ -1015,6 +1027,7 @@
     try { levels = await invoke('installed', where); } catch (error) { return; }
     if (placeName(installedPlace()) !== place) return;
     state.installedLevels = { place, levels: levels || [] };
+    if (state.page === 'mine') { renderMine(); return; }
     if (state.page !== 'library' || !state.library) return;
     if (state.level) { renderLibrary(); return; }
     drawUpdatesLine();
@@ -1432,6 +1445,8 @@
     const said = View.installedText(installedInfo(level), onSteam());
     const art = poster(level);
     if (said) art.append(h('span', { class: 'tag badge ' + (said.kind === 'warn' ? 'update' : 'good') }, said.word));
+    const label = View.featuredLabel(level, (state.overview || {}).featured);
+    if (label) art.append(h('span', { class: 'tag badge featured' }, label));
     return h('button', { class: 'card', onclick: () => openLevel(level), 'data-slug': level.slug, title: level.title },
       art,
       h('div', { class: 'body' }, h('div', { class: 'title' }, level.title),
@@ -1514,7 +1529,8 @@
   // Filter, sort and redraw the cards without rebuilding the controls (so typing in the search box keeps its place).
   function refreshGrid() {
     const all = state.library.levels;
-    state.shown = View.sortLevels(View.filterLevels(all, state.filters), state.sort, state.library.ratings && state.library.ratings.levels);
+    state.shown = View.featureFirst(View.sortLevels(View.filterLevels(all, state.filters), state.sort, state.library.ratings && state.library.ratings.levels),
+      (state.overview || {}).featured, state.sort);
     state.shownKey = (state.shownKey || 0) + 1;
     const count = document.getElementById('library-count');
     if (count) count.textContent = state.shown.length === all.length ? all.length + ' levels' : state.shown.length + ' of ' + all.length + ' levels';
@@ -1702,6 +1718,303 @@
     return job;
   }
 
+  // ---------------------------------------------------------------- My levels
+  //
+  // Levels the person built (the ZIP the builder writes, with their song in it), kept by the app on this computer
+  // (core/src/mine.rs). Added with the button, or handed over by an assistant through `tools/add_to_app.py`, whose
+  // files the backend imports whenever `my_levels` is read. Installed with the same checks and the same questions
+  // as a library level. Every title, artist and message here comes from a file: h() puts it on the page as text.
+
+  const HAND_OFF = 'python3 tools/add_to_app.py "local-scenes/Song - World.zip"';
+
+  // Where the backend's `installed` and `remove_installed` look on the game in use.
+  function mineWhere() {
+    return onSteam() ? { serial: '', target: 'steam' } : { serial: state.serial };
+  }
+
+  // Read My levels (the backend imports the hand-off folder first). `reason`: "open" (the page), "launch", "focus"
+  // (the window came back: throttled), or "after" (something here changed). Never two reads at once.
+  async function loadMine(reason) {
+    const mine = state.mine;
+    if (!View.mineRefreshDue(reason, Date.now(), mine.last, mine.loading)) return undefined;
+    mine.loading = true;
+    mine.last = Date.now();
+    if (state.page === 'mine' && !mine.levels) renderMine();
+    let found = null;
+    try {
+      found = await invoke('my_levels');
+      mine.error = null;
+    } catch (error) {
+      mine.error = error;
+    }
+    mine.loading = false;
+    if (found) {
+      mine.levels = found.levels || [];
+      mine.rejected = found.rejected || [];
+      const news = View.importAnnouncements(found.imported);
+      if (news.length) {
+        mine.announce = news;
+        if (state.page !== 'mine') mine.news = true;
+      }
+      markMineTab();
+    }
+    if (state.page === 'mine') renderMine();
+    return undefined;
+  }
+
+  // The tab says there is something new on the page until the page is opened.
+  function markMineTab() {
+    const tab = document.getElementById('tab-mine');
+    if (!tab) return;
+    const news = !!state.mine.news;
+    tab.classList.toggle('news', news);
+    if (news) tab.setAttribute('aria-label', 'My levels (new levels added)');
+    else if (tab.removeAttribute) tab.removeAttribute('aria-label');
+  }
+
+  function openMine() {
+    state.mine.news = false;
+    markMineTab();
+    loadInstalledVersions();
+    renderMine();
+    return loadMine('open');
+  }
+
+  async function addMine() {
+    const mine = state.mine;
+    if (mine.adding) return;
+    const picked = await dialog.open({ multiple: false, title: 'Choose the level you built', filters: [{ name: 'Level', extensions: ['zip'] }] });
+    if (!picked) return;
+    mine.adding = true;
+    mine.added = null;
+    mine.restored = '';
+    mine.addError = null;
+    renderMine();
+    try {
+      const added = await invoke('my_level_add', { path: picked });
+      mine.added = { outcome: added.outcome, title: (added.entry && added.entry.title) || '' };
+    } catch (error) {
+      mine.addError = error;
+    }
+    mine.adding = false;
+    renderMine();
+    await loadMine('after');
+  }
+
+  // Install (or reinstall) a level of one's own: one job, with its steps and Cancel, and the library's questions.
+  function installMine(entry, extra) {
+    const options = Object.assign({ replace_existing: false, allow_rebuild: false }, extra || {});
+    const context = { mine: entry.id, level: { title: entry.title } };
+    const job = begin('install_mine', context, { options });
+    if (!job) return null;
+    job.errorActions = (error) => {
+      if (error.code === 'needs_setup' || error.code === 'needs_kit_update') {
+        return h('div', { class: 'row' }, button(error.code === 'needs_setup' ? 'Set up Gunkata on your game' : 'Update Gunkata on your game', () => go('setup'), 'action'));
+      }
+      if (error.code === 'game_running') return h('div', { class: 'row' }, button('Close Pistol Whip and try again', () => installMine(entry, options), 'action'));
+      if (error.code === 'already_installed') return h('div', { class: 'row' }, button('Replace', () => installMine(entry, Object.assign({}, options, { replace_existing: true })), 'action'));
+      if (error.code === 'needs_pack_rebuild') {
+        return h('div', { class: 'row', id: 'pack-rebuild' },
+          button(onSteam() ? 'Add them and install the level' : 'Rebuild my game file and send the level', () => installMine(entry, Object.assign({}, options, { allow_rebuild: true })), 'action'),
+          button('Not now', dismissJob));
+      }
+      return null;
+    };
+    const steam = onSteam();
+    return startJob('install_mine', { request: { slug: entry.id, replace_existing: options.replace_existing, allow_rebuild: options.allow_rebuild,
+      serial: steam ? '' : state.serial, target: steam ? 'steam' : '' } }, job);
+  }
+
+  async function removeMineFromGame(entry) {
+    const mine = state.mine;
+    const steam = onSteam();
+    const copies = View.mineCopies(entry, installedNow());
+    if (!copies.length || mine.removing) return;
+    const sure = await dialog.confirm(steam ? 'Remove "' + entry.title + '" from Pistol Whip?\n\nClose the game first if it is running. Scores for this level kept by the game may be lost. It stays in My levels.'
+      : 'Remove "' + entry.title + '" from the headset?\n\nPistol Whip is closed first. Scores for this level kept by the game may be lost. It stays in My levels.',
+    { title: 'Remove level', kind: 'warning' });
+    if (!sure) return;
+    mine.removing = 'game:' + entry.id;
+    mine.notice = null;
+    renderMine();
+    try {
+      let orphans = [];
+      for (const copy of copies) orphans = await invoke('remove_installed', Object.assign({ name: copy.name, location: copy.location }, mineWhere())) || orphans;
+      mine.orphans = orphans;
+    } catch (error) {
+      mine.notice = error;
+    }
+    mine.removing = '';
+    await loadInstalledVersions(true);
+    renderMine();
+  }
+
+  async function forgetMine(entry) {
+    const mine = state.mine;
+    if (mine.removing) return;
+    const where = onSteam() ? 'in Pistol Whip' : 'on your headset';
+    const sure = await dialog.confirm('Remove "' + entry.title + '" from My levels?\n\nOnly the app’s copy is deleted. The ZIP you built stays where it is, and a copy ' + where
+      + ' stays too (remove it from there first if you want it gone).', { title: 'Remove from My levels', kind: 'warning' });
+    if (!sure) return;
+    mine.removing = 'mine:' + entry.id;
+    mine.notice = null;
+    renderMine();
+    try {
+      await invoke('my_level_remove', { id: entry.id });
+      mine.levels = (mine.levels || []).filter((other) => other.id !== entry.id);
+    } catch (error) {
+      mine.notice = error;
+    }
+    mine.removing = '';
+    renderMine();
+    await loadMine('after');
+  }
+
+  async function dismissRejected(name) {
+    try { await invoke('my_levels_dismiss', { name: name == null ? null : name }); } catch (error) { state.mine.notice = error; }
+    state.mine.rejected = name == null ? [] : state.mine.rejected.filter((item) => item.name !== name);
+    renderMine();
+  }
+
+  // "Restore previous build": the app swaps the build it holds with the one it kept (pressing again swaps back).
+  // Nothing on the headset or in the game changes; the entry's install state follows the build it now holds.
+  async function restoreMine(id) {
+    const mine = state.mine;
+    if (mine.restoring) return;
+    const entry = (mine.levels || []).find((other) => other.id === id);
+    mine.restoring = id;
+    mine.restored = '';
+    mine.notice = null;
+    renderMine();
+    try {
+      const now = await invoke('my_level_restore', { id });
+      mine.restored = View.restoredText((now && now.title) || (entry && entry.title) || '');
+      mine.announce = mine.announce.filter((item) => item.id !== id);
+    } catch (error) {
+      mine.notice = error;
+    }
+    mine.restoring = '';
+    await loadMine('after');
+    renderMine();
+  }
+
+  // "Submit this level": the Submit page, with the app's copy of the level already chosen.
+  function submitMine(entry) {
+    go('submit');
+    return useLevelZip(entry.zip_path);
+  }
+
+  // A level's cover, read when the entry is drawn; the title on a plain ground when it has none.
+  function mineCover(entry) {
+    if (!entry.has_cover) return h('div', { class: 'poster empty' }, h('span', { class: 'poster-title', 'aria-hidden': 'true' }, entry.title || ''));
+    const key = 'mine:' + entry.id + ':' + entry.sha256;
+    const node = h('img', { alt: 'Cover of ' + entry.title, decoding: 'async' });
+    // Asked once per build, however often the page is drawn while the answer is on its way.
+    if (!state.images.has(key)) state.images.set(key, invoke('my_level_cover', { id: entry.id }).catch(() => ''));
+    Promise.resolve(state.images.get(key)).then((url) => { if (url) node.src = url; });
+    return h('div', { class: 'poster' }, node);
+  }
+
+  // The job of this entry, while it runs or after it ended: its steps, the bar, Cancel, and what it came to.
+  function minePanel(entry) {
+    const job = state.job;
+    if (!job || job.kind !== 'install_mine' || !job.context || job.context.mine !== entry.id) return null;
+    return h('div', { class: 'panel', 'aria-live': 'polite', id: 'mine-job' },
+      job.steps.length ? stepList(job) : null, ...progressParts(job, { stage: 'mine-stage' }), ...outcomeParts(job));
+  }
+
+  function mineEntry(entry) {
+    const mine = state.mine;
+    const steam = onSteam();
+    const place = View.minePlace(steam, state.serial);
+    const stateName = View.mineState(entry, installedNow(), place);
+    const said = View.mineStateText(stateName, steam);
+    const actions = View.mineActions(entry, stateName, steam);
+    const kind = View.mineKind(entry);
+    const packs = View.ownPacks(entry);
+    const working = busy() && state.job.kind === 'install_mine' && state.job.context && state.job.context.mine === entry.id;
+    const blocked = busy() || !gameThere() || packsOff(entry) || !!mine.removing;
+    return h('div', { class: 'panel mine-entry', 'data-id': entry.id },
+      h('div', { class: 'mine-level' }, mineCover(entry),
+        h('div', { class: 'mine-body' },
+          h('h3', { class: 'mine-title' }, entry.title),
+          h('p', { class: 'muted' }, [entry.artist, entry.seconds ? View.clock(entry.seconds) : ''].filter(Boolean).join(' · ')),
+          h('p', null, h('span', { class: 'tag good' }, 'Built by you'), h('span', { class: 'tag ' + (entry.kind === 'stock' ? 'theme' : 'kit') }, kind.label)),
+          h('p', { class: 'small muted mine-kind' }, kind.line),
+          packs.length ? h('p', { class: 'small mine-packs' }, 'Its own enemies: ' + packs.map((pack) => View.packLine(pack)).join(', ') + '.') : null,
+          h('p', { class: 'mine-state' }, h('span', { class: 'status ' + said.kind }, said.word), ' ', h('span', { class: 'small muted' }, said.detail)),
+          h('p', { class: 'small muted mine-dates' }, View.mineDates(entry)),
+          entry.has_previous ? h('p', { class: 'small mine-previous' }, View.previousLine(entry)) : null,
+          h('div', { class: 'row' },
+            button(working ? 'Working…' : actions.install, () => installMine(entry, { replace_existing: actions.replace }), stateName === 'current' ? 'plain' : 'action', blocked),
+            actions.remove ? button(mine.removing === 'game:' + entry.id ? 'Removing…' : actions.remove, () => removeMineFromGame(entry), 'plain', busy() || !!mine.removing) : null,
+            entry.has_previous ? button(mine.restoring === entry.id ? 'Restoring…' : 'Restore previous build', () => restoreMine(entry.id), 'plain', busy() || !!mine.restoring || !!mine.removing) : null,
+            actions.submit ? button('Submit this level', () => submitMine(entry), 'plain', busy()) : null,
+            button(mine.removing === 'mine:' + entry.id ? 'Removing…' : 'Remove from My levels', () => forgetMine(entry), 'danger', working || !!mine.removing)))),
+      minePanel(entry));
+  }
+
+  function renderMine() {
+    const root = page('mine');
+    if (!root) return;
+    const mine = state.mine;
+    const steam = onSteam();
+    const levels = mine.levels;
+    const device = headset();
+    const orphans = mine.orphans || [];
+    // A job of this page whose level is no longer listed: its panel stays on the page, at the top.
+    const job = state.job;
+    const lost = job && job.kind === 'install_mine' && job.context && !(levels || []).some((entry) => entry.id === job.context.mine)
+      ? h('div', { class: 'panel', 'aria-live': 'polite', id: 'mine-job' }, job.steps.length ? stepList(job) : null, ...progressParts(job, { stage: 'mine-stage' }), ...outcomeParts(job)) : null;
+    const added = mine.added ? View.addOutcomeText(mine.added.outcome, mine.added.title) : null;
+    setChildren(root,
+      h('div', { class: 'row spread' }, h('h2', null, 'My levels'),
+        button(mine.adding ? 'Adding…' : 'Add a level I built…', addMine, 'action', mine.adding)),
+      h('p', { class: 'lead' }, 'Levels you built yourself, ready to install like the library’s.'),
+      h('p', { class: 'small muted', id: 'mine-private' }, 'A level you built has your song in it. Gunkata never uploads it or sends it to anyone: it goes only to the headset or game you install it on.'),
+      mine.announce.length ? h('div', { class: 'panel success', id: 'mine-announce', role: 'status' },
+        mine.announce.map((item) => {
+          const entry = (levels || []).find((other) => other.id === item.id);
+          const untouched = item.outcome === 'updated' ? View.untouchedLine(View.mineState(entry, installedNow(), View.minePlace(steam, state.serial)), steam) : '';
+          return h('div', { class: 'mine-news' }, h('p', null, h('strong', null, item.text), untouched ? ' ' + untouched : ''),
+            item.outcome === 'updated' && entry && entry.has_previous ? h('div', { class: 'row' },
+              button(mine.restoring === entry.id ? 'Restoring…' : 'Restore previous build', () => restoreMine(entry.id), 'plain', busy() || !!mine.restoring)) : null);
+        }),
+        h('div', { class: 'row' }, button('OK', () => { mine.announce = []; renderMine(); }))) : null,
+      added ? h('div', { class: 'panel success', id: 'mine-added', role: 'status' }, h('p', null, h('strong', null, added.line))) : null,
+      mine.restored ? h('div', { class: 'panel success', id: 'mine-restored', role: 'status' }, h('p', null, h('strong', null, mine.restored))) : null,
+      mine.addError ? h('div', { id: 'mine-add-error' }, errorBox(mine.addError)) : null,
+      mine.notice ? errorBox(mine.notice) : null,
+      mine.error ? errorBox(mine.error, h('div', { class: 'row' }, button('Try again', () => loadMine('after'), 'action', mine.loading))) : null,
+      (mine.rejected || []).length ? h('div', { class: 'panel error', id: 'mine-rejected' },
+        h('p', null, h('strong', null, mine.rejected.length === 1 ? 'A level handed to the app could not be added.' : mine.rejected.length + ' levels handed to the app could not be added.')),
+        h('ul', null, mine.rejected.map((item) => h('li', { class: 'mine-rejected' },
+          h('div', null, h('span', { class: 'mono' }, item.name)),
+          h('div', null, item.message), item.hint ? h('div', { class: 'small muted' }, item.hint) : null,
+          h('div', { class: 'row' }, button('Dismiss', () => dismissRejected(item.name)))))),
+        mine.rejected.length > 1 ? h('div', { class: 'row' }, button('Dismiss all', () => dismissRejected(null))) : null) : null,
+      orphans.length ? h('div', { class: 'panel', id: 'mine-orphans' },
+        h('p', null, h('strong', null, 'The level is removed. Its enemies are still in your game: ' + orphans.map((pack) => View.packLine(pack)).join(', ') + '.')),
+        h('p', null, 'No level ' + (steam ? 'in your game' : 'on the headset') + ' needs them now. Keeping them costs nothing and makes installing the level again quick. To take them out, ' + (steam ? View.REBUILD_TIME_STEAM : View.REBUILD_TIME)),
+        h('div', { class: 'row' }, button('Keep them', () => { mine.orphans = null; renderMine(); }, 'action', busy()),
+          button('Take them out of my game', () => { mine.orphans = null; syncPacks(); renderMine(); }, 'plain', busy()))) : null,
+      jobPanel('packs_sync'),
+      lost,
+      steam ? steamBlock() : ownershipBox(),
+      steam ? (steamFound() ? null : h('p', { id: 'mine-where' }, 'Pistol Whip on Steam was not found. ', button('Open Setup', () => go('setup'))))
+        : !steamOffered() || target() ? (device ? h('p', { class: 'small muted', id: 'mine-where' }, 'Installs go to ' + (device.model || device.serial) + '.')
+          : h('p', { id: 'mine-where' }, 'No headset is selected. ', button('Open the Device page', () => go('device'))))
+        : h('p', { id: 'mine-where' }, 'Choose where you play first. ', button('Open Setup', () => go('setup'), 'action')),
+      !levels ? h('p', { 'aria-live': 'polite', id: 'mine-loading' }, mine.loading ? 'Reading your levels…' : '')
+        : levels.length ? h('div', { id: 'mine-list' }, levels.map(mineEntry))
+        : h('div', { class: 'panel', id: 'mine-empty' }, h('p', { class: 'muted' }, 'No levels yet. Add the ZIP your assistant built, or hand it over from a terminal as below.')),
+      h('h3', null, 'From an assistant or a terminal'),
+      h('p', null, 'Your assistant can hand a level it built to the app with one command, run in the Gunkata repository:'),
+      h('p', { class: 'mono', id: 'mine-command' }, HAND_OFF),
+      h('p', { class: 'small muted' }, 'The level then appears here, the next time this window is opened or comes to the front.'));
+    renderActivity();
+  }
+
   // ---------------------------------------------------------------- Make a level
 
   async function copyText(text) {
@@ -1773,6 +2086,12 @@
 
   async function chooseLevelZip() {
     const picked = await dialog.open({ multiple: false, title: 'Choose the built level', filters: [{ name: 'Level', extensions: ['zip'] }] });
+    if (!picked) return;
+    await useLevelZip(picked);
+  }
+
+  // Read the chosen level for the form: from the file dialog, or a level of one's own ("Submit this level" on My levels).
+  async function useLevelZip(picked) {
     if (!picked) return;
     const form = state.submit;
     form.result = null;
@@ -2434,7 +2753,7 @@
       h('h3', null, 'Where the app keeps its files'),
       h('p', { class: 'mono muted' }, state.overview.data_dir),
       steamOffered() ? h('p', { class: 'small muted' }, 'On this PC the app also changes three files in Pistol Whip’s Steam folder when you set Gunkata up (the originals are kept in “Pistol Whip.gunkata-backup” beside it), and puts levels in the game’s levels folder under the Public folder. Nothing else.') : null,
-      h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under submissions/ the levels packed by “Submit a level” (the submission file itself goes to your Downloads folder), and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
+      h('p', { class: 'small muted' }, 'Settings, downloaded levels, built ZIPs, under sequences/ the enemy movements read from your own game, under song-cache/ the songs the helper fetched, under tools/ the helper, under my-levels/ the levels you built and added on the My levels page (with their songs, kept only on this computer), under submissions/ the levels packed by “Submit a level” (the submission file itself goes to your Downloads folder), and under modkit/ the backup of your game file. Version ' + state.overview.version + '.'));
     renderGamePanel();
     renderHelperPanel();
     renderActivity();
@@ -2715,6 +3034,9 @@
       setChildren(page('device'), errorBox(error));
     }
     showMaintainerTab();
+    // Levels an assistant handed over while the app was closed are imported now, and again whenever the window comes back.
+    loadMine('launch');
+    window.addEventListener('focus', () => { loadMine('focus'); });
     invoke('update_status').then((found) => { state.update = found; renderBanner(); }).catch(() => {});
     renderBanner();
     if (state.overview && state.overview.welcome) showWelcome();

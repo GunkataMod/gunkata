@@ -126,13 +126,14 @@ fn not_a_level(why: &str) -> AppError {
     err("not_a_level", format!("This is not a built Pistol Whip level: {why}."), "Choose the ZIP the level builder wrote, the one with the song in it.")
 }
 
-struct Opened {
-    level: serde_json::Value,
-    song: Vec<u8>,
+/// A built level as read from its ZIP. Shared with "My levels" (`crate::mine`), which takes stock levels too.
+pub(crate) struct Opened {
+    pub(crate) level: serde_json::Value,
+    pub(crate) song: Vec<u8>,
     has_sequences: bool,
     /// Kit features the level uses, found the way `tools/share_level.py` finds them.
-    requires: Vec<String>,
-    packs: Vec<PackRef>,
+    pub(crate) requires: Vec<String>,
+    pub(crate) packs: Vec<PackRef>,
 }
 
 /// The library and this app carry Gunkata (mod-kit) levels only. A level that uses nothing the kit adds is
@@ -146,6 +147,12 @@ fn stock_level() -> AppError {
 fn open(level_zip: &Path) -> Result<Opened> {
     let bytes = std::fs::read(level_zip).map_err(|error| io(&format!("Could not read {}", level_zip.display()), error))?;
     let entries = levelzip::read(&bytes).map_err(|_| not_a_level("it is not a ZIP this app can read"))?;
+    opened_from(&entries, true)
+}
+
+/// Read a level from the entries of its ZIP. `refuse_stock`: a level that uses nothing the kit adds is refused
+/// (`stock_level`), as the Submit page does; "My levels" takes it.
+pub(crate) fn opened_from(entries: &[Entry], refuse_stock: bool) -> Result<Opened> {
     let find = |name: &str| entries.iter().find(|entry| entry.name == name);
     let text = find("level.pw").ok_or_else(|| not_a_level("it has no level.pw"))?.content()?;
     let level: serde_json::Value = serde_json::from_str(String::from_utf8_lossy(&text).trim_start_matches('\u{feff}')).map_err(|_| not_a_level("level.pw is not JSON"))?;
@@ -167,7 +174,7 @@ fn open(level_zip: &Path) -> Result<Opened> {
             }
         }
     }
-    if requires.is_empty() {
+    if requires.is_empty() && refuse_stock {
         return Err(stock_level());
     }
     // The packs the builder recorded (gunkata.pw_meta, "requires.packs"). Their files are beside the ZIP, never in it.
@@ -182,7 +189,11 @@ fn open(level_zip: &Path) -> Result<Opened> {
 
 /// Read the names a built level carries, for the form.
 pub fn describe(level_zip: &Path) -> Result<Described> {
-    let opened = open(level_zip)?;
+    Ok(described_from(&open(level_zip)?, level_zip))
+}
+
+/// What a level read from `level_zip` says about itself (its packs folder is looked for beside that file).
+pub(crate) fn described_from(opened: &Opened, level_zip: &Path) -> Described {
     let text = |key: &str| opened.level[key].as_str().unwrap_or("").to_string();
     let title = if text("sceneDisplayName").is_empty() { level_zip.file_stem().map(|stem| stem.to_string_lossy().to_string()).unwrap_or_default() } else { text("sceneDisplayName") };
     let song_title = title.split_once(" - ").map_or(title.clone(), |(song, _)| song.trim().to_string());
@@ -190,9 +201,9 @@ pub fn describe(level_zip: &Path) -> Result<Described> {
     let dir = packs_dir(level_zip);
     let own = crate::packs::needed(&opened.packs);
     let packs_found = own.iter().all(|pack| crate::device::safe_name(&pack.id).is_ok_and(|id| dir.join(id).join("pack.json").is_file()));
-    Ok(Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds,
-                   needs_kit_change: !beyond_packs(&opened.requires, &opened.packs).is_empty(), requires: opened.requires.clone(),
-                   packs: opened.packs.clone(), packs_dir: dir.to_string_lossy().to_string(), packs_found })
+    Described { title, song_title, artist: text("songArtist"), mapper: text("mapper"), description: text("description"), seconds,
+                needs_kit_change: !beyond_packs(&opened.requires, &opened.packs).is_empty(), requires: opened.requires.clone(),
+                packs: opened.packs.clone(), packs_dir: dir.to_string_lossy().to_string(), packs_found }
 }
 
 /// The share helper: the one named in Settings (tests, development), else the one inside the app.

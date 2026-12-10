@@ -11,6 +11,7 @@ pub mod install;
 pub mod intake;
 pub mod jobs;
 pub mod library;
+pub mod mine;
 pub mod log;
 pub mod modkit;
 pub mod ownership;

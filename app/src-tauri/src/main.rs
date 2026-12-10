@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use gunkata_core::error::{err, AppError, Result};
 use gunkata_core::jobs::{Job, Progress};
 use gunkata_core::jobs::Gate;
-use gunkata_core::{adbserver, config, device, fetcher, install, library, intake, modkit, ownership, packs, platform, remote, review, settings, steam, submit, target, tools, update, welcome, Env};
+use gunkata_core::{adbserver, config, device, fetcher, install, library, intake, mine, modkit, ownership, packs, platform, remote, review, settings, steam, submit, target, tools, update, welcome, Env};
 use gunkata_core::target::Target;
 
 mod updates;
@@ -40,6 +40,19 @@ fn on_target<T>(env: &Env, target: &str, serial: &str, work: impl FnOnce(&dyn Ta
     }
     let adb = headset(env, serial)?;
     work(&target::Quest { adb: &adb })
+}
+
+/// Install a level from "My levels" on the target the window names, through the same checks as a library level.
+fn install_mine(env: &Env, target: &str, serial: &str, request: &install::Request, job: &mut Job) -> Result<install::Installed> {
+    if target == "steam" {
+        if !steam::supported() {
+            return Err(target::refuse_steam_here());
+        }
+        let kit = steam::HelperKit { env };
+        return mine::install_to(env, install::Dest::Steam(&steam::RealSystem, &kit), request, job);
+    }
+    let adb = headset(env, serial)?;
+    mine::install_to(env, install::Dest::Quest(&adb), request, job)
 }
 
 fn headset(env: &Env, serial: &str) -> Result<gunkata_core::adb::Adb> {
@@ -85,6 +98,8 @@ struct Overview {
     steam_supported: bool,
     /// From the remote config: news about the library, shown once per id (`settings.notes_seen`). None: nothing.
     notes: Option<remote::Notes>,
+    /// From the remote config: library levels listed first with a label on their cards. None: none.
+    featured: Option<remote::Featured>,
 }
 
 /// Whether this start is the first one ever, decided once in `main` before anything writes to the data folder.
@@ -103,7 +118,7 @@ async fn overview(first: State<'_, FirstLaunch>) -> Result<Overview> {
                       song_cache_dir: fetcher::cache_dir(&env.data).to_string_lossy().to_string(), song_cache_bytes, song_cache_files, repository: env.settings.repository().to_string(),
                       licences: submit::LICENCES.to_vec(), welcome, licences_url: config::licences_url(&remote.repository_url),
                       update_required: remote.too_old(VERSION), packs_enabled: remote.packs_enabled(), repository_url: remote.repository_url, tip_url: remote.tip_url,
-                      motd: remote.motd, api_base: remote.api_base, features: remote.features, steam_supported: steam::supported(), notes: remote.notes,
+                      motd: remote.motd, api_base: remote.api_base, features: remote.features, steam_supported: steam::supported(), notes: remote.notes, featured: remote.featured,
                       settings: env.settings, version: VERSION })
     }).await
 }
@@ -296,6 +311,77 @@ async fn reveal(path: PathBuf) -> Result<()> {
         }
         let shown = if path.is_file() { platform::reveal_file(&path) } else { platform::open_external(&folder.to_string_lossy()) };
         shown.map_err(|error| err("open_failed", format!("The folder could not be opened: {error}"), ""))
+    }).await
+}
+
+#[derive(Serialize)]
+struct ImportedLevel {
+    id: String,
+    title: String,
+    outcome: String,
+}
+
+#[derive(Serialize)]
+struct MyLevels {
+    levels: Vec<mine::Entry>,
+    rejected: Vec<mine::Rejected>,
+    /// What this call took in from the inbox (left there by tools/add_to_app.py): "added", "updated" or "same".
+    imported: Vec<ImportedLevel>,
+    inbox: String,
+}
+
+/// "My levels": the levels the person built, after taking in whatever waits in the inbox. Called at launch and
+/// whenever the window regains focus. Nothing here is sent anywhere.
+#[tauri::command]
+async fn my_levels() -> Result<MyLevels> {
+    blocking(|| {
+        let env = Env::load();
+        // The hand-off tool reads which app made the folder, to tell whether it is new enough.
+        mine::mark_ready(&env.data, VERSION);
+        let imported = mine::import_inbox(&env);
+        for rejected in &imported.rejected {
+            gunkata_core::log::line(&env.data, &format!("my levels: refused {} from the inbox: {} — {}", rejected.name, rejected.code, rejected.message));
+        }
+        Ok(MyLevels { levels: mine::list(&env), rejected: mine::rejected(&env),
+                      imported: imported.added.into_iter().map(|added| ImportedLevel { id: added.entry.id, title: added.entry.title, outcome: added.outcome }).collect(),
+                      inbox: mine::inbox(&env.data).to_string_lossy().to_string() })
+    }).await
+}
+
+/// "Add a level I built": the ZIP the person chose, checked and kept by the app. Their file is only read.
+#[tauri::command]
+async fn my_level_add(path: PathBuf) -> Result<mine::Added> {
+    blocking(move || mine::add(&Env::load(), &path)).await
+}
+
+/// "Remove from My levels": the app's copy only; the person's file and any copy in a game stay.
+#[tauri::command]
+async fn my_level_remove(id: String) -> Result<()> {
+    blocking(move || mine::remove(&Env::load(), &id)).await
+}
+
+/// "Put back the previous build": the build an update replaced becomes the current one again (pressing again undoes it).
+#[tauri::command]
+async fn my_level_restore(id: String) -> Result<mine::Entry> {
+    blocking(move || mine::restore_previous(&Env::load(), &id)).await
+}
+
+/// A kept level's cover, as a data: URL the page can show.
+#[tauri::command]
+async fn my_level_cover(id: String) -> Result<String> {
+    blocking(move || {
+        let bytes = mine::cover(&Env::load(), &id)?;
+        let kind = if bytes.starts_with(b"\xff\xd8\xff") { "jpeg" } else { "png" };
+        Ok(format!("data:image/{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    }).await
+}
+
+/// Forget one refused inbox file, or all of them.
+#[tauri::command]
+async fn my_levels_dismiss(name: Option<String>) -> Result<()> {
+    blocking(move || {
+        mine::dismiss_rejected(&Env::load(), name.as_deref());
+        Ok(())
     }).await
 }
 
@@ -568,7 +654,7 @@ fn job_status(running: State<'_, Running>) -> JobView {
 
 const HELPER_STEPS: [&str; 3] = fetcher::INSTALL_STAGES;
 
-/// Start a long operation: "install" (send or save a level), "patch", "restore", "helper_install", "helper_update"
+/// Start a long operation: "install" (send or save a level), "install_mine" (install a level from My levels), "patch", "restore", "helper_install", "helper_update"
 /// (the song helper) or "submit" (pack and check a level). Returns the step names at once; progress and the
 /// result arrive as "job-progress" and "job-finished" events. One runs at a time, and each can be cancelled.
 #[tauri::command]
@@ -584,6 +670,7 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
     }
     let labels: Vec<String> = match kind.as_str() {
         "install" | "patch" | "restore" | "packs_sync" => target::steps(&kind, &target, &request).unwrap_or_default(),
+        "install_mine" => mine::steps(&request).iter().map(|label| label.to_string()).collect(),
         "helper_install" | "helper_update" => HELPER_STEPS.iter().map(|label| label.to_string()).collect(),
         "submit" => submit::STAGES.iter().map(|label| label.to_string()).collect(),
         _ => return Err(err("internal", "Unknown job.", "Restart the app and try again.")),
@@ -623,6 +710,7 @@ fn start_job(app: AppHandle, running: State<'_, Running>, kind: String, serial: 
                 match kind.as_str() {
                     "install" if serial.is_empty() && target != "steam" => json(serde_json::to_value(install::install(&env, None, &request, &mut job)?)),
                     "install" => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.install_level(&env, &request, &mut job))?)),
+                    "install_mine" => json(serde_json::to_value(install_mine(&env, &target, &serial, &request, &mut job)?)),
                     "patch" => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.setup(&env, &mut job, request.without_missing_packs))?)),
                     "packs_sync" => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.sync_packs(&env, &mut job))?)),
                     _ => json(serde_json::to_value(on_target(&env, &target, &serial, |place| place.restore(&env, &mut job))?)),
@@ -870,6 +958,7 @@ fn main() {
                                                  clear_song_cache, open_url, reveal, submit_describe, review_queue, review_session, review_use_gh, review_fetch, review_reject_line, review_post, review_reply,
                                                  installed, remove_installed, remove_older, modkit_status, enemy_packs, remove_pack, start_job, job_status, cancel_job,
                                                  steam_status, steam_choose, steam_launch, steam_validate,
+                                                 my_levels, my_level_add, my_level_remove, my_level_restore, my_level_cover, my_levels_dismiss,
                                                  update_status, update_check, update_install])
         .build(tauri::generate_context!())
         .expect("the window could not be opened")

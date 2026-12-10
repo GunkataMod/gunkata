@@ -406,11 +406,17 @@ pub fn wanted(env: &Env, records: &Headset, first: &[PackRef], own_key: &str, on
     Ok(modkit::Extra { refs: all, folders })
 }
 
-/// The folder of a pack in the store. A pack that is no longer there is fetched again from the library's
-/// catalogue (the index lists every pack its levels use, by hash), with every check a first fetch has.
+/// The folder of a pack in the store. A pack that is no longer there is taken again from a level in My levels that
+/// keeps it, or fetched again from the library's catalogue (the index lists every pack its levels use, by hash), with every check a first fetch has.
 pub fn obtain(env: &Env, pack: &PackRef) -> Result<PathBuf> {
     if let Some(folder) = stored(&env.data, &pack.sha256) {
         return Ok(folder);
+    }
+    // A level the person built keeps its packs (My levels): read back from there, with every check, before any library.
+    if let Some((source, named)) = crate::mine::kept_pack(&env.data, pack) {
+        if let Ok(folder) = fetch(env, &source, &named) {
+            return Ok(folder);
+        }
     }
     let source = library::parse_source(env.library_source())?;
     let (index, _) = library::load_index_cached(&source, Some(&env.data.join("library-cache")))?;

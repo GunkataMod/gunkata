@@ -345,6 +345,7 @@
     const name = context && context.level && context.level.title ? '\u201c' + context.level.title + '\u201d' : 'a level';
     return ({
       install: saveOnly ? 'Saving ' + name + ' as a ZIP' : steam ? 'Installing ' + name + ' in Pistol Whip' : 'Sending ' + name + ' to the headset',
+      install_mine: steam ? 'Installing ' + name + ' in Pistol Whip' : 'Sending ' + name + ' to the headset',
       patch: 'Setting up Gunkata on your game',
       restore: 'Restoring your original game',
       helper_install: 'Installing the song helper',
@@ -356,6 +357,7 @@
 
   // The steps a job shows before the backend has named them: the known list for a send, with the first one running.
   function plannedSteps(kind, saveOnly, steam) {
+    if (kind === 'install_mine') return (steam ? MINE_STEAM_STAGES : MINE_STAGES).map((label, index) => ({ label, state: index ? '' : 'running', detail: '', fraction: null }));
     if (kind !== 'install') return [];
     return (saveOnly ? SAVE_STAGES : steam ? STEAM_STAGES : SEND_STAGES).map((label, index) => ({ label, state: index ? '' : 'running', detail: '', fraction: null }));
   }
@@ -505,6 +507,22 @@
   }
 
   // The remote config's notes, when there are some the person has not closed (`seen` is the id they closed last).
+  // The remote config's featured levels, listed first under the default order ("Newest"), in the order the config names
+  // them; every other order is left as chosen. A config without them, or another order: the list unchanged.
+  function featureFirst(levels, featured, sort) {
+    const named = (featured && Array.isArray(featured.levels)) ? featured.levels : [];
+    if (sort !== 'newest' || !named.length) return levels;
+    const place = (level) => named.indexOf(level.slug);
+    const first = levels.filter((level) => place(level) >= 0).sort((a, b) => place(a) - place(b));
+    return first.concat(levels.filter((level) => place(level) < 0));
+  }
+
+  // The label a featured level's card carries, or '' (not featured, or the config gives no label).
+  function featuredLabel(level, featured) {
+    if (!featured || !Array.isArray(featured.levels) || !level || !featured.levels.includes(level.slug)) return '';
+    return typeof featured.label === 'string' ? featured.label.trim() : '';
+  }
+
   function notesToShow(notes, seen) {
     if (!notes || typeof notes.id !== 'string' || !notes.id || notes.id === seen) return null;
     if (!notes.title && !notes.body) return null;
@@ -812,12 +830,132 @@
     return account && account.can_write ? 'gh' : 'copy';
   }
 
-  const api = { chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
+  // ---------------------------------------------------------------- My levels: levels the person built and added to the app
+
+  // The steps an "install_mine" job shows before the backend names them (core/src/mine.rs, `steps`).
+  const MINE_STAGES = ['Reading your level', 'Checking the headset', 'Sending to headset', 'Verifying'];
+  const MINE_STEAM_STAGES = ['Reading your level', 'Checking your game', 'Adding it to Pistol Whip', 'Verifying'];
+
+  // Where the app keeps what it installed of a level: a headset by its serial, or Steam on this PC.
+  function minePlace(steam, serial) {
+    return steam ? 'steam-pc' : serial || '';
+  }
+
+  const sameName = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase() && !!a;
+
+  // The copies of a level of one's own on the game in use: its ZIP waiting in the import folder, or the folder the
+  // game imported it into. Names are compared ignoring case, as the backend does.
+  function mineCopies(entry, installed) {
+    return (installed || []).filter((item) => (item.location === 'zip' && sameName(item.name, entry.remote_zip))
+      || (item.location === 'mix' && sameName(item.name, entry.remote_folder)));
+  }
+
+  // A level of one's own on the game in use:
+  //   unknown  there is no list to look in (no headset, no game found, or not read yet)
+  //   none     not there
+  //   current  there, and it is the build the app holds now
+  //   newer    there, but the app holds a newer build than the one installed (or does not know which build it is)
+  function mineState(entry, installed, place) {
+    if (!entry || !Array.isArray(installed)) return 'unknown';
+    if (!mineCopies(entry, installed).length) return 'none';
+    const record = place && entry.installs && entry.installs[place];
+    return record && record.sha256 && record.sha256 === entry.sha256 ? 'current' : 'newer';
+  }
+
+  // The words for that state: a short word for the status span and its kind, with a sentence.
+  function mineStateText(stateName, steam) {
+    const where = steam ? 'in your game' : 'on your headset';
+    if (stateName === 'current') return { word: 'Installed', kind: 'ok', detail: 'This build is ' + where + '.' };
+    if (stateName === 'newer') return { word: 'Installed: a newer build is ready', kind: 'warn', detail: 'An older build is ' + where + '. Install again to put this one there.' };
+    if (stateName === 'none') return { word: 'Not installed', kind: '', detail: steam ? 'It is not in your game yet.' : 'It is not on your headset yet.' };
+    return { word: steam ? 'No game to check' : 'No headset to check', kind: '',
+      detail: steam ? 'Pistol Whip on Steam was not found on this PC, so the app cannot tell whether the level is in it.' : 'No headset is connected, so the app cannot tell whether the level is on it.' };
+  }
+
+  // Which buttons an entry shows, and the label of the one that installs.
+  function mineActions(entry, stateName, steam) {
+    const there = stateName === 'current' || stateName === 'newer';
+    return {
+      install: stateName === 'newer' ? 'Install the newer build' : there ? 'Reinstall' : 'Install',
+      replace: there,                                     // the copy there is replaced (replace_existing)
+      remove: there ? (steam ? 'Remove from game' : 'Remove from headset') : '',
+      submit: !!entry && entry.kind === 'gunkata',
+    };
+  }
+
+  // "Gunkata level" or "Stock-game level", and the one plain line on what that means.
+  function mineKind(entry) {
+    if (entry && entry.kind === 'stock') return { label: 'Stock-game level', line: 'It plays on the unmodified game: Gunkata does not need to be set up for it.' };
+    return { label: 'Gunkata level', line: 'It needs Gunkata set up on your game (Setup page).' };
+  }
+
+  function dayText(seconds) {
+    return typeof seconds === 'number' && seconds > 0 ? new Date(seconds * 1000).toISOString().slice(0, 10) : '';
+  }
+
+  // "Added 2026-12-09", or "Added 2026-12-01 · Updated 2026-12-09 (build 3)" once it has been replaced.
+  function mineDates(entry) {
+    const added = dayText(entry && entry.added);
+    const parts = added ? ['Added ' + added] : [];
+    if (entry && entry.revision > 1) parts.push(['Updated', dayText(entry.updated), '(build ' + entry.revision + ')'].filter(Boolean).join(' '));
+    return parts.join(' · ');
+  }
+
+  // What "Add a level I built" says when the backend has taken the file.
+  function addOutcomeText(outcome, title) {
+    if (outcome === 'updated') return { word: 'Updated', line: 'Updated: this replaces the build you added before.' };
+    if (outcome === 'same') return { word: 'Already here', line: 'This exact build is already in My levels.' };
+    return { word: 'Added', line: 'Added' + (title ? ': ' + title : '') + '.' };
+  }
+
+  // What an import from the hand-off folder (at launch or when the window comes back) says: one line per level
+  // added or replaced. The same build again says nothing.
+  // Each is { id, outcome, text }. A level that was replaced says so plainly: its earlier build is kept (and can be
+  // restored), and nothing on the headset or in the game was touched by the import.
+  function importAnnouncements(imported) {
+    return (imported || []).filter((item) => item && (item.outcome === 'added' || item.outcome === 'updated'))
+      .map((item) => ({ id: item.id || '', outcome: item.outcome, text: item.outcome === 'added' ? 'Added from your assistant: ' + (item.title || 'a level')
+        : 'Updated from the hand-off folder: ' + (item.title || 'a level') + '. The build you had before is kept.' }));
+  }
+
+  // Said after an import replaced a level that is on the game in use ("current" or "newer"): the import changed nothing there.
+  function untouchedLine(stateName, steam) {
+    if (stateName !== 'current' && stateName !== 'newer') return '';
+    return steam ? 'Nothing in your game changed.' : 'Nothing on your headset changed.';
+  }
+
+  // On an entry that keeps the build it had before it was replaced: when and how it was replaced, and that the old one is kept.
+  function previousLine(entry) {
+    if (!entry || !entry.has_previous) return '';
+    const day = dayText(entry.updated);
+    const when = day ? ' ' + day : '';
+    const how = entry.updated_from === 'inbox' ? 'Updated' + when + ' from the hand-off folder (your assistant or a terminal).'
+      : entry.updated_from === 'button' ? 'Updated' + when + ': you added a newer build.'
+      : 'Updated' + when + '.';
+    return how + ' The build from before is kept.';
+  }
+
+  // What "Restore previous build" says when it has worked.
+  function restoredText(title) {
+    return 'Restored the previous build of ' + (title || 'the level') + '. The newer one is kept: press Restore previous build again to go back to it.';
+  }
+
+  // Whether to read My levels again. Never while a read is on its way; when the window comes back (`focus`), not
+  // within `gap` milliseconds of the last read, so switching windows to and fro does not ask the backend each time.
+  const MINE_FOCUS_GAP = 4000;
+  function mineRefreshDue(reason, now, last, inFlight, gap) {
+    if (inFlight) return false;
+    if (reason !== 'focus') return true;
+    return !(typeof last === 'number' && last > 0) || now - last >= (gap == null ? MINE_FOCUS_GAP : gap);
+  }
+
+  const api = { MINE_STAGES, MINE_STEAM_STAGES, MINE_FOCUS_GAP, minePlace, mineCopies, mineState, mineStateText, mineActions, mineKind, mineDates, addOutcomeText,
+    importAnnouncements, untouchedLine, previousLine, restoredText, mineRefreshDue, chooseTarget, steamGate, steamSetupSteps, STEAM_REFUSED, STEAM_STAGES, REBUILD_TIME_STEAM, ownPacks, levelNeeds, packLine, sizeText, REBUILD_QUESTION, REBUILD_TIME, clock, featureName, kitGate, kitUpdateAvailable, filterLevels, songLine, pickHeadset, applyProgress, audioSummary, setupSteps, sequencesNote,
     searchText, facets, SORTS, sortLevels, HARD_LEVELS, INTENSITIES, INTENSITY_RULE, MOVES_SPLIT, enemiesPerMinute, movesPerMinute, intensity,
     intensityName, intensityReason, workoutCard, workoutFacts, windowRows, posterGrid, ratingText, fileSize, songDecision, songFailure, sendProgress, splitLines, recordingLine, sourceLinks,
     SEND_STAGES, SAVE_STAGES, jobTitle, plannedSteps, originalNote, olderCopies, starterPrompt,
     isPullRequestLink, problemText, splitTags, welcomeParagraphs,
-    versionParts, compareVersions, installedState, arrivedBefore, levelsWithUpdates, installedText, updatesLine, notesToShow,
+    versionParts, compareVersions, installedState, arrivedBefore, levelsWithUpdates, installedText, updatesLine, notesToShow, featureFirst, featuredLabel,
     REVIEW_GROUPS, reviewGroups, filedText, reviewKind, reviewFacts, reviewSha, reviewTested, acceptBlocked, reviewPoster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.View = api;

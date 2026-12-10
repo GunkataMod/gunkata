@@ -31,17 +31,28 @@ fn u32_at(data: &[u8], at: usize) -> Result<u32> {
     data.get(at..at + 4).map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])).ok_or_else(|| bad("it is cut short"))
 }
 
-/// Every entry of an archive, in central-directory order.
-pub fn read(data: &[u8]) -> Result<Vec<Entry>> {
+fn end_record(data: &[u8]) -> Result<usize> {
     let floor = data.len().saturating_sub(22 + 65535);
-    let end = (floor..=data.len().saturating_sub(22)).rev().find(|&at| data[at..].starts_with(b"PK\x05\x06"))
-        .ok_or_else(|| bad("it is not a ZIP"))?;
+    (floor..=data.len().saturating_sub(22)).rev().find(|&at| data[at..].starts_with(b"PK\x05\x06"))
+        .ok_or_else(|| bad("it is not a ZIP"))
+}
+
+/// How many entries the archive's directory says it holds, read without copying any of them.
+pub fn count(data: &[u8]) -> Result<usize> {
+    Ok(u16_at(data, end_record(data)? + 10)? as usize)
+}
+
+/// Every entry of an archive, in central-directory order. Entries may not share bytes: together they can never be
+/// more than the archive itself, so a directory that names the same bytes many times is refused before it is copied.
+pub fn read(data: &[u8]) -> Result<Vec<Entry>> {
+    let end = end_record(data)?;
     let count = u16_at(data, end + 10)? as usize;
     let mut at = u32_at(data, end + 16)? as usize;
     if count == 0xFFFF || at == 0xFFFF_FFFF {
         return Err(bad("ZIP64 archives are not supported"));
     }
     let mut entries = Vec::with_capacity(count);
+    let mut total: usize = 0;
     for _ in 0..count {
         if u32_at(data, at)? != 0x0201_4b50 {
             return Err(bad("its directory is damaged"));
@@ -63,6 +74,10 @@ pub fn read(data: &[u8]) -> Result<Vec<Entry>> {
             return Err(bad("an entry is damaged"));
         }
         let start = local + 30 + u16_at(data, local + 26)? as usize + u16_at(data, local + 28)? as usize;
+        total = total.saturating_add(compressed);
+        if total > data.len() {
+            return Err(bad("its entries overlap"));
+        }
         let raw = data.get(start..start + compressed).ok_or_else(|| bad("it is cut short"))?.to_vec();
         entries.push(Entry { name, method, flags, crc32, uncompressed_size, raw, external });
         at += 46 + name_len + extra_len + comment_len;
@@ -86,13 +101,17 @@ impl Entry {
 
     /// The entry's content, checked against its CRC.
     pub fn content(&self) -> Result<Vec<u8>> {
+        // Never more than the entry says it holds (and one byte to tell): a small entry cannot unpack into a large one.
         let content = if self.method == 8 {
-            let mut out = Vec::with_capacity(self.uncompressed_size as usize);
-            flate2::read::DeflateDecoder::new(&self.raw[..]).take(1 << 30).read_to_end(&mut out).map_err(|_| bad("an entry is damaged"))?;
+            let mut out = Vec::with_capacity((self.uncompressed_size as usize).min(1 << 20));
+            flate2::read::DeflateDecoder::new(&self.raw[..]).take(self.uncompressed_size as u64 + 1).read_to_end(&mut out).map_err(|_| bad("an entry is damaged"))?;
             out
         } else {
             self.raw.clone()
         };
+        if content.len() as u64 > self.uncompressed_size as u64 {
+            return Err(bad("an entry is larger than it says"));
+        }
         if crc32(&content) != self.crc32 {
             return Err(bad("an entry fails its checksum"));
         }
