@@ -71,7 +71,7 @@ Setting up adds Gunkata's kit to your own copy of the game and keeps a backup; e
   <img src="site/assets/posters/halo-288.webp" width="15%" alt="Poster: Ring Assault">
 </p>
 
-Five new and four rebuilt for app 0.4.0, each with real architecture for enemies to stand on and come out of, and a character of its own. Two have since been rebuilt from the ground up by the current method ([Make your own](#make-your-own)): **Ring Assault 4.0.0**, built place by place, and **Grid Pursuit 4.0.0**, set move by move on the song's stresses as a player tapped them. The library carries both. You supply the song; none is included.
+Five new and four rebuilt for app 0.4.0, each with real architecture for enemies to stand on and come out of, and a character of its own. Two have since been rebuilt from the ground up by the current method ([Make your own](#make-your-own)): **Ring Assault**, built place by place, and **Grid Pursuit**, set move by move on the song's stresses as a player tapped them. The library carries both. You supply the song; none is included.
 
 | Level | Charted to | Length | What it is |
 |---|---|---|---|
@@ -80,10 +80,10 @@ Five new and four rebuilt for app 0.4.0, each with real architecture for enemies
 | **System Failure** *(new)* | "Mona Lisa Overdrive", Juno Reactor | 4:04 | A marble lobby, a rooftop under a helicopter, a freeway chase on a trailer deck, until the world turns to falling green code. Bullet time. |
 | **Black Tide** *(new)* | "He's A Pirate", Blasterjaxx | 3:03 | A port under the guns of a black ship, a cave of cursed gold, a battle at sea and the beast from the deep. Broadsides. |
 | **Sunken City** *(new)* | "Clash", Caravan Palace | 3:49 | Down past a bronze giant into a sunken art-deco city: neon halls, a diving-suit guardian, a giant rising from the core. One of the hardest. |
-| **Grid Pursuit** *(4.0.0)* | "Derezzed", Daft Punk | 1:45 | A ground-level chase across the grid, from the launch deck to the arcade. Light cycles ride by on the riff, flyers set down on the drops, and the ending braids punches, shots and dodges. |
+| **Grid Pursuit** *(rebuilt)* | "Derezzed", Daft Punk | 1:45 | A ground-level chase across the grid, from the launch deck to the arcade. Light cycles ride by on the riff, flyers set down on the drops, and the ending braids punches, shots and dodges. |
 | **Hotel After Hours** | "Genesis", Justice | 3:55 | An action film in a grand hotel: a limousine through the ballroom wall, a helicopter at the window, the getaway through the garage. |
 | **Scrap Basilica** | "For The Emperor", Nerdburglars | 4:15 | A gothic trench siege under a striding war machine, as a gunship comes down over the breach. One of the hardest workouts. |
-| **Ring Assault** *(4.0.0)* | "Halo Theme (Drum & Bass Version)", John B | 3:52 | Under the ring, place by place: a beach of wrecked lifeboats, a landing zone, a vault and its bridge of light, a walker in the snow. Enemies come out of doors and gates and drop from a dropship; every horn hit is answered with a punch. |
+| **Ring Assault** *(rebuilt)* | "Halo Theme (Drum & Bass Version)", John B | 3:52 | Under the ring, place by place: a beach of wrecked lifeboats, a landing zone, a vault and its bridge of light, a walker in the snow. Enemies come out of doors and gates and drop from a dropship; every horn hit is answered with a punch. |
 
 Each level's card on the [website][site] has its intensity, its enemies, a silent clip and stills from the headset, and the link to the recording it was charted to. The [level library][library-site] lists them, and the levels players submit.
 

@@ -206,7 +206,7 @@ def wall():
     for level in LEVELS:
         key = level['key']
         badge = ('<span class="badge">New</span>' if level['new'] else
-                 f'<span class="badge">{e(level["rebuilt"])}</span>' if level.get('rebuilt') else '')
+                 '<span class="badge">Rebuilt</span>' if level.get('rebuilt') else '')
         tiles.append(
             f'<div class="tile"><a class="poster" id="poster-{key}" href="#level-{key}" data-key="{key}">'
             f'<span class="frame">{poster_img(level, "(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px")}{badge}</span>'
