@@ -1,0 +1,1173 @@
+{
+ "schema": "gunkata.reference.figures/1",
+ "about": "Figure templates and the densest braids, pooled over the built-in Hard levels: no level, no time, no single passage. Gaps in beats (or seconds where gap_unit says so); stands in metres (side_m is the distance to the side of the lane). Written by python3 -m gunkata study patterns templates; see docs/lessons/figures.md.",
+ "min_levels": 5,
+ "min_matches": 20,
+ "figures": {
+  "duck_punch": {
+   "what": "a duck, then a punch 0.5 to 2.5 beats after",
+   "gap_unit": "beats",
+   "levels_found": 15,
+   "levels": 43,
+   "verbs": [
+    "duck",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": 1.0,
+     "median": 1.0,
+     "p90": 2.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "duck"
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": -0.0
+     },
+     "ahead_m": {
+      "p10": 0.99,
+      "median": 1.39,
+      "p90": 5.02
+     },
+     "arrival": {
+      "drop": 1,
+      "pop": 18,
+      "run": 80
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 86.0,
+    "median": 115.0,
+    "p90": 150.0
+   }
+  },
+  "duck_lean": {
+   "what": "a duck, then a lean 1 to 2.5 beats after",
+   "gap_unit": "beats",
+   "levels_found": 23,
+   "levels": 43,
+   "verbs": [
+    "duck",
+    "lean"
+   ],
+   "gaps": [
+    {
+     "p10": 1.0,
+     "median": 1.0,
+     "p90": 2.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "duck"
+    },
+    {
+     "role": "lean"
+    }
+   ],
+   "tempo": {
+    "p10": 86.0,
+    "median": 113.5,
+    "p90": 150.0
+   }
+  },
+  "lean_punch_follow": {
+   "what": "a lean, then a punch on the side the body went to",
+   "gap_unit": "beats",
+   "levels_found": 14,
+   "levels": 43,
+   "verbs": [
+    "lean",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": 1.0,
+     "median": 1.0,
+     "p90": 1.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "lean"
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.5
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 1.0,
+      "median": 3.8,
+      "p90": 5.38
+     },
+     "arrival": {
+      "drop": 3,
+      "pop": 57,
+      "run": 41
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 105.0,
+    "median": 115.0,
+    "p90": 150.0
+   }
+  },
+  "duck_punch_punch": {
+   "what": "a duck, a punch just after it, a second punch 2 to 4 beats later",
+   "gap_unit": "beats",
+   "levels_found": 5,
+   "levels": 43,
+   "verbs": [
+    "duck",
+    "punch",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": 1.0,
+     "median": 1.0,
+     "p90": 1.0
+    },
+    {
+     "p10": 2.0,
+     "median": 3.25,
+     "p90": 4.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "duck"
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.99,
+      "median": 1.0,
+      "p90": 3.0
+     },
+     "arrival": {
+      "pop": 10,
+      "run": 90
+     }
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.25,
+      "p90": 1.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.99,
+      "median": 1.01,
+      "p90": 4.0
+     },
+     "arrival": {
+      "drop": 5,
+      "pop": 45,
+      "run": 50
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 86.0,
+    "median": 115.0,
+    "p90": 128.0
+   }
+  },
+  "duck_in_lean_run": {
+   "what": "lean, duck, lean, each within 2.5 beats: a duck inside a lean run",
+   "gap_unit": "beats",
+   "levels_found": 17,
+   "levels": 43,
+   "verbs": [
+    "lean",
+    "duck",
+    "lean"
+   ],
+   "gaps": [
+    {
+     "p10": 0.75,
+     "median": 1.0,
+     "p90": 2.0
+    },
+    {
+     "p10": 0.75,
+     "median": 1.0,
+     "p90": 2.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "lean"
+    },
+    {
+     "role": "duck"
+    },
+    {
+     "role": "lean"
+    }
+   ],
+   "tempo": {
+    "p10": 86.0,
+    "median": 97.0,
+    "p90": 150.0
+   }
+  },
+  "shots_in_lean_run": {
+   "what": "a lean, a shot, the next dodge, all within 2.5 beats",
+   "gap_unit": "beats",
+   "levels_found": 9,
+   "levels": 43,
+   "verbs": [
+    "lean",
+    "shot",
+    "lean"
+   ],
+   "gaps": [
+    {
+     "p10": 0.5,
+     "median": 1.0,
+     "p90": 1.0
+    },
+    {
+     "p10": 0.5,
+     "median": 1.0,
+     "p90": 1.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "lean"
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 3.0,
+      "median": 3.0,
+      "p90": 9.0
+     },
+     "height_m": {
+      "p10": -1.5,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 4.0,
+      "median": 9.24,
+      "p90": 23.82
+     },
+     "arrival": {
+      "fly": 6,
+      "pop": 33,
+      "run": 61
+     }
+    },
+    {
+     "role": "lean"
+    }
+   ],
+   "tempo": {
+    "p10": 97.0,
+    "median": 102.0,
+    "p90": 125.0
+   }
+  },
+  "shot_lean_punch": {
+   "what": "a lean, a shot, then a punch before any other dodge",
+   "gap_unit": "beats",
+   "levels_found": 13,
+   "levels": 43
+  },
+  "row_then_guard": {
+   "what": "a raised row of 4+ shots, then a shield guard ending it",
+   "gap_unit": "beats",
+   "levels_found": 9,
+   "levels": 43,
+   "verbs": [
+    "shot",
+    "shot",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": 0.0,
+     "median": 2.62,
+     "p90": 5.0
+    },
+    {
+     "p10": -2.0,
+     "median": -1.0,
+     "p90": 3.25
+    }
+   ],
+   "stands": [
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 0.65,
+      "median": 4.0,
+      "p90": 6.0
+     },
+     "height_m": {
+      "p10": 4.0,
+      "median": 4.0,
+      "p90": 8.0
+     },
+     "ahead_m": {
+      "p10": 10.74,
+      "median": 12.0,
+      "p90": 24.0
+     },
+     "arrival": {
+      "drop": 5,
+      "fixed": 22,
+      "pop": 54,
+      "run": 20
+     }
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 0.7,
+      "median": 6.0,
+      "p90": 9.0
+     },
+     "height_m": {
+      "p10": 4.0,
+      "median": 4.0,
+      "p90": 8.0
+     },
+     "ahead_m": {
+      "p10": 10.41,
+      "median": 12.0,
+      "p90": 24.0
+     },
+     "arrival": {
+      "fixed": 21,
+      "fly": 7,
+      "pop": 56,
+      "run": 16
+     }
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 3.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.99,
+      "median": 1.05,
+      "p90": 21.34
+     },
+     "arrival": {
+      "drop": 12,
+      "run": 88
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 97.0,
+    "median": 128.0,
+    "p90": 188.0
+   }
+  },
+  "row_rusher_duck": {
+   "what": "a wide raised row of 5+, then a close runner, then a duck",
+   "gap_unit": "beats",
+   "levels_found": 1,
+   "levels": 43
+  },
+  "sweep_then_rusher": {
+   "what": "a sweep of 4+ shots one way, then a close runner",
+   "gap_unit": "beats",
+   "levels_found": 14,
+   "levels": 43,
+   "verbs": [
+    "shot",
+    "shot",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": 2.5,
+     "median": 4.0,
+     "p90": 4.5
+    },
+    {
+     "p10": 0.0,
+     "median": 2.0,
+     "p90": 2.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 3.0,
+      "median": 4.5,
+      "p90": 9.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 4.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 4.45,
+      "median": 12.13,
+      "p90": 24.14
+     },
+     "arrival": {
+      "fixed": 13,
+      "pop": 47,
+      "ride": 4,
+      "run": 36
+     }
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 3.0,
+      "median": 6.0,
+      "p90": 9.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 8.0
+     },
+     "ahead_m": {
+      "p10": 3.75,
+      "median": 12.0,
+      "p90": 24.0
+     },
+     "arrival": {
+      "fly": 7,
+      "pop": 49,
+      "ride": 2,
+      "run": 42
+     }
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 1.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.99,
+      "median": 1.13,
+      "p90": 12.39
+     },
+     "arrival": {
+      "run": 100
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 97.0,
+    "median": 120.0,
+    "p90": 153.0
+   }
+  },
+  "punch_chain": {
+   "what": "three punches 2 to 3 beats apart",
+   "gap_unit": "beats",
+   "levels_found": 17,
+   "levels": 43,
+   "verbs": [
+    "punch",
+    "punch",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": 2.0,
+     "median": 2.0,
+     "p90": 2.0
+    },
+    {
+     "p10": 2.0,
+     "median": 2.0,
+     "p90": 2.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 1.5
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.52,
+      "median": 1.0,
+      "p90": 4.54
+     },
+     "arrival": {
+      "drop": 4,
+      "fly": 2,
+      "pop": 11,
+      "run": 83
+     }
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.29,
+      "p90": 0.5
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.5,
+      "median": 1.01,
+      "p90": 4.54
+     },
+     "arrival": {
+      "drop": 4,
+      "fly": 2,
+      "pop": 11,
+      "run": 83
+     }
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 0.29,
+      "p90": 0.68
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 0.52,
+      "median": 1.0,
+      "p90": 4.62
+     },
+     "arrival": {
+      "drop": 5,
+      "fly": 2,
+      "pop": 12,
+      "run": 81
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 80.0,
+    "median": 118.0,
+    "p90": 147.0
+   }
+  },
+  "drop_after_row": {
+   "what": "a raised row of 3+, then a man dropping in",
+   "gap_unit": "beats",
+   "levels_found": 7,
+   "levels": 43
+  },
+  "drop_sweep": {
+   "what": "four or more drop-ins 0.5 to 1.1 s apart",
+   "gap_unit": "beats",
+   "levels_found": 3,
+   "levels": 43
+  },
+  "low_row_raised_heavy": {
+   "what": "a row of 3+ below the track, then a raised multi-hit",
+   "gap_unit": "beats",
+   "levels_found": 1,
+   "levels": 43
+  },
+  "shot_before_duck": {
+   "what": "a shot 0.25 to 0.5 s before a duck, the man low and far",
+   "gap_unit": "seconds",
+   "levels_found": 7,
+   "levels": 43
+  },
+  "shot_before_lean": {
+   "what": "a shot 0.25 to 0.5 s before a lean, on its side",
+   "gap_unit": "seconds",
+   "levels_found": 19,
+   "levels": 43,
+   "verbs": [
+    "shot",
+    "lean"
+   ],
+   "gaps": [
+    {
+     "p10": 0.27,
+     "median": 0.43,
+     "p90": 0.48
+    }
+   ],
+   "stands": [
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 1.5,
+      "median": 5.0,
+      "p90": 7.5
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 8.14,
+      "median": 12.0,
+      "p90": 12.48
+     },
+     "arrival": {
+      "pop": 33,
+      "run": 67
+     }
+    },
+    {
+     "role": "lean"
+    }
+   ],
+   "tempo": {
+    "p10": 97.0,
+    "median": 125.0,
+    "p90": 150.0
+   }
+  },
+  "lean_shot_duck": {
+   "what": "a shot between a lean and a duck, low and far",
+   "gap_unit": "seconds",
+   "levels_found": 1,
+   "levels": 43
+  },
+  "last_duck": {
+   "what": "the level ends its dodges on a duck, a shot or punch before it",
+   "gap_unit": "beats",
+   "levels_found": 9,
+   "levels": 43
+  },
+  "standing_guard": {
+   "what": "a shield guard popping in to stand, another punch beside it",
+   "gap_unit": "beats",
+   "levels_found": 7,
+   "levels": 43,
+   "verbs": [
+    "punch",
+    "punch"
+   ],
+   "gaps": [
+    {
+     "p10": -3.0,
+     "median": -1.0,
+     "p90": 0.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 6.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 3.74,
+      "median": 11.66,
+      "p90": 18.28
+     },
+     "arrival": {
+      "pop": 100
+     }
+    },
+    {
+     "role": "punch",
+     "side_m": {
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 6.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 1.0,
+      "median": 4.79,
+      "p90": 16.5
+     },
+     "arrival": {
+      "pop": 87,
+      "run": 13
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 97.0,
+    "median": 97.0,
+    "p90": 175.0
+   }
+  },
+  "pingpong": {
+   "what": "lean and shoot on that side, lean back and shoot on the other",
+   "gap_unit": "beats",
+   "levels_found": 6,
+   "levels": 43,
+   "verbs": [
+    "lean",
+    "shot",
+    "lean",
+    "shot"
+   ],
+   "gaps": [
+    {
+     "p10": 0.5,
+     "median": 0.5,
+     "p90": 1.0
+    },
+    {
+     "p10": 1.0,
+     "median": 2.0,
+     "p90": 3.0
+    },
+    {
+     "p10": 0.5,
+     "median": 0.5,
+     "p90": 1.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "lean"
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 3.0,
+      "median": 4.0,
+      "p90": 4.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 0.5
+     },
+     "ahead_m": {
+      "p10": 3.0,
+      "median": 3.5,
+      "p90": 5.5
+     },
+     "arrival": {
+      "fixed": 36,
+      "pop": 45,
+      "run": 18
+     }
+    },
+    {
+     "role": "lean"
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 3.0,
+      "median": 3.5,
+      "p90": 3.5
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+     },
+     "ahead_m": {
+      "p10": 2.5,
+      "median": 2.8,
+      "p90": 5.37
+     },
+     "arrival": {
+      "fixed": 73,
+      "pop": 9,
+      "run": 18
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 115.0,
+    "median": 150.0,
+    "p90": 150.0
+   }
+  },
+  "mirrored_pair": {
+   "what": "two shots due together, mirror images across the lane",
+   "gap_unit": "beats",
+   "levels_found": 41,
+   "levels": 43,
+   "verbs": [
+    "shot",
+    "shot"
+   ],
+   "gaps": [
+    {
+     "p10": 0.0,
+     "median": 0.0,
+     "p90": 0.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 2.0,
+      "median": 3.0,
+      "p90": 6.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 6.76,
+      "median": 12.0,
+      "p90": 24.0
+     },
+     "arrival": {
+      "drop": 2,
+      "fixed": 4,
+      "fly": 0,
+      "pop": 36,
+      "ride": 8,
+      "run": 49
+     }
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 2.0,
+      "median": 3.0,
+      "p90": 6.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 6.76,
+      "median": 12.0,
+      "p90": 24.0
+     },
+     "arrival": {
+      "drop": 2,
+      "fixed": 4,
+      "fly": 0,
+      "pop": 36,
+      "ride": 8,
+      "run": 49
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 97.0,
+    "median": 125.0,
+    "p90": 153.0
+   }
+  },
+  "volley": {
+   "what": "three or more shots due inside half a beat",
+   "gap_unit": "beats",
+   "levels_found": 39,
+   "levels": 43,
+   "verbs": [
+    "shot",
+    "shot",
+    "shot"
+   ],
+   "gaps": [
+    {
+     "p10": 0.0,
+     "median": 0.0,
+     "p90": 0.0
+    },
+    {
+     "p10": 0.0,
+     "median": 0.0,
+     "p90": 0.0
+    }
+   ],
+   "stands": [
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 0.0,
+      "median": 3.0,
+      "p90": 8.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 11.51,
+      "median": 12.0,
+      "p90": 23.56
+     },
+     "arrival": {
+      "drop": 2,
+      "fixed": 2,
+      "fly": 18,
+      "pop": 31,
+      "ride": 4,
+      "run": 42
+     }
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 0.0,
+      "median": 3.0,
+      "p90": 6.5
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.5,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 11.59,
+      "median": 12.0,
+      "p90": 23.71
+     },
+     "arrival": {
+      "drop": 2,
+      "fixed": 2,
+      "fly": 18,
+      "pop": 33,
+      "ride": 4,
+      "run": 41
+     }
+    },
+    {
+     "role": "shot",
+     "side_m": {
+      "p10": 0.5,
+      "median": 3.0,
+      "p90": 9.0
+     },
+     "height_m": {
+      "p10": 0.0,
+      "median": 0.0,
+      "p90": 4.0
+     },
+     "ahead_m": {
+      "p10": 11.42,
+      "median": 12.0,
+      "p90": 23.71
+     },
+     "arrival": {
+      "drop": 2,
+      "fixed": 3,
+      "fly": 18,
+      "pop": 32,
+      "ride": 4,
+      "run": 41
+     }
+    }
+   ],
+   "tempo": {
+    "p10": 100.0,
+    "median": 130.0,
+    "p90": 175.0
+   }
+  }
+ },
+ "braid_by_tempo": {
+  "under 110 BPM": {
+   "levels": 9,
+   "peak_moves_per_bar": {
+    "p10": 5.0,
+    "median": 6.0,
+    "p90": 8.0
+   },
+   "peak_switches_per_bar": {
+    "p10": 0,
+    "median": 1.0,
+    "p90": 6
+   },
+   "peak_braid": {
+    "p10": 1.0,
+    "median": 2.31,
+    "p90": 4.67
+   },
+   "peak_bars_with_all_three_pct": 4.2,
+   "bars_with_all_three_pct": 5.3,
+   "mixed_bars_moves_per_bar": {
+    "p10": 3.0,
+    "median": 4.0,
+    "p90": 5.0
+   },
+   "mixed_bars_switches": {
+    "p10": 1,
+    "median": 2.0,
+    "p90": 3
+   }
+  },
+  "110 to 130 BPM": {
+   "levels": 17,
+   "peak_moves_per_bar": {
+    "p10": 4.0,
+    "median": 4.0,
+    "p90": 8.0
+   },
+   "peak_switches_per_bar": {
+    "p10": 0,
+    "median": 1.0,
+    "p90": 3
+   },
+   "peak_braid": {
+    "p10": 0.67,
+    "median": 1.78,
+    "p90": 3.33
+   },
+   "peak_bars_with_all_three_pct": 15.0,
+   "bars_with_all_three_pct": 4.3,
+   "mixed_bars_moves_per_bar": {
+    "p10": 2.0,
+    "median": 3.0,
+    "p90": 4.0
+   },
+   "mixed_bars_switches": {
+    "p10": 1,
+    "median": 2,
+    "p90": 2
+   }
+  },
+  "130 to 150 BPM": {
+   "levels": 8,
+   "peak_moves_per_bar": {
+    "p10": 4.0,
+    "median": 4.0,
+    "p90": 4.0
+   },
+   "peak_switches_per_bar": {
+    "p10": 0,
+    "median": 1.0,
+    "p90": 2
+   },
+   "peak_braid": {
+    "p10": 0.67,
+    "median": 1.78,
+    "p90": 2.22
+   },
+   "peak_bars_with_all_three_pct": 2.8,
+   "bars_with_all_three_pct": 0.9,
+   "mixed_bars_moves_per_bar": {
+    "p10": 1.0,
+    "median": 2.0,
+    "p90": 3.0
+   },
+   "mixed_bars_switches": {
+    "p10": 0,
+    "median": 1,
+    "p90": 2
+   }
+  },
+  "150 BPM and over": {
+   "levels": 9,
+   "peak_moves_per_bar": {
+    "p10": 4.0,
+    "median": 4.0,
+    "p90": 6.0
+   },
+   "peak_switches_per_bar": {
+    "p10": 0,
+    "median": 1,
+    "p90": 2
+   },
+   "peak_braid": {
+    "p10": 0.67,
+    "median": 1.5,
+    "p90": 2.22
+   },
+   "peak_bars_with_all_three_pct": 7.0,
+   "bars_with_all_three_pct": 3.9,
+   "mixed_bars_moves_per_bar": {
+    "p10": 2.0,
+    "median": 3.0,
+    "p90": 4.0
+   },
+   "mixed_bars_switches": {
+    "p10": 1,
+    "median": 2.0,
+    "p90": 3
+   }
+  }
+ }
+}

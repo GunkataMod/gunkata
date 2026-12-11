@@ -8,7 +8,9 @@ OUT_DIR/levels/<Scene>.json (LevelData: song length, colour shifts, maps, raw ta
 
 The binary layouts were worked out from the game's IL2CPP field lists and verified against an
 export of one level made by the developer's own tools. Classes are recognised by the path id
-of their MonoScript in globalgamemanagers.assets (1.6.0.2 only).
+of their MonoScript in globalgamemanagers.assets as 1.6.0.2 numbers them. A cache read from another build (a Steam
+1.6.0.3 folder, gunkata/study/steam.py) carries its MonoScripts' class names (`scripts`), and its ids are translated to
+1.6.0.2's by class name (CLASS_NAMES) before anything is read.
 """
 import base64, collections, json, pickle, re, struct, sys
 from pathlib import Path
@@ -34,6 +36,11 @@ DIST = ['Near', 'Middle', 'Far']
 OBS = ['Sidestep', 'LimboTall', 'LimboShort', 'Wall', 'TunnelTall', 'TunnelShort']
 PLACE = {-3: 'EvenMoreLeft', -2: 'FarLeft', -1: 'Left', 0: 'Center', 1: 'Right', 2: 'FarRight', 3: 'EvenMoreRight'}
 DIFF = ['Easy', 'Normal', 'Hard']
+# The class of each script id above, by name: how a build that numbers its scripts differently is read.
+CLASS_NAMES = {**ACTIONS, **{S_TRACK: 'TrackData', S_LEVEL: 'LevelData', S_KOREO: 'Koreography', S_KTRACK: 'KoreographyTrack',
+                    S_MUSICMAP: 'MusicMap', S_SEQ: 'EnemySequence', S_SEQDB: 'SequenceDatabase',
+                    S_LAD: 'LevelAssetDatabase', S_EDB: 'EnemyDatabase', S_META: 'LevelMetaDatabase',
+                    S_COLL: 'SceneSetSo'}}
 r5 = lambda x: round(float(x), 6)
 
 
@@ -41,6 +48,8 @@ class Data:
     def __init__(self, cache):
         c = cache if isinstance(cache, dict) else pickle.load(open(cache, 'rb'))
         self.mbs, self.gos, self.ext = c['mbs'], c['gos'], c['ext']
+        if c.get('scripts'):
+            self.mbs = translate(self.mbs, c['scripts'])
         self.by = collections.defaultdict(list)
         for k, (s, n, raw) in self.mbs.items():
             if s[0] == 'globalgamemanagers.assets':
@@ -67,6 +76,19 @@ class Data:
         if k in self.gos:
             return self.gos[k][0]
         return f'{k[0]}:{pid}'
+
+
+def translate(mbs, scripts):
+    """mbs with the script ids of another build ({path id: class name} of its globalgamemanagers.assets) renumbered
+    to 1.6.0.2's, by class name. Classes this reader does not use keep their own id, made negative so that no id of
+    another build can stand for one of 1.6.0.2's."""
+    quest = {name: sid for sid, name in CLASS_NAMES.items()}
+    out = {}
+    for k, (s, n, raw) in mbs.items():
+        if s[0] == 'globalgamemanagers.assets':
+            s = (s[0], quest.get(scripts.get(s[1]), -abs(s[1]) - 1))
+        out[k] = (s, n, raw)
+    return out
 
 
 def body(raw):

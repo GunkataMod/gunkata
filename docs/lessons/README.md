@@ -151,6 +151,7 @@ design.
 | [staging.md](staging.md) | Variety of figure type, cover to cover, groups and who fires; lifting staging from the game's own levels, and what worked. |
 | [what_holds.md](what_holds.md) | What holds across all 43 built-in levels and what is one family's habit; the attempts that failed. |
 | [body_score.md](body_score.md) | The tap-out, the choice map and the body score; staging a score by lifting from the game's own levels; the one-rule-book review. |
+| [figures.md](figures.md) | The figures the game's own levels use, in this project's words: what each is good for, its beat template (pooled numbers), and the pattern-library query that finds real passages of it in your own game. |
 | [verdicts.md](verdicts.md) | The project's rules for a good level learned from play, each beside what the built-in levels do. |
 | [music.md](music.md) | What the music decides and what it does not; hearing a song you cannot hear. |
 | [grammar.md](grammar.md) | The one-page grammar of a Pistol Whip level, with the audit's corrections. |
