@@ -1,3 +1,4 @@
+import legacy_levels  # noqa: F401  pins the 3.x Derezzed for this module
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
 import json
 import unittest
@@ -7,6 +8,14 @@ from gunkata.export import _receiver_counts
 from gunkata.scenes import ENEMY_SETS, song_scene
 
 DURATIONS = {"derezzed": 105.047, "genesis": 235.009, "emperor": 259.738}
+
+
+def setUpModule():          # a test of the 3.x level: since 4.0.0 derezzed is the chase
+    legacy_levels.pin()
+
+
+def tearDownModule():
+    legacy_levels.unpin()
 
 
 def _components(node):

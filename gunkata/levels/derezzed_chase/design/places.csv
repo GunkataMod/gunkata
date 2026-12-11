@@ -1,0 +1,11 @@
+key,first_bar,last_bar,name,kind,hue,lane_half,act,anchors,note
+launch,1,5,Open launch deck,open,cyan,8,launch,start arch,Forked start arch over a two-tone striped road; open skyline and overhead craft.
+glass,6,9,Glass arena rim,open,blue,8,drift,glass platforms,Linked glass platforms and glowing edge strips over the grid; tiered arena silhouettes and overhead craft frame the open rim.
+span,10,13,Light span,void,cyan,5,drift,light bridge,"Slender light bridge between arena stacks, with illuminated rails, suspended glass panels, the grid below and the horizon ahead."
+ramp,14,18,Cycle ramp,open,cyan and orange,8,return,ramp,"Broad cycle ramp with luminous lane lines, service gates, cycle trails and distant arena tiers under the open sky."
+arena,19,22,Cycle arena,open,orange and cyan,9,return,tiered arena,"Tiered cycle arena wraps the striped road; parallel rider tracks, bright edge strips and overhead craft establish its silhouette."
+club,23,29,Gate and white gallery,mixed,white and violet,6,city,service gate; balcony ring,"Split piston gate opens into a white gallery with a balcony ring, bar, overhead bridge and luminous road strips."
+city,30,32,Tower raceway,street,cyan,6,city,city towers,"Black slab towers with bright edges frame the raceway, front-edge balconies, striped road and overhead craft at the loudest bars."
+viaduct,33,40,Frame viaduct,side,cyan and orange,6,city,light frames; viaduct inset; switch frame,"Open light frames lead onto the inset viaduct and tall switch frame; luminous road edges, rider lanes and distant towers connect the whole stretch."
+trench,41,45,Open data channel,open,deep blue,5,out,trench rims,"Low illuminated channel rims border the striped road without enclosing the view; grid, distant towers and open sky spread out during the drumless passage."
+bridge,46,51,Portal bridge and the arcade,mixed,cyan and white,6,out,bridge pylons; descending craft; arcade aisle,"Luminous bridge pylons and escort craft lead past the twin-legged carrier into the portal; white reveals the arcade: dark cabinet-lined aisle, covered machines and a glowing back-wall cabinet."

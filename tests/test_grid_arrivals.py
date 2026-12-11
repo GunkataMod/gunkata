@@ -1,4 +1,5 @@
 """Grid Pursuit: how its enemies arrive, the carrier's finale and the life in the middle distance."""
+import legacy_levels  # noqa: F401  pins the 3.x Derezzed for this module
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
 import unittest
 
@@ -10,6 +11,14 @@ from gunkata.grid_life import DECK_TOP
 from gunkata.scenes import derezzed_chart, song_scene
 
 DURATION = 105.047
+
+
+def setUpModule():          # a test of the 3.x level: since 4.0.0 derezzed is the chase
+    legacy_levels.pin()
+
+
+def tearDownModule():
+    legacy_levels.unpin()
 
 
 def _props(stage, prefix):

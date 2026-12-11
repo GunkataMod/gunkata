@@ -1,4 +1,5 @@
 """Grid Pursuit's places: every raised enemy stands on architecture built for it, not on a bare pad."""
+import legacy_levels  # noqa: F401  pins the 3.x Derezzed for this module
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
 import unittest
 
@@ -7,6 +8,14 @@ from gunkata.grid_craft import GridPalette
 from gunkata.scenes import derezzed_chart, song_scene
 
 DURATION = 105.047
+
+
+def setUpModule():          # a test of the 3.x level: since 4.0.0 derezzed is the chase
+    legacy_levels.pin()
+
+
+def tearDownModule():
+    legacy_levels.unpin()
 
 
 class GridPlaces(unittest.TestCase):

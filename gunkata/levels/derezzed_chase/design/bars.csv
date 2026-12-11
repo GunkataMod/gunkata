@@ -1,0 +1,204 @@
+bar,beat,t,section,place,figure,kind,what,tier,role,x,y,ahead,world_z,where,prop,see_through,lean_to,anchor,anchor_kind,arrival,seq,angle,from_side,start_x,start_ahead,appears_s_before,fires_s_from_due,az,el,az_appear,dist,hidden_share,run_tag,note
+1,1,,opening,launch,WORLD,setpiece,Open launch deck,,world,,,,,,,,,,,,,,,,,,,,,,,,,Forked start arch over a two-tone striped road; open skyline and overhead craft.
+1,1,,opening,launch,WORLD,setpiece,Opening light gates,,world,,,,,,,,,,,,,,,,,,,,,,,,,Open frames outline the road without blocking the skyline; runners appear between them. Chart response: 1.1–5.1 road runners.
+1,1,,opening,launch,WORLD,setpiece,Forked start arch,,world,,,,,,,,,,,,,,,,,,,,,,,,,Forked arch frames the first advancing runner. Chart response: 1.1 road runner.
+1,1,,opening,launch,WORLD,setpiece,Diagonal road runners and rider escort,,world,,,,,,,,,,,,,,,,,,,,,,,,,Visible diagonal runners sweep the road; one escorts the rider at 46.3. Chart response: 40 road runners and 46.3 escort.
+1,1,,opening,launch,WORLD,setpiece,Open launch layout,,world,,,,,,,,,,,,,,,,,,,,,,,,,The forked arch and side-set frames leave the whole skyline visible. Chart response: 1.1 road runner.
+1,2,,opening,launch,WORLD,setpiece,Launch stalls,,world,,,,,,,,,,,,,,,,,,,,,,,,,Roofed bays set back outside the road reveal the runners. Chart response: 1.2 road runner.
+1,2,,,,THE SWING,enemy,grunt,,shoot,-4.5,0,12,,,,,,"launch stall, left 1",cover (roofed launch stall beside the road); steps out of it,pop,bs,0,0,,,,,,,,,,,part 1: First snare: far left.
+1,4,,,,THE SWING,enemy,grunt,,shoot,4.5,0,12,,,,,,"launch stall, right 1",cover (roofed launch stall beside the road); steps out of it,pop,bs,0,0,,,,,,,,,,,part 1: Snare: far right.
+2,2,,,,THE SWING,enemy,grunt,,shoot,-4.6,0,8,,,,,,"launch stall, left 2",cover (roofed launch stall beside the road); steps out of it,pop,bs,0,0,,,,,,,,,,,"part 1: Snare: far left, nearer."
+2,3,,opening,launch,WORLD,setpiece,Crossing drones,,world,,,,,,,,,,,,,,,,,,,,,,,,,Small craft cross above and point to the next road runner. Chart response: 2.3 road runner.
+2,4,,opening,launch,WORLD,setpiece,Transparent road ribs,,world,,,,,,,,,,,,,,,,,,,,,,,,,Lit see-through road ribs mark the existing wide leans along the route. Chart response: existing pillar dodges throughout.
+2,4,,,,THE SWING,enemy,grunt,,shoot,4.6,0,8,,,,,,"launch stall, right 2",cover (roofed launch stall beside the road); steps out of it,pop,bs,0,0,,,,,,,,,,,"part 1: Snare: far right, nearer."
+3,1,,,,DODGE AND WHIP,obstacle,pillar,,dodge,,,,,EL,"Launch bollard, left edge",False,R,,,,,,,,,,,,,,,,,Kick: lean right round the bollard.
+3,2,,,,DODGE AND WHIP,enemy,jackal,,punch,0.5,0,1,,,,,,"launch road, right",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,part 2: Snare: the guard comes across from the right.
+4,1,,,,DODGE AND WHIP,obstacle,pillar,,dodge,,,,,EL,"Launch light post, left edge",False,R,,,,,,,,,,,,,,,,,Kick: lean right again.
+4,2,,,,DODGE AND WHIP,enemy,jackal,,punch,-0.5,0,1,,,,,,"launch road, left of the bollard",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,part 2: Snare: the guard comes across from the left.
+5,1,,,,DODGE AND WHIP,obstacle,pillar,,dodge,,,,,ER,"Launch outer marker, right edge",False,L,,,,,,,,,,,,,,,,,Kick: lean left.
+5,2,,opening,launch,WORLD,setpiece,Ribbon cutter,,world,,,,,,,,,,,,,,,,,,,,,,,,,Skimmer crosses and leaves a luminous ribbon across the road; the player leans around its end. Chart response: 5.2 existing pillar dodge.
+5,2,,,,DODGE AND WHIP,enemy,jackal,,punch,0.5,0,1,,,,,,"launch road, right of the marker",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,part 2: Snare: guard from the right; the fill runs out.
+6,1,,drumless,glass,WORLD,setpiece,Glass arena rim,,world,,,,,,,,,,,,,,,,,,,,,,,,,Linked glass platforms and glowing edge strips over the grid.
+6,1,,drumless,glass,WORLD,setpiece,Launch locks,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Armoured panels open outward on the drum stop, revealing the road runner beyond. Chart response: 6.2 road runner."
+6,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff6,part 3: Statement 1 (the drop). Tone 1: punch (one swing takes both).
+6,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff6,part 3: Tone 2.
+6,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,1.2,0,7.5,,,,,,"glass platform lip, centre",ground mark (lit lip of a glass platform),pop,bs,0,0,,,,,,,,,,,"part 3: Shot on the start of the run: one-hit, 7 m, almost dead ahead."
+7,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff7,part 3: Statement 2. Tone 1: punch (one swing takes both).
+7,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff7,part 3: Tone 2.
+7,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,-1.2,0,7.5,,,,,,"glass platform lip, centre left",ground mark (lit lip of a glass platform),pop,bs,0,0,,,,,,,,,,,"part 3: Run: one-hit, 7 m, near the centre."
+8,1,,drumless,glass,WORLD,setpiece,Sentinel heads,,world,,,,,,,,,,,,,,,,,,,,,,,,,Tripod head tracks the player then turns toward the next target. Chart response: 8.2 target.
+8,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff8,part 3: Statement 3. Tone 1: punch (one swing takes both).
+8,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff8,part 3: Tone 2.
+8,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,1.3,0,8,,,,,,"glass platform lip, centre right",ground mark (lit lip of a glass platform),pop,bs,0,0,,,,,,,,,,,"part 3: Run: one-hit, near the centre."
+9,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff9,part 3: Statement 4. Tone 1: punch (one swing takes both).
+9,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff9,part 3: Tone 2.
+9,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,-2.0,0,7.5,,,,,,"glass platform lip, left",ground mark (lit lip of a glass platform),pop,bs,0,0,,,,,,,,,,,part 3: Run: one-hit.
+10,1,,drumless,span,WORLD,setpiece,Light span,,world,,,,,,,,,,,,,,,,,,,,,,,,,Slender light bridge between arena stacks; visible horizon and grid below.
+10,1,,drumless,span,WORLD,setpiece,Suspended glass and rails,,world,,,,,,,,,,,,,,,,,,,,,,,,,Glass panels and rails frame the road and reveal a target beyond. Chart response: 10.2 target.
+10,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff10,part 3: Statement 5 (the light span): the pair now leads from the right. Tone 1: punch (one swing takes both).
+10,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff10,part 3: Tone 2.
+10,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,1.5,0,12,,,,,,"light-span rail post, right",ground mark (light-span rail post),pop,bs,0,0,,,,,,,,,,,"part 3: Run: the shot goes far, 12 m."
+11,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff11,part 3: Statement 6: leads from the left. Tone 1: punch (one swing takes both).
+11,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff11,part 3: Tone 2.
+11,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,-1.5,0,16,,,,,,"light-span rail post, left, far",ground mark (light-span rail post),pop,bs,0,0,,,,,,,,,,,"part 3: Run: farther, 16 m."
+12,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff12,part 3: Statement 7. Tone 1: punch (one swing takes both).
+12,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff12,part 3: Tone 2.
+12,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,2.0,0,16,,,,,,"light-span rail post, right, far",ground mark (light-span rail post),pop,bs,0,0,,,,,,,,,,,"part 3: Run: one-hit, 16 m, the far right post."
+13,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff13,part 3: Statement 8. Tone 1: punch (one swing takes both).
+13,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff13,part 3: Tone 2.
+13,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,-2.0,0,16,,,,,,"light-span rail post, left, far",ground mark (light-span rail post),pop,bs,0,0,,,,,,,,,,,"part 3: Run: one-hit, 16 m, the far left post."
+14,1,,drumless,ramp,WORLD,setpiece,Cycle ramp,,world,,,,,,,,,,,,,,,,,,,,,,,,,Broad ramp with luminous lane lines; cycle service gates and distant arena tiers.
+14,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff14,part 3: Statement 9 (the cycle ramp). Tone 1: punch (one swing takes both).
+14,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff14,part 3: Tone 2.
+14,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,-2.5,0,11,,,,,,service gate L1,"door (service gate, 1.5 m)",run,def,60,-1,,,,,,,,,,,"part 3: Run: two shots now, a sweep: left..."
+14,3.75,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,2.5,0,11,,,,,,service gate R1,"door (service gate, 1.5 m)",run,def,60,1,,,,,,,,,,,"part 3: ...then right, inside the run."
+15,1,,drumless,ramp,WORLD,setpiece,Freight barges,,world,,,,,,,,,,,,,,,,,,,,,,,,,Low freight barge slides aside to reveal the next road target. Chart response: 16.2 target.
+15,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff15,part 3: Statement 10. Tone 1: punch (one swing takes both).
+15,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff15,part 3: Tone 2.
+15,2.462,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,3.0,0,13,,,,,,service gate R2,"door (service gate, 1.5 m)",run,def,60,1,,,,,,,,,,,part 3: Sweep back: right...
+15,3.75,,,,PUNCH PUNCH SHOOT,enemy,grunt,,shoot,-3.0,0,13,,,,,,service gate L2,"door (service gate, 1.5 m)",run,def,60,-1,,,,,,,,,,,part 3: ...then left.
+16,1.208,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,riff16,"part 3: Statement 11, the bar before the kick returns: the punches only, then air. Tone 1: punch (one swing takes both)."
+16,1.708,,,,PUNCH PUNCH SHOOT,enemy,jackal,,punch,-0.3,0,1,,,,,,"centre line, shoulder to shoulder",centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,riff16,part 3: Tone 2.
+17,1,,drumless,ramp,WORLD,setpiece,Derez wall,,world,,,,,,,,,,,,,,,,,,,,,,,,,"On the returning kick the panel wall dissolves middle-out, revealing the first rider. Chart response: 17.1 rider."
+17,1,,drumless,ramp,WORLD,setpiece,Rider service gates,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Shutters open before each rider, who is fully visible before firing. Chart response: riders at 17.1, 18.1, 19.1, 26.1, 27.1, 35.1, 46.3 and 47.1."
+17,1,,,,THREE THROUGH THE WALL,enemy,jackal,,punch,0,0,1,,,,,,gap in the derezzing wall,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,"part 4: The kick is back: first guard, centre."
+17,2,,,,THREE THROUGH THE WALL,enemy,jackal,,punch,0.5,0,1,,,,,,gap in the derezzing wall,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,"part 4: Second, from the right."
+17,3,,,,THREE THROUGH THE WALL,enemy,jackal,,punch,-0.5,0,1,,,,,,gap in the derezzing wall,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,"part 4: Third, from the left; then the bar is clear."
+18,1,,drumless,ramp,WORLD,setpiece,Cycle overtakes and walls,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Two cycles overtake and their light walls sweep outward, leaving two separate shooting lanes. Chart response: 18.1 paired riders; 35.1 paired riders."
+18,1,,,,RIDERS AND THE FAR BACKBEAT,enemy,grunt,,shoot,-3.5,0,16,,,,,,rider lane left (2.5 m gate),drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,part 5: Kick 1: a rider pair out of the gates...
+18,1,,,,RIDERS AND THE FAR BACKBEAT,enemy,grunt,,shoot,3.5,0,16,,,,,,rider lane right (2.5 m gate),drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,part 5: ...both lanes.
+18,2,,,,RIDERS AND THE FAR BACKBEAT,enemy,grunt,,shoot,-5.5,0,15,,,,,,service gate L3,"door (service gate, 1.5 m)",run,def,40,-1,,,,,,,,,,,part 5: Snare 2: far left.
+18,4,,,,RIDERS AND THE FAR BACKBEAT,enemy,grunt,,shoot,4.6,0,14,,,,,,service gate R3,"door (service gate, 1.5 m)",run,def,40,1,,,,,,,,,,,part 5: Snare 4: far right.
+19,1,,,,WORLD,setpiece,U-shaped flyer fly-in,,world,,,,,,,,,,,,,,,,,,,,,,,,,"A U-shaped flyer (recognizer) flies in, seen from here, and lands over the lane at 20.1 on the hidden duck obstacle of that beat."
+19,1,,break_a,arena,WORLD,setpiece,Cycle arena,,world,,,,,,,,,,,,,,,,,,,,,,,,,Tiered arena around the road; cycle silhouettes on parallel tracks.
+19,1,,break_a,arena,WORLD,setpiece,Arena searchlights,,world,,,,,,,,,,,,,,,,,,,,,,,,,A searchlight swings onto the rider as the kick returns. Chart response: 19.1 rider.
+19,1,,,,RIDERS AND THE FAR BACKBEAT,enemy,grunt,,shoot,-6.0,0,16,,,,,,"arena rider track, left",drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,"part 5: Kick 1: one rider, the arena track."
+19,2,,,,RIDERS AND THE FAR BACKBEAT,enemy,grunt,,shoot,-5.2,0,10,,,,,,"left stand, bay 1",gap under the arena stand,run,def,40,-1,,,,,,,,,,,"part 5: Snare 2: wide left, under the rider; then the flyer comes down."
+20,1,,,,FLYER IN THE ARENA,obstacle,duck,,dodge,,,,,D,U-shaped flyer (recognizer) lands over the lane; flies in from 19.1,False,,,,,,,,,,,,,,,,,,SET-PIECE OBSTACLE (flyer landing). Drum hit and held sub note: the arena flyer lands over the track: duck.
+20,2.75,,,,FLYER IN THE ARENA,enemy,grunt,,shoot,2.6,0,7,,,,,,"arena gate, right post",doorway (arena gate),pop,bs,0,0,,,,,,,,,,,part 6: The riff's high note as you rise: one man in the gate.
+21,1,,drive_a,arena,WORLD,setpiece,Causeway traffic,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Cycle traffic crosses the elevated road, leading the eye to the next road target. Chart response: 21.1 target."
+21,1,,,,THE PINCER,enemy,grunt,,shoot,-2.5,0,14,,,,,,"left stand, bay 2",gap under the arena stand,run,def,60,-1,,,,,,,,,,,part 7: Kick 1: left jaw...
+21,2,,,,THE PINCER,enemy,grunt,,shoot,2.5,0,14,,,,,,"right stand, bay 2",gap under the arena stand,run,def,60,1,,,,,,,,,,,part 7: ...right jaw...
+21,3,,,,THE PINCER,enemy,grunt,,shoot,-1.8,0,13,,,,,,"left stand, bay 3",gap under the arena stand,run,def,60,-1,,,,,,,,,,,"part 7: ...left, tighter."
+21,4,,,,THE PINCER,obstacle,pillar,,dodge,,,,,R,"Arena track marker, right (open light frame: thin solid bars round the collider)",True,L,,,,,,,,,,,,,,,,,Snare 4: lean left.
+22,1,,,,THE PINCER,enemy,grunt,,shoot,2.4,0,10,,,,,,"right stand, bay 3",gap under the arena stand,run,def,60,1,,,,,,,,,,,part 7: Closer: right...
+22,2,,,,THE PINCER,enemy,grunt,,shoot,-2.4,0,10,,,,,,"left stand, bay 4",gap under the arena stand,run,def,60,-1,,,,,,,,,,,part 7: ...left...
+22,3,,,,THE PINCER,enemy,grunt,,shoot,1.8,0,9,,,,,,"right stand, bay 4",gap under the arena stand,run,def,60,1,,,,,,,,,,,part 7: ...right.
+22,4,,,,THE PINCER,obstacle,pillar,,dodge,,,,,L,"Arena track marker, left (open light frame: thin solid bars round the collider)",True,R,,,,,,,,,,,,,,,,,Snare 4: lean right.
+23,1,,drive_a,club,WORLD,setpiece,Service gate,,world,,,,,,,,,,,,,,,,,,,,,,,,,Split piston gate and road strip lights; open views through it.
+23,1,,drive_a,club,WORLD,setpiece,Flights of darts,,world,,,,,,,,,,,,,,,,,,,,,,,,,Three darts cross toward the gate and the next target. Chart response: 23.1 target.
+23,1,,drive_a,club,WORLD,setpiece,Piston service gate,,world,,,,,,,,,,,,,,,,,,,,,,,,,Split piston door opens to the gallery and its target. Chart response: 23.1 target.
+23,1,,,,THE PINCER,enemy,grunt,,shoot,-2.2,0,7,,,,,,piston gate left leaf,doorway (split piston gate),run,def,30,-1,,,,,,,,,,,"part 7: The gate: closest yet, left..."
+23,1.5,,,,THE PINCER,enemy,grunt,,shoot,2.2,0,7.5,,,,,,piston gate right leaf,doorway (split piston gate),run,def,30,1,,,,,,,,,,,"part 7: ...the kick pickup adds one, right..."
+23,3,,,,THE PINCER,enemy,grunt,,shoot,-1.6,0,5.5,,,,,,piston gate left leaf,doorway (split piston gate),run,def,30,-1,,,,,,,,,,,"part 7: ...left, near."
+23,4,,,,THE PINCER,obstacle,pillar,,dodge,,,,,ER,"Gallery security post, right edge (open light frame: thin solid bars round the collider)",True,L,,,,,,,,,,,,,,,,,Snare 4: lean left.
+24,1,,,,THE PINCER,enemy,grunt,,shoot,2.5,0,5.2,,,,,,gallery inner door R1,"door (gallery inner door, 1.5 m)",pop,bs,0,0,,,,,,,,,,,"part 7: Near door, right..."
+24,1.5,,,,THE PINCER,enemy,grunt,,shoot,-2.5,0,14,,,,,,gallery far exit door,doorway (far exit door),pop,bs,0,0,,,,,,,,,,,part 7: ...the pickup: far door...
+24,3,,,,THE PINCER,enemy,grunt,,shoot,-2.2,0,10,,,,,,bar counter left,cover (bar counter 1.1 m),pop,bs,0,0,,,,,,,,,,,part 7: ...the counter.
+24,4,,,,THE PINCER,enemy,jackal,,punch,0.5,0,1,,,,,,gallery arch,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,part 7: Last snare before the drums stop: punch.
+26,1,,drive_b,club,WORLD,setpiece,White gallery,,world,,,,,,,,,,,,,,,,,,,,,,,,,"White walls and balcony ring, bar and overhead bridge edged with light."
+26,1,,drive_b,club,WORLD,setpiece,Gunships,,world,,,,,,,,,,,,,,,,,,,,,,,,,A delta craft crosses overhead and reveals the rider below. Chart response: 26.1 rider.
+26,1,,,,NEAR AND FAR IN THE GALLERY,enemy,jackal,,punch,0.5,0,1,,,,,,gallery arch,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,part 9: The kick returns: a guard to punch ON it (v4.3).
+26,2,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,1.75,0,15,,,,,,gallery rider aisle (lit dance-floor lane),drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,part 9: Snare 2: then the rider down the aisle.
+26,3,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,2.8,0,5.0,,,,,,gallery inner door R1,"door (gallery inner door, 1.5 m)",pop,bs,0,0,,,,,,,,,,,"part 9: Kick 3: near door, right."
+26,4,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,-2.2,0,10,,,,,,bar counter left,cover (bar counter 1.1 m),pop,bs,0,0,,,,,,,,,,,part 9: Snare 4: the counter.
+27,1,,drive_b,club,WORLD,setpiece,Interdictor ships,,world,,,,,,,,,,,,,,,,,,,,,,,,,Two ships settle by the road; their crew appear at the road-level front deck edges and a wing sweeps in. Chart response: 27.1 rider; 27.2 existing pillar dodge; 28.2 pair.
+27,1,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,2.8,0,5.0,,,,,,gallery inner door R2,"door (gallery inner door, 1.5 m)",pop,bs,0,0,,,,,,,,,,,"part 9: Kick 1: near door, right..."
+27,1.5,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,1.6,0,15,,,,,,gallery far exit door,doorway (far exit door),pop,bs,0,0,,,,,,,,,,,part 9: ...the off-beat kick adds the far door.
+27,3,,,,NEAR AND FAR IN THE GALLERY,obstacle,pillar,,dodge,,,,,L,"Gallery security post, left (open light frame: thin solid bars round the collider)",True,R,,,,,,,,,,,,,,,,,Kick 3: lean right (the interdictor wing).
+27,4,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,2.2,0,10,,,,,,bar counter right,cover (bar counter 1.1 m),pop,bs,0,0,,,,,,,,,,,"part 9: Snare 4: counter, open side."
+28,1,,,,NEAR AND FAR IN THE GALLERY,enemy,elite,,shoot,-2.6,0,4.6,,,,,,gallery inner door L2,"door (gallery inner door, 1.5 m)",pop,bs,0,0,,,,,,,,,,,part 9: Kick 1: a two-hit in the near door.
+28,2,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,1.4,0,16,,,,,,gallery far exit door,doorway (far exit door),pop,bs,0,0,,,,,,,,,,,part 9: Snare 2: far door.
+28,3,,,,NEAR AND FAR IN THE GALLERY,enemy,grunt,,shoot,2.8,0,5.0,,,,,,gallery inner door R3,"door (gallery inner door, 1.5 m)",pop,bs,0,0,,,,,,,,,,,part 9: Kick 3: near right.
+28,4,,,,NEAR AND FAR IN THE GALLERY,enemy,jackal,,punch,-0.5,0,1,,,,,,arch under the overhead bridge,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,part 9: Snare 4: guard.
+29,1,,,,THE BREAK,enemy,grunt,,shoot,-2.2,0,11,,,,,,bar counter left,cover (bar counter 1.1 m),pop,bs,0,0,,,,,,,,,,,part 10: Kick 1...
+29,2,,,,THE BREAK,enemy,grunt,,shoot,2.4,0,6.5,,,,,,"gallery exit, right",doorway (gallery exit),run,def,30,1,,,,,,,,,,,part 10: ...2...
+29,2.5,,,,THE BREAK,enemy,grunt,,shoot,-2.4,0,6.0,,,,,,"gallery exit, left",doorway (gallery exit),run,def,30,-1,,,,,,,,,,,part 10: ...2.5: then nothing.
+29,3.75,,,,WORLD,setpiece,Blackout and low flyer pass,,world,,,,,,,,,,,,,,,,,,,,,,,,,"v4.3: the riff goes silent (29.3.75-4.75): the lights cut and a U-shaped flyer passes low overhead, NO obstacle and nothing to dodge; the brute drops at 30.1 out of the blackout."
+30,1,,crest,city,WORLD,setpiece,Tower raceway,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Black slab towers with bright edges, balconies and overhead craft."
+30,1,,crest,city,WORLD,setpiece,Light pods,,world,,,,,,,,,,,,,,,,,,,,,,,,,Capsule drops and opens to reveal the isolated heavy target. Chart response: 30.1 brute.
+30,1,,,,TOWER DOORS ON THE 3-AND,enemy,brute,,shoot,2.8,0,13,,,,,,light pod beside the centre line,centre line (light pod lands),drop,drop,0,0,,,,,,,,,,,"part 11: The crest: the brute, alone."
+30,3,,,,TOWER DOORS ON THE 3-AND,enemy,grunt,,shoot,-4.0,0,8,,,,,,left tower doorway 1,"door (tower doorway, 1.5 m)",run,def,60,-1,,,,,,,,,,,part 11: Kick 3: left tower door...
+30,3.5,,,,TOWER DOORS ON THE 3-AND,enemy,grunt,,shoot,-2.2,0,6.5,,,,,,left tower doorway 2,"door (tower doorway, 1.5 m)",run,def,60,-1,,,,,,,,,,,"part 11: ...3.5: the next left door, nearer."
+31,1,,,,TOWER DOORS ON THE 3-AND,enemy,grunt,,shoot,-3.2,0,12,,,,,,left tower doorway 2,"door (tower doorway, 1.5 m)",run,def,60,-1,,,,,,,,,,,"part 11: Kick 1, far left."
+31,2,,,,TOWER DOORS ON THE 3-AND,obstacle,pillar,,dodge,,,,,R,"Raceway checkpoint bollard, right (open light frame: thin solid bars round the collider)",True,L,,,,,,,,,,,,,,,,,Snare 2: lean left.
+31,3,,,,TOWER DOORS ON THE 3-AND,enemy,grunt,,shoot,3.6,0,7.5,,,,,,right tower doorway 1,"door (tower doorway, 1.5 m)",run,def,60,1,,,,,,,,,,,part 11: Kick 3: now the right doors...
+31,3.5,,,,TOWER DOORS ON THE 3-AND,enemy,grunt,,shoot,1.8,0,6.0,,,,,,right tower doorway 3,"door (tower doorway, 1.5 m)",run,def,60,1,,,,,,,,,,,"part 11: ...3.5, nearer."
+32,1,,,,WORLD,setpiece,U-shaped flyer fly-in,,world,,,,,,,,,,,,,,,,,,,,,,,,,"A U-shaped flyer (recognizer) flies in, seen from here, and lands over the lane at 33.1 on the hidden duck obstacle of that beat."
+32,1,,crest,city,WORLD,setpiece,Rez beams,,world,,,,,,,,,,,,,,,,,,,,,,,,,Columns write the two road-level targets into view before their beat. Chart response: 32.1 pair.
+32,1,,,,TOWER DOORS ON THE 3-AND,enemy,elite,,shoot,-3.0,0,5.5,,,,,,left tower doorway 4,"door (tower doorway, 1.5 m)",pop,bs,0,0,,,,,,,,,,,"part 11: The loudest bar: a two-hit, close..."
+32,2.5,,,,TOWER DOORS ON THE 3-AND,enemy,grunt,,shoot,3.2,0,4.6,,,,,,right tower doorway 5,"door (tower doorway, 1.5 m)",run,def,60,1,,,,,,,,,,,part 11: ...one more out of the right doors; then air.
+33,1,,,,WORLD,setpiece,U-shaped flyer fly-in,,world,,,,,,,,,,,,,,,,,,,,,,,,,"A U-shaped flyer (recognizer) flies in, seen from here, and lands over the lane at 34.1 on the hidden duck obstacle of that beat."
+33,1,,cut,viaduct,WORLD,setpiece,Frame escape,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Repeated open light frames, glowing road and the city skyline."
+33,1,,,,FLYERS ON THE CUT,obstacle,duck,,dodge,,,,,D,U-shaped flyer (recognizer) lands over the lane; flies in from 32.1,False,,,,,,,,,,,,,,,,,,SET-PIECE OBSTACLE (flyer landing). The one hit of the cut bar: the flyer lands across the first light frame: duck.
+33,3.25,,,,FLYERS ON THE CUT,enemy,grunt,,shoot,-4.8,0,4.6,,,,,,"inset deck left, near",ground mark (inset deck beside the road),pop,bs,0,0,,,,,,,,,,,"part 12: Melody accent: one man, left deck."
+34,1,,,,FLYERS ON THE CUT,obstacle,duck,,dodge,,,,,D,U-shaped flyer (recognizer) lands over the lane; flies in from 33.1,False,,,,,,,,,,,,,,,,,,SET-PIECE OBSTACLE (flyer landing). Second one-hit: another flyer lands: duck.
+35,1,,return,viaduct,WORLD,setpiece,Viaduct,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Inset viaduct with luminous edges, rider lanes and distant towers."
+35,1,,return,viaduct,WORLD,setpiece,Cycle overtakes and walls return,,world,,,,,,,,,,,,,,,,,,,,,,,,,Two overtaking cycles and light walls clear the paired riders into separate sight lines. Chart response: 35.1 paired riders.
+35,1,,,,ALONGSIDE ON THE DECKS,enemy,jackal,,punch,-0.5,0,1,,,,,,light frame,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,part 13: The kick returns at the top: guard on kick 1...
+35,2,,,,ALONGSIDE ON THE DECKS,enemy,jackal,,punch,0.5,0,1,,,,,,light frame,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,part 13: ...and on kick 2 (v4.3).
+35,3,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,-2.6,0,14,,,,,,viaduct road lane left,drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,part 13: Kick 3: riders in both lanes.
+35,3,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,2.6,0,14,,,,,,viaduct road lane right,drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,part 13: Both lanes.
+35,4.5,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,3.6,0,4.8,,,,,,"inset deck right, near",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,"part 13: The 4.5 kick: right deck, close."
+36,1,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,-3.6,0,4.8,,,,,,"inset deck left, near",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,"part 13: Kick 1: left deck, close..."
+36,1.5,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,-4.0,0,11,,,,,,"inset deck left, far",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,"part 13: ...1.5: the same deck, far..."
+36,3,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,3.6,0,5.0,,,,,,"inset deck right, near",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,part 13: ...3: right deck close.
+36,4,,,,ALONGSIDE ON THE DECKS,enemy,jackal,,punch,0.5,0,1,,,,,,light frame,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,"part 13: Snare 4: guard, from the right."
+37,1,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,-2.5,0,12,,,,,,road lane left,ground mark (lane stripe),run,def,5,-1,,,,,,,,,,,part 13: The V: far left...
+37,2,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,2.2,0,12,,,,,,road lane right,ground mark (lane stripe),run,def,3,1,,,,,,,,,,,part 13: ...far right...
+37,2.5,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,2.6,0,8.5,,,,,,road edge right,ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,"part 13: ...2.5 kick: right, nearer..."
+37,3,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,3.6,0,4.6,,,,,,"inset deck right, near",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,part 13: ...and close on the right deck.
+37,4,,,,ALONGSIDE ON THE DECKS,enemy,jackal,,punch,-0.5,0,1,,,,,,light frame,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,part 13: Snare 4: guard.
+38,1,,rush,viaduct,WORLD,setpiece,Sentinel head return,,world,,,,,,,,,,,,,,,,,,,,,,,,,Tripod tracks the player and turns toward the approaching guard. Chart response: 38.2 guard.
+38,1,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,-3.6,0,5.0,,,,,,"inset deck left, near",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,part 13: Kick 1: left close...
+38,2,,,,ALONGSIDE ON THE DECKS,enemy,jackal,,punch,0.5,0,1,,,,,,light frame,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,"part 13: Snare 2: the last guard of the top, early."
+38,3,,,,ALONGSIDE ON THE DECKS,enemy,grunt,,shoot,3.6,0,4.8,,,,,,"inset deck right, near",ground mark (inset deck beside the road),run,def,0,0,,,,,,,,,,,part 13: ...3: right close.
+39,1,,thin,viaduct,WORLD,setpiece,District switch,,world,,,,,,,,,,,,,,,,,,,,,,,,,Tall switch frame and lit segmented city road.
+39,1,,,,THE POWER DROPS,obstacle,pillar,,dodge,,,,,EL,"Viaduct deck marker, left edge (open light frame: thin solid bars round the collider)",True,R,,,,,,,,,,,,,,,,,Hit 1: lean right.
+39,2,,,,THE POWER DROPS,enemy,grunt,,shoot,3.0,0,8,,,,,,"inset deck right, lit post",ground mark (lit post on the inset deck),pop,bs,0,0,,,,,,,,,,,part 14: The melody between the hits: right.
+39,3,,,,THE POWER DROPS,obstacle,gate,,dodge,,,,,G,"Switch-frame gate: two open light-frame posts, through the middle",True,,,,,,,,,,,,,,,,,,"Hit 3: back to the middle, through the gate."
+40,1,,thin,viaduct,WORLD,setpiece,Relay disconnect,,world,,,,,,,,,,,,,,,,,,,,,,,,,Panels drop on the thinning beat; district light cuts to dark blue as the road target emerges. Chart response: 40.1 road runner.
+40,1,,,,THE POWER DROPS,enemy,grunt,,shoot,-2.5,0,11,,,,,,"switch frame, left post",doorway (tall switch frame),run,def,20,-1,,,,,,,,,,,part 14: Hit 1: out of the switch frame...
+40,2,,thin,viaduct,WORLD,setpiece,Lift deck,,world,,,,,,,,,,,,,,,,,,,,,,,,,"A deck rises and locks as the player leans around its edge, revealing the guard. Chart response: 40.2 existing pillar dodge; 40.4 guard."
+40,2,,,,THE POWER DROPS,enemy,grunt,,shoot,2.5,0,11,,,,,,"switch frame, right post",doorway (tall switch frame),run,def,20,1,,,,,,,,,,,part 14: ...hit 2...
+40,3,,,,THE POWER DROPS,enemy,jackal,,punch,-0.5,0,1,,,,,,switch frame,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,part 14: ...hit 3: guard as the power drops.
+41,1,,drumless_b,trench,WORLD,setpiece,Open data channel,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Low illuminated channel rims, striped road and open skyline during the drumless passage."
+41,1,,drumless_b,trench,WORLD,setpiece,Low channel rims,,world,,,,,,,,,,,,,,,,,,,,,,,,,Low glowing rims reveal the skyline while framing the sparse road target. Chart response: 41.2 target.
+41,3.75,,,,OVER THE RIMS,enemy,grunt,,shoot,-4.0,0,12,,,,,,left channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: The figure's 3.75: left rim.
+42,1,,drumless_b,trench,WORLD,setpiece,Gunship return,,world,,,,,,,,,,,,,,,,,,,,,,,,,Delta craft crosses overhead and points toward the next visible runner. Chart response: 43.2 runner.
+42,1.5,,,,OVER THE RIMS,enemy,grunt,,shoot,4.0,0,12,,,,,,right channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: 1.5: right rim...
+42,3.75,,,,OVER THE RIMS,enemy,grunt,,shoot,-3.8,0,10,,,,,,left channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: ...3.75: left.
+43,1.5,,,,OVER THE RIMS,enemy,grunt,,shoot,3.8,0,9,,,,,,right channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: Nearer: right...
+43,3.75,,,,OVER THE RIMS,enemy,grunt,,shoot,-3.5,0,8,,,,,,left channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: ...left.
+44,1,,drumless_b,trench,WORLD,setpiece,Drone return,,world,,,,,,,,,,,,,,,,,,,,,,,,,Small craft crosses toward the next visible target. Chart response: 45.2 target.
+44,1.5,,,,OVER THE RIMS,enemy,grunt,,shoot,3.5,0,6.5,,,,,,right channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: Nearer still: right...
+44,2,,drumless_b,trench,WORLD,setpiece,Freight barge return,,world,,,,,,,,,,,,,,,,,,,,,,,,,A low barge passes and reveals the next target. Chart response: 45.2 target.
+44,3.75,,,,OVER THE RIMS,enemy,grunt,,shoot,-3.4,0,5.8,,,,,,left channel rim,cover (low channel rim 0.8 m); rises behind it,pop,bs,0,0,,,,,,,,,,,part 15: ...left; then nothing until the drums.
+46,1,,restart,bridge,WORLD,setpiece,Portal bridge,,world,,,,,,,,,,,,,,,,,,,,,,,,,Bridge pylons and escort craft with a vast portal beyond.
+46,3,,restart,bridge,WORLD,setpiece,Relay carrier entry and break,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Heavy ship enters from the left with the rider return, then breaks apart at 50.1. Chart response: 46.3 rider and escort."
+46,3,,,,THE ESCORT,enemy,jackal,,punch,0,0,1,,,,,,portal bridge centre line,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,"part 16: The last return, out of silence: guard 1 on kick 3, from the left..."
+46,4,,restart,bridge,WORLD,setpiece,Carrier bolts,,world,,,,,,,,,,,,,,,,,,,,,,,,,"Bolts strike alternating lane edges, driving the two existing bridge leans. Chart response: 46.4 and 47.2 existing pillar dodges."
+46,4,,,,THE ESCORT,enemy,jackal,,punch,0.5,0,1,,,,,,portal bridge centre line,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,"part 16: ...guard 2 on 4, from the right..."
+47,1,,,,WORLD,setpiece,U-shaped flyer fly-in,,world,,,,,,,,,,,,,,,,,,,,,,,,,"A U-shaped flyer (recognizer) flies in, seen from here, and lands over the lane at 48.1 on the hidden duck obstacle of that beat."
+47,1,,,,THE ESCORT,enemy,jackal,,punch,-0.5,0,1,,,,,,portal bridge centre line,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,"part 16: ...guard 3 on the downbeat, from the left (v4.3)."
+47,2,,restart,bridge,WORLD,setpiece,Finale fins,,world,,,,,,,,,,,,,,,,,,,,,,,,,Torn fins swing into the same sidestep as the bolt strike and clear before the guard. Chart response: 47.2 existing pillar dodge; 48.4 guard.
+47,2,,,,THE ESCORT,enemy,grunt,,shoot,-3.6,0,6,,,,,,"bridge lane left, alongside the carrier",drawn rider lane on the road,rider,rideBeat,0,0,,,,,,,,,,,"part 16: Snare 2: then the carrier rider, close alongside..."
+47,2,,,,THE ESCORT,enemy,grunt,,shoot,-3.4,0,4.2,,,,,,bridge pylon left,ground mark (pylon foot beside the lane),run,def,20,-1,,,,,,,,,,,part 16: ...and his escort beside you.
+48,1,,final,bridge,WORLD,setpiece,Recognizer lands breaks and reforms,,world,,,,,,,,,,,,,,,,,,,,,,,,,Twin-legged walker lands astride the lane to reveal the shot target; it shatters at 50.2 and reforms inside the white at 51.1. Chart response: 48.1 shot target.
+48,1,,,,THE RECOGNIZER LANDS,obstacle,duck,,dodge,,,,,D,U-shaped flyer (recognizer) lands over the lane; flies in from 47.1,False,,,,,,,,,,,,,,,,,,SET-PIECE OBSTACLE (flyer landing). The recognizer lands astride the lane on the downbeat: duck under it.
+48,2.5,,,,THE RECOGNIZER LANDS,enemy,grunt,,shoot,2.5,0,9,,,,,,"under the recognizer, right leg",centre line (dropped from the recognizer),drop,drop,0,0,,,,,,,,,,,part 17: It lets a man down.
+48,4,,,,THE RECOGNIZER LANDS,enemy,jackal,,punch,-0.5,0,1,,,,,,between the recognizer's legs,centre line from the structure ahead (30 deg diagonal),guard,shield,30,-1,,,,,,,,,,,part 17: Snare 4: guard between the legs.
+49,2,,,,THE RECOGNIZER LANDS,enemy,grunt,,shoot,2.0,0,5.4,,,,,,bridge pylon right,ground mark (pylon foot beside the lane),run,def,20,1,,,,,,,,,,,part 17: Snare 2: the last man to shoot.
+49,4,,final,bridge,WORLD,setpiece,Falling panel,,world,,,,,,,,,,,,,,,,,,,,,,,,,A panel falls outside the player path and exposes the last shield guard. Chart response: 49.4 guard.
+49,4,,,,THE RECOGNIZER LANDS,enemy,jackal,,punch,0.5,0,1,,,,,,between the recognizer's legs,centre line from the structure ahead (30 deg diagonal),guard,shield,30,1,,,,,,,,,,,part 17: Snare 4: the last guard; then the portal and the arcade.
+50,1,,final,bridge,WORLD,setpiece,Carrier and portal,,world,,,,,,,,,,,,,,,,,,,,,,,,,Twin-legged carrier over the bridge; portal column and stepped dais ahead.
+50,1,,final,bridge,WORLD,setpiece,Carrier core blast,,world,,,,,,,,,,,,,,,,,,,,,,,,,A ring opens on the core with the strike that starts the break and portal sequence. Chart response: none.
+50,1,,final,bridge,WORLD,setpiece,Portal column and dais,,world,,,,,,,,,,,,,,,,,,,,,,,,,Stepped dais and white-blue column stand ahead through the closing sequence. Chart response: none.
+50,2,,final,bridge,WORLD,setpiece,Structure shatters,,world,,,,,,,,,,,,,,,,,,,,,,,,,The twin-legged structure astride the lane breaks into falling luminous blocks; the lane remains clear.
+50,3,,final,bridge,WORLD,setpiece,Portal streams,,world,,,,,,,,,,,,,,,,,,,,,,,,,Grid lines stream upward around the portal column.
+50,3,,final,bridge,WORLD,setpiece,Portal streams and flare,,world,,,,,,,,,,,,,,,,,,,,,,,,,Rings stream upward on 50.3 and flare on 50.4. Chart response: none.
+50,4,,final,bridge,WORLD,setpiece,Portal flare,,world,,,,,,,,,,,,,,,,,,,,,,,,,The column flares wide and settles as the player approaches.
+51,1,,final,bridge,WORLD,setpiece,White closes,,world,,,,,,,,,,,,,,,,,,,,,,,,,White rises from the view and closes around the eye; the arcade appears concealed within it.
+51,1,,final,bridge,WORLD,setpiece,White closing round eye,,world,,,,,,,,,,,,,,,,,,,,,,,,,White encloses the view; the arcade is hidden within. Chart response: none.
+51,2,,final,bridge,WORLD,setpiece,The arcade revealed,,world,,,,,,,,,,,,,,,,,,,,,,,,,"White drains to the floor, revealing the dark arcade; the back-wall cabinet screen flares. Continue down the cabinet-lined aisle through the end."
+51,2,,final,bridge,WORLD,setpiece,Arcade ending,,world,,,,,,,,,,,,,,,,,,,,,,,,,White drains to a dark aisle of cabinets and sheets; the back cabinet glows as the player walks toward it. Chart response: none.

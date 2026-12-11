@@ -1,3 +1,4 @@
+import legacy_levels  # noqa: F401  pins the 3.x Derezzed for this module
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
 import unittest
 
@@ -8,6 +9,14 @@ from gunkata.productions import FAMILIES, PALETTE_CUES
 FAMILY = Family(acts=((0.0, Look('203040', '304860', '90D0FF')), (40.0, Look('503060', '604070', 'F0B0FF'))),
                 accent=Look('601010', '401010', 'FF5030'), enemy='000000', hot_enemy='FF3020')
 EARLY = Family(**{**FAMILY.__dict__, 'peak': 0.0})      # the accent out of the way, on the first bar
+
+
+def setUpModule():          # a test of the 3.x level: since 4.0.0 derezzed is the chase
+    legacy_levels.pin()
+
+
+def tearDownModule():
+    legacy_levels.unpin()
 
 
 def song(pattern, bar=2.0):

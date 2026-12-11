@@ -391,22 +391,18 @@ def _in(spot, z0, z1):
 # ------------------------------------------------------------------------------------------------------
 # The places
 # ------------------------------------------------------------------------------------------------------
-def games_tunnel(kit, z0=3.0, z1=44.0, gap=(26.2, 29.8)):
-    """Bays of 3 m from z0 to z1; every third one has a window band to the launch stalls; no walls where the
-    skimmer crosses with its ribbon."""
-    for window in (False, True):
-        _tunnel_bay(kit, window)
+def games_tunnel(kit, z0=3.0, z1=24.0, step=6.0):
+    """Take 12 (the owner: "super claustrophobic ... you can't see anything"): no walled corridor. Open gates of
+    light (two posts and a lintel, no walls) every `step` metres to z1, ending before the ribbon, so the Grid, the
+    disc arena's platforms and the city are in view from the first second."""
     _tunnel_bay(kit, walls=False)
-    z, index = z0 + 1.5, 0
+    z = z0 + 1.5
     while z < z1:
-        if gap[0] - 1.5 < z < gap[1] + 1.5:
-            kit.put('GridTunnelBayOpen', 0, z)
-        else:
-            kit.put('GridTunnelBayWindow' if index % 3 == 2 else 'GridTunnelBay', 0, z)
-        z, index = z + 3.0, index + 1
+        kit.put('GridTunnelBayOpen', 0, z)
+        z += step
 
 
-def disc_arena(kit, spots, runs, z0=57.0, z1=104.0):
+def disc_arena(kit, spots, runs, z0=24.0, z1=104.0, stacks_from=12.0):
     """A platform under each raised spot, tied to a stack outward of it by a light bridge, and empty stacks
     between them so the arena reads as a field of platforms."""
     _disc_block(kit), _disc_block(kit, inner=True), _disc_stack(kit), _light_bridge(kit)
@@ -430,7 +426,7 @@ def disc_arena(kit, spots, runs, z0=57.0, z1=104.0):
             kit.put('GridLightBridge', s * outer, zc, y=4.0, yaw=0.0 if s > 0 else pi, scale=(8.98 - outer, 1, 1))
         kit.side('GridDiscStack', s * 9.6, zc)
         stacks.append((zc, s))
-    for z in range(int(z0) + 4, int(z1) - 2, 9):
+    for z in range(int(min(z0, stacks_from)) + 4, int(z1) - 2, 9):     # take 12: empty stacks in view from the start
         for s in (-1, 1):
             zz = z + (4.5 if s > 0 else 0)
             if any(abs(zz - sz) < 4 and ss == s for sz, ss in stacks) or any(abs(zz - rz) < 4 and rs == s for rz, rs in busy):
@@ -563,7 +559,9 @@ def city(kit, spots, runs, stretches, bridges=True, low=6):
                     kit.side('GridLedge', s * TOWER_FACE, zc, y=y)
                     kit.claim(spot)
     if bridges:
-        kit.put('GridSkyBridge', 0, 197.0)            # between the towers, over the second ship's landing
+        # Between the towers, past the second ship's landing. Take 11: 203 (at 193 and 197 its slab hid the towers'
+        # 8 m tier where the WALL's ledges are watched from; now it is behind them).
+        kit.put('GridSkyBridge', 0, 203.0)
         for spot in spots:
             x, y, z = spot
             if abs(y - 8) < .05 and abs(x) < 3.6 and any(st[0] <= z < st[1] for st in stretches):
@@ -601,17 +599,19 @@ def portal_bridge(kit, spots, z0=279.0, z1=307.0):
         x, y, z = spot
         if _in(spot, z0, z1) and abs(y - 4) < .05 and abs(abs(x) - 6) < .45:
             zc = z + 1.6 - EDGE - .6
-            kit.side('GridPortalPylon', _side(x) * 7.0, zc)
-            kit.side('GridLedge', _side(x) * 7.0, zc, y=4.0, scale=(1.4 / LEDGE, 1, 1))
+            kit.side('GridPortalPylon', _side(x) * PYLON_X, zc)
+            kit.side('GridLedge', _side(x) * PYLON_X, zc, y=4.0, scale=((PYLON_X - 5.6) / LEDGE, 1, 1))
             kit.claim(spot)
             carried.append((zc, _side(x)))
     for z in range(int(z0), int(z1), 11):
         for s in (-1, 1):
             zz = z + (5.5 if s > 0 else 0)
             if not any(abs(zz - c) < 4 and cs == s for c, cs in carried):
-                kit.side('GridPortalPylon', s * 7.0, zz)
+                kit.side('GridPortalPylon', s * PYLON_X, zz)
 
 
+# Take 12: the pylons stand a metre further out, clear of the riders' lanes (x 3.5-5.5).
+PYLON_X = 8.0
 RECOGNIZER_FRONT = 311.5      # the z of the Recognizer's platform edge
 
 
