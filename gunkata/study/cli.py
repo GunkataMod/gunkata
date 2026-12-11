@@ -2,6 +2,8 @@
 
     .venv/bin/python -m gunkata study --game-file "/path/to/main.2105.com.cloudheadgames.pistolwhip.obb"
     .venv/bin/python -m gunkata study --game-file ... --only charts          # the charts alone (about 2 min)
+    .venv/bin/python -m gunkata study --game-file "/path/to/Pistol Whip"     # Steam 1.6.0.3 folder: the charts only
+    python3 -m gunkata study patterns index                                 # the passage library (docs/lessons/figures.md)
     python3 -m gunkata study songs --game-file ...                          # the built-in songs' onset and loudness table
     python3 -m gunkata study train-salience --game-file ... --torch-python VENV/bin/python   # retrain hear salience
 
@@ -13,6 +15,9 @@ Steps, in order (each reads what the earlier ones wrote; --only runs a subset, -
   layout   every enemy's staging in those grids, places per 10 m                                 needs scipy (python3)
   pack     one event per enemy and obstacle (the format gunkata/body reads)
   derive   every enemy against the named places, a lane timeline per level, COVERAGE.md        needs scipy
+
+The game is the Quest file (an OBB) or a Steam game folder (Pistol Whip 1.6.0.3, gunkata/study/steam.py). From a Steam
+folder only the charts step runs: the worlds, grids and what is measured on them are read from the Quest file only.
 
 Nothing is written outside the study folder (local-data/study/, or $GUNKATA_STUDY_DIR; never inside the tracked
 tree). The game file is opened read-only and checked against the 1.6.0.2 original by sha256; members are copied to the
@@ -36,9 +41,12 @@ RESOURCE = 'assets/bin/Data/sharedassets1.resource'
 
 def _check_game_file(path):
     if path is None:
-        raise C.StudyError('the study reads your own game file: --game-file "/path/to/main.2105.com.cloudheadgames.'
-                           'pistolwhip.obb" (Quest, 1.6.0.2). A Steam folder is not read yet.')
+        raise C.StudyError('the study reads your own game: --game-file "/path/to/main.2105.com.cloudheadgames.'
+                           'pistolwhip.obb" (Quest, 1.6.0.2), or the Steam game folder (1.6.0.3), --game-file '
+                           '"/path/to/Pistol Whip"')
     path = Path(path).expanduser()
+    if path.is_dir():
+        return path
     if not path.is_file():
         raise C.StudyError('No such file: %s' % path)
     import zipfile
@@ -57,6 +65,8 @@ def _verify(data_path):
 
 def run(game_file=None, out=None, only=None, scenes=None, log=print):
     steps = [s for s in STEPS if not only or s in only]
+    if game_file is not None and Path(game_file).expanduser().is_dir():
+        return _run_steam(game_file, out, steps, only, log)
     needs_game = any(s in UNITY for s in steps)
     out = C.configure(out, _check_game_file(game_file) if needs_game else game_file)
     scenes = list(scenes) if scenes else None
@@ -101,6 +111,28 @@ def run(game_file=None, out=None, only=None, scenes=None, log=print):
     return out
 
 
+def _run_steam(game_dir, out, steps, only, log):
+    """A Steam folder: the charts step only (the worlds are read from the Quest file only)."""
+    later = [s for s in steps if s != 'charts']
+    if only and later:
+        raise C.StudyError('a Steam folder gives the charts only (--only charts); %s read the Quest game file'
+                           % ', '.join(later))
+    out = C.configure(out, None)
+    log('study folder: %s' % out)
+    if later:
+        log('a Steam folder: the charts step only (worlds, grids, layout, pack and derive need the Quest game file)')
+    if not _has('UnityPy'):
+        _delegate(_venv_python(), ['charts'], out, None, log, game=str(Path(game_dir).expanduser()))
+        return out
+    from . import charts, index, steam
+    t0 = time.time()
+    log('-- charts')
+    charts.main(steam.chart_cache(game_dir, log), C.CHARTS)
+    index.main(C.OUT)
+    log('done in %.0f s' % (time.time() - t0))
+    return out
+
+
 def _charts(data, log):
     from . import cache, charts, index
     log('-- charts')
@@ -131,11 +163,11 @@ def _venv_python():
                        'this command with a Python that has it')
 
 
-def _delegate(python, steps, out, scenes, log):
+def _delegate(python, steps, out, scenes, log, game=None):
     import subprocess
     cmd = [python, '-m', 'gunkata.study', '--out', str(out), '--only', ','.join(steps)]
-    if C.OBB is not None:
-        cmd += ['--game-file', str(C.OBB)]
+    if game is not None or C.OBB is not None:
+        cmd += ['--game-file', str(game if game is not None else C.OBB)]
     if scenes:
         cmd += ['--scenes', ','.join(scenes)]
     log('running %s with %s' % (','.join(steps), python))
@@ -164,13 +196,18 @@ def _layout(scenes, log):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == 'patterns':
+        from . import patterns
+        return patterns.main(argv[1:])
     ap = argparse.ArgumentParser(prog='python3 -m gunkata study', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('what', nargs='?', choices=('read', 'songs', 'train-salience'), default='read',
                     help='read (default): charts, worlds, layout, pack, derive; songs: the songs\' onset table; '
-                         'train-salience: retrain the hear-salience model (needs PyTorch; the shipped weights make '
+                         'patterns: the passage library (python3 -m gunkata study patterns --help); train-salience: retrain the hear-salience model (needs PyTorch; the shipped weights make '
                          'it unnecessary)')
-    ap.add_argument('--game-file', help='your own Pistol Whip 1.6.0.2 OBB (read only)')
+    ap.add_argument('--game-file', help='your own Pistol Whip 1.6.0.2 OBB, or your Steam 1.6.0.3 game folder '
+                                        '(read only)')
     ap.add_argument('--out', help='study folder (default local-data/study, or $GUNKATA_STUDY_DIR)')
     ap.add_argument('--only', help='comma-separated steps: ' + ','.join(STEPS))
     ap.add_argument('--scenes', help='comma-separated scene names (default: the 43 built-in levels)')
@@ -187,6 +224,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         scenes = a.scenes.split(',') if a.scenes else None
+        if a.what in ('songs', 'train-salience') and a.game_file and Path(a.game_file).expanduser().is_dir():
+            raise C.StudyError('%s reads the music from the Quest game file only; a Steam folder gives the charts'
+                               % a.what)
         if a.what == 'train-salience':
             from . import salience
             return salience.run(a.game_file, a.out, scenes=scenes, grid_free=a.grid_free, epochs=a.epochs,

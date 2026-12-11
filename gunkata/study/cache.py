@@ -14,8 +14,8 @@ U = struct.unpack_from
 
 
 def build(src):
-    """The cache of data.unity3d at `src` as a dict."""
-    env = UnityPy.load(src)
+    """The cache of data.unity3d at `src` (or of a list of loose serialized files, a Steam folder's) as a dict."""
+    env = UnityPy.load(*src) if isinstance(src, (list, tuple)) else UnityPy.load(src)
     files = {}
     pending = list(env.files.values())
     while pending:
@@ -46,6 +46,16 @@ def build(src):
                 gos[(n, pid)] = (raw[p + 4:p + 4 + ln].decode('utf8', 'replace'), comps)
     print(len(files), 'files', len(mbs), 'MonoBehaviours', len(gos), 'GameObjects', flush=True)
     return dict(mbs=mbs, gos=gos, ext=ext)
+
+
+def script_names(path):
+    """{path id: class name} of the MonoScripts in a globalgamemanagers.assets (a Steam folder has it beside its data)."""
+    names = {}
+    for f in UnityPy.load(str(path)).files.values():
+        for pid, o in getattr(f, 'objects', {}).items():
+            if o.type.name == 'MonoScript':
+                names[pid] = o.read_typetree().get('m_ClassName')
+    return names
 
 
 def main(src, out):

@@ -13,13 +13,18 @@ own disk and run the same measurements: the same code, the same game, so the num
   inside the repository's tracked tree. Nothing it writes is ever committed, pasted, uploaded or shared.
 - It reads serialized data only: UnityPy's typetree reads, Unity's built-in types, byte layouts worked out from the data
   and the public MS-NRBF format. No game code is decompiled.
-- Quest 1.6.0.2 only for now. A Steam folder is not read yet (its files and checksums have not been measured).
+- The Quest 1.6.0.2 file, or a Steam 1.6.0.3 game folder for the charts. A Steam folder is checked file by file against the
+  sha256 list of the mod kit's description of that build (`modkit/kit/platforms/steam_windows_1_6_0_3.py`), as the kit's
+  `sequences` command checks it. A folder Gunkata has set up is read through the originals saved in the backup beside
+  it (`Pistol Whip.gunkata-backup`), after the same check; anything else is refused and nothing is written.
 
 ## Running it
 
 ```sh
 .venv/bin/python -m gunkata study --game-file "/path/to/main.2105.com.cloudheadgames.pistolwhip.obb"
 python3 -m gunkata study songs --game-file "/path/to/...obb"          # optional: the songs' onset and loudness table
+.venv/bin/python -m gunkata study --game-file "/path/to/Pistol Whip"   # a Steam 1.6.0.3 game folder: the charts only
+python3 -m gunkata study patterns index                              # the pattern library, from the charts
 ```
 
 One command runs every step; the steps that read the game file need UnityPy (the mod kit's `.venv`), the measuring
@@ -37,6 +42,24 @@ some steps (`--only charts`), `--scenes A,B` a few levels, `--out DIR` another s
 | songs | the music of each scene (`.wem`), decoded to the temporary folder | `songs/<Scene>.json` (per bar: loudness, a 16-step kick/snare/melody pattern, fills, kick in and out, jumps; the onsets), `songs/INDEX.json`; with `--features` also `features/`, `music/`, `structure/` | minutes; tables only |
 
 All of it: about 10 minutes and 190 MB without the songs.
+
+**From a Steam folder** only the charts step runs (a few seconds on one Mac): the same five serialized files the Quest
+file packs in `data.unity3d` are read loose from `Pistol Whip_Data/`, and the classes are recognised by the class
+names of the folder's own `globalgamemanagers.assets` (`gunkata/study/steam.py`). The worlds, grids, layout, pack and
+derive steps, and `songs`, read the Quest file only.
+
+## The pattern library (`study patterns`)
+
+`python3 -m gunkata study patterns index` cuts every Hard chart of the study into passages of two bars, sliding by a
+bar, and tags each: tempo, moves a bar, the verb sequence (shot, punch, duck, lean left or right) with the gaps between
+cues in beats, how many enemies and where they stand (ahead, above, below the track, left, right; close, near, mid,
+far), how they arrive (run, pop, drop, fly, ride), shield guards and multi-hit tiers, and what the body does. It needs
+only the charts step and writes `patterns/` in the study folder (`events/` per chart, `passages.jsonl`, `INDEX.json`;
+under a second, about 5 MB). `search` ranks passages against part of a body score, a named figure or a braid;
+`remix` fits a found passage onto the score's onsets and lists every change; `templates` pools the index into the
+catalogue's numbers. What they read and print stays on this computer. The figures, the queries and the shipped
+templates are in [lessons/figures.md](lessons/figures.md); `--help` on each command gives its options.
+
 
 **The songs.** The game's music is Wwise Vorbis (`.wem`). Decoding it needs `vgmstream-cli`, which is not shipped
 (`brew install vgmstream` on macOS; the vgmstream-cli release elsewhere; or `GUNKATA_VGMSTREAM=/path/to/vgmstream-cli`).
@@ -77,17 +100,20 @@ per-sixteenth and structure tables `--features` derives were checked equal to th
 `--features` was not run: demucs on about 37 distinct recordings is minutes a song on a CPU (roughly an hour or two
 for all of them, a few GB of temporary stems one song at a time), plus about 25 s a song for the features.
 
+**From Steam** (on a Mac, from a Steam 1.6.0.3 copy of the game folder, only read): the charts step wrote the same
+153 charts as the Quest 1.6.0.2 file, every one equal beat for beat (targets, obstacles, sequences by name, beat
+times, tempo sections, song length); the only differences are the ids of where an object sits in its file, and one
+menu collection the PC build adds to three levels. `tests/test_study_patterns.py` repeats the comparison when
+`GUNKATA_STEAM_FOLDER` names a Steam folder.
+
 ## Not yet
 
 - `study calibrate` (recomputing `gunkata/data/reference/*.json` from your own study) is not written: the shipped
   aggregates are used. The code that made them runs over exactly the data above.
-- Steam's install folder is not read. What it would take (a Steam 1.6.0.3 folder holds every piece): the game's data
-  is loose serialized files in `Pistol Whip_Data/` (globalgamemanagers, level*, sharedassets*, resources.assets), not
-  a `data.unity3d`, so the readers need a source that opens the folder (UnityPy loads one) and checks the kit's
-  sha256 list for 1.6.0.3 (`modkit/kit/platforms/steam_windows_1_6_0_3.py`); the GeoSet bundles are in
-  `StreamingAssets/aa/StandaloneWindows64/geosets_assets_<scene>_hard.bundle`; the music in
-  `StreamingAssets/Audio/GeneratedSoundBanks/Windows/<id>.wem` with its `SoundbanksInfo.xml`. The missing piece is the
-  class identities: the chart, world and prefab readers recognise classes by the path ids of their MonoScripts in
-  1.6.0.2's globalgamemanagers.assets (charts.py `S_TRACK`, `S_LEVEL`, ... and the action ids), and the kit's Steam
-  table carries such ids only for the sequence classes. Resolving them by MonoScript class name instead would serve
-  both builds; then every output should be checked equal to the Quest study, as the kit's test does for sequences.
+- Steam's install folder gives the charts only. What the rest would take: the source that opens the folder and checks
+  it is written (`gunkata/study/steam.py`); the GeoSet bundles are in
+  `StreamingAssets/aa/StandaloneWindows64/geosets_assets_<scene>_hard.bundle`, the music in
+  `StreamingAssets/Audio/GeneratedSoundBanks/Windows/<id>.wem` with its `SoundbanksInfo.xml`. The chart reader resolves
+  its classes by MonoScript class name on Steam (charts.py `CLASS_NAMES`); the world and prefab readers still
+  recognise classes by 1.6.0.2's path ids and would need the same, and every output then checked equal to the Quest
+  study, as the charts are.
