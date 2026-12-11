@@ -19,6 +19,13 @@ found on the line is the cue's verb; anything after it is a free description). O
     12.400  bar 3 beat 1.0  shot  enemy 1-hit x -3.0
     13.200  bar 3 beat 3.0  PUNCH shield guard
 
+--moves reads a BODY SCORE's cue list instead: the second field of each line is a body move written as one token
+(lean-left, duck, punch, sweep-left, snap-right, hold, rest, ...), and its word is the file <move>.wav in --words. Any
+move with a recording there can be spoken; a line whose move has none stops the run and names it. Example:
+
+    49.20  duck        bar 25 beat 1: the drums cut dead
+    49.57  punch-left  the first pulse of the held chord
+
 The words are four mono WAV files (punch.wav, shot.wav, lean.wav, duck.wav) whose word starts at sample 0, read from
 --words, or from the folder $GUNKATA_WORDS names when --words is not given. Cues of one verb within 0.05 s of each other share one voice
 (merged). A cue closer than --min-gap seconds to the one before is dropped from the audio, never from the list; of
@@ -44,6 +51,19 @@ def parse_cues(lines):
         m = LINE.match(line)
         if m:
             cues.append((float(m.group(1)), VERBS[m.group(2).lower()]))
+    return sorted(cues)
+
+
+MOVE_LINE = re.compile(r'^\s*(\d+(?:\.\d+)?)\s+([A-Za-z][A-Za-z-]*)\b')
+
+
+def parse_moves(lines):
+    """[(seconds, move)] from a body score's cue lines: the time, then the move as one token."""
+    cues = []
+    for line in lines:
+        m = MOVE_LINE.match(line)
+        if m:
+            cues.append((float(m.group(1)), m.group(2).lower()))
     return sorted(cues)
 
 
@@ -105,10 +125,13 @@ def cues_from_zip(path):
     return cue_lines(pack.from_zip(path)['events'])
 
 
-def load_words(folder):
+def load_words(folder, names=None):
     words = {}
-    for w in set(VERBS.values()):
-        sr, x = wavfile.read(str(Path(folder) / ('%s.wav' % w)))
+    for w in (set(VERBS.values()) if names is None else set(names)):
+        f = Path(folder) / ('%s.wav' % w)
+        if not f.exists():
+            raise SystemExit('no recording for the word "%s" in %s (it needs %s.wav)' % (w, folder, w))
+        sr, x = wavfile.read(str(f))
         x = x.astype(np.float32) / (32768.0 if x.dtype == np.int16 else 1.0)
         words[w] = x / (np.abs(x).max() + 1e-9)
     return words
@@ -173,6 +196,8 @@ def main(argv=None):
     ap.add_argument('-o', '--out', required=True)
     ap.add_argument('--words', default=os.environ.get('GUNKATA_WORDS'),
                     help='folder of punch.wav, shot.wav, lean.wav and duck.wav (default: $GUNKATA_WORDS)')
+    ap.add_argument('--moves', action='store_true',
+                    help='the cue list is a body score: each line is "seconds move ..." and the word is <move>.wav in --words')
     ap.add_argument('--min-gap', type=float, default=0.3)
     ap.add_argument('--music', type=float, default=0.35)
     ap.add_argument('--voice', type=float, default=0.95)
@@ -189,12 +214,13 @@ def main(argv=None):
             Path(a.write_cues).write_text('\n'.join(lines) + '\n', encoding='utf-8')
     else:
         lines = Path(a.cues).read_text(encoding='utf-8').splitlines()
-    cues = parse_cues(lines)
+    cues = parse_moves(lines) if a.moves else parse_cues(lines)
     kept, merged, dropped = plan(cues, a.min_gap)
+    words = load_words(a.words, {w for _, w in kept} if a.moves else None)
     if a.video:
-        voice_video(a.video, kept, load_words(a.words), a.out, a.music, a.voice)
+        voice_video(a.video, kept, words, a.out, a.music, a.voice)
     else:
-        mix(a.audio, kept, load_words(a.words), a.out, a.music, a.voice)
+        mix(a.audio, kept, words, a.out, a.music, a.voice)
     print('cues %d, voiced %d, merged %d, dropped for overlap %d -> %s' % (len(cues), len(kept), merged, dropped, a.out))
     return {'cues': len(cues), 'voiced': len(kept), 'merged': merged, 'dropped': dropped}
 

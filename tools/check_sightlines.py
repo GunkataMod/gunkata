@@ -427,9 +427,26 @@ def _run_in(scene, geometry, target, at, foot, facing, eye_y):
             "objects": sorted(name for name in blockers if not is_obstacle(name))}
 
 
+def _dodge_allowances():
+    """Due times (s, 2 decimals) of a level's designed dodge allowances: shots placed near a lean or a duck to be seen
+    from the dodging pose. Read from the JSON list named by GUNKATA_DODGE_ALLOW (rows with a 't'); empty without it."""
+    import os
+    path = os.environ.get("GUNKATA_DODGE_ALLOW")
+    if not path:
+        return set()
+    return {round(float(row["t"]), 2) for row in json.loads(Path(path).read_text())}
+
+
 def _judge(result, lean):
     """Sort one sample into findings: (verdict, text) pairs. Nothing for an enemy in plain view."""
     found = []
+    pose = result.get("pose")
+    if pose and result["visibility"] != "clear" and pose["visibility"] == "clear":
+        found.append((ACCEPTABLE, f"designed dodge allowance: seen from the dodging pose (lean {pose['lean']:+.2f} m, "
+                                  f"eye {pose['height']:.2f} m)"))
+        if "support" in result and not result["support"]:
+            found.append((MUST_FIX, "floating: no surface at feet"))
+        return found
     if result["visibility"] != "clear":
         hits = [hit for eye in result["eyes"].values() for hit in eye.values() if hit]
         counts = Counter(hit["object"] for hit in hits)
@@ -474,6 +491,7 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
     depth = depth or BAND_DEPTH
     tempo = float(scene.level.get("tempo") or 120)
     targets = []
+    allowed = _dodge_allowances()
     for group in scene.beat_data:
         at = float(group["time"])
         landmark_names = _landmark_names(group)
@@ -482,8 +500,11 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
             if marked_only and not landmark:
                 continue
             initial, orientation = target_position(target, at, depth)
+            posed = bool(allowed) and round(identity(target, at, tempo)["written"], 2) in allowed
             tests = []
             delays = [0, later]
+            if posed and "NoFire" in target["enemySequence"] and not target["enemySequence"].startswith(POP_IN):
+                delays = [0]    # a designed dodge allowance who never fires: seen when due; there is no fire moment
             if target["enemySequence"].startswith(POP_IN):
                 beat = 60 / tempo
                 due = max(1, ceil(.5 / beat - .05)) * beat
@@ -510,6 +531,10 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
                     result["support"] = geometry.between(foot + (0, .16, 0), foot - (0, .20, 0),
                                                          now, view_z, margin=.001)
                 result["player_lean"] = round(float(scene.player(now, eye_y)[0]), 3)
+                if posed:
+                    pose_lean, pose_height = scene.player(now, eye_y)
+                    result["pose"] = {"lean": float(pose_lean), "height": float(pose_height), "visibility": _severity(
+                        _visibility(geometry, foot, now, view_z, pose_height, pose_lean))}
                 result["findings"] = [list(item) for item in _judge(result, lean)]
                 tests.append(result)
             run_in = _run_in(scene, geometry, target, at, initial, orientation, eye_y)
@@ -523,6 +548,12 @@ def check(package, *, marked_only=False, eye_y=1.65, later=.5, lean=0, depth=Non
             measured = dict(zip((key for key, _ in moments),
                                 body_measure(geometry.blockers, [(target["enemyType"], initial, t) for _, t in moments],
                                              eye_y)))
+            if posed:
+                # a designed dodge allowance: the body share from the dodging pose (squat height) when due, if better
+                ducked = body_measure(geometry.blockers, [(target["enemyType"], initial, due_at)],
+                                      float(scene.player(due_at, eye_y)[1]))[0]
+                if ducked["share"] > measured["due"]["share"]:
+                    measured["due"] = ducked
             body = {"appear": measured.get("appears", {}).get("share"), "due": measured["due"]["share"],
                     "at": round(due_at, 5), "measured": measured,
                     "findings": [list(item) for item in body_findings(measured.get("appears"), measured["due"])]}

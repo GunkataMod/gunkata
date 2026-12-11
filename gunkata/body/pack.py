@@ -198,15 +198,24 @@ def chart_grid(bpm, start, duration, first_bar=0):
 
 
 def due_marks(path):
-    """Designer's due times a level recorded for enemies it gave a spawn lead of their own (`gunkata_due.pw_meta`):
-    {(cue, 'col,row', sequence): due}. Empty for a level that keeps the chart's default lead."""
+    """Designer's due times a level recorded for enemies it gave a spawn lead of their own (`gunkata_due.pw_meta` in
+    the ZIP, or a sidecar '<zip name without .zip>.due.json' beside it in the same format, for a level that keeps its
+    ZIP to the members known to load): {(cue, 'col,row', sequence): due}. Empty for a level with neither."""
+    rows = None
     try:
         with zipfile.ZipFile(path) as archive:
-            if 'gunkata_due.pw_meta' not in archive.namelist():
-                return {}
-            rows = json.loads(archive.read('gunkata_due.pw_meta'))['due']
+            if 'gunkata_due.pw_meta' in archive.namelist():
+                rows = json.loads(archive.read('gunkata_due.pw_meta'))['due']
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         return {}
+    if rows is None:
+        side = Path(str(path)[:-4] + '.due.json') if str(path).endswith('.zip') else None
+        if not side or not side.exists():
+            return {}
+        try:
+            rows = json.loads(side.read_text())['due']
+        except (OSError, ValueError, KeyError):
+            return {}
     return {(round(r['cue'], 3), r['placement'], r['seq']): r['due'] for r in rows}
 
 

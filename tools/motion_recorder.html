@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gunkata motion recorder</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; background: #111; color: #ddd; margin: 0; padding: 1.2em; }
+  h1 { font-size: 1.3em; margin: 0 0 .6em; }
+  button, select, input { font: inherit; padding: .5em .8em; margin: .2em; background: #333; color: #eee; border: 1px solid #666; border-radius: 6px; }
+  button:disabled { opacity: .4; }
+  button.big { font-size: 1.3em; padding: .8em 1.4em; background: #264; }
+  #status { margin: .8em 0; padding: .6em; background: #222; border-radius: 6px; white-space: pre-wrap; }
+  #desk { display: none; background: #000; border: 1px solid #444; margin-top: .6em; max-width: 100%; }
+  .row { margin: .4em 0; }
+  small { color: #999; }
+  a { color: #8cf; }
+  button.choice { font-size: 1.6em; padding: 1.2em 1.6em; margin: .4em; background: #235; }
+  button.pad { font-size: 1.8em; width: 30%; min-width: 8em; height: 4.2em; background: #2a3a2a; touch-action: none; user-select: none; }
+  button.pad.big2 { background: #4a2a2a; } button.pad.chg { background: #2a2a4a; }
+  button.pad.hit { filter: brightness(2.2); }
+  #wave { width: 100%; height: 140px; background: #000; border: 1px solid #444; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Gunkata motion recorder</h1>
+<div id="home" class="row">
+  <button id="goTap" class="choice">Tap the moments</button>
+  <button id="goMove" class="choice">Record my movement</button>
+  <div><small>Tap: give the song's moments and stresses with a key, a pad or a trigger. Movement: record head and both controllers in VR.</small></div>
+</div>
+<div id="common" hidden>
+<div class="row">
+  <button id="back">&larr; Modes</button> <b id="modeName"></b>
+</div>
+<div class="row">
+  Song <select id="song"></select>
+  <button id="refresh">Reload list</button>
+</div>
+<div class="row">
+  BPM <input id="bpm" type="number" step="0.01" style="width:6em">
+  first beat (s) <input id="offset" type="number" step="0.001" value="0" style="width:6em">
+  beats/bar <input id="bpb" type="number" value="4" style="width:3em">
+</div>
+<div class="row">
+  Audio offset (ms) <input id="latency" type="number" step="1" value="0" style="width:5em">
+  <small>added delay of the sound you hear beyond what the browser reports; positive moves the log earlier in the song</small>
+</div>
+</div>
+
+<div id="moveUI" hidden>
+<div class="row">
+  Countdown (s) <input id="countdown" type="number" value="4" style="width:3em">
+</div>
+<div class="row">
+  <button id="enter" class="big" disabled>Enter VR and record</button>
+  <button id="desktop">Desktop rehearsal (no headset)</button>
+</div>
+<div class="row">
+  <button id="stop" disabled>Stop and save</button>
+  <button id="download" disabled>Download last log</button>
+  <button id="upload" disabled>Send last log again</button>
+</div>
+</div>
+
+<div id="tapUI" hidden>
+<canvas id="wave" width="1200" height="140"></canvas>
+<div class="row" id="pads">
+  <button id="padTap" class="pad">TAP<br><small>hold = held</small></button>
+  <button id="padBig" class="pad big2">BIG</button>
+  <button id="padChange" class="pad chg">CHANGE</button>
+</div>
+<div class="row">
+  <button id="tPlay" class="big">Play and tap</button>
+  <button id="tPause">Pause</button>
+  <button id="tRestart">Restart</button>
+  <button id="tBack">&minus;5 s</button>
+  <button id="tFwd">+5 s</button>
+  <button id="tListen">Replay my taps as clicks</button>
+  <label><input id="tTick" type="checkbox" checked> tick on each tap</label>
+</div>
+<div class="row">
+  Loop from <input id="loopA" type="number" step="0.01" style="width:6em"> to <input id="loopB" type="number" step="0.01" style="width:6em"> s
+  <button id="setA">Set start here</button> <button id="setB">Set end here</button>
+  <button id="tLoop">Loop: off</button>
+</div>
+<div class="row">
+  <button id="tVR" disabled>Tap in VR</button>
+  <button id="tCal">Calibrate (1 min click track)</button>
+  <span id="calInfo"></span>
+</div>
+<div class="row">
+  <button id="tSave" class="big">Save taps</button>
+  <button id="tDownload">Download taps</button>
+  <button id="tUndo">Clear taps of this song</button>
+</div>
+</div>
+
+<div id="status">Loading...</div>
+<canvas id="desk" width="800" height="450"></canvas>
+<div class="row" id="helpMove" hidden><small>
+In VR: <b>A or X</b> = mark ("something should happen here"), <b>B</b> = pause / resume, <b>hold Y one second</b> = restart from the top (a new take in the same log). The song's end, or leaving VR, stops and saves.<br>
+Desktop rehearsal: the mouse moves the head (left/right = lean, up/down = height) and aims the gun; <b>F</b> right punch, <b>D</b> left punch, <b>Space</b> mark, <b>P</b> pause, <b>R</b> restart, <b>Esc</b> stop.
+</small></div>
+<div class="row" id="helpTap" hidden><small>
+Keys: <b>Space</b> or <b>J</b> = tap (hold longer than 0.3 s = held moment), <b>K</b> = big moment, <b>L</b> = change here, <b>P</b> pause/play, <b>R</b> restart, <b>&larr; &rarr;</b> 5 s back/forward, <b>1-9</b> jump to that tenth of the song (<b>0</b> = start), <b>[ ]</b> set loop start/end. Click the bar to jump.<br>
+Playing over a stretch again replaces the taps you made there before; loop passes are kept side by side and merged by agreement.<br>
+In VR: <b>trigger</b> = tap (hold = held), <b>grip</b> = big moment, <b>A or X</b> = change here, <b>B</b> = pause/play, <b>hold Y</b> = restart, <b>thumbstick left/right</b> = 5 s back/forward, <b>thumbstick press</b> while paused = calibrate.<br>
+In the headset browser without VR: point and pull the trigger on the big pads; if the browser passes the controllers to the page, the buttons above work too.
+</small></div>
+
+<!-- Pure logic: no DOM, no WebXR. tests/test_motion_recorder_js.py runs this block under Node. -->
+<script id="motion-core">
+var MotionCore = (function () {
+  'use strict';
+  var FORMAT = 'gunkata-motion/1';
+  var SIDES = ['l', 'r'];
+  var COLUMNS = ['t', 'tf', 'take', 'paused',
+    'hx', 'hy', 'hz', 'hqx', 'hqy', 'hqz', 'hqw'];
+  SIDES.forEach(function (s) {
+    ['g', 'a'].forEach(function (k) {
+      ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw'].forEach(function (c) { COLUMNS.push(s + k + c); });
+    });
+    COLUMNS.push(s + 'trig', s + 'sq', s + 'btn', s + 'sx', s + 'sy');
+  });
+  // xr-standard gamepad mapping: 0 trigger, 1 squeeze, 3 thumbstick press, 4 A/X, 5 B/Y.
+  var BTN = { trigger: 0, squeeze: 1, stick: 3, primary: 4, secondary: 5 };
+
+  function r4(v) { return v == null || !isFinite(v) ? null : Math.round(v * 10000) / 10000; }
+
+  // The song position heard at a frame. ts is AudioContext.getOutputTimestamp()
+  // ({contextTime, performanceTime}): the context time that is leaving the
+  // speakers at performance.now() == performanceTime, so the output latency is
+  // already in it. Extrapolate to the frame's time, then convert context time
+  // to song time. offsetMs is the person's extra correction.
+  function songTime(clock, ts, frameMs) {
+    var ctxAtFrame;
+    if (ts && ts.performanceTime > 0 && clock.running) {
+      ctxAtFrame = ts.contextTime + (frameMs - ts.performanceTime) / 1000;
+    } else {
+      // Fallback (no output timestamp yet, or the context is suspended): the
+      // scheduling clock minus the reported latency.
+      ctxAtFrame = clock.currentTime - (clock.outputLatency || clock.baseLatency || 0);
+    }
+    if (!clock.running && clock.frozenCtx != null) ctxAtFrame = clock.frozenCtx;
+    return (ctxAtFrame - clock.startCtx) + clock.songFrom - (clock.offsetMs || 0) / 1000;
+  }
+
+  function buttonsMask(gp) {
+    if (!gp || !gp.buttons) return 0;
+    var m = 0;
+    for (var i = 0; i < gp.buttons.length && i < 16; i++) if (gp.buttons[i] && gp.buttons[i].pressed) m |= (1 << i);
+    return m;
+  }
+  function rising(prev, now) { return now & ~prev; }
+
+  function poseCells(p) {
+    if (!p) return [null, null, null, null, null, null, null];
+    return [r4(p.p[0]), r4(p.p[1]), r4(p.p[2]), r4(p.q[0]), r4(p.q[1]), r4(p.q[2]), r4(p.q[3])];
+  }
+  function handCells(h) {
+    h = h || {};
+    var gp = h.gp;
+    var c = poseCells(h.grip).concat(poseCells(h.aim));
+    if (!gp) return c.concat([null, null, null, null, null]);
+    return c.concat([r4(gp.trigger), r4(gp.squeeze), gp.mask | 0, r4(gp.sx), r4(gp.sy)]);
+  }
+  function packRow(t, tf, take, paused, head, hands) {
+    var row = [r4(t), Math.round(tf * 100) / 100, take, paused ? 1 : 0].concat(poseCells(head));
+    return row.concat(handCells(hands.l), handCells(hands.r));
+  }
+
+  // Gamepad -> the summary kept per hand.
+  function gamepadState(gp) {
+    if (!gp) return null;
+    var b = gp.buttons || [], ax = gp.axes || [];
+    function val(i) { return b[i] ? b[i].value : 0; }
+    // xr-standard puts the thumbstick on axes 2,3; some devices use 0,1.
+    var sx = ax.length >= 4 ? ax[2] : (ax[0] || 0), sy = ax.length >= 4 ? ax[3] : (ax[1] || 0);
+    return { trigger: val(BTN.trigger), squeeze: val(BTN.squeeze), mask: buttonsMask(gp), sx: sx, sy: sy };
+  }
+
+  // The log. frame() is called once per displayed frame; it returns the
+  // actions the controllers asked for on this frame.
+  function Recorder(meta) {
+    this.meta = meta || {};
+    this.rows = [];
+    this.marks = [];
+    this.events = [];
+    this.take = 0;
+    this.prevMask = { l: 0, r: 0 };
+    this.holdY = null;
+  }
+  Recorder.prototype.frame = function (t, tf, head, hands, paused) {
+    this.rows.push(packRow(t, tf, this.take, paused, head, hands));
+    var actions = [];
+    var self = this;
+    SIDES.forEach(function (s) {
+      var gp = hands[s] && hands[s].gp;
+      var mask = gp ? gp.mask | 0 : 0;
+      var up = rising(self.prevMask[s], mask);
+      if (up & (1 << BTN.primary)) { actions.push('mark'); self.addMark(t, tf, s === 'l' ? 'X' : 'A'); }
+      if (s === 'r' && (up & (1 << BTN.secondary))) actions.push('pause');
+      if (s === 'l') {
+        var yDown = mask & (1 << BTN.secondary);
+        if (yDown && self.holdY == null) self.holdY = tf;
+        if (!yDown) self.holdY = null;
+        if (yDown && self.holdY != null && tf - self.holdY >= 1000) { actions.push('restart'); self.holdY = Infinity; }
+      }
+      self.prevMask[s] = mask;
+    });
+    return actions;
+  };
+  Recorder.prototype.addMark = function (t, tf, by) {
+    this.marks.push({ t: r4(t), tf: Math.round(tf), take: this.take, by: by });
+  };
+  Recorder.prototype.note = function (kind, t, tf, extra) {
+    var e = { kind: kind, t: r4(t), tf: Math.round(tf), take: this.take };
+    for (var k in (extra || {})) e[k] = extra[k];
+    this.events.push(e);
+  };
+  Recorder.prototype.newTake = function () { this.take += 1; this.prevMask = { l: 0, r: 0 }; };
+  Recorder.prototype.finish = function (extra) {
+    var meta = {};
+    for (var k in this.meta) meta[k] = this.meta[k];
+    for (var j in (extra || {})) meta[j] = extra[j];
+    var rate = null;
+    if (this.rows.length > 2) {
+      var tf0 = this.rows[0][1], tf1 = this.rows[this.rows.length - 1][1];
+      rate = Math.round((this.rows.length - 1) / ((tf1 - tf0) / 1000) * 10) / 10;
+    }
+    meta.frame_rate = rate;
+    return { format: FORMAT, meta: meta, columns: COLUMNS.slice(), rows: this.rows, marks: this.marks, events: this.events };
+  };
+
+  // Quaternion from yaw (about +y) then pitch (about +x), WebXR conventions:
+  // forward is -z, y up.
+  function quatYawPitch(yaw, pitch) {
+    var cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
+    // q = qYaw * qPitch
+    return [cy * sp, sy * cp, -sy * sp, cy * cp];
+  }
+
+  // Desktop rehearsal: mouse and keys -> poses in the same shape as WebXR.
+  // st: {mx, my} in [-1, 1], punch: {l: msStart|null, r: msStart|null}.
+  function desktopPose(st, nowMs) {
+    var standY = 1.7, lean = st.mx * 0.45, height = standY + Math.min(0, st.my) * 0.6 + Math.max(0, st.my) * 0.05;
+    var head = { p: [lean, height, 0], q: quatYawPitch(0, 0) };
+    function hand(side) {
+      var sx = side === 'l' ? -0.22 : 0.22;
+      var reach = 0, t0 = st.punch && st.punch[side];
+      if (t0 != null) {
+        var u = (nowMs - t0) / 300;           // a 0.3 s stroke out and back
+        if (u >= 0 && u <= 1) reach = 0.45 * Math.sin(Math.PI * u);
+      }
+      var yaw = side === 'r' ? -st.mx * 1.2 : 0, pitch = -st.my * 0.4;
+      var p = [lean + sx, height - 0.45, -0.3 - reach];
+      var q = quatYawPitch(yaw, pitch);
+      var btn = 0;
+      if (side === 'r' && st.markUntil && nowMs < st.markUntil) btn |= (1 << BTN.primary);
+      return { grip: { p: p, q: q }, aim: { p: p.slice(), q: q },
+               gp: { trigger: side === 'r' && st.fire ? 1 : 0, squeeze: 0, mask: btn, sx: 0, sy: 0 } };
+    }
+    return { head: head, hands: { l: hand('l'), r: hand('r') } };
+  }
+
+  function fmtTime(s) {
+    var neg = s < 0; s = Math.abs(s);
+    var m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return (neg ? '-' : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+  // Beat phase in [0, 1) and beat index for the pulse, or null with no grid.
+  function beatAt(t, bpm, offset, bpb) {
+    if (!bpm || !isFinite(t)) return null;
+    var spb = 60 / bpm, b = (t - (offset || 0)) / spb, i = Math.floor(b);
+    var bb = bpb || 4;
+    return { index: i, phase: b - i, downbeat: ((i % bb) + bb) % bb === 0 };
+  }
+
+  // ---------------- tap mode ----------------
+  var TAP_COLUMNS = ['t_raw', 't', 'kind', 'dur', 'pass', 'input', 'big'];
+  var HOLD = 0.3;   // s: a press held longer than this is a held moment
+
+  // Taps on the song's clock. A pass is one stretch of playing [from, to]
+  // (song seconds); taps of a later pass replace earlier taps in its range,
+  // except passes of one loop, which are kept side by side for consistency.
+  function TapRecorder(meta) {
+    this.meta = meta || {};
+    this.rows = [];
+    this.passes = [];
+    this.pending = {};
+    this.cur = null;
+  }
+  TapRecorder.prototype.startPass = function (from, loopId) {
+    this.cur = { id: this.passes.length, from: r4(from), to: null, loop: loopId == null ? null : loopId };
+    this.passes.push(this.cur);
+    return this.cur.id;
+  };
+  TapRecorder.prototype.endPass = function (to) {
+    if (!this.cur) return;
+    for (var k in this.pending) this.up(k, to);
+    this.cur.to = r4(Math.max(to, this.cur.from));
+    this.cur = null;
+  };
+  // offset: the person's calibrated lag in seconds for this input (tap - beat)
+  TapRecorder.prototype.down = function (key, kind, t, input, offset) {
+    if (!this.cur || this.pending[key]) return null;
+    this.pending[key] = { t: t, kind: kind, input: input || key, offset: offset || 0 };
+    return { kind: kind, t: t };
+  };
+  TapRecorder.prototype.up = function (key, t) {
+    var p = this.pending[key];
+    if (!p) return null;
+    delete this.pending[key];
+    var dur = t - p.t, held = dur >= HOLD, big = p.kind === 'big';
+    var row = [r4(p.t), r4(p.t - p.offset), held ? 'held' : p.kind, held ? r4(dur) : 0, this.cur ? this.cur.id : -1, p.input, big ? 1 : 0];
+    this.rows.push(row);
+    return row;
+  };
+  TapRecorder.prototype.change = function (t, input, offset) {
+    if (!this.cur) return null;
+    var row = [r4(t), r4(t - (offset || 0)), 'change', 0, this.cur.id, input, 0];
+    this.rows.push(row);
+    return row;
+  };
+  TapRecorder.prototype.moments = function (tol) { return mergeMoments(this.rows, this.passes, tol); };
+  TapRecorder.prototype.finish = function (extra) {
+    var meta = {};
+    for (var k in this.meta) meta[k] = this.meta[k];
+    for (var j in (extra || {})) meta[j] = extra[j];
+    meta.passes = this.passes.map(function (p) { return { id: p.id, from: p.from, to: p.to, loop: p.loop }; });
+    return { format: FORMAT, meta: meta, columns: TAP_COLUMNS.slice(), rows: this.rows.slice(),
+             moments: this.moments(), marks: [], events: [] };
+  };
+
+  function median(a) { var b = a.slice().sort(function (x, y) { return x - y; }); var n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : NaN; }
+  function sd(a) { if (a.length < 2) return 0; var m = a.reduce(function (s, x) { return s + x; }, 0) / a.length; return Math.sqrt(a.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / (a.length - 1)); }
+
+  // Moments from several passes over the same stretch: a cluster holds at
+  // most one moment of each pass, all within tol seconds of its first.
+  function cluster(moms, tol) {
+    tol = tol || 0.08;
+    var sorted = moms.slice().sort(function (a, b) { return a.t - b.t; }), out = [];
+    sorted.forEach(function (m) {
+      var c = null;
+      for (var i = out.length - 1; i >= 0 && i >= out.length - 4; i--) {
+        if (m.t - out[i].first <= tol && out[i].passes.indexOf(m.pass) < 0) { c = out[i]; break; }
+      }
+      if (!c) { c = { first: m.t, items: [], passes: [] }; out.push(c); }
+      c.items.push(m); c.passes.push(m.pass);
+    });
+    return out.map(function (c) {
+      var ts = c.items.map(function (m) { return m.t; });
+      var kinds = {}; c.items.forEach(function (m) { kinds[m.kind] = (kinds[m.kind] || 0) + 1; });
+      var kind = Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; })[0];
+      var durs = c.items.filter(function (m) { return m.kind === 'held'; }).map(function (m) { return m.dur; });
+      return { t: median(ts), kind: kind, dur: durs.length ? median(durs) : 0,
+               big: c.items.filter(function (m) { return m.big; }).length * 2 >= c.items.length ? 1 : 0,
+               hits: c.items.length, sd_ms: Math.round(sd(ts) * 1000) };
+    });
+  }
+
+  // The moments a log stands for: later passes replace earlier ones in their
+  // range; a loop's passes count together, keeping what half or more agree on.
+  function mergeMoments(rows, passes, tol) {
+    var byPass = {};
+    rows.forEach(function (r) { (byPass[r[4]] = byPass[r[4]] || []).push({ t_raw: r[0], t: r[1], kind: r[2], dur: r[3], pass: r[4], big: r[6] }); });
+    var units = [], loops = {};
+    passes.forEach(function (p) {
+      if (p.loop == null) { units.push({ order: p.id, from: p.from, to: p.to == null ? Infinity : p.to, passes: [p.id], loop: false }); return; }
+      var u = loops[p.loop];
+      if (!u) { u = loops[p.loop] = { order: p.id, from: p.from, to: p.to == null ? Infinity : p.to, passes: [], loop: true }; units.push(u); }
+      u.passes.push(p.id); u.order = p.id;
+      u.from = Math.min(u.from, p.from); u.to = Math.max(u.to, p.to == null ? Infinity : p.to);
+    });
+    units.sort(function (a, b) { return a.order - b.order; });
+    var kept = [];
+    units.forEach(function (u) {
+      kept = kept.filter(function (m) { return m.t_raw < u.from || m.t_raw > u.to; });
+      if (!u.loop) { kept = kept.concat(byPass[u.passes[0]] || []); return; }
+      var all = []; u.passes.forEach(function (id) { all = all.concat(byPass[id] || []); });
+      var need = Math.ceil(u.passes.length / 2);
+      cluster(all, tol).forEach(function (c) {
+        if (c.hits >= need) kept.push({ t_raw: c.t, t: c.t, kind: c.kind, dur: c.dur, big: c.big, pass: u.passes[u.passes.length - 1], hits: c.hits, of: u.passes.length, sd_ms: c.sd_ms });
+      });
+    });
+    return kept.sort(function (a, b) { return a.t - b.t; });
+  }
+
+  // Calibration: taps against a click track, both in output-context seconds.
+  function calibrate(taps, clicks) {
+    if (!clicks.length) return null;
+    var spacing = clicks.length > 1 ? (clicks[clicks.length - 1] - clicks[0]) / (clicks.length - 1) : 1;
+    var d = [];
+    taps.forEach(function (t) {
+      var best = null;
+      clicks.forEach(function (c) { if (best == null || Math.abs(t - c) < Math.abs(t - best)) best = c; });
+      if (best != null && Math.abs(t - best) < spacing * 0.4) d.push(t - best);
+    });
+    if (d.length < 8) return { n: d.length, offset_ms: null, spread_ms: null };
+    var off = median(d);
+    return { n: d.length, offset_ms: Math.round(off * 1000), spread_ms: Math.round(sd(d.map(function (x) { return x - off; })) * 1000) };
+  }
+
+  return { FORMAT: FORMAT, COLUMNS: COLUMNS, TAP_COLUMNS: TAP_COLUMNS, HOLD: HOLD, TapRecorder: TapRecorder,
+           cluster: cluster, mergeMoments: mergeMoments, calibrate: calibrate, median: median, BTN: BTN, songTime: songTime, buttonsMask: buttonsMask,
+           rising: rising, packRow: packRow, gamepadState: gamepadState, Recorder: Recorder,
+           quatYawPitch: quatYawPitch, desktopPose: desktopPose, fmtTime: fmtTime, beatAt: beatAt };
+})();
+if (typeof module !== 'undefined') module.exports = MotionCore;
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = MotionCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var songs = [], audioCtx = null, buffer = null, source = null, rec = null, lastLog = null;
+  var clock = null, session = null, refSpace = null, gl = null, scene = null, deskRun = null;
+  var mode = null, ended = false, saving = false;
+
+  function status(msg) { $('status').textContent = msg; }
+
+  // ---------- songs ----------
+  function loadSongs() {
+    fetch('api/songs').then(function (r) { return r.json(); }).then(function (d) {
+      songs = d.songs || [];
+      var sel = $('song'); sel.innerHTML = '';
+      songs.forEach(function (s, i) {
+        var o = document.createElement('option'); o.value = i;
+        o.textContent = s.name + (s.bpm ? '  (' + s.bpm + ' BPM)' : ''); sel.appendChild(o);
+      });
+      if (!songs.length) status('No songs in the folder the server was given.');
+      pickSong();
+    }).catch(function (e) { status('Cannot reach the server: ' + e); });
+  }
+  var prepared = null;   // {name, buffer}: the song is decoded before VR starts
+  function pickSong() {
+    var s = songs[+$('song').value]; if (!s) return;
+    $('bpm').value = s.bpm || ''; $('offset').value = s.offset || 0; $('bpb').value = s.beats_per_bar || 4;
+    if (typeof TP !== 'undefined' && TP.playing) tStop();
+    prepared = null; $('enter').disabled = true; $('desktop').disabled = true; $('tVR').disabled = true;
+    // A suspended context can decode without a click; it is resumed by the click that starts.
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    fetchSong(s).then(function (buf) {
+      prepared = { name: s.name, buffer: buf };
+      $('enter').disabled = !xrOK; $('desktop').disabled = false; $('tVR').disabled = !xrOK;
+      if (uiMode === 'tap') tapPrepared();
+      status(s.name + ' ready (' + C.fmtTime(buf.duration) + '). ' + (xrOK ? 'Enter VR to record.' : 'No VR here: desktop rehearsal only.'));
+    }).catch(function (e) { status('Could not load ' + s.name + ': ' + e); });
+  }
+  var xrOK = false;
+  $('song').onchange = pickSong;
+  $('refresh').onclick = loadSongs;
+
+  function ensureAudio() {
+    // Called synchronously inside the click handler: autoplay rules let a
+    // context start (resume) only from a user gesture.
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    return audioCtx.resume();
+  }
+  function fetchSong(s) {
+    status('Loading ' + s.name + ' ...');
+    return fetch('songs/' + encodeURIComponent(s.name)).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer();
+    }).then(function (ab) {
+      return new Promise(function (ok, bad) { audioCtx.decodeAudioData(ab, ok, bad); });
+    });
+  }
+
+  // ---------- transport ----------
+  function startSource(fromSong, delay) {
+    if (source) { try { source.onended = null; source.stop(); } catch (e) {} }
+    source = audioCtx.createBufferSource(); source.buffer = buffer; source.connect(audioCtx.destination);
+    var when = audioCtx.currentTime + delay;
+    source.start(when, fromSong);
+    clock.startCtx = when; clock.songFrom = fromSong; clock.running = true; clock.frozenCtx = null;
+    source.onended = function () { if (!ended && clock.running) finish('song ended'); };
+  }
+  function readClock() {
+    clock.currentTime = audioCtx.currentTime;
+    clock.outputLatency = audioCtx.outputLatency || 0;
+    clock.baseLatency = audioCtx.baseLatency || 0;
+    clock.offsetMs = +$('latency').value || 0;
+    return audioCtx.getOutputTimestamp ? audioCtx.getOutputTimestamp() : null;
+  }
+  function togglePause(t, tf) {
+    if (clock.running) {
+      readClock(); clock.frozenCtx = clock.currentTime - (clock.outputLatency || clock.baseLatency || 0);
+      clock.running = false; audioCtx.suspend(); rec.note('pause', t, tf);
+    } else {
+      audioCtx.resume(); clock.running = true; clock.frozenCtx = null; rec.note('resume', t, tf);
+    }
+  }
+  function restart(t, tf) {
+    rec.note('restart', t, tf); rec.newTake();
+    if (!clock.running) audioCtx.resume();
+    startSource(0, +$('countdown').value || 4);
+  }
+
+  function begin(kind) {
+    var s = songs[+$('song').value];
+    if (!s || !prepared || prepared.name !== s.name) { status('The song is not loaded yet.'); return Promise.reject(); }
+    ended = false; mode = kind;
+    return ensureAudio().then(function () {
+      var buf = prepared.buffer;
+      buffer = buf;
+      clock = { startCtx: 0, songFrom: 0, running: false, frozenCtx: null };
+      rec = new C.Recorder({
+        song: s.name, mode: kind, duration: buf.duration,
+        bpm: +$('bpm').value || null, offset: +$('offset').value || 0, beats_per_bar: +$('bpb').value || 4,
+        audio_offset_ms: +$('latency').value || 0,
+        base_latency: audioCtx.baseLatency || null, output_latency: audioCtx.outputLatency || null,
+        sample_rate: audioCtx.sampleRate, output_timestamp: !!audioCtx.getOutputTimestamp,
+        reference_space: null, user_agent: navigator.userAgent, started: new Date().toISOString(),
+        clock: 'song seconds = AudioContext.getOutputTimestamp() extrapolated to the frame time, minus the start, minus audio_offset_ms'
+      });
+      startSource(0, +$('countdown').value || 4);
+      $('stop').disabled = false;
+    });
+  }
+
+  function onActions(actions, t, tf) {
+    actions.forEach(function (a) {
+      if (a === 'pause') togglePause(t, tf);
+      if (a === 'restart') restart(t, tf);
+      if (a === 'mark') flash = tf;
+    });
+  }
+  var flash = -1e9;
+
+  function finish(why) {
+    if (ended) return; ended = true;
+    try { if (source) { source.onended = null; source.stop(); } } catch (e) {}
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    clock && (clock.running = false);
+    if (session) { var s = session; session = null; s.end().catch(function () {}); }
+    if (deskRun) { deskRun(); deskRun = null; }
+    $('stop').disabled = true;
+    if (!rec) return;
+    lastLog = rec.finish({ ended: new Date().toISOString(), why: why, audio_offset_ms_end: +$('latency').value || 0 });
+    $('download').disabled = false; $('upload').disabled = false;
+    send();
+  }
+  function send() {
+    if (!lastLog || saving) return; saving = true;
+    var n = lastLog.rows.length, m = lastLog.marks.length;
+    status('Saving ' + n + ' frames, ' + m + ' marks ...');
+    fetch('api/log?song=' + encodeURIComponent(lastLog.meta.song), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lastLog)
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      saving = false;
+      status(d.ok ? 'Saved on the computer: ' + d.saved + '\n' + n + ' frames at ' + lastLog.meta.frame_rate + ' Hz, ' + m + ' marks.'
+                  : 'The server refused the log: ' + d.error + '. Use Download.');
+    }).catch(function (e) { saving = false; status('Could not send the log (' + e + '). Use Download.'); });
+  }
+  function download() {
+    if (!lastLog) return;
+    var blob = new Blob([JSON.stringify(lastLog)], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = lastLog.meta.song.replace(/\.[^.]+$/, '') + '-' + lastLog.meta.started.replace(/[:.]/g, '-') + '.json';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  $('stop').onclick = function () { finish('stopped'); };
+  $('download').onclick = download;
+  $('upload').onclick = send;
+
+  // ---------- tiny WebGL scene ----------
+  function mat4Mul(a, b) {
+    var o = new Float32Array(16);
+    for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) {
+      var s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s;
+    }
+    return o;
+  }
+  function compile(src, type) {
+    var sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+  function program(vs, fs) {
+    var p = gl.createProgram(); gl.attachShader(p, compile(vs, gl.VERTEX_SHADER)); gl.attachShader(p, compile(fs, gl.FRAGMENT_SHADER));
+    gl.linkProgram(p); return p;
+  }
+  function buildScene() {
+    var lineProg = program('attribute vec3 p; uniform mat4 m; void main(){ gl_Position = m * vec4(p,1.0); }',
+      'precision mediump float; uniform vec4 c; void main(){ gl_FragColor = c; }');
+    var texProg = program('attribute vec3 p; attribute vec2 uv; varying vec2 v; uniform mat4 m; void main(){ v = uv; gl_Position = m * vec4(p,1.0); }',
+      'precision mediump float; varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, v); }');
+    function buf(arr) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b: b, n: arr.length / 3 }; }
+    var grid = [];
+    for (var i = -10; i <= 10; i++) { grid.push(i, 0, -20, i, 0, 6); grid.push(-10, 0, i - 7, 10, 0, i - 7); }
+    var lane = [-0.5, 0.002, 2, -0.5, 0.002, -30, 0.5, 0.002, 2, 0.5, 0.002, -30, 0, 0.002, 1, 0, 0.002, -30];
+    var pulse = [-0.6, 0.004, -2.6, 0.6, 0.004, -2.6, -0.6, 0.004, -3.4, 0.6, 0.004, -2.6, 0.6, 0.004, -3.4, -0.6, 0.004, -3.4];
+    // Text panel ahead and a little low, 1.2 m wide.
+    var panel = [-0.6, 0.95, -3, 0.6, 0.95, -3, -0.6, 1.55, -3, 0.6, 0.95, -3, 0.6, 1.55, -3, -0.6, 1.55, -3];
+    var uv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uv);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0]), gl.STATIC_DRAW);
+    var canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return { lineProg: lineProg, texProg: texProg, grid: buf(grid), lane: buf(lane), pulse: buf(pulse), panel: buf(panel), uv: uv, canvas: canvas, tex: tex, lastText: '' };
+  }
+  function panelText(t) {
+    if (TP.xr) return tapPanel(t);
+    if (!clock.running) return ['PAUSED', C.fmtTime(t), 'B to resume'];
+    if (t < 0) return [String(Math.ceil(-t)), 'get ready', ''];
+    var b = C.beatAt(t, +$('bpm').value, +$('offset').value, +$('bpb').value);
+    var bar = b ? 'bar ' + (Math.floor(b.index / (+$('bpb').value || 4)) + 1) : '';
+    return [C.fmtTime(t) + ' / ' + C.fmtTime(buffer.duration), bar, rec.marks.length + ' marks'];
+  }
+  function drawScene(proj, view, t, tf) {
+    var vp = mat4Mul(proj, view), S = scene;
+    gl.useProgram(S.lineProg);
+    var lp = gl.getAttribLocation(S.lineProg, 'p'), lm = gl.getUniformLocation(S.lineProg, 'm'), lc = gl.getUniformLocation(S.lineProg, 'c');
+    gl.uniformMatrix4fv(lm, false, vp); gl.enableVertexAttribArray(lp);
+    function draw(o, mode, col) { gl.bindBuffer(gl.ARRAY_BUFFER, o.b); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0); gl.uniform4fv(lc, col); gl.drawArrays(mode, 0, o.n); }
+    draw(S.grid, gl.LINES, [0.12, 0.16, 0.22, 1]);
+    draw(S.lane, gl.LINES, [0.15, 0.45, 0.55, 1]);
+    var b = C.beatAt(t, +$('bpm').value, +$('offset').value, +$('bpb').value), glow = 0.08;
+    if (b && t >= 0 && clock.running) glow = (b.downbeat ? 0.9 : 0.5) * Math.max(0, 1 - b.phase * 4);
+    if (tf - flash < 250) draw(S.pulse, gl.TRIANGLES, [0.9, 0.8, 0.2, 1]);
+    else draw(S.pulse, gl.TRIANGLES, [glow, glow * 0.4, glow * 0.6, 1]);
+    // text panel
+    var lines = panelText(t), key = lines.join('|');
+    if (key !== S.lastText) {
+      var x = S.canvas.getContext('2d'); x.fillStyle = '#0a0d12'; x.fillRect(0, 0, 512, 256);
+      x.fillStyle = '#cde'; x.textAlign = 'center'; x.font = 'bold 72px sans-serif'; x.fillText(lines[0], 256, 90);
+      x.font = '44px sans-serif'; x.fillText(lines[1], 256, 160); x.fillText(lines[2], 256, 225);
+      gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, S.canvas); S.lastText = key;
+    }
+    gl.useProgram(S.texProg);
+    var tp = gl.getAttribLocation(S.texProg, 'p'), tu = gl.getAttribLocation(S.texProg, 'uv');
+    gl.uniformMatrix4fv(gl.getUniformLocation(S.texProg, 'm'), false, vp);
+    gl.bindBuffer(gl.ARRAY_BUFFER, S.panel.b); gl.enableVertexAttribArray(tp); gl.vertexAttribPointer(tp, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, S.uv); gl.enableVertexAttribArray(tu); gl.vertexAttribPointer(tu, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disableVertexAttribArray(tu);
+  }
+
+  // ---------- WebXR ----------
+  function poseOf(p) {
+    if (!p) return null; var o = p.transform.orientation, q = p.transform.position;
+    return { p: [q.x, q.y, q.z], q: [o.x, o.y, o.z, o.w] };
+  }
+  function onXRFrame(time, frame) {
+    if (!session) return;
+    session.requestAnimationFrame(onXRFrame);
+    var ts = readClock(), t = TP.xr ? curPos(time) : C.songTime(clock, ts, time);
+    var vp = frame.getViewerPose(refSpace);
+    if (TP.xr) { tapXRFrame(time, frame); drawXR(vp, t, time); return; }
+    var hands = { l: null, r: null };
+    for (var i = 0; i < session.inputSources.length; i++) {
+      var src = session.inputSources[i], side = src.handedness === 'left' ? 'l' : src.handedness === 'right' ? 'r' : null;
+      if (!side) continue;
+      hands[side] = { grip: src.gripSpace ? poseOf(frame.getPose(src.gripSpace, refSpace)) : null,
+                      aim: poseOf(frame.getPose(src.targetRaySpace, refSpace)), gp: C.gamepadState(src.gamepad) };
+    }
+    var head = vp ? poseOf(vp) : null;
+    if (!ended) onActions(rec.frame(t, time, head, hands, !clock.running), t, time);
+    drawXR(vp, t, time);
+  }
+  function drawXR(vp, t, time) {
+    if (!vp) return;
+    var layer = session.renderState.baseLayer;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+    var lit = TP.xr && performance.now() - tapFlash < 120 ? 0.18 : 0;   // a tap flashes the room
+    gl.clearColor(0.02 + lit, 0.025 + lit, 0.035 + lit, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    for (var v = 0; v < vp.views.length; v++) {
+      var view = vp.views[v], port = layer.getViewport(view);
+      gl.viewport(port.x, port.y, port.width, port.height);
+      drawScene(view.projectionMatrix, view.transform.inverse.matrix, t, time);
+    }
+  }
+  function enterVR(tapMode) {
+    var s0;
+    tapMode = tapMode === true;
+    if (!prepared) { status('The song is not loaded yet.'); return; }
+    if (tapMode && !tr) tapPrepared();
+    ensureAudio();   // inside the click: lets the audio start later in this chain
+    navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }).then(function (s) {
+      s0 = s; session = s;
+      var canvas = document.createElement('canvas');
+      gl = canvas.getContext('webgl', { xrCompatible: true, antialias: true });
+      scene = buildScene(); gl.enable(gl.DEPTH_TEST);
+      s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl) });
+      s.addEventListener('end', function () {
+        session = null;
+        if (tapMode) { TP.xr = false; tStop(); if (tr && tr.rows.length) sendLog(tapLog(), 'taps'); return; }
+        if (!ended) finish('left VR');
+      });
+      return s.requestReferenceSpace('local-floor');
+    }).then(function (space) {
+      refSpace = space;
+      if (tapMode) {
+        TP.xr = true; TP.prev = { l: 0, r: 0 }; tPlay(TP.pos, false, 2.0);
+        status('Tapping in the headset. Leaving VR saves the taps.');
+        s0.requestAnimationFrame(onXRFrame);
+        return Promise.reject(null);
+      }
+      // Audio starts from the same click, after the session exists.
+      return begin('xr');
+    }).then(function () {
+      rec.meta.reference_space = 'local-floor';
+      status('Recording in the headset. Take it off and look here when done.');
+      s0.requestAnimationFrame(onXRFrame);
+    }).catch(function (e) { if (e === null) return; status('Could not start VR: ' + (e && e.message || e)); if (s0) s0.end().catch(function () {}); });
+  }
+  $('enter').onclick = function () { enterVR(false); };
+
+  // ---------- desktop rehearsal ----------
+  function desktop() {
+    if (!prepared) { status('The song is not loaded yet.'); return; }
+    ensureAudio();
+    var cv = $('desk'); cv.style.display = 'block';
+    var x = cv.getContext('2d'), st = { mx: 0, my: 0, punch: { l: null, r: null }, markUntil: 0, fire: false }, live = true;
+    function move(e) { var r = cv.getBoundingClientRect(); st.mx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)); st.my = Math.max(-1, Math.min(1, -(((e.clientY - r.top) / r.height) * 2 - 1))); }
+    function key(e) {
+      if (!rec || ended) return; var now = performance.now(), t = C.songTime(clock, readClock(), now);
+      if (e.key === 'f') st.punch.r = now; else if (e.key === 'd') st.punch.l = now;
+      else if (e.key === ' ') { st.markUntil = now + 80; e.preventDefault(); }
+      else if (e.key === 'p') togglePause(t, now); else if (e.key === 'r') restart(t, now);
+      else if (e.key === 'Escape') finish('stopped');
+    }
+    cv.addEventListener('mousemove', move); window.addEventListener('keydown', key);
+    cv.addEventListener('mousedown', function () { st.fire = true; }); window.addEventListener('mouseup', function () { st.fire = false; });
+    function tick(now) {
+      if (!live) return; requestAnimationFrame(tick);
+      if (!rec || ended) return;
+      var t = C.songTime(clock, readClock(), now), pose = C.desktopPose(st, now);
+      onActions(rec.frame(t, now, pose.head, pose.hands, !clock.running), t, now);
+      x.fillStyle = '#05070a'; x.fillRect(0, 0, cv.width, cv.height);
+      var b = C.beatAt(t, +$('bpm').value, +$('offset').value, +$('bpb').value);
+      if (b && t >= 0) { var g = Math.max(0, 1 - b.phase * 4) * (b.downbeat ? 255 : 140); x.fillStyle = 'rgb(' + (g | 0) + ',40,80)'; x.fillRect(0, cv.height - 20, cv.width, 20); }
+      var cx = cv.width / 2 + pose.head.p[0] * 400, hy = cv.height - pose.head.p[1] * 230;
+      x.fillStyle = '#8cf'; x.beginPath(); x.arc(cx, hy, 18, 0, 7); x.fill();
+      ['l', 'r'].forEach(function (s) { var h = pose.hands[s].grip.p; x.fillStyle = s === 'r' ? '#fc6' : '#6f9'; x.fillRect(cv.width / 2 + h[0] * 400 - 8, cv.height - h[1] * 230 - 8 + h[2] * 60, 16, 16); });
+      x.fillStyle = '#ddd'; x.font = '20px sans-serif'; x.fillText(clock.running ? C.fmtTime(t) : 'PAUSED ' + C.fmtTime(t), 12, 28);
+      x.fillText(rec.marks.length + ' marks, take ' + (rec.take + 1), 12, 54);
+      if (now - flash < 250) x.fillText('MARK', cv.width - 90, 28);
+    }
+    requestAnimationFrame(tick);
+    if (location.hash === '#selftest') {
+      // Desk self-test (headless browser): a scripted lean, punch and mark, then stop.
+      var drive = setInterval(function () {
+        if (!rec || ended) { clearInterval(drive); return; }
+        var now = performance.now(), t = C.songTime(clock, readClock(), now);
+        st.mx = (t > 1 && t < 2.5) ? 0.6 : 0;
+        if (t > 3.5 && st.punch.r == null) st.punch.r = now;
+        if (t > 4.5 && !st.markUntil) st.markUntil = now + 60;
+        if (t > 6) { clearInterval(drive); finish('selftest'); }
+      }, 10);
+    }
+    deskRun = function () { live = false; cv.removeEventListener('mousemove', move); window.removeEventListener('keydown', key); };
+    begin('desktop').then(function () { status('Desktop rehearsal: move the mouse over the black box. Esc or Stop to save.'); })
+      .catch(function (e) { if (e) status('Could not start: ' + e); });
+  }
+  $('desktop').onclick = desktop;
+
+  // ================= tap mode =================
+  var tr = null, uiMode = null, peaks = null, tapFlash = -1e9;
+  var TP = { playing: false, pos: 0, listen: false, looping: false, loopId: 0, clickNodes: [], cal: null, xr: false,
+             prev: { l: 0, r: 0 }, holdY: null, stickX: { l: 0, r: 0 } };
+
+  function showMode(m) {
+    uiMode = m;
+    $('home').hidden = !!m; $('common').hidden = !m;
+    $('moveUI').hidden = m !== 'move'; $('helpMove').hidden = m !== 'move';
+    $('tapUI').hidden = m !== 'tap'; $('helpTap').hidden = m !== 'tap';
+    $('modeName').textContent = m === 'tap' ? 'Tap the moments' : m === 'move' ? 'Record my movement' : '';
+    if (m !== 'move') $('desk').style.display = 'none';
+    if (m === 'tap' && prepared && (!tr || tr.meta.song !== prepared.name)) tapPrepared();
+    if (m === 'tap') showCal();
+  }
+  $('goTap').onclick = function () { showMode('tap'); };
+  $('goMove').onclick = function () { showMode('move'); };
+  $('back').onclick = function () { if (TP.playing) tStop(); showMode(null); };
+
+  function place() { return TP.xr ? 'vr' : (/OculusBrowser|Quest|Pacific/i.test(navigator.userAgent) ? 'flat' : 'desk'); }
+  function calKey(input, where) { return 'gunkata-tapcal:' + (where || place()) + ':' + input; }
+  function calFor(input) {
+    try { var c = JSON.parse(localStorage.getItem(calKey(input)) || 'null'); return c && c.offset_ms != null ? c : null; }
+    catch (e) { return null; }
+  }
+  function offsetFor(input) { var c = calFor(input); return c ? c.offset_ms / 1000 : 0; }
+  function showCal() {
+    var parts = [];
+    ['key', 'pointer', 'trigger', 'pad'].forEach(function (inp) {
+      var c = calFor(inp); if (c) parts.push(inp + ' ' + (c.offset_ms >= 0 ? '+' : '') + c.offset_ms + ' ms (spread ' + c.spread_ms + ' ms, ' + c.n + ' taps)');
+    });
+    $('calInfo').textContent = place() + ': ' + (parts.length ? parts.join('; ') : 'not calibrated (taps are used as they come)');
+  }
+
+  function tapMeta() {
+    return { song: prepared.name, mode: 'tap', duration: buffer.duration,
+      bpm: +$('bpm').value || null, offset: +$('offset').value || 0, beats_per_bar: +$('bpb').value || 4,
+      audio_offset_ms: +$('latency').value || 0, base_latency: audioCtx.baseLatency || null,
+      output_latency: audioCtx.outputLatency || null, output_timestamp: !!audioCtx.getOutputTimestamp,
+      user_agent: navigator.userAgent, started: new Date().toISOString(), hold_s: C.HOLD,
+      clock: 'song seconds at the input event: AudioContext.getOutputTimestamp() extrapolated to the event timeStamp ' +
+             '(keys, pointer) or to the frame time (controllers), minus the start, minus audio_offset_ms; t = t_raw - calibration' };
+  }
+  function tapPrepared() {
+    if (TP.playing) tStop();
+    buffer = prepared.buffer;
+    clock = { startCtx: 0, songFrom: 0, running: false, frozenCtx: null };
+    tr = new C.TapRecorder(tapMeta());
+    TP.pos = 0; TP.looping = false; $('tLoop').textContent = 'Loop: off';
+    var ch = buffer.getChannelData(0), n = 1200, step = Math.max(1, Math.floor(ch.length / n));
+    peaks = new Float32Array(n);
+    for (var i = 0; i < n; i++) { var m = 0; for (var j = i * step, e = Math.min(ch.length, j + step); j < e; j += 16) { var v = Math.abs(ch[j]); if (v > m) m = v; } peaks[i] = m; }
+    drawWave();
+  }
+
+  function clampPos(p) { return Math.max(0, Math.min(p, buffer.duration - 0.05)); }
+  function outCtxAt(ms) {
+    var ts = readClock();
+    if (ts && ts.performanceTime > 0) return ts.contextTime + (ms - ts.performanceTime) / 1000;
+    return audioCtx.currentTime - (audioCtx.outputLatency || audioCtx.baseLatency || 0) + (ms - performance.now()) / 1000;
+  }
+  function curPos(ms) {
+    if (!TP.playing) return TP.pos;
+    return C.songTime(clock, readClock(), ms == null ? performance.now() : ms);
+  }
+  function tStart(from, lead) {
+    startSource(from, lead == null ? 0.08 : lead);
+    source.onended = function () { if (TP.playing && !TP.looping) tStop(buffer.duration); };
+  }
+  function tPlay(from, listen, lead) {
+    if (!tr) return;
+    ensureAudio(); stopClicks();
+    from = clampPos(from);
+    tStart(from, lead);
+    TP.playing = true; TP.listen = !!listen;
+    if (listen) scheduleClicks(from); else tr.startPass(from, TP.looping ? TP.loopId : null);
+    status((listen ? 'Replaying your taps from ' : 'Playing and taking taps from ') + C.fmtTime(from) + '.');
+  }
+  function tStop(at) {
+    if (!TP.playing) return;
+    var pos = at != null ? at : curPos();
+    try { source.onended = null; source.stop(); } catch (e) {}
+    clock.running = false;
+    if (!TP.listen) tr.endPass(Math.max(pos, 0));
+    stopClicks();
+    TP.playing = false; TP.pos = clampPos(pos);
+    drawWave(); tapStatus();
+  }
+  function seekTo(p) {
+    var was = TP.playing, listen = TP.listen;
+    tStop(); TP.pos = clampPos(p);
+    if (was) tPlay(TP.pos, listen); else drawWave();
+  }
+  function togglePlay(lead) { if (TP.playing) tStop(); else tPlay(TP.pos, false, lead); }
+
+  function beep(when, freq, gain, len) {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; g.gain.setValueAtTime(gain, when); g.gain.exponentialRampToValueAtTime(0.0005, when + len);
+    o.connect(g); g.connect(audioCtx.destination); o.start(when); o.stop(when + len + 0.01);
+    return o;
+  }
+  function tickFor(kind, when, out) {
+    var n = [];
+    if (kind === 'big') n.push(beep(when, 520, 0.45, 0.09));
+    else if (kind === 'change') { n.push(beep(when, 1500, 0.25, 0.05)); n.push(beep(when + 0.06, 1000, 0.25, 0.05)); }
+    else n.push(beep(when, 1000, 0.25, 0.04));
+    if (out) out.push.apply(out, n);
+  }
+  function scheduleClicks(from) {
+    var moms = tr.moments();
+    moms.forEach(function (m) {
+      if (m.t < from) return;
+      var at = clock.startCtx + (m.t - from);
+      tickFor(m.big ? 'big' : m.kind, at, TP.clickNodes);
+      if (m.kind === 'held' && m.dur) TP.clickNodes.push(beep(at + m.dur, 700, 0.12, 0.04));
+    });
+  }
+  function stopClicks() { TP.clickNodes.forEach(function (o) { try { o.stop(); } catch (e) {} }); TP.clickNodes = []; }
+  function feel(kind) {
+    tapFlash = performance.now(); flash = tapFlash;
+    if ($('tTick').checked) tickFor(kind, audioCtx.currentTime);
+    var pad = kind === 'big' ? 'padBig' : kind === 'change' ? 'padChange' : 'padTap';
+    $(pad).classList.add('hit'); setTimeout(function () { $(pad).classList.remove('hit'); }, 120);
+  }
+
+  var lastDown = { ms: -1e9, input: null };
+  function tapDown(key, kind, ms, input) {
+    // One press seen through two inputs (a trigger that is also the pointer's click) counts once.
+    if (ms - lastDown.ms < 40 && input !== lastDown.input) return;
+    lastDown = { ms: ms, input: input };
+    if (TP.cal) { calTap(ms, input); feel(kind); return; }
+    if (!TP.playing || TP.listen) return;
+    var t = curPos(ms);
+    if (t < 0) return;
+    if (tr.down(key, kind, t, input, offsetFor(input))) feel(kind);
+  }
+  function tapUp(key, ms) { if (TP.playing && !TP.listen && tr.up(key, curPos(ms))) tapStatus(); }
+  function tapChange(ms, input) {
+    if (TP.cal) { calTap(ms, input); feel('change'); return; }
+    if (!TP.playing || TP.listen) return;
+    var t = curPos(ms); if (t < 0) return;
+    if (tr.change(t, input, offsetFor(input))) { feel('change'); tapStatus(); }
+  }
+
+  // ----- calibration: a built-in click track, 100 BPM for one minute -----
+  function startCal(input) {
+    ensureAudio(); if (TP.playing) tStop();
+    var spb = 0.6, n = 100, t0 = audioCtx.currentTime + 1.5, clicks = [], nodes = [];
+    for (var i = 0; i < n; i++) { var c = t0 + i * spb; clicks.push(c); nodes.push(beep(c, i % 4 ? 1200 : 1800, 0.35, 0.04)); }
+    TP.cal = { clicks: clicks, taps: [], inputs: {}, nodes: nodes, end: t0 + n * spb, hint: input };
+    $('tCal').textContent = 'Stop calibration';
+    status('Calibration: tap along with the clicks for a minute (with the input you will use). Twenty taps are enough; press Stop calibration to end early.');
+  }
+  function calTap(ms, input) {
+    TP.cal.taps.push(outCtxAt(ms) - (+$('latency').value || 0) / 1000);
+    TP.cal.inputs[input] = (TP.cal.inputs[input] || 0) + 1;
+  }
+  function finishCal() {
+    var cal = TP.cal; if (!cal) return; TP.cal = null;
+    cal.nodes.forEach(function (o) { try { o.stop(); } catch (e) {} });
+    $('tCal').textContent = 'Calibrate (1 min click track)';
+    var input = Object.keys(cal.inputs).sort(function (a, b) { return cal.inputs[b] - cal.inputs[a]; })[0] || cal.hint;
+    var r = C.calibrate(cal.taps, cal.clicks.filter(function (c) { return c <= audioCtx.currentTime + 0.5; }));
+    if (!r || r.offset_ms == null) { status('Calibration needs at least 8 taps near the clicks; got ' + (r ? r.n : 0) + '. Nothing stored.'); return; }
+    r.input = input; r.place = place(); r.date = new Date().toISOString(); r.user_agent = navigator.userAgent;
+    try { localStorage.setItem(calKey(input), JSON.stringify(r)); } catch (e) {}
+    status('Calibrated ' + place() + ' / ' + input + ': your taps land ' + (r.offset_ms >= 0 ? r.offset_ms + ' ms after' : -r.offset_ms + ' ms before') +
+           ' the click; after correction they scatter by ' + r.spread_ms + ' ms (' + r.n + ' taps). Applied to every ' + input + ' tap here from now on.');
+    showCal();
+  }
+  $('tCal').onclick = function () { if (TP.cal) finishCal(); else startCal('pointer'); };
+
+  // ----- loop -----
+  function loopRange() { var a = +$('loopA').value, b = +$('loopB').value; return isFinite(a) && isFinite(b) && b - a >= 0.5 ? [a, b] : null; }
+  $('setA').onclick = function () { $('loopA').value = curPos().toFixed(2); drawWave(); };
+  $('setB').onclick = function () { $('loopB').value = curPos().toFixed(2); drawWave(); };
+  $('tLoop').onclick = function () {
+    var r = loopRange();
+    if (!TP.looping && !r) { status('Set a loop start and an end at least half a second apart first.'); return; }
+    tStop(); TP.looping = !TP.looping;
+    $('tLoop').textContent = TP.looping ? 'Loop: on' : 'Loop: off';
+    if (TP.looping) { TP.loopId += 1; tPlay(r[0], false, 0.3); }
+  };
+  function loopCheck() {
+    if (!TP.playing || !TP.looping) return;
+    var r = loopRange(); if (!r) return;
+    if (curPos() >= r[1]) {
+      if (!TP.listen) tr.endPass(r[1]);
+      tStart(r[0], 0.02);
+      if (!TP.listen) tr.startPass(r[0], TP.loopId);
+      loopReport();
+    }
+  }
+  function loopReport() {
+    var ids = tr.passes.filter(function (p) { return p.loop === TP.loopId && p.to != null; }).map(function (p) { return p.id; });
+    var moms = tr.rows.filter(function (row) { return ids.indexOf(row[4]) >= 0; }).map(function (row) { return { t: row[1], kind: row[2], dur: row[3], pass: row[4], big: row[6] }; });
+    var cl = C.cluster(moms, 0.08), all = cl.filter(function (c) { return c.hits === ids.length; });
+    var spreads = cl.filter(function (c) { return c.hits > 1; }).map(function (c) { return c.sd_ms; });
+    status('Loop pass ' + ids.length + ' done: ' + cl.length + ' moments, ' + all.length + ' hit in every pass' +
+           (spreads.length ? ', median spread ' + Math.round(C.median(spreads)) + ' ms' : '') + '.');
+  }
+
+  // ----- the waveform bar -----
+  function drawWave() {
+    var cv = $('wave'); if (!cv || !peaks || !buffer) return;
+    var x = cv.getContext('2d'), W = cv.width, H = cv.height, D = buffer.duration;
+    var X = function (t) { return t / D * W; };
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    var r = loopRange();
+    if (r) { x.fillStyle = TP.looping ? '#203040' : '#15202a'; x.fillRect(X(r[0]), 0, X(r[1]) - X(r[0]), H); }
+    var bpm = +$('bpm').value, bpb = +$('bpb').value || 4, off = +$('offset').value || 0;
+    if (bpm && D / (60 / bpm * bpb) < 400) {
+      x.strokeStyle = '#1c1c24';
+      for (var tb = off; tb < D; tb += 60 / bpm * bpb) { x.beginPath(); x.moveTo(X(tb), 0); x.lineTo(X(tb), H); x.stroke(); }
+    }
+    x.fillStyle = '#445';
+    for (var i = 0; i < peaks.length; i++) { var h = peaks[i] * (H - 30); x.fillRect(i * W / peaks.length, (H - h) / 2, Math.max(1, W / peaks.length), h); }
+    if (tr) tr.moments().forEach(function (m) {
+      var px = X(m.t);
+      if (m.kind === 'change') { x.fillStyle = '#58f'; x.fillRect(px - 1, 0, 3, H); }
+      else if (m.kind === 'held') { x.fillStyle = m.big ? '#f66' : '#6f9'; x.fillRect(px, H - 22, Math.max(2, X(m.dur)), 8); x.fillRect(px - 1, H - 30, 2, 22); }
+      else if (m.big) { x.fillStyle = '#f55'; x.fillRect(px - 1.5, 6, 3, H - 12); }
+      else { x.fillStyle = '#eee'; x.fillRect(px - 1, H * 0.3, 2, H * 0.4); }
+    });
+    var p = curPos();
+    x.fillStyle = '#fd3'; x.fillRect(X(Math.max(0, p)) - 1, 0, 2, H);
+    x.fillStyle = '#ccc'; x.font = '14px sans-serif'; x.fillText(C.fmtTime(Math.max(0, p)) + ' / ' + C.fmtTime(D), 6, 16);
+  }
+  $('wave').addEventListener('click', function (e) {
+    if (!buffer) return; var r = e.currentTarget.getBoundingClientRect();
+    seekTo((e.clientX - r.left) / r.width * buffer.duration);
+  });
+  function tapStatus() {
+    if (!tr) return;
+    var m = tr.moments(), c = { tap: 0, big: 0, held: 0, change: 0 };
+    m.forEach(function (x) { if (x.big && x.kind === 'tap') c.big++; else c[x.kind] = (c[x.kind] || 0) + 1; });
+    if (!TP.playing && !TP.cal) status(m.length + ' moments (' + c.tap + ' taps, ' + c.big + ' big, ' + c.held + ' held, ' + c.change + ' changes) over ' + tr.passes.length + ' passes. Position ' + C.fmtTime(TP.pos) + '.');
+  }
+
+  // ----- inputs: keys, pads, gamepads in the flat browser -----
+  var KEYS = { ' ': 'tap', 'j': 'tap', 'k': 'big' };
+  window.addEventListener('keydown', function (e) {
+    if (uiMode !== 'tap' || !tr || /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (KEYS[k]) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (!e.repeat) tapDown('key:' + k, KEYS[k], e.timeStamp, 'key'); return; }
+    if (e.repeat) return;
+    if (k === 'l') tapChange(e.timeStamp, 'key');
+    else if (k === 'p') togglePlay();
+    else if (k === 'r') { tStop(); TP.pos = 0; tPlay(0); }
+    else if (k === 'ArrowLeft') { e.preventDefault(); seekTo(curPos() - 5); }
+    else if (k === 'ArrowRight') { e.preventDefault(); seekTo(curPos() + 5); }
+    else if (/^[0-9]$/.test(k)) seekTo(+k / 10 * buffer.duration);
+    else if (k === '[') $('setA').onclick();
+    else if (k === ']') $('setB').onclick();
+  });
+  window.addEventListener('keyup', function (e) {
+    if (uiMode !== 'tap' || !tr) return;
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (KEYS[k]) { e.preventDefault(); tapUp('key:' + k, e.timeStamp); }
+  });
+  [['padTap', 'tap'], ['padBig', 'big']].forEach(function (pk) {
+    var el = $(pk[0]);
+    el.addEventListener('pointerdown', function (e) { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) {} tapDown('ptr:' + pk[1], pk[1], e.timeStamp, 'pointer'); });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { el.addEventListener(ev, function (e) { tapUp('ptr:' + pk[1], e.timeStamp); }); });
+  });
+  $('padChange').addEventListener('pointerdown', function (e) { e.preventDefault(); tapChange(e.timeStamp, 'pointer'); });
+  $('tPlay').onclick = function () { if (!TP.playing || TP.listen) { tStop(); tPlay(TP.pos); } };
+  $('tPause').onclick = function () { togglePlay(); };
+  $('tRestart').onclick = function () { tStop(); TP.pos = 0; tPlay(0); };
+  $('tBack').onclick = function () { seekTo(curPos() - 5); };
+  $('tFwd').onclick = function () { seekTo(curPos() + 5); };
+  $('tListen').onclick = function () { var from = TP.pos; tStop(); tPlay(from, true); };
+
+  // Controllers: in VR from the session's input sources (frame time); in the
+  // flat browser from navigator.getGamepads() when the browser exposes them.
+  function padEdges(side, gp, ms, input) {
+    var mask = C.buttonsMask(gp), prev = TP.prev[side], up = C.rising(prev, mask), down = prev & ~mask;
+    var key = input + ':' + side;
+    if (up & 1) tapDown(key + ':t', 'tap', ms, input);
+    if (down & 1) tapUp(key + ':t', ms);
+    if (up & 2) tapDown(key + ':g', 'big', ms, input);
+    if (down & 2) tapUp(key + ':g', ms);
+    if (up & 16) tapChange(ms, input);
+    if (side === 'r' && (up & 32)) togglePlay(TP.xr ? 1.0 : 0.08);
+    if (side === 'l') {
+      if (mask & 32) { if (TP.holdY == null) TP.holdY = ms; if (ms - TP.holdY >= 1000 && TP.holdY !== -1) { TP.holdY = -1; tStop(); TP.pos = 0; tPlay(0, false, 1.0); } }
+      else TP.holdY = null;
+    }
+    if ((up & 8) && !TP.playing) { if (TP.cal) finishCal(); else startCal(input); }
+    var ax = gp.axes || [], sx = ax.length >= 4 ? ax[2] : (ax[0] || 0), was = TP.stickX[side];
+    if (sx > 0.7 && was <= 0.7) seekTo(curPos(ms) + 5);
+    if (sx < -0.7 && was >= -0.7) seekTo(curPos(ms) - 5);
+    TP.stickX[side] = sx; TP.prev[side] = mask;
+  }
+  function flatGamepads(ms) {
+    if (!navigator.getGamepads) return;
+    var pads = navigator.getGamepads();
+    for (var i = 0; i < pads.length; i++) {
+      var gp = pads[i]; if (!gp) continue;
+      if (gp.mapping !== 'xr-standard' && !/oculus|quest|touch|meta/i.test(gp.id)) continue;
+      padEdges(gp.hand === 'left' || /left/i.test(gp.id) ? 'l' : 'r', gp, ms, 'pad');
+    }
+  }
+  function tapTick(ms) {
+    loopCheck();
+    if (TP.cal && audioCtx.currentTime > TP.cal.end + 0.5) finishCal();
+    if (TP.playing && !TP.looping && curPos(ms) >= buffer.duration - 0.02) tStop(buffer.duration);
+  }
+  function tapLoop(ms) {
+    requestAnimationFrame(tapLoop);
+    if (uiMode !== 'tap' || !tr || TP.xr) return;
+    flatGamepads(ms); tapTick(ms);
+    if (TP.playing || TP.cal || performance.now() - tapFlash < 200) drawWave();
+  }
+  requestAnimationFrame(tapLoop);
+
+  function tapXRFrame(time, frame) {
+    for (var i = 0; i < session.inputSources.length; i++) {
+      var src = session.inputSources[i], side = src.handedness === 'left' ? 'l' : src.handedness === 'right' ? 'r' : null;
+      if (side && src.gamepad) padEdges(side, src.gamepad, time, 'trigger');
+    }
+    tapTick(time);
+  }
+  function tapPanel(t) {
+    if (TP.cal) return ['CALIBRATE', 'tap with the clicks', TP.cal.taps.length + ' taps'];
+    var n = tr.moments().length;
+    if (!TP.playing) return ['PAUSED', C.fmtTime(TP.pos), 'B play, stick press calibrate'];
+    if (t < TP.pos - 0.01 && t < 0.5) return ['...', 'get ready', ''];
+    return [C.fmtTime(Math.max(0, t)) + (TP.looping ? ' loop' : ''), n + ' moments', TP.listen ? 'replay' : 'tap: trigger, big: grip'];
+  }
+
+  // ----- saving -----
+  function tapLog() {
+    if (TP.playing) tStop();
+    var cal = {};
+    ['key', 'pointer', 'trigger', 'pad'].forEach(function (inp) { ['vr', 'flat', 'desk'].forEach(function (w) {
+      try { var c = JSON.parse(localStorage.getItem(calKey(inp, w)) || 'null'); if (c) cal[w + ':' + inp] = c; } catch (e) {}
+    }); });
+    return tr.finish({ place: place(), calibration: cal, ended: new Date().toISOString() });
+  }
+  function sendLog(log, what) {
+    status('Saving ' + what + ' ...');
+    return fetch('api/log?song=' + encodeURIComponent(log.meta.song), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(log)
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      status(d.ok ? 'Saved on the computer: ' + d.saved + ' (' + log.moments.length + ' moments, ' + log.rows.length + ' taps in ' + log.meta.passes.length + ' passes).'
+                  : 'The server refused the log: ' + d.error + '. Use Download.');
+      return d;
+    }).catch(function (e) { status('Could not send the log (' + e + '). Use Download.'); });
+  }
+  $('tSave').onclick = function () { if (tr) sendLog(tapLog(), 'taps'); };
+  $('tDownload').onclick = function () { if (tr) { lastLog = tapLog(); download(); } };
+  $('tUndo').onclick = function () { if (tr && confirm('Clear every tap of this song on this page? (Saved logs stay on the computer.)')) { tStop(); tr = new C.TapRecorder(tapMeta()); drawWave(); tapStatus(); } };
+  $('tVR').onclick = function () { enterVR(true); };
+  window.__tap = { TP: TP, get tr() { return tr; }, seekTo: seekTo, tPlay: tPlay, tStop: tStop, tapLog: tapLog, sendLog: sendLog, curPos: curPos };
+
+  // ---------- start ----------
+  if (!window.isSecureContext) status('This page is not a secure context, so the browser will not offer VR. Open it as http://localhost:PORT (adb reverse) or over HTTPS.');
+  $('desktop').disabled = true;
+  if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(function (ok) { xrOK = ok; $('enter').disabled = !(ok && prepared); if (!ok) $('enter').textContent = 'VR not available here'; });
+  else $('enter').textContent = 'No WebXR in this browser';
+  loadSongs();
+  if (location.hash === '#selftest') {
+    showMode('move');
+    var wait = setInterval(function () { if (prepared) { clearInterval(wait); desktop(); } }, 50);
+  }
+  if (location.hash === '#taptest') {
+    // Desk self-test of tap mode (headless browser): scripted keys, a jump back that replaces a stretch, then save.
+    showMode('tap');
+    var key = function (type, k) { window.dispatchEvent(new KeyboardEvent(type, { key: k })); };
+    var steps = [[0.5, 'down', ' '], [0.55, 'up', ' '], [1.0, 'down', 'k'], [1.05, 'up', 'k'], [1.5, 'down', 'j'], [2.0, 'up', 'j'],
+                 [2.5, 'down', 'l'], [3.0, 'down', '0'], [0.7, 'down', ' ', 1], [0.75, 'up', ' ', 1], [1.2, 'save', '', 1]];
+    var waitT = setInterval(function () {
+      if (!prepared || !tr) return; clearInterval(waitT);
+      tPlay(0); var pass = 0;
+      var drive = setInterval(function () {
+        var t = curPos(), st = steps[0]; if (!st) { clearInterval(drive); return; }
+        if ((st[3] || 0) !== tr.passes.length - 1 || t < st[0]) return;
+        steps.shift();
+        if (st[1] === 'save') { clearInterval(drive); sendLog(tapLog(), 'taps'); return; }
+        key(st[1] === 'down' ? 'keydown' : 'keyup', st[2]);
+      }, 5);
+    }, 50);
+  }
+})();
+</script>
+</body>
+</html>
