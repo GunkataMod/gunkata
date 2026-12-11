@@ -94,7 +94,7 @@ The fix is in the place: stand a raised enemy at the front edge of his foothold 
 ## Desk tools beside the gates
 
 Each of these was written after a fault the gates passed and the person found ([lessons/mistakes.md](lessons/mistakes.md),
-items 19 to 29). They are not in the gate command yet; run them on every ZIP you send, read their output, and report it.
+items 19 to 41). They are not in the gate command yet; run them on every ZIP you send, read their output, and report it.
 The exit status is 1 while any MUST FIX line (or rule breach) remains, unless the line says otherwise.
 
 | tool | what it catches | command |
@@ -103,6 +103,12 @@ The exit status is 1 while any MUST FIX line (or rule breach) remains, unless th
 | `tools/check_doors.py` | an enemy's body and shoulders through a door, gate leaf or hatch that has not been open for half a second | `python3 tools/check_doors.py ZIP` |
 | `tools/check_duck_window.py` | anyone due from 0.7 s before to 1.0 s after a duck's or lean pillar's contact who is not the punch right after it | `python3 tools/check_duck_window.py --zip ZIP` |
 | `tools/check_multihit_view.py` | a two-hit (four-hit) enemy to be shot with under 0.9 s (1.3 s) in view before he is due, or a four-hit with company | `python3 tools/check_multihit_view.py --zip ZIP` |
+| `tools/check_punch_end.py` | a punch target whose run crosses the lane centre before he is due, ends more than 0.3 m off the centre (0.6 m on the side a dodge beside him leaves the body) or more than 1.5 m ahead | `python3 tools/check_punch_end.py ZIP [--centre 0.3] [--side 0.6] [--reach 1.5]` |
+| `tools/check_runner_blocks.py` | a man to be shot hidden behind another enemy's body at his due time or for 0.1 s or more in view, or run through by one | `python3 tools/check_runner_blocks.py ZIP [--all]` |
+| `tools/check_pillar_gap.py` | opposite-side lean posts under 0.45 s apart, or a lane that closes to under 0.5 m as a body passes them | `python3 tools/check_pillar_gap.py ZIP [--min-gap 0.45]` |
+| `tools/check_obstacle_warning.py` | an obstacle (and the prop over it) in view, in place and unhidden for under 1.0 s before contact (1.3 s for the first of a group), or one that moved in from more than 50 degrees overhead | `python3 tools/check_obstacle_warning.py ZIP [--all]` |
+| `tools/check_fire_through_obstacles.py` | a shot line through an obstacle collider, present whether or not its prop has arrived, at the man's due time or for 0.3 s of the 0.9 s he is shot in; `--final START` lists aim steps over 35 degrees (REACH) | `python3 tools/check_fire_through_obstacles.py ZIP [--all] [--final 95]` |
+| `tools/check_eager.py` | for a player who shoots each man as soon as he is in clear view, punches on the beat and dodges at contact: every stretch of 1.9 s or more with nothing to do in mid or loud music (a rest in quiet music is kept). Zero here, and in every check above, means fair, not intense. | `python3 tools/check_eager.py ZIP --design KEY [--eyes EYES.json]` |
 | `tools/frame_colour_audit.py` | as-headset frames: gold share over about 15 %, one flat face over about 30 % of the view, large areas brighter than 0.8 | `python3 tools/frame_colour_audit.py ZIP [--step 2]` (descriptive) |
 | `tools/variety.py` | figure types per part on paper: one type over about 40 %, neighbouring parts alike, one distance band over a third | `python3 tools/variety.py KEY` (descriptive) |
 | `tools/frame_strip.py` | one as-headset frame a second with the enemies on screen counted, for you to look at | `python3 tools/frame_strip.py VIDEO ZIP --honest HONEST.json --start 0 --stop 60 --out strip.png` |

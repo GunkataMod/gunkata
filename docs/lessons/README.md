@@ -22,12 +22,16 @@ The order that replaces it, and why each step is where it is:
 
 1. **Hear the song** and have the person confirm the sounds that matter by ear, because you cannot hear and analysis
    misses slow sounds like horns and swells ([music.md](music.md)). Cut it into its audible parts.
+   Then **the person taps the song once**, and the taps and the analysis become a choice map and a body score that the
+   person's ear checks before anything is placed ([body_score.md](body_score.md)): a person hears a level as what their
+   body does to the music.
 2. **Ask the person what kind of level, and what each part should do**, because the level's identity is not in the
    song or the place ([what_data_cannot_decide.md](what_data_cannot_decide.md)), and "what would you do on this part?"
    is the question a player answers best ([mapping.md](mapping.md)).
-3. **Design on paper**: identity, places, one figure per part with a variety of figure types, every bar. Choices are
+3. **Design on paper**: identity, places, one figure per part with a variety of figure types, every bar; the body
+   score staged with ideas lifted one at a time from the game's own levels. Choices are
    cheapest to change here. Send the person a spoken cue track of the whole song before building.
-4. **Critique on paper** by a reader not anchored on yours, because the one who designed it, or fixed it, does not see
+4. **Critique on paper** by readers not anchored on yours, every one with the same rule book, because the one who designed it, or fixed it, does not see
    its faults ([mistakes.md](mistakes.md), items 9 and 11).
 5. **Build the places first, empty**, because in a built place the anchor is made to the enemy; footholds fitted under a
    finished chart made enemies stand in mid-floor ([built_in_levels.md](built_in_levels.md)).
@@ -142,10 +146,11 @@ design.
 | [built_in_levels.md](built_in_levels.md) | What the built-in levels do: where enemies stand, kinds of place, pitches, density, readability, open stages, the arc. Pooled numbers. |
 | [rules.md](rules.md) | Every rule the project wrote, 299 of them, audited against the built-in levels: verdict, real range, corrected wording, where enforced; the rules enforced wrongly and what each cost. |
 | [what_data_cannot_decide.md](what_data_cannot_decide.md) | The two reproduction tests and what they mean: where the designer's judgement is required. |
-| [mistakes.md](mistakes.md) | Thirty-five mistakes a newcomer would repeat: what happened, what it cost, how it was caught, the rule now. |
+| [mistakes.md](mistakes.md) | Forty-one mistakes a newcomer would repeat: what happened, what it cost, how it was caught, the rule now. |
 | [mapping.md](mapping.md) | Mapping a song by its parts: one figure per part bound to named hits, three drivers, rests and builds, the proof table, and the order of work with the person that got two levels accepted. |
 | [staging.md](staging.md) | Variety of figure type, cover to cover, groups and who fires; lifting staging from the game's own levels, and what worked. |
 | [what_holds.md](what_holds.md) | What holds across all 43 built-in levels and what is one family's habit; the attempts that failed. |
+| [body_score.md](body_score.md) | The tap-out, the choice map and the body score; staging a score by lifting from the game's own levels; the one-rule-book review. |
 | [verdicts.md](verdicts.md) | The project's rules for a good level learned from play, each beside what the built-in levels do. |
 | [music.md](music.md) | What the music decides and what it does not; hearing a song you cannot hear. |
 | [grammar.md](grammar.md) | The one-page grammar of a Pistol Whip level, with the audit's corrections. |

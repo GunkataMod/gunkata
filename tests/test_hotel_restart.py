@@ -4,6 +4,7 @@ Each visible change is its own level event at its own song time; a node carries 
 only itself; no script waits inside; only the long rides that keep pace with the player run longer than a couple of
 seconds; and each piece rests where its script starts, so nothing jumps when its event fires.
 """
+import legacy_levels  # noqa: F401  pins the 3.x Derezzed for this module
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
 import unittest
 from collections import defaultdict
@@ -20,6 +21,14 @@ LONG_RIDES = ('HotelTraffic*/HotelTraffic*Run', 'HotelHeliPass*/HotelHeliPass*Ru
               'HotelHeliStrafe/HotelHeliStrafeRotor', 'HotelHeliStrafe/HotelHeliStrafeLamp',
               'HotelHeliCrash/HotelHeliCrashRotor', 'HotelGetawaySedan/Mechanism', 'HotelLimo/LimoSlide',
               'HotelLimo/LimoSpin')
+
+
+def setUpModule():          # a test of the 3.x level: since 4.0.0 derezzed is the chase
+    legacy_levels.pin()
+
+
+def tearDownModule():
+    legacy_levels.unpin()
 
 
 def _steps(script):

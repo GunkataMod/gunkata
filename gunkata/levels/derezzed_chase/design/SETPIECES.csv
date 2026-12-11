@@ -1,0 +1,42 @@
+name,existing_model,bar_beat,seconds,place,what_the_player_sees,fired_by,status,affects_chart,tier,need
+Opening light gates,grid_places.games_tunnel,1.1,1.17,launch,Open frames outline the road without blocking the skyline; runners appear between them.,1.1,moved,1.1–5.1 road runners,KEEP-TEST,
+Forked start arch,grid_chase._start_arch,1.1,1.17,launch,Forked arch frames the first advancing runner.,1.1,moved,1.1 road runner,KEEP-TEST,
+Diagonal road runners and rider escort,NEW,1.1,1.17,launch,Visible diagonal runners sweep the road; one escorts the rider at 46.3.,1.1,NEW,40 road runners and 46.3 escort,NEW,needed-for-identity
+Open launch layout,NEW,1.1,1.17,launch,The forked arch and side-set frames leave the whole skyline visible.,1.1,NEW,1.1 road runner,NEW,needed-for-identity
+Launch stalls,grid_chase._stall,1.2,1.67,launch,Roofed bays set back outside the road reveal the runners.,1.2,moved,1.2 road runner,KEEP-TEST,
+Crossing drones,grid_craft._drone,2.3,4.17,launch,Small craft cross above and point to the next road runner.,2.3,moved,2.3 road runner,KEEP-TEST,
+Transparent road ribs,NEW,2.4,4.67,launch,Lit see-through road ribs mark the existing wide leans along the route.,2.4,NEW,existing pillar dodges throughout,NEW,needed-for-identity
+Ribbon cutter,grid_craft._ribbon,5.2,9.67,launch,Skimmer crosses and leaves a luminous ribbon across the road; the player leans around its end.,5.2,kept,5.2 existing pillar dodge,KEEP-TEST,
+Launch locks,grid_chase._district_switch,6.1,11.17,glass,"Armoured panels open outward on the drum stop, revealing the road runner beyond.",6.1,kept,6.2 road runner,KEEP-TEST,
+Sentinel heads,grid_craft._sentinel,8.1,15.17,glass,Tripod head tracks the player then turns toward the next target.,8.1,kept,8.2 target,KEEP-TEST,
+Suspended glass and rails,NEW,10.1,19.17,span,Glass panels and rails frame the road and reveal a target beyond.,10.1,NEW,10.2 target,NEW,droppable
+Freight barges,grid_craft._barge,15.1,29.17,ramp,Low freight barge slides aside to reveal the next road target.,15.1,kept,16.2 target,KEEP-TEST,
+Derez wall,grid_craft._derez_wall,17.1,33.17,ramp,"On the returning kick the panel wall dissolves middle-out, revealing the first rider.",17.1,kept,17.1 rider,KEEP-TEST,
+Rider service gates,grid_arrivals.rider_gates; grid_chase._cycle_gate,17.1,33.17,ramp,"Shutters open before each rider, who is fully visible before firing.",17.1,kept,"riders at 17.1, 18.1, 19.1, 26.1, 27.1, 35.1, 46.3 and 47.1",KEEP-TEST,
+Cycle overtakes and walls,grid_setpieces.light_cycles,18.1,35.17,ramp,"Two cycles overtake and their light walls sweep outward, leaving two separate shooting lanes.",18.1,kept,18.1 paired riders; 35.1 paired riders,KEEP-TEST,
+Arena searchlights,grid_life.searchlights,19.1,37.17,arena,A searchlight swings onto the rider as the kick returns.,19.1,kept,19.1 rider,KEEP-TEST,
+Causeway traffic,grid_life.causeways,21.1,41.17,arena,"Cycle traffic crosses the elevated road, leading the eye to the next road target.",21.1,moved,21.1 target,KEEP-TEST,
+Flights of darts,grid_life.flights,23.1,45.17,club,Three darts cross toward the gate and the next target.,23.1,moved,23.1 target,KEEP-TEST,
+Piston service gate,NEW,23.1,45.17,club,Split piston door opens to the gallery and its target.,23.1,NEW,23.1 target,NEW,droppable
+Gunships,grid_craft._gunship,26.1,51.17,club,A delta craft crosses overhead and reveals the rider below.,26.1,kept,26.1 rider,KEEP-TEST,
+Interdictor ships,grid_chase._interdictor,27.1,53.17,club,Two ships settle by the road; their crew appear at the road-level front deck edges and a wing sweeps in.,27.1,kept,27.1 rider; 27.2 existing pillar dodge; 28.2 pair,KEEP-TEST,
+Light pods,grid_arrivals.pods,30.1,59.17,city,Capsule drops and opens to reveal the isolated heavy target.,30.1,kept,30.1 brute,KEEP-TEST,
+Rez beams,grid_arrivals.rez_beams,32.1,63.17,city,Columns write the two road-level targets into view before their beat.,32.1,moved,32.1 pair,KEEP-TEST,
+Cycle overtakes and walls return,grid_setpieces.light_cycles,35.1,69.17,viaduct,Two overtaking cycles and light walls clear the paired riders into separate sight lines.,35.1,kept,35.1 paired riders,KEEP-TEST,
+Sentinel head return,grid_craft._sentinel,38.1,75.17,viaduct,Tripod tracks the player and turns toward the approaching guard.,38.1,kept,38.2 guard,KEEP-TEST,
+Relay disconnect,grid_chase._district_switch,40.1,79.17,viaduct,Panels drop on the thinning beat; district light cuts to dark blue as the road target emerges.,40.1,kept,40.1 road runner,KEEP-TEST,
+Lift deck,grid_arrivals.lift_deck,40.2,79.67,viaduct,"A deck rises and locks as the player leans around its edge, revealing the guard.",40.2,kept,40.2 existing pillar dodge; 40.4 guard,KEEP-TEST,
+Low channel rims,NEW,41.1,81.17,trench,Low glowing rims reveal the skyline while framing the sparse road target.,41.1,NEW,41.2 target,NEW,droppable
+Gunship return,grid_craft._gunship,42.1,83.17,trench,Delta craft crosses overhead and points toward the next visible runner.,42.1,kept,43.2 runner,KEEP-TEST,
+Drone return,grid_craft._drone,44.1,87.17,trench,Small craft crosses toward the next visible target.,44.1,kept,45.2 target,KEEP-TEST,
+Freight barge return,grid_craft._barge,44.2,87.67,trench,A low barge passes and reveals the next target.,44.2,kept,45.2 target,KEEP-TEST,
+Relay carrier entry and break,grid_chase._carrier,46.3,92.17,bridge,"Heavy ship enters from the left with the rider return, then breaks apart at 50.1.",46.3,kept,46.3 rider and escort,KEEP-TEST,
+Carrier bolts,grid_arrivals.bolts,46.4,92.67,bridge,"Bolts strike alternating lane edges, driving the two existing bridge leans.",46.4,kept,46.4 and 47.2 existing pillar dodges,KEEP-TEST,
+Finale fins,grid_finale.finale_hazards,47.2,93.67,bridge,Torn fins swing into the same sidestep as the bolt strike and clear before the guard.,47.2,kept,47.2 existing pillar dodge; 48.4 guard,KEEP-TEST,
+Recognizer lands breaks and reforms,grid_places.recognizer; grid_recognizer.recognizer; grid_portal.shatter,48.1,95.17,bridge,Twin-legged walker lands astride the lane to reveal the shot target; it shatters at 50.2 and reforms inside the white at 51.1.,48.1,moved,48.1 shot target,KEEP-TEST,
+Falling panel,grid_chase._falling_panel,49.4,98.67,bridge,A panel falls outside the player path and exposes the last shield guard.,49.4,moved,49.4 guard,KEEP-TEST,
+Carrier core blast,grid_arrivals.core_blast; grid_chase._terminal_core; grid_chase._core_crown; grid_chase._core_fan,50.1,99.17,bridge,A ring opens on the core with the strike that starts the break and portal sequence.,50.1,moved,none,KEEP-TEST,
+Portal column and dais,grid_portal.portal,50.1,99.17,bridge,Stepped dais and white-blue column stand ahead through the closing sequence.,50.1,kept,none,KEEP-TEST,
+Portal streams and flare,grid_portal.portal,50.3,100.17,bridge,Rings stream upward on 50.3 and flare on 50.4.,50.3,moved,none,KEEP-TEST,
+White closing round eye,grid_portal.lining,51.1,101.17,bridge,White encloses the view; the arcade is hidden within.,51.1,moved,none,KEEP-TEST,
+Arcade ending,grid_portal.arcade,51.2,101.67,bridge,White drains to a dark aisle of cabinets and sheets; the back cabinet glows as the player walks toward it.,51.2,moved,none,GREAT,

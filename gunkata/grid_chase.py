@@ -46,12 +46,14 @@ _DECKS = (
     (92.17, -5.6, 1), (92.17, 5.6, 1), (98.17, 5.4, 1),
 )
 COLORS = {
-    "Arrival": "192E4A", "Pursuit": "234A59",
-    "Blackout": "131B32", "Finale": "493152",
+    "Arrival": "234A59", "Pursuit": "234A59",
+    "Blackout": "1C2742", "Finale": "493152",
 }
+# Take 12: the arrival as bright as the arena (nothing in the first 11 s darker than the drop), and the relay
+# break's dark look a step lighter (ten seconds of near-black slabs at the desk).
 LIGHTING = {
-    "Arrival": ("3B607A", "88D8FF"), "Pursuit": ("347789", "C7FFF9"),
-    "Blackout": ("2C3750", "8BB2E1"), "Finale": ("795773", "FFE3F0"),
+    "Arrival": ("347789", "C7FFF9"), "Pursuit": ("347789", "C7FFF9"),
+    "Blackout": ("3A4866", "A4C6EE"), "Finale": ("795773", "FFE3F0"),
 }
 CARRIER_ENTRY = "GunkataGridCarrierEntry"
 CARRIER_BREAK = "GunkataGridCarrierBreak"
@@ -69,6 +71,11 @@ FLYOVERS = (
 )
 # The short-limbo bar is 0.75 units thick and centered a half unit past the cue plane.
 LIMBO_CENTER_AHEAD = .50
+# Take 12 (derezzed): each interdictor lands beside the lane on the side it comes in over, its hull SHIP_ASIDE m out
+# (the first, Port, on the left; the second on the right) with one wing over the lane as the duck; its crew stand on its deck: (top in metres, depth
+# from the ship's centre).
+SHIP_ASIDE = 5.3
+SHIP_DECK = (2.35, 0.0)
 
 
 def grid_marks(arrangement):
@@ -578,7 +585,7 @@ def _lane_gate(name, signal, direction, lead, *, wide=False):
     return _prop(name, *scenery)
 
 
-def _interdictor(name, signal, side, lead, modkit=False):
+def _interdictor(name, signal, side, lead, modkit=False, aside=None):
     """Build a ship that settles around the stock short-limbo silhouette.
 
     `modkit` is a build with invisible obstacles: the roof only has to cover the bar's
@@ -594,30 +601,31 @@ def _interdictor(name, signal, side, lead, modkit=False):
     _extrude(hull, ((-2.35, 1.50), (2.35, 1.50), (2.55, 1.95), (1.95, 2.34), (-1.95, 2.34), (-2.55, 1.95)),
              -1.9, -.48)
     lamps.box((0, 1.47, -1.2), (4.3, .05, 1.3))
-    # A lit canopy, swept wings and engine pods, so it reads as a craft and not a gate.
-    if modkit:
-        hull.box((0, 2.2, .05), (4.7, .3, 1.25))    # a thin roof over the collider, which also carries the wings
-        # The fins stop a few centimetres short of the invisible bar's posts and underside; these
-        # thin liners close the gap, so nothing collides that is not drawn.
-        hull.box((0, 1.355, 0), (4.1, .05, .8))
-        for post in (-1, 1):
-            hull.box((post * 1.64, .98, 0), (.82, 2.0, .8))
-    else:
-        hull.box((0, 2.3, .05), (4.7, .6, 1.25))    # over the top of the bar that rises inside the hull
-    lamps.box((0, 2.0, -1.92), (1.7, .26, .04))
-    hull.box((0, 2.75, -.2), (1.1, .5, 2.2))
-    for wing in (-1, 1):
-        hull.box((wing * 3.9, 2.25, -.3), (2.9, .14, 2.0))
-        hull.box((wing * 5.2, 2.55, .1), (.5, .7, 2.6))
-        exhaust.box((wing * 5.2, 2.55, -1.22), (.34, .46, .05))
-        lamps.box((wing * 3.9, 2.16, -1.31), (2.7, .05, .04))
+    # Take 12: the ship sets down BESIDE the lane (its hull centred SHIP_ASIDE m out on the side opposite its
+    # approach) with ONE WING reaching over the lane as the duck. Model x is the hull's; the lane is at `lane`.
+    aside = side * SHIP_ASIDE if aside is None else aside
+    outward = 1 if aside > 0 else -1
+    lane = -aside
+    roof = 2.2 if modkit else 2.3
+    hull.box((0, roof, .05), (4.7, .3 if modkit else .6, 1.25))    # the deck the crew stand on (SHIP_DECK)
+    # The canopy and spine sit on the outer half, so the deck's inner half is clear for the crew.
+    hull.box((outward * 1.3, 2.75, -.2), (1.1, .5, 2.2))
+    hull.box((outward * 1.3, 2.62, .63), (.34, .37, 1.44))
+    lamps.box((outward * 1.3, 2.12, -1.234), (.74, .16, .04))
+    lamps.box((outward * 1.3, 2.0, -1.92), (1.7, .26, .04))
+    # The wing over the lane: its underside exactly the bar's (1.375 m), no deeper than the bar, from the lane's far
+    # side to the hull; two struts stand on the bar's posts, so what he ducks is what is drawn.
+    top = 2.2 if modkit else 2.45
+    near_edge, far_edge = -outward * 2.2, lane - outward * 2.25
+    hull.box(((near_edge + far_edge) / 2, (1.375 + top) / 2, 0), (abs(near_edge - far_edge), top - 1.375, .9))
+    lamps.box(((near_edge + far_edge) / 2, 1.40, -.46), (abs(near_edge - far_edge) - .2, .05, .04))
+    for post in (-1, 1):
+        hull.box((lane + post * 1.64, .98, 0), (.82, 2.0, .8))
+    hull.box((far_edge - outward * .25, 2.0, .1), (.5, .7, 2.0))           # an engine pod at the wing's tip
+    exhaust.box((far_edge - outward * .25, 2.0, -.92), (.34, .46, .05))
     for leg in (-1, 1):
         hull.box((leg * 1.92, .80, -1.0), (1.25, 1.60, .7))
         lamps.box((leg * 1.92, .9, -1.37), (.12, 1.3, .05))
-    hull.loft(((-1.22, .47, 1.68, 2.13), (-.54, .76, 1.62, 2.70),
-               (.46, .96, 1.61, 2.71), (1.43, .57, 1.68, 2.22)))
-    lamps.box((0, 2.12, -1.234), (.74, .16, .04))
-    hull.box((0, 2.62, .63), (.34, .37, 1.44))
     for fin in (-1, 1):
         _extrude(hull, [(fin*x, y) for x, y in (
             (1.26, 1.90), (2.45, 1.93), (2.57, 1.55), (2.51, .53),
@@ -634,9 +642,9 @@ def _interdictor(name, signal, side, lead, modkit=False):
     # from the distance. It comes over the player's head from behind, turning as it
     # goes, and sets down nine metres ahead with nearly three seconds to spare.
     behind = -(lead * WORLD_UNITS_PER_SECOND) - 6.0
-    approach = (side * 3.6, 8.5, behind)
-    flare = (side * 1.7, 4.6, -8.0)
-    dock = (0, 0, 0)
+    approach = (aside + side * 3.6, 8.5, behind)
+    flare = (aside + side * 1.7, 4.6, -8.0)
+    dock = (aside, 0, 0)
     exit_point = (-side * 6.3, 6.9, -5.4)
     # Two events (docs/worlds.md, "Set pieces must survive a restart"): on the cue it comes in and sets down
     # (2.2 s, one motion); half a second after the player is under it (`lead` + .5 s) it lifts off and goes,
@@ -644,7 +652,7 @@ def _interdictor(name, signal, side, lead, modkit=False):
     translate = (_tween("T", "Ship", approach, flare, 1.3)
                  + _tween("T", "Ship", flare, dock, .9))
     bank = (_tween("R", "Roll", (0, 180, 0), (0, side * 80, -side * 20), 1.3)
-            + _tween("R", "Roll", (0, side * 80, -side * 20), dock, .9))
+            + _tween("R", "Roll", (0, side * 80, -side * 20), (0, 0, 0), .9))
     leave = signal + "Leave"
     climb = _animated("LeaveRoll", parts, leave, _tween("R", "LeaveRoll", (0, 0, 0), (0, -side * 12, -side * 24), .90))
     roll = _animated("Roll", [climb], signal, bank)

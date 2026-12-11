@@ -108,17 +108,18 @@ def _pod(name, signal, p, hover, slant, opens, fall=.45):
     for index, half in enumerate((-1, 1)):
         shell = drop.child(f'{name}Half{index}')
         hull, line, hot = shell.shape(p.hull), shell.shape(p.line), shell.shape(p.hot)
-        # Half a six-sided capsule, 2.4 m tall, open toward the other half.
-        ring = [(.82 * cos(a), .82 * sin(a)) for a in (-pi / 2, -pi / 6, pi / 6, pi / 2)]
+        # Half a six-sided capsule, 2.4 m tall, open toward the other half. Take 11 (derezzed review 15b): slimmer
+        # (0.62 m, was 0.82), so the pod no longer outweighs the man it brings.
+        ring = [(.62 * cos(a), .62 * sin(a)) for a in (-pi / 2, -pi / 6, pi / 6, pi / 2)]
         for (xa, za), (xb, zb) in zip(ring, ring[1:]):
             # Panels of light in a dark frame: it has to read as a lit thing against a dark sky.
             line.plate(((half * xa, .3, za), (half * xb, .3, zb), (half * xb, 2.1, zb), (half * xa, 2.1, za)), .05)
             for y in (.2, 2.2):
                 hull.plate(((half * xa, y - .1, za), (half * xb, y - .1, zb), (half * xb, y + .1, zb), (half * xa, y + .1, za)), .09)
-        hull.plate(((0, 2.3, -.82), (half * .71, 2.3, -.41), (half * .71, 2.3, .41), (0, 2.3, .82)), .08)
-        hull.plate(((0, .1, -.82), (half * .71, .1, -.41), (half * .71, .1, .41), (0, .1, .82)), .08)
-        hot.box((half * .76, 2.36, 0), (.1, .06, .8))
-        out = (half * 1.5, .25, 0)
+        hull.plate(((0, 2.3, -.62), (half * .54, 2.3, -.31), (half * .54, 2.3, .31), (0, 2.3, .62)), .08)
+        hull.plate(((0, .1, -.62), (half * .54, .1, -.31), (half * .54, .1, .31), (0, .1, .62)), .08)
+        hot.box((half * .58, 2.36, 0), (.1, .06, .6))
+        out = (half * 1.1, .25, 0)
         shell.tween(parting, [('T', (0, 0, 0), out, .16), ('S', ONE, TINY, .14)])
     # The light it rides down: on as the pod starts, out as it opens.
     ray_out = root.child(name + 'RayOut')
@@ -255,3 +256,37 @@ def core_blast(seconds, centre, p, name='GridCarrierCore'):
                                               ('T', end, away, .01)])
         events.append((round(seconds + .06 * index, 4), f'{signal}Shard{index}'))
     return [prop(name, root)], [(_placement(name, cx, cy, cz), seconds - 2)], [(seconds, signal)] + events
+
+
+def rider_gates(riders, lead=1.25, ahead=20.5, show=3.0, gone_before=.2):
+    """Take 12 (derezzed, F6): a riders' service gate (grid_chase._cycle_gate) for each moment a rider is due, standing
+    in his lane `ahead` metres past where the player is on that moment. Riders due together (abreast) share one gate at
+    their middle. Three events, each on its own node (docs/worlds.md, "Set pieces must survive a restart" and "...a
+    replay"): the gate drops into place `show` seconds before (a switch: its rest is high out of sight, the state
+    that is true if no event comes, as the pods' is); its shutters open `lead` seconds before, half a second before
+    the rider appears in it; and it folds away to nothing `gone_before` seconds before his due beat, when he is clear
+    of it, so it never stands between the player and what comes after (standing, the gates hid nineteen enemies and a
+    later rider ran through one). `riders` are (seconds due, x). -> (models, active, events)."""
+    from .cinematic import _placement
+    from .grid_chase import _animated, _cycle_gate, _tween
+    from .terrain import ROAD_Y
+
+    moments = {}
+    for seconds, x in riders:
+        moments.setdefault((round(seconds, 3), 1 if x > 0 else -1), []).append(x)
+    models, active, events = [], [], []
+    away = (0, 80, 0)                  # its rest: high out of sight, as a pod's is
+    for index, ((seconds, _), xs) in enumerate(sorted(moments.items()), 1):
+        name, signal = f'GridRiderGate{index}', f'GunkataGridRiderGate{index}'
+        gate = _cycle_gate(name, signal)
+        obj = gate['object']
+        gone = _animated(name + 'Gone', obj['children'], signal + 'Gone',
+                         _tween('S', name + 'Gone', (1, 1, 1), (.001, .001, .001), .15))
+        up = _animated(name + 'Up', [gone], signal + 'Up', _tween('T', name + 'Up', away, (0, 0, 0), .01))
+        up['components'][0]['values'] = '0,80,0,0,0,0,1,1,1,1'
+        obj['children'] = [up]
+        models.append(gate)
+        active.append((_placement(name, sum(xs) / len(xs), ROAD_Y, seconds * 3 + ahead), seconds - show - 1))
+        events += [(round(seconds - show, 4), signal + 'Up'), (round(seconds - lead, 4), signal),
+                   (round(seconds - gone_before, 4), signal + 'Gone')]
+    return models, active, events

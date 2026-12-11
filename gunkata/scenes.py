@@ -17,7 +17,7 @@ SONGS = {
 }
 # Each level's own version. It is not part of the title: it goes into the share manifest
 # (`tools/share_level.py pack --level-version`), so a level keeps its name and its slug when it is revised.
-VERSIONS = {'derezzed': '3.0.0', 'genesis': '3.0.1', 'emperor': '3.0.0'}
+VERSIONS = {'derezzed': '4.0.0', 'genesis': '3.0.1', 'emperor': '3.0.0'}
 # Fantasy is the knights, shield maidens and demons, and is known to load in a custom scene on Quest.
 ENEMY_SETS = {'derezzed': 'Robots', 'genesis': 'Normal', 'emperor': 'Fantasy'}
 # Rocks is the one obstacle set whose pillars and bars can rise at the last moment, which a prop
@@ -1443,7 +1443,11 @@ BUILDERS = {'derezzed': _derezzed, 'genesis': _genesis, 'emperor': _emperor}
 
 
 def resolve_track(track):
-    """The registered key that builds `track` (a level being reworked can hand its key to another registration)."""
+    """The registered key that builds `track` (a level being reworked can hand its key to another registration).
+    Derezzed 4.0.0 is the chase (gunkata/levels/derezzed_chase.py, key derezzed_chase, the same title and slug):
+    `--track derezzed` builds it. GUNKATA_DEREZZED_CHASE=0 builds the 3.x grid level below, for comparison only."""
+    if track == 'derezzed' and os.environ.get('GUNKATA_DEREZZED_CHASE', '1').lower() not in ('0', 'off', 'legacy'):
+        return 'derezzed_chase'
     return track
 
 
@@ -1462,7 +1466,8 @@ def song_scene(track, duration, accents=None, modkit=False, difficulty='Hard', p
     if track not in BUILDERS:
         raise ValueError(f'No chart for {track}. Registered: {", ".join(BUILDERS)}.')
     from .places import places_only as environment_places_only
-    only = places_only or environment_places_only()
+    only = (places_only or environment_places_only()
+            or (track == 'derezzed_chase' and os.environ.get('GUNKATA_DEREZZED_CHASE') == 'places'))
     previous = os.environ.get('GUNKATA_PLACES_ONLY')
     try:
         if only:

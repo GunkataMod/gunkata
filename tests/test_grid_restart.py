@@ -4,6 +4,7 @@ Every visible change is its own event at its own song time, on its own node, wit
 carries one tween and one receiver and moves only itself; a motion longer than a leg is a chain of legs; long
 scripts are only the continuous rides past the player; and each set piece keeps its musical moment.
 """
+import legacy_levels  # noqa: F401  pins the 3.x Derezzed for this module
 import sequence_fixture  # noqa: F401  synthetic enemy sequences: the tests need no game file
 import unittest
 
@@ -19,6 +20,14 @@ DURATION = 105.047
 # entrance and break-up, a long way off.
 RIDES = ('GridSearchlight', 'GridCrossTraffic', 'GridFlight', 'GridLightCycle', 'GridBarge', 'GridGunship',
          'GridRelayCarrier')
+
+
+def setUpModule():          # a test of the 3.x level: since 4.0.0 derezzed is the chase
+    legacy_levels.pin()
+
+
+def tearDownModule():
+    legacy_levels.unpin()
 
 
 def _nodes(node, key):
