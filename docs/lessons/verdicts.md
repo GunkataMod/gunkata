@@ -310,3 +310,122 @@ A crash through a wall needs the wall. "This doesn't look like a hotel anymore, 
 
 **Built-in levels:** not measured. This rule comes from play.
 
+
+---
+
+## Added after the body-score rounds
+
+These came from levels built from a body score (the person's tap-out merged with the analysis, [body_score.md](body_score.md)),
+watched as desk videos and played in the headset. [mistakes.md](mistakes.md), items 36 to 41, tell the stories. The desk
+tools named here are in [../gates.md](../gates.md#desk-tools-beside-the-gates).
+
+### 38. The peaks braid every tap
+
+At the loudest, most driving passages, use every tapped note and braid shot, punch and dodge in each bar. Of a level
+whose peak was a run of dodges: "At the most exciting of the music, it should be so much more intense in terms of like
+punching and shooting at the same time. It's really just dodging." The person's own example for one bar was "shot shot,
+punch, dodge shot, punch, dodge, dodge". The firm limit at a peak is what one right hand and one torso can do (rules 1,
+11 and 30), not spacing added for comfort: a dodge window or a one-approach rule that empties a peak is a reason to
+restage the dodge or the stand, not to drop the tap. Judge a peak by how many moves a bar and how mixed they are, not
+by its gaps alone. Of a braid that swung side to side (a punch centre-left, a shot left, a four-hit punched centre, a
+shot right, a punch, then an obstacle and shots left and right): "That movement was awesome."
+
+**Built-in levels:** not measured as stated. Density follows loudness in them (rule 15); how mixed a loud bar's verbs
+are was not measured. This rule comes from play.
+
+### 39. After a row, a threat
+
+A row swept across the view is good to shoot, and then something comes at the player. Of a row of eight followed by
+about three seconds of nothing until the next barrier: "there needs to be like two guys running at me from the barrier
+... because I shot all those guys and then there was no threat." In mid and loud music, a player who takes everything
+as soon as he can is never left with 1.9 s or more of nothing to do; put a threat there (runners out of the next cover,
+a man to punch), do not just thin what came before. Checked by `tools/check_eager.py ZIP --design KEY`.
+
+**Built-in levels:** agree that loud bars are rarely empty (14 % of loud bars are empty, rule 15); the eager-player
+measure was not run on them. This rule comes from play.
+
+### 40. A punch target the player could shoot first is a shield guard
+
+A man the figure needs punched, who can be seen and shot before he arrives, will be shot: an honest player takes the
+first target he can. Men brought in for a punch on a big hit "come out of thin air and would simply be shot", and the
+answer was lost; as shield guards they landed. A four-hit standing in the path to be punched is not safe either (rule 47).
+Where the figure needs a punch, the enemy is a shield guard: a runner (the stock shield run), or a standing guard that
+pops in and raises his shield (`BeatSpawn_Stationary_Shield`, a stock sequence the built-in charts use; its first use
+in this project's levels has not yet been played in a headset). This sharpens rule 2.
+
+**Built-in levels:** differ: most of their punches fall on ordinary close enemies the player may shoot instead (rule 2).
+This rule comes from play with one pistol.
+
+### 41. A punch target ends in front of the player and never crosses his path
+
+A punch target's run ends in front of the player and stops (rule 4); one whose diagonal crosses the lane centre and
+carries on past him has to be chased: a shield guard "starts on the right, goes to the left, and then I had to punch,
+like, a foot out to my left". Checked by `tools/check_punch_end.py`: a target that crosses the centre before he is due,
+ends more than 0.3 m off the centre (0.6 m on the side a dodge next to him leaves the body) or more than 1.5 m ahead.
+
+**Built-in levels:** not measured as stated; reach at the due time alone (which they were measured on) passed this
+fault. This rule comes from play.
+
+### 42. No man to be shot stands on a runner's line
+
+A runner coming in on a diagonal blocks the shot at anyone standing on or behind his line, and runs through him: "the
+first couple shootable enemies are right on the diagonal line of these runners". Put the men to be shot inboard of the
+line, above it or below it. Checked by `tools/check_runner_blocks.py`.
+
+**Built-in levels:** not measured. This rule comes from play.
+
+### 43. Opposite posts leave a gap a body can cross
+
+Two posts on opposite sides close together are a wall: "two pillars that have no gap between them. It is a lean right
+and left ... I can't pass through ... Impossible" (0.28 s apart), and a weave 0.37 s apart was "a tight fit". Opposite
+posts are 0.45 s apart or more, and the lane never closes. Checked by `tools/check_pillar_gap.py`. Also alternate the
+lean's side: "a lot of left blocks, like dodge right blocks in a row ... kind of repetitive."
+
+**Built-in levels:** agree: no inner left and right pair on opposite sides closer than about 0.46 s; closer pairs use
+the far placements, which leave the centre open.
+
+### 44. An obstacle is seen coming for a second, and never drops from overhead
+
+What the player dodges is in view, in its final place, for about a second before contact (1.3 s for the first of a
+group). Gates that hovered over their own spot and dropped in the last 0.8 s "just drop straight down ... You can't see
+them coming because they're right above you when they drop", and killed the player every run; blocks that dropped in
+"need to come in a little sooner ... just like half a second earlier. So I can see them moving." A prop carrying an
+obstacle comes from ahead. Checked by `tools/check_obstacle_warning.py`.
+
+**Built-in levels:** not measured. This rule comes from play.
+
+### 45. No shot line passes where an obstacle will stand
+
+The game's obstacle collider stands in the lane from far off, unless it is written as rising, whether or not the prop
+over it has arrived. A man aimed at past an empty-looking spot where a block will land cannot be shot: "I can't shoot
+through to where they're going to be ... because they're going to land there, it automatically blocks the shots." The
+player died there twice. Checked by `tools/check_fire_through_obstacles.py`.
+
+**Built-in levels:** not measured. This rule comes from play.
+
+### 46. One verb, several vehicles
+
+A body score staged one verb to one object (every lean a post, every punch a shield guard from the same side, every
+shot a man who appears and stands) had the right rhythm and was dead: "every area basically feels like Dodge City plus
+... shield guys punches. And then a few shots above you." "Is there any more clever ways that some of these levels force
+you to move around without it just being pillars nonstop?"
+- A lean is a post, a prop that arrives with the post inside it, incoming fire to step out of, or a close enemy rushing
+  one side; put ducks inside long runs of leans.
+- A punch is a shield guard, a one- or two-hit runner who closes too fast to shoot, or a heavy seen from far off.
+- The punch after a dodge comes on the side the dodge leaves the body, or straight ahead: "you dodge right and then
+  punch left ... Weird."
+- Break long dodge runs with a passage of swept rows on platforms and with rushers.
+- Once or twice a level, at a musical high point, the weave: lean away from a post, and a close man 40 to 60 degrees to
+  the post's side is due before the next, mirrored lean. "It makes you feel like John Wick."
+
+**Built-in levels:** agree that a level uses several figure types (rule 29); the vehicles per verb were not counted.
+
+### 47. A pack enemy's body sits on the stock hit capsules
+
+A level's own enemy keeps the stock prefab's hit capsules ([../packs.md](../packs.md)); the model only changes what is
+seen. A re-skinned four-hit whose visible mass sat away from the capsules (a hub at knee height, arms reaching 0.8 m in
+front of them) was punched where it was seen, and the fist went through it. Keep a pack enemy's body where the stock
+body is, within about 15 % of its height and width, and do not ask the player to punch one whose shape differs from a
+man's; a shield guard's shield is its own collider and works whatever is drawn round it.
+
+**Built-in levels:** use the game's own models; this rule is for a level's own enemies.

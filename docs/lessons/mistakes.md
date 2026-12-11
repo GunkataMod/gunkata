@@ -1,6 +1,6 @@
 # Mistakes this project made, so you do not make them again
 
-Thirty-five entries. Every entry below cost this project real time: a headset session, a lap of rebuilding, or a level that played worse than the one before it. Each says what happened, what it cost, how it was caught and the rule now. Read it before your first level and again before you review one.
+Forty-one entries. Every entry below cost this project real time: a headset session, a lap of rebuilding, or a level that played worse than the one before it. Each says what happened, what it cost, how it was caught and the rule now. Read it before your first level and again before you review one.
 
 The numbers about the built-in levels come from the project's study of the 43 built-in Hard levels of Pistol Whip 1.6.0.2 (their charts, worlds and props read from the game file), pooled across levels. "The reference levels" are the built-in levels this project holds up as the best-feeling ones. The owner's words are quoted where they carry the lesson.
 
@@ -472,3 +472,94 @@ out.
 Report each passage's loose and strict shares. [mapping.md](mapping.md), section 8, has the method and the public
 mapping guides it comes from.
 
+
+## 36. Desk checks at zero taken for an intense level
+
+**What happened.** A level went through three rounds of outside review and every desk check came back at zero. On the
+desk video the person said its loudest passage was "really just dodging", and "so many things still feel so empty".
+The checks had been met by spacing things out: dodge windows kept clear, one punch target approaching at a time, tapped
+stresses with no safe place for an enemy left empty.
+
+**What it cost.** A take, and the review rounds spent on it.
+
+**How it was caught.** By the person, on the desk video.
+
+**The rule now.** The desk checks say a level is fair, not that it is intense. Read the peaks yourself: how many moves a
+bar, and how mixed. At the loudest passages braid shot, punch and dodge on every tapped note ([verdicts.md](verdicts.md),
+rule 38); a check that would empty a peak is a reason to restage, not to leave the tap unused.
+
+## 37. A swept row, then three seconds of nothing
+
+**What happened.** A level staged its rows well: eight men across the top, swept in one turn of the torso. After each
+row nothing came for about three seconds until the next barrier. In the headset: "I shot all those guys and then there
+was no threat." It happened after every row, and under a barrier the same way.
+
+**What it cost.** A headset session, and a level called "a bit of a mess".
+
+**How it was caught.** In the headset. At the desk afterwards, an eager player (shoots each man as soon as he is in clear
+view, punches each guard on his beat, dodges each obstacle at contact) found 21 stretches of 1.9 s or more with nothing
+to do in mid or loud music, the worst 4 s, one after every row.
+
+**The rule now.** After a row, a threat ([verdicts.md](verdicts.md), rule 39). Run `tools/check_eager.py ZIP --design KEY`
+on every build: no gap of 1.9 s or more in mid or loud music.
+
+## 38. Close men meant to be punched were shot before they arrived
+
+**What happened.** Figures that answered a big musical hit with a punch were staged with ordinary men coming in close.
+On the desk video they appeared in view early enough to be shot, and an honest player shoots the first man he can: the
+punch the figure was built on never happened. Elsewhere, four-hit enemies were stood in the player's path to be punched.
+
+**What it cost.** A round of design on one level; on another, a punch that did not land (item 39).
+
+**How it was caught.** By the person, on a desk video: the men "come out of thin air and would simply be shot".
+
+**The rule now.** A punch the figure needs is a shield guard: a running guard, or a standing one that pops in with his
+shield up ([verdicts.md](verdicts.md), rule 40).
+
+## 39. A pack enemy whose body was not where it could be hit
+
+**What happened.** A level's own four-hit enemy was a re-skin of the game's robot four-hit as a creature on a wheel, with
+its hub at knee height and its arms reaching forward. Standing in the path, it was to be punched. In the headset the
+fist went through it.
+
+**What it cost.** The figure, and part of a headset session.
+
+**How it was caught.** In the headset. At the desk, the pack's model was set beside the stock skeleton: a pack keeps the
+stock prefab's hit capsules, which are a man's (hips, chest and head, close to the body's centre plane), and the
+creature's visible mass was elsewhere, its arms 0.8 m in front of the capsules. The same creature as a shield guard
+worked, because the shield is its own collider.
+
+**The rule now.** Keep a pack enemy's body on the stock body's capsules ([verdicts.md](verdicts.md), rule 47;
+[../packs.md](../packs.md)); a shape that differs from a man is shot from a distance or given a shield, never punched
+bare.
+
+## 40. Reviewers without a shared rule book, and moves added by feel
+
+**What happened.** Outside reviewers were each given the build and asked what was wrong. They returned general advice
+that disagreed for no reason anyone could weigh. Between takes, gaps the person named were filled with men placed where
+they seemed to fit, answering no tapped stress and lifting nothing: the level drifted from its own method and got
+messier.
+
+**What it cost.** A take that the person found worse than the one before it.
+
+**How it was caught.** By the person: "make sure that [every reviewer is] running that same rule book ... and that's why
+they disagree with each other, not because they just disagree. This is all adversarial."
+
+**The rule now.** Every addition or change names its stress (tap or measured onset) and the lifted idea it stages. Every
+reviewer gets the same rule book ([body_score.md](body_score.md), the project's rules, [staging.md](staging.md),
+[verdicts.md](verdicts.md)) and the change table, and attacks the work against it; every point is adopted or rejected
+in writing ([body_score.md](body_score.md), section 7).
+
+## 41. A body score staged one verb to one object
+
+**What happened.** The first level staged from a body score turned every lean into a post, every punch into a shield
+guard from the same side, and every shot into a man who appears and stands. The rhythm was right: "everything feels
+more in line with the actual rhythm of the things I'm hearing." The staging was not: "every area basically feels like
+Dodge City plus ... shield guys punches", and after a dodge the guard came from the wrong side.
+
+**What it cost.** A take.
+
+**How it was caught.** By the person, on the desk video.
+
+**The rule now.** Each verb has several vehicles, rotated by passage; the punch after a dodge comes on the side the dodge
+leaves the body; dodge runs are broken with swept rows and rushers ([verdicts.md](verdicts.md), rule 46).
