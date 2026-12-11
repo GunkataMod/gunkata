@@ -48,7 +48,8 @@ TRAILER_POSTER = 'assets/trailer-poster.jpg'
 
 # ---------------------------------------------------------------- the levels
 
-# key, world name, song, artist, recording link, seconds, intensity, one line, enemies, still's alt text, new?
+# key, world name, song, artist, recording link, seconds, intensity, one line, enemies, still's alt text, new?,
+# and rebuilt='X.Y.Z' for a level rebuilt from the ground up since app 0.4.0 (its version in the library)
 LEVELS = [
     dict(key='fates', identity="The sword-duel level: blocks of guards to strike in turn on the drums' rhythm, and dodging through the choir's passages.",
          world='Fall to Darkness', song='Duel Of The Fates', artist='Apashe',
@@ -88,10 +89,13 @@ LEVELS = [
          enemies='Masked city dwellers, and the diving-suit guardian.',
          alt='A huge diving-suit guardian in purple lurching up a gold and red art-deco hall, '
              'the revolver aimed at it'),
-    dict(key='derezzed', identity='A shooting level at speed: duels either side of the lane, streams on the arpeggio, footwork where the drums drop out.',
+    dict(key='derezzed', identity='Every move set on the song\'s stresses as a player tapped them, and an ending that braids punches, shots and dodges.',
          world='Grid Pursuit', song='Derezzed', artist='Daft Punk',
-         source='https://www.youtube.com/watch?v=m4lkg-vdsgY', seconds=105.0, intensity='high', new=False,
-         line='A neon grid chase: race rival light cycles under landing ships and outrun a falling carrier.',
+         source='https://www.youtube.com/watch?v=m4lkg-vdsgY', seconds=105.0, intensity='high', new=False, rebuilt='4.0.0',
+         played='Played in the headset and accepted; known issues: the ending is a little uneven, two shots are '
+                'partly blocked by a post, and there is one short gap around 65 s.',
+         line='A ground-level chase across the grid, from the launch deck to the arcade. Light cycles ride by on '
+              'the riff, and flyers set down on the drops.',
          enemies='Neon programs, some on light cycles.',
          alt='A bright blue neon grid, an enemy breaking apart in red blocks under a 800 score'),
     dict(key='genesis', identity="From the drop on, the brawler's level: guards to punch, by hand.",
@@ -108,11 +112,11 @@ LEVELS = [
          enemies='Armoured soldiers with cross-marked shields.',
          alt='A trench under a black and yellow hazard barrier, an armoured soldier with a purple shield '
              'marked with a white cross coming at the gun'),
-    dict(key='halo', identity="High and far: a marksman's level, shooting up and out at enemies on bridges and far ledges.",
+    dict(key='halo', identity='Built place by place: enemies come out of doors and gates and drop from a dropship, and every horn hit is answered with a punch.',
          world='Ring Assault', song='Halo Theme (Drum & Bass Version)', artist='John B',
-         source='https://www.youtube.com/watch?v=wDAy4VsvEWM', seconds=231.5, intensity='high', new=False,
-         line='A crash-site beach under a ring in the sky, an alien landing zone, a bridge of light, '
-              'and a snow canyon under a four-legged walker.',
+         source='https://www.youtube.com/watch?v=wDAy4VsvEWM', seconds=231.5, intensity='moderate', new=False, rebuilt='4.0.0',
+         line='Under the ring, place by place: a beach of wrecked lifeboats, a landing zone, a vault and its '
+              'bridge of light, a walker in the snow.',
          enemies='Alien soldiers with plasma shots, some behind bright energy shields.',
          alt='Two small alien soldiers behind glowing cyan shields on a snowy road under an orange sky'),
 ]
@@ -201,7 +205,8 @@ def wall():
     tiles = []
     for level in LEVELS:
         key = level['key']
-        badge = '<span class="badge">New</span>' if level['new'] else ''
+        badge = ('<span class="badge">New</span>' if level['new'] else
+                 f'<span class="badge">{e(level["rebuilt"])}</span>' if level.get('rebuilt') else '')
         tiles.append(
             f'<div class="tile"><a class="poster" id="poster-{key}" href="#level-{key}" data-key="{key}">'
             f'<span class="frame">{poster_img(level, "(max-width: 640px) 31vw, (max-width: 980px) 23vw, 210px")}{badge}</span>'
@@ -221,7 +226,12 @@ def panels():
     out = []
     for level in LEVELS:
         key = level['key']
-        status = 'New in this release.' if level['new'] else 'Rebuilt for this release.'
+        if level.get('rebuilt'):
+            status = f'Rebuilt from the ground up as version {e(level["rebuilt"])}, by the current method.'
+            if level.get('played'):
+                status += ' ' + e(level['played'])
+        else:
+            status = 'New for app 0.4.0.' if level['new'] else 'Rebuilt for app 0.4.0.'
         second = ''
         if key in SECOND:
             second = (f'<figure class="p-still2"><div class="media">{still_img(key + "-2", SECOND[key], "(max-width: 640px) 90vw, 300px")}</div></figure>')
