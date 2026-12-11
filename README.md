@@ -1,5 +1,5 @@
 <!-- Every address in this file is defined once, in the link block at the end. The release's version and download
-     links there are PLACEHOLDERS (v0.4.2) until the release exists. -->
+     links there point at the latest release (v0.4.2); set them with the next release. -->
 
 <p align="center">
   <img src="branding/build/readme-banner.png" alt="Gunkata: levels choreographed to the beat" width="1280">
@@ -36,7 +36,7 @@ Gunkata is three things: a desktop app that installs levels on your Quest or you
 
 ## Download
 
-**[Download for Mac][download-mac]** (Apple silicon, signed and notarized) or **[Download for Windows][download-windows]** (64-bit), from the [latest release][releases-latest]. Version 0.4.1. <!-- PLACEHOLDER: set with the release -->
+**[Download for Mac][download-mac]** (Apple silicon, signed and notarized) or **[Download for Windows][download-windows]** (64-bit), from the [latest release][releases-latest]. Version 0.4.2.
 
 The project lives at [GunkataMod/gunkata][repo] from this release on; this release is also published at the old address, so an installed app updates itself either way.
 
@@ -71,7 +71,7 @@ Setting up adds Gunkata's kit to your own copy of the game and keeps a backup; e
   <img src="site/assets/posters/halo-288.webp" width="15%" alt="Poster: Ring Assault">
 </p>
 
-Five new and four rebuilt. Every one was rebuilt this week: real architecture for enemies to stand on and come out of, charts rewritten from a study of the game's own levels ([docs/patterns.md](docs/patterns.md), [docs/layout.md](docs/layout.md)), and a character of its own. You supply the song; none is included.
+Five new and four rebuilt for app 0.4.0, each with real architecture for enemies to stand on and come out of, and a character of its own. Two have since been rebuilt from the ground up by the current method ([Make your own](#make-your-own)): **Ring Assault 4.0.0**, built place by place, and **Grid Pursuit 4.0.0**, set move by move on the song's stresses as a player tapped them. The library carries both. You supply the song; none is included.
 
 | Level | Charted to | Length | What it is |
 |---|---|---|---|
@@ -80,10 +80,10 @@ Five new and four rebuilt. Every one was rebuilt this week: real architecture fo
 | **System Failure** *(new)* | "Mona Lisa Overdrive", Juno Reactor | 4:04 | A marble lobby, a rooftop under a helicopter, a freeway chase on a trailer deck, until the world turns to falling green code. Bullet time. |
 | **Black Tide** *(new)* | "He's A Pirate", Blasterjaxx | 3:03 | A port under the guns of a black ship, a cave of cursed gold, a battle at sea and the beast from the deep. Broadsides. |
 | **Sunken City** *(new)* | "Clash", Caravan Palace | 3:49 | Down past a bronze giant into a sunken art-deco city: neon halls, a diving-suit guardian, a giant rising from the core. One of the hardest. |
-| **Grid Pursuit** | "Derezzed", Daft Punk | 1:45 | A neon grid chase: rival light cycles, landing ships, a falling carrier. A shooting level at speed. |
+| **Grid Pursuit** *(4.0.0)* | "Derezzed", Daft Punk | 1:45 | A ground-level chase across the grid, from the launch deck to the arcade. Light cycles ride by on the riff, flyers set down on the drops, and the ending braids punches, shots and dodges. |
 | **Hotel After Hours** | "Genesis", Justice | 3:55 | An action film in a grand hotel: a limousine through the ballroom wall, a helicopter at the window, the getaway through the garage. |
 | **Scrap Basilica** | "For The Emperor", Nerdburglars | 4:15 | A gothic trench siege under a striding war machine, as a gunship comes down over the breach. One of the hardest workouts. |
-| **Ring Assault** | "Halo Theme (Drum & Bass Version)", John B | 3:52 | A crash-site beach under a ring in the sky, an alien landing zone, a bridge of light, a snow canyon under a walker. A marksman's level. |
+| **Ring Assault** *(4.0.0)* | "Halo Theme (Drum & Bass Version)", John B | 3:52 | Under the ring, place by place: a beach of wrecked lifeboats, a landing zone, a vault and its bridge of light, a walker in the snow. Enemies come out of doors and gates and drop from a dropship; every horn hit is answered with a punch. |
 
 Each level's card on the [website][site] has its intensity, its enemies, a silent clip and stills from the headset, and the link to the recording it was charted to. The [level library][library-site] lists them, and the levels players submit.
 
@@ -116,25 +116,37 @@ You need an AI coding assistant that can run commands (Claude Code, Codex or sim
 Clone https://github.com/GunkataMod/gunkata and read CLAUDE.md. Make me a Gunkata level for this song: <path to the audio file>, recording at <link>. Theme: <describe the world>. Follow the workflow in the repository; I play on <Quest, headset connected / Quest, not connected / Steam, game folder at ...>.
 ```
 
-The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)): it reads the enemy sequence definitions out of your own copy of the game (the Quest game file, or your Steam game folder: no Quest needed), maps the recording bar by bar and has you confirm by ear the sounds that matter, talks with you about the level you want, designs it on paper for you to correct, has the design read by a second reviewer, builds the places first and stands every enemy in them, checks it all at a desk and sends you a clip and a desk video, builds the level and, with a Quest connected, sends it there; on Steam it tells you where the level goes on your PC ([docs/steam.md](docs/steam.md)). Then you play it and say what felt great and what fell flat, with times. It cannot hear the song or wear the headset: your notes make the level. The app's **Make a level** page has the same steps and fills in the prompt for you. When it plays well, submit it from the app's **Submit a level** page.
+The assistant follows [CLAUDE.md](CLAUDE.md) (other assistants are pointed there by [AGENTS.md](AGENTS.md)). It reads the enemy sequence definitions out of your own copy of the game (the Quest game file, or your Steam game folder: no Quest needed). Then, in order:
+
+1. **You tap out the song.** A page in your browser plays your copy of the song and you tap where your body feels a stress, at full speed; loose is fine. It has been used on a laptop; tapping in a Quest's browser has not been tried yet ([docs/motion_capture.md](docs/motion_capture.md)).
+2. **The music analysis.** The assistant maps the recording bar by bar (beat grid, drums, notes, loudness, sections) and puts your taps beside it. You confirm by ear, from short click clips, the sounds that matter.
+3. **The body score.** Before any enemy is placed, it chooses which stresses become moves (a lean, a duck, a punch, a shot) and which are travel, and sends you a track that speaks each move on the music. You move to it and correct it.
+4. **Lifting from your own game.** For each passage it searches the game's own levels, read from your copy (Quest or Steam), for staging whose rhythm fits, and takes one idea at a time, fitted to your score. A catalogue of 22 move patterns with pooled timing ships in the repository, so the search works from that without the game's data ([docs/lessons/figures.md](docs/lessons/figures.md)).
+5. **Places, then enemies.** It designs the level on paper for you to correct, builds the places first and stands every enemy in them, and checks it all at a desk.
+6. **Reviews against one rule book.** Several AI models attack the design, and then the build, each given the same written rules; the assistant answers every point in writing.
+7. **One headset run.** It sends you a desk video and builds the level; with a Quest connected it sends it there, and on Steam it tells you where the level goes on your PC ([docs/steam.md](docs/steam.md)). You play it once and say what felt great and what fell flat, with times.
+
+It cannot hear the song or wear the headset: your taps and your notes make the level. The app's **Make a level** page fills in the prompt for you. When it plays well, submit it from the app's **Submit a level** page.
 
 The method behind the nine levels is written down:
 
 | Guide | What it covers |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | The workflow, step by step, from the song to the headset, on Quest or Steam. |
-| [docs/lessons/](docs/lessons/README.md) | What this project learned: what the game's own levels do, its rules for a good level, the mistakes not to repeat. |
+| [docs/lessons/](docs/lessons/README.md) | What this project learned: what the game's own levels do, its rules for a good level, the mistakes not to repeat. [body_score.md](docs/lessons/body_score.md) is the order of work from the tap-out to the review. |
+| [docs/motion_capture.md](docs/motion_capture.md) | The tap page: tapping out a song in the browser. |
+| [docs/lessons/figures.md](docs/lessons/figures.md), [docs/study.md](docs/study.md) | The catalogue of move patterns, and the pattern search over your own copy of the game, Quest or Steam. |
 | [examples/ringfall](examples/ringfall/README.md) | One level made the new way, from brief to desk review. |
-| [docs/hearing.md](docs/hearing.md), [docs/gates.md](docs/gates.md), [docs/body.md](docs/body.md) | Hearing a song you cannot hear; the desk gates; the body model. |
+| [docs/hearing.md](docs/hearing.md), [docs/gates.md](docs/gates.md), [docs/body.md](docs/body.md) | Hearing a song you cannot hear; the desk gates and checks; the body model. |
 | [docs/layout.md](docs/layout.md) | Building places: where enemies stand and where they come from. |
-| [docs/patterns.md](docs/patterns.md), [docs/charting.md](docs/charting.md) | The earlier chart-first method, superseded; kept for its measurements, phrase notation and stock sequences. |
+| [docs/charting.md](docs/charting.md), [docs/patterns.md](docs/patterns.md) | The earlier chart-first method, superseded; kept for its phrase notation, stock sequences and measurements. |
 | [docs/worlds.md](docs/worlds.md) | Scenery, set pieces, lighting, the game's enemy and obstacle sets. |
 | [docs/packs.md](docs/packs.md) | A level's own enemies, as an asset pack. |
 | [docs/sharing.md](docs/sharing.md) | Sharing a level without its audio, and the curated library. |
 
 ## What is in the repository
 
-- **The level builder** (`gunkata/`, `tools/`): Python that writes a level the game imports. Enemies and obstacles on the beat, low-polygon architecture that enemies stand on and come out of (the builder puts raised enemies on it and cuts doorways for runners), set pieces timed to the music and built to reset on a restart, and lighting cues that follow the drums. Tools stand in for ears and eyes at a desk: a bar-by-bar drum and loudness map, a simulator that renders what a dodging player sees, checks for hidden enemies and for scenery the player cannot see coming, and a comparison with the game's own charts.
+- **The level builder** (`gunkata/`, `tools/`): Python that writes a level the game imports. Enemies and obstacles on the beat, low-polygon architecture that enemies stand on and come out of (the builder puts raised enemies on it and cuts doorways for runners), set pieces timed to the music and built to reset on a restart, and lighting cues that follow the drums. Tools stand in for ears and eyes at a desk: a bar-by-bar drum and loudness map, the tap page and a track that speaks the body score's moves on the music, a pattern search over the charts of your own copy of the game, a simulator that renders what a dodging player sees, checks for hidden enemies, for scenery the player cannot see coming, for punch targets that end out of reach, for shots blocked by other enemies or by obstacles, and for stretches with nothing to do, and a comparison with the game's own charts.
 - **The kit** (`modkit/`): one patch to your own copy of the game that adds what the game does not ship: enemy sets and the asset packs levels bring, an invisible obstacle set so a prop can be the obstacle, painted, flat and see-through (glass, additive) materials, effects, and the six weapons. Details and what has been tested: [modkit/README.md](modkit/README.md).
 - **The desktop app** (`app/`): sets the kit up on your game in one guided step, keeps the original, installs levels and their packs, fetches songs, submits your levels, and keeps itself up to date. Building it: [app/README.md](app/README.md).
 - **The website** (`site/`): see [site/README.md](site/README.md).
@@ -157,6 +169,7 @@ The [level library][library-repo] is curated: you submit from the app, and every
 Early, and honest about it:
 
 - **Tested by one player on one Quest 3** with Pistol Whip 1.6.0.2. The levels have been through several rounds of headset feedback; each round's newest changes have desktop checks only until the next headset session.
+- **Grid Pursuit 4.0.0** was played in the headset and accepted, with known issues: the ending is a little uneven, two shots are partly blocked by a post, and there is one short gap around 65 s.
 - **The weapons** have been played in the headset.
 - **The kit** builds and verifies on a desktop for Quest and for Steam, and has been played on the Quest with everything in it. On Steam a player has reported that it works; there is no report yet on the see-through materials or on every weapon.
 - **The app** runs on macOS (Apple silicon) and Windows (checked on a real Windows 11 machine). It has been driven against a real Quest 3. Linux has not been built, and Intel Macs are not supported.
@@ -208,7 +221,7 @@ The project's page, with the trailer and the level cards: [gunkatamod.github.io/
 - Gun sounds are synthesised here or cut from public-domain (CC0) recordings, credited in `modkit/kit/gun_sounds.py`.
 - Third-party components the app bundles are listed in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).
 
-<!-- The addresses, defined once. The download links are PLACEHOLDERS until the release exists: set v0.4.2. -->
+<!-- The addresses, defined once. The download links point at the latest release, v0.4.2. -->
 [repo]: https://github.com/GunkataMod/gunkata
 [releases-latest]: https://github.com/GunkataMod/gunkata/releases/latest
 [download-mac]: https://github.com/GunkataMod/gunkata/releases/download/v0.4.2/Gunkata-0.4.2-macos-aarch64.dmg
