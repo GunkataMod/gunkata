@@ -83,7 +83,7 @@
   <div class="wrap lane">
     <section id="levels" aria-labelledby="levels-h">
       <h2 id="levels-h">{{LT:NINE LEVELS}}</h2>
-      <p class="lede">Five new and four rebuilt this week: real architecture for enemies to stand on and come out of, charts rewritten from a study of the game’s own levels, and a character for each. Every level brings its own poster, and most their own enemies. Pick a poster.</p>
+      <p class="lede">Five new and four rebuilt for app 0.4.0, each with real architecture for enemies to stand on and come out of, and a character of its own. Two have since been rebuilt from the ground up by the current method: Ring Assault 4.0.0, built place by place, and Grid Pursuit 4.0.0, set move by move on the song’s stresses as a player tapped them. The library carries both. Every level brings its own poster, and most their own enemies. Pick a poster.</p>
       <div class="wall" id="wall">
 {{WALL}}
       </div>
@@ -128,22 +128,26 @@
 
     <section id="make" aria-labelledby="make-h">
       <h2 id="make-h">{{LT:MAKE YOUR OWN}}</h2>
-      <p class="lede">Point your AI assistant at this repository and say: make me a level for this song in this theme. The method behind the nine levels is written down for it: how to listen, chart, build places and enemies, and check the result before you put the headset on.</p>
+      <p class="lede">Point your AI assistant at this repository and say: make me a level for this song in this theme. The method is written down for it: how to hear the song, turn your taps into moves, build places and enemies, and check the result before you put the headset on.</p>
       <div class="prompt">
         <div class="bar"><span>Paste into your AI assistant</span><button class="copy" id="copy-prompt" type="button" hidden>Copy prompt</button></div>
-        <pre id="prompt-text">Clone {{REPO}} and read CLAUDE.md. Make me a Gunkata level for this song: <b>&lt;path to the audio file&gt;</b>, recording at <b>&lt;link&gt;</b>. Theme: <b>&lt;describe the world&gt;</b>. Follow the workflow in the repository; my headset is <b>&lt;connected / not connected&gt;</b>.</pre>
+        <pre id="prompt-text">Clone {{REPO}} and read CLAUDE.md. Make me a Gunkata level for this song: <b>&lt;path to the audio file&gt;</b>, recording at <b>&lt;link&gt;</b>. Theme: <b>&lt;describe the world&gt;</b>. Follow the workflow in the repository; I play on <b>&lt;Quest, headset connected / Quest, not connected / Steam, game folder at ...&gt;</b>.</pre>
       </div>
       <ol class="loop">
-        <li>It listens to the recording and maps the drums bar by bar.</li>
-        <li>It charts the song, builds the world and the enemies, and checks them at a desk.</li>
-        <li>You play it and say what felt great and what fell flat. It cannot hear the song or wear the headset, so your notes make the level.</li>
+        <li>You tap out the song: a page in your browser plays your copy and you tap where your body feels a stress, at full speed; loose is fine. It has been used on a laptop; tapping in a Quest’s browser has not been tried yet.</li>
+        <li>It maps the recording bar by bar and puts your taps beside it. You confirm by ear, from short click clips, the sounds that matter.</li>
+        <li>The body score: before any enemy is placed, it chooses which stresses become moves (a lean, a duck, a punch, a shot) and sends you a track that speaks each move on the music. You move to it and correct it.</li>
+        <li>For each passage it searches the game’s own levels, read from your copy (Quest or Steam), for staging whose rhythm fits, and borrows one idea at a time. A catalogue of 22 move patterns with pooled timing ships in the repository.</li>
+        <li>It designs the level on paper for you to correct, builds the places first, stands every enemy in them, and checks it all at a desk. Several AI models attack the design, and then the build, against one shared rule book.</li>
+        <li>You play it once and say what felt great and what fell flat, with times. It cannot hear the song or wear the headset, so your taps and your notes make the level.</li>
       </ol>
       <h3 class="guides-h">The guides</h3>
       <ul class="guides">
         <li><a href="{{REPO}}/blob/main/CLAUDE.md">The workflow</a>, step by step, for your assistant.</li>
-        <li><a href="{{REPO}}/blob/main/docs/patterns.md">Passages and identity</a>: how the game’s own levels are put together, measured.</li>
+        <li><a href="{{REPO}}/blob/main/docs/lessons/README.md">The lessons</a>: what the game’s own levels do, the rules for a good level, the mistakes not to repeat.</li>
+        <li><a href="{{REPO}}/blob/main/docs/motion_capture.md">The tap page</a>: tapping out a song in the browser.</li>
+        <li><a href="{{REPO}}/blob/main/docs/lessons/figures.md">Move patterns</a>: the catalogue, and the pattern search over your own copy of the game.</li>
         <li><a href="{{REPO}}/blob/main/docs/layout.md">Building places</a>: where enemies stand and where they come from.</li>
-        <li><a href="{{REPO}}/blob/main/docs/charting.md">Charting</a>: density, rests, and what playtests taught.</li>
         <li><a href="{{REPO}}/blob/main/docs/worlds.md">Worlds</a>: scenery, set pieces, lighting.</li>
         <li><a href="{{REPO}}/blob/main/docs/packs.md">Enemy packs</a>: a level’s own enemies.</li>
       </ul>
