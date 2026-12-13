@@ -1,0 +1,156 @@
+{
+  "schema": "gunkata.design/1",
+  "key": "fates",
+  "title": "Fates",
+  "level_kind": "mixed",
+  "song": {
+    "bpm": 147.0,
+    "offset": 0.05,
+    "last_bar": 123,
+    "speed": 3.0,
+    "first_bar": 1,
+    "song_map": null,
+    "loudness": "loudness.csv"
+  },
+  "sections": [
+    {
+      "name": "P1_choir",
+      "first": 1,
+      "last": 8,
+      "rest": true
+    },
+    {
+      "name": "P2_kick_horn",
+      "first": 9,
+      "last": 16,
+      "rest": false
+    },
+    {
+      "name": "P3_four_kicks",
+      "first": 17,
+      "last": 20,
+      "rest": false
+    },
+    {
+      "name": "P4_choir_sweep",
+      "first": 21,
+      "last": 25,
+      "rest": false
+    },
+    {
+      "name": "P5_rest_pickup",
+      "first": 26,
+      "last": 28,
+      "rest": true
+    },
+    {
+      "name": "P6_full_kit",
+      "first": 29,
+      "last": 41,
+      "rest": false
+    },
+    {
+      "name": "P7_build_roll",
+      "first": 42,
+      "last": 47,
+      "rest": false
+    },
+    {
+      "name": "P8_stop",
+      "first": 48,
+      "last": 48,
+      "rest": true
+    },
+    {
+      "name": "P9_return",
+      "first": 49,
+      "last": 52,
+      "rest": false
+    },
+    {
+      "name": "P10_bass_on_2",
+      "first": 53,
+      "last": 56,
+      "rest": false
+    },
+    {
+      "name": "P11_drums_leave",
+      "first": 57,
+      "last": 61,
+      "rest": false
+    },
+    {
+      "name": "P12_true_rest",
+      "first": 62,
+      "last": 64,
+      "rest": true
+    },
+    {
+      "name": "P13_kick_horn_returns",
+      "first": 65,
+      "last": 72,
+      "rest": false
+    },
+    {
+      "name": "P14_horn_build",
+      "first": 73,
+      "last": 81,
+      "rest": false
+    },
+    {
+      "name": "P15_rest_pickup",
+      "first": 82,
+      "last": 84,
+      "rest": true
+    },
+    {
+      "name": "P16_every_beat",
+      "first": 85,
+      "last": 92,
+      "rest": false
+    },
+    {
+      "name": "P17_strings_1_3",
+      "first": 93,
+      "last": 100,
+      "rest": false
+    },
+    {
+      "name": "P18_drum_build",
+      "first": 101,
+      "last": 107,
+      "rest": false
+    },
+    {
+      "name": "P19_stop",
+      "first": 108,
+      "last": 108,
+      "rest": true
+    },
+    {
+      "name": "P20_final_return",
+      "first": 109,
+      "last": 116,
+      "rest": false
+    },
+    {
+      "name": "P21_decay",
+      "first": 117,
+      "last": 121,
+      "rest": false
+    },
+    {
+      "name": "P22_fade",
+      "first": 122,
+      "last": 123,
+      "rest": true
+    }
+  ],
+  "rules": {
+    "punch_min_gap_s": 0.35,
+    "punch_run_gap_s": 0.35,
+    "shot_punch_gap_beats": 0.735,
+    "one_instant_max": 3
+  },
+  "rules_note": "v5: the project's firm one-hand rules (CLAUDE.md): punches at least 0.35 s apart, a shot and a punch at least 0.30 s apart (0.735 beats at 147 BPM). The paper defaults (0.5 s / 1.2 s between punches, two beats between a shot and a punch) are stricter conventions that would forbid a guard on each beat of the R5/R6 returns and a shot a beat after a punch. Every other rule is at its default."
+}

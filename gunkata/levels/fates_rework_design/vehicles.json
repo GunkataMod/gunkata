@@ -1,0 +1,32 @@
+{
+ "turrets": [
+  {
+   "t": 2.256,
+   "x": 3.4,
+   "y": 0.0,
+   "ahead": 9.0,
+   "lean": 3.48,
+   "passage": "P1",
+   "why": "fires once three beats before the dodge, from the side the body leaves"
+  },
+  {
+   "t": 5.556,
+   "x": 2.6,
+   "y": 3.0,
+   "ahead": 9.0,
+   "lean": 6.78,
+   "passage": "P1",
+   "why": "fires once three beats before the dodge, from the side the body leaves"
+  },
+  {
+   "t": 8.876,
+   "x": -3.4,
+   "y": 0.0,
+   "ahead": 9.0,
+   "lean": 10.1,
+   "passage": "P1",
+   "why": "fires once three beats before the dodge, from the side the body leaves"
+  }
+ ],
+ "note": "take 12: Normal Turret + Stationary_ShootOnce (seen 1.0 s, fires on its cue)"
+}

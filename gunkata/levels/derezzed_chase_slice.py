@@ -23,7 +23,8 @@ _LOCAL = _HERE.parent.parent / 'local-data' / 'derezzed_chase'
 ANCHORS = {'16': _HERE / 'derezzed_chase_anchors.json', 'T': _LOCAL / 'derezzed_chase_slice_t.json',
            '17': _LOCAL / 'derezzed_chase_take17.json', '18': _HERE / 'derezzed_chase_take18.json',
            '20': _HERE / 'derezzed_chase_take20.json', '21': _HERE / 'derezzed_chase_take21.json',
-           '22': _HERE / 'derezzed_chase_take22.json', '23': _HERE / 'derezzed_chase_take23.json'}.get(TAKE, _HERE / 'derezzed_chase_take19.json')
+           '22': _HERE / 'derezzed_chase_take22.json', '23': _HERE / 'derezzed_chase_take23.json',
+           '24': _HERE / 'derezzed_chase_take23.json'}.get(TAKE, _HERE / 'derezzed_chase_take19.json')
 # Take 20 (GUNKATA_DEREZZED_TAKE=20, working title "Derezzed Chase (take 20)"): bars 1-17 as take 19, bars 18 to the
 # end remapped to the music after the owner's first play (local-scenes/chase/take20/compose20.py writes the rows).
 # It also carries the two scenery fixes the loading build "DZ candidate" proved in the headset, made in the source:
@@ -41,10 +42,12 @@ ANCHORS = {'16': _HERE / 'derezzed_chase_anchors.json', 'T': _LOCAL / 'derezzed_
 # ahead, the drop gates are down 2.7 s before contact (their bars rise only at the end), the arriving posts move
 # earlier, light cycles ride by on every statement of the riff (derezzed_chase_cycles.py), the riff's guards change
 # vehicle statement by statement and its rows alternate between the galleries and the deck below the lane.
-TAKE23 = TAKE == '23'
-TAKE22 = TAKE in ('22', '23')
-TAKE21 = TAKE in ('21', '22', '23')
-TAKE20 = TAKE in ('20', '21', '22', '23')
+# The rehearsal uses take 23's backdrop, including the original voids for distant scenery.
+TAKE24 = TAKE == '24'
+TAKE23 = TAKE24 or TAKE == '23'
+TAKE22 = TAKE23 or TAKE == '22'
+TAKE21 = TAKE22 or TAKE == '21'
+TAKE20 = TAKE21 or TAKE == '20'
 # The level's last bar: take 20's climax runs to the song's final hit (bar 52, 103.2 s), the arcade after it.
 FINAL_BAR = 52 if TAKE20 else 51
 # Take 17: take 16's set pieces that stood in the centre of the view as transplanted men arrived (PistonGate at 45.5 s,

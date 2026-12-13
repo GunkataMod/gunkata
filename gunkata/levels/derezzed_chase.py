@@ -5,6 +5,7 @@ The paper design is derezzed_chase/design/ (revision 4, take 14; the gates read 
 gunkata/levels/derezzed_chase/design`); the released rows are derezzed_chase_take23.json: the chart realised from the owner's
 tapped body score (take 21) with the notes from his headset plays of takes 21 to 23 fixed (derezzed_chase_slice.py).
 ``GUNKATA_DEREZZED_CHASE=places`` builds the empty world.
+``GUNKATA_DEREZZED_TAKE=24`` rehearses the new approaches and the low deck on take 23's clock.
 """
 # Source recording: https://www.youtube.com/watch?v=m4lkg-vdsgY
 # Backup link: https://www.youtube.com/watch?v=a7Wask21bew
@@ -33,7 +34,10 @@ from .derezzed_chase_entrances import add as add_entrances
 from .derezzed_chase_setpieces import stage as set_pieces
 from . import derezzed_chase_slice as slice_t
 
-DATA = slice_t.load()     # take 19 (default, 4.0.0); take 16, 18, 17, slice T or tonight's fallback by switch
+DATA = slice_t.load()     # Take 23 remains the default.
+if slice_t.TAKE24:
+    from .derezzed_chase_clearance import arrange
+    DATA['enemies'] = arrange(DATA['enemies'], SPEED)
 PLACES = DATA['places']
 
 # These two close, non-firing guards are intentionally hidden by their duck bars.
@@ -506,6 +510,9 @@ def build(duration, modkit=False):
     pieces_from = json.loads(Path(__file__).with_name('derezzed_chase_anchors.json').read_text())['enemies'] \
         if slice_t.ACTIVE else DATA['enemies']
     arcade = [] if only else set_pieces(w, duration, pieces_from, slice_t.SKIP_PIECES)
+    if slice_t.TAKE24 and not only:
+        from .derezzed_chase_clearance import reveal
+        reveal(w)
     phases = family_phases(FAMILY, duration)
     colors, lighting = stage_colours(FAMILY, phases)
     art = w.art()

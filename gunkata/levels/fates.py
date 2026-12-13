@@ -19,6 +19,8 @@ and their set pieces in `fates_reactor.py`, `fates_sea.py` and `fates_lava.py`; 
 """
 # Source recording: https://www.youtube.com/watch?v=5JwMLB3aJu0
 # (the audio file this was charted to is 202.5 s and starts with the music; no start offset is assumed)
+import os
+
 from ..cinematic import Stage
 from ..lighting import Family, Look, family_phases, stage_colours
 from . import Level
@@ -210,6 +212,9 @@ def world_of(chart, modkit=False):
 
 def build(duration, modkit=False):
     """(chart, phases, stage) for song_scene."""
+    if os.environ.get('GUNKATA_FATES_REWORK'):
+        from .fates_rework import build as rework
+        return rework(duration, modkit)
     chart = fates_chart(duration)
     phases = family_phases(FAMILY, duration)
     colors, lighting = stage_colours(FAMILY, phases)

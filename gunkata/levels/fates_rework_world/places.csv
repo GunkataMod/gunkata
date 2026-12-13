@@ -1,0 +1,17 @@
+key,first_bar,last_bar,name,kind,hue,lane_half,act,anchors,note
+threshold,1,8,Reactor overlook,open,gunmetal,5,reactor,frames; front edges; cover,Open threshold and red gate frames reveal the shaft beyond.
+gates,9,16,Laser gates,hall,red,4,reactor,frames; front edges; cover,Red transparent gates and pale panels across gunmetal plating.
+shaft,17,25,Generator shaft,void,steel blue,4,reactor,frames; front edges; cover,"Catwalk over the shaft; kick-pulsed columns, deep patrols and a cargo lift releasing the runner at 21."
+lift,26,28,Cargo lift,side,cyan,4,reactor,frames; front edges; cover,Ring frames and pipes continue past the earlier cargo lift toward rolling machines.
+rings,29,33,Rolling rings,void,green,4,reactor,frames; front edges; cover,Rolling machines open on the catwalk beneath light columns.
+tiers,34,41,Upper generator,hall,silver,4,reactor,frames; front edges; cover,"Tier catwalks, girders and exposed front edges above the shaft."
+door,42,48,Blast door,hall,red,4,reactor,frames; front edges; cover,Round pit and massive opening blast door.
+glass,49,57,Glass gallery,hall,teal,4,sea,frames; front edges; cover,"Ribbed glass gallery, domes, kelp and distant towers."
+domes,58,64,Sea city hush,side,deep blue,4,sea,frames; front edges; cover,"Pale domes, glowing seams and a great fish beyond glass."
+hunt,65,72,The hunt,side,cyan,4,sea,frames; front edges; cover,The sea monster takes the fish beside the gallery.
+terraces,73,84,City terraces,hall,aqua,4,sea,frames; front edges; cover,"Shell walls, terraces, hanging pods and a dock hatch."
+causeway,85,92,Lava causeway,open,orange,5,lava,frames; front edges; cover,"Lava rivers, dark path and a collapsing gantry."
+works,93,100,Lava works,street,amber,5,lava,frames; front edges; cover,"Cranes, pipes, molten channels and shield platforms."
+barge,101,108,Breaking barge,side,red,4,lava,frames; front edges; cover,Barge and dipping booms against the ash sky.
+tower,109,116,Falling tower,open,white orange,5,lava,frames; front edges; cover,Control tower falls beside the ranks; a second gantry collapses.
+exit,117,123,The seal,open,dark red,5,lava,frames; front edges; cover,Sparks and black helmet closing over the burning sky.

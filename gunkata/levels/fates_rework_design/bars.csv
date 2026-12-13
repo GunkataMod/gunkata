@@ -1,0 +1,310 @@
+bar,beat,kind,what,role,x,y,ahead,where,prop,see_through,lean_to,anchor,anchor_kind,arrival,seq,angle,from_side,figure,run_tag,note
+1,1,setpiece,open reactor overlook,world,,,,,,,,,,,,,,SCENERY,,open reactor overlook
+3,1.4035,obstacle,pillar,dodge,,,,R,steel lean pillar,False,L,,,,,,,a ring of fire ahead: turrets on the choir,,score lean-left 3.48
+5,1.4885,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,a ring of fire ahead: turrets on the choir,,score duck 6.78
+7,1.6225,obstacle,pillar,dodge,,,,L,steel lean pillar,False,R,,,,,,,a ring of fire ahead: turrets on the choir,,score lean-right 10.10
+7,2.137,enemy,grunt,shoot,3.4,0,8,,,,,threshold floor mark (take 15): on the side the 10.10 lean took him,ground mark,pop,bs,0,0,a ring of fire ahead: turrets on the choir,,score shot 10.31 [peak braid]
+7,2.725,enemy,grunt,shoot,1.8,0,8,,,,,threshold floor mark (take 15),ground mark,pop,bs,0,0,a ring of fire ahead: turrets on the choir,,score shot 10.55
+8,1.6895,enemy,grunt,shoot,2.2,0,6.8,,,,,recess (take 15b) threshold return 11.76,ground mark,pop,bs,0,0,One low brass pickup facing the first gate,,score shot 11.76
+9,1,setpiece,laser gates reveal first runner,world,,,,,,,,,,,,,,SCENERY,,laser gates reveal first runner
+9,1.2665,enemy,grunt,shoot,3.4,0,7,,,,,gates floor mark (take 14): on the side the 13.64 lean goes to,ground mark,pop,bs,0,0,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score shot 13.22
+9,2.2955,obstacle,pillar,dodge,,,,L,rise:slide,False,R,,,,,,,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score lean-right 13.64
+9,4.0595,enemy,grunt,shoot,3,0,4.6,,,,,"gates floor mark (take 14): close, on the side the lean took him",ground mark,pop,bs,0,0,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score shot 14.36
+10,1.946,enemy,grunt,shoot,2.4,0,4,,,,,"gates floor mark (take 14): close, on the side the lean took him",ground mark,pop,bs,0,0,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score shot 15.13
+10,3.269,enemy,jackal,punch,-0.2,0,0.75,,,,,"P2 the path, a guard rushing in",centre line,guard,shield,38,-1,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score punch 15.67
+11,1.9395,obstacle,pillar,dodge,,,,R,rise:slide,False,L,,,,,,,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score lean-left 16.76
+11,4.9285,enemy,grunt,shoot,3.0,0,6.6,,,,,recess (take 15b) gates return 17.98,ground mark,pop,bs,0,0,Right jamb on the kick opposite the incoming left guard,,score shot 17.98
+12,2.9375,enemy,jackal,punch,-0.2,0,0.75,,,,,"P2 the path, a guard rushing in",centre line,guard,shield,45,-1,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score punch 18.80
+13,1.9265,obstacle,pillar,dodge,,,,L,rise:slide,False,R,,,,,,,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score lean-right 20.02
+13,4.94,enemy,grunt,shoot,3.6,0,6.0,,,,,recess (take 15b) gates return 21.25,ground mark,pop,bs,0,0,The kick draws the turn wider,,score shot 21.25
+14,3.0225,enemy,jackal,punch,-0.2,0,0.75,,,,,shield lane (take 15b),centre line,guard,shield,40,-1,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score punch 22.10
+15,1.938,obstacle,pillar,dodge,,,,R,rise:slide,False,L,,,,,,,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score lean-left 23.29
+15,4.9515,enemy,grunt,shoot,1.9,0,6.5,,,,,recess (take 15b) gates return 24.52,ground mark,drop,drop,0,0,Final gate drops a target inside the preceding arc,,score shot 24.52
+16,2.9115,enemy,grunt,punch,-0.2,0,1,,,,,P2 the path: a one-hit man rushing in,centre line,run,rfs,20,-1,"narrow corridor, everything ahead; the four punches climb: two guards, then two rushers (the second fires on the run)",,score punch 25.32
+17,1,setpiece,shaft opens beneath catwalk,world,,,,,,,,,,,,,,SCENERY,,shaft opens beneath catwalk
+17,2.0475,enemy,grunt,punch,-0.2,0,1,,,,,P3 the path: a one-hit man rushing in,centre line,run,def,40,-1,"ahead, then above",,score punch 26.60
+17,3.9585,obstacle,pillar,dodge,,,,R,steel lean pillar,False,L,,,,,,,"ahead, then above",,score lean-left 27.38
+18,2.972,enemy,grunt,punch,-0.2,0,1,,,,,P3 the path: a one-hit man rushing in,centre line,run,rfs,45,-1,"ahead, then above",,score punch 28.61
+18,4.9565,obstacle,pillar,dodge,,,,L,steel lean pillar,False,R,,,,,,,"ahead, then above",,score lean-right 29.42
+19,2,setpiece,deep patrol signals ledge target,world,,,,,,,,,,,,,,SCENERY,,deep patrol signals ledge target
+20,1.93,enemy,grunt,shoot,-1.8,2.6,8,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,"ahead, then above",,score shot 31.45
+20,3.0325,enemy,jackal,punch,0.2,0,0.75,,,,,P3 the path: a shield guard stands ahead,centre line,pop,bs,0,0,"ahead, then above",,score punch 31.90 [stand shield] [lead 3.5]
+20,4.9435,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"ahead, then below the catwalk",,score duck 32.68
+21,1,setpiece,cargo lift releases runner,world,,,,,,,,,,,,,,SCENERY,,cargo lift releases runner
+21,1.9235,enemy,jackal,punch,0.2,0,0.75,,,,,"P4 the path, a guard rushing in",centre line,guard,shield,60,1,"ahead, then below the catwalk",,score punch 33.08
+21,4.937,obstacle,pillar,dodge,,,,R,rise:drop,False,L,,,,,,,"ahead, then below the catwalk",,score lean-left 34.31
+22,2.9215,enemy,grunt,shoot,-4.8,-2.4,8,,,,,lower deck (take 12),below,pop,bs,0,0,"ahead, then below the catwalk",,score shot 35.12
+22,3.9505,enemy,grunt,shoot,1.8,0,8,,,,,lane floor mark (take 11): drops in,ground mark,drop,drop,0,0,"ahead, then below the catwalk",,score shot 35.54
+23,1.9595,enemy,grunt,punch,0,0,1,,,,,P4 the path: a one-hit man rushing in,centre line,run,def,40,-1,"ahead, then below the catwalk",,score lean-right 36.36
+23,3.944,enemy,grunt,shoot,4.8,-2.4,8,,,,,lower deck (take 12),below,pop,bs,0,0,"ahead, then below the catwalk",,score shot 37.17
+24,1.953,obstacle,pillar,dodge,,,,R,rise:drop,False,L,,,,,,,"ahead, then below the catwalk",,score lean-left 37.99
+24,2.8595,enemy,jackal,punch,-0.45,0,0.75,,,,,"P4 the path, a guard rushing in",centre line,guard,shield,60,-1,"ahead, then below the catwalk",,score punch 38.36
+25,1.9465,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"ahead, then below the catwalk",,score duck 39.62
+25,3.098,enemy,grunt,punch,0.2,0,1,,,,,P4 the path: a one-hit man rushing in,centre line,run,def,45,1,"ahead, then below the catwalk",,score punch 40.09
+26,2.185,obstacle,pillar,dodge,,,,L,rise:drop,False,R,,,,,,,-,,score lean-left 41.35
+26,3.9735,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,-,,score duck 42.08
+28,1.535,enemy,grunt,shoot,-3.0,0,7.6,,,,,recess (take 15b) lift return 44.35,ground mark,pop,bs,0,0,One left pickup ahead of the march after the held duck,,score shot 44.35
+28,4.916,enemy,grunt,punch,0.2,0,1,,,,,P6a the path: a one-hit man rushing in,centre line,run,def,45,1,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score punch 45.73
+29,1,setpiece,rolling machines arrive,world,,,,,,,,,,,,,,SCENERY,,rolling machines arrive
+29,2.239,enemy,grunt,shoot,6.4,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 46.27 [peak braid]
+29,2.9985,enemy,grunt,shoot,-6,3.4,12,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score lean-left 46.58 [lead 2.94] [wave]
+29,3.954,enemy,grunt,shoot,-4,3.4,11.5,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 46.97 [lead 3.75] [wave]
+30,1.0075,enemy,grunt,shoot,-2,3.4,11,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 47.40 [lead 4.66] [wave]
+30,2.1835,enemy,grunt,punch,-0.2,0,1,,,,,P6a the path: a one-hit man rushing in,centre line,run,def,40,-1,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score stress 47.88 [peak braid]
+30,3.139,enemy,grunt,shoot,0,3.4,10.5,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 48.27 [lead 6.64] [wave]
+31,1.001,enemy,grunt,shoot,2,3.4,10,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score lean-right 49.03 [second half] [lead 2.60] [wave]
+31,1.9565,enemy,jackal,punch,-0.2,0,0.75,,,,,"P6a the path, a guard rushing in",centre line,guard,shield,38,-1,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score stress 49.42
+31,3.941,enemy,grunt,shoot,4,3.4,9.5,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 50.23 [second half] [lead 5.39] [wave]
+32,1.019,enemy,jackal,punch,-0.2,0,0.75,,,,,"P6a the path, a guard rushing in",centre line,guard,shield,60,-1,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score stress 50.67
+32,1.95,enemy,grunt,shoot,6,3.4,9.75,,,,,row gantry (take 13) W1,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score lean-left 51.05 [second half] [lead 2.50] [wave]
+32,3.028,enemy,jackal,punch,-0.2,0,0.75,,,,,P6a the path: a shield guard stands ahead,centre line,pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score stress 51.49 [peak braid] [stand shield] [lead 3.5]
+32,4.253,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score duck 51.99
+33,1.1105,enemy,jackal,punch,-0.2,0,0.75,,,,,"P6a the path, a guard rushing in",centre line,guard,shield,24,-1,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score punch 52.34
+33,3.0215,enemy,grunt,shoot,6,3.6,12,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 53.12 [lead 2.20] [wave]
+33,4.9325,enemy,grunt,shoot,4,3.6,11.5,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score lean-right 53.90 [lead 3.97] [wave]
+34,1.937,enemy,grunt,shoot,2,3.6,11,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 54.31 [lead 4.83] [wave]
+34,2.4515,enemy,grunt,shoot,3,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 54.52 [peak braid]
+34,2.917,enemy,grunt,shoot,-3,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 54.71 [peak braid]
+34,3.946,enemy,grunt,shoot,0,3,10.5,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 55.13 [lead 6.69] [wave]
+34,4.485,enemy,grunt,shoot,3,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 55.35 [peak braid]
+35,1.9305,enemy,grunt,shoot,-2,3.6,10,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score lean-left 55.94 [second half] [lead 2.72] [wave]
+35,3.9885,enemy,grunt,shoot,-4,3.6,9.5,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score shot 56.78 [second half] [lead 4.63] [wave]
+36,1.0175,enemy,jackal,punch,0.2,0,0.75,,,,,"P6a the path, a guard rushing in",centre line,guard,shield,60,1,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score stress 57.20
+36,1.9485,enemy,grunt,shoot,-6,3.6,9,,,,,row gantry (take 13) W2,ledge (row gantry),pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score lean-right 57.58 [second half] [lead 6.44] [wave]
+36,2.9285,enemy,jackal,punch,-0.2,0,0.75,,,,,P6a the path: a shield guard stands ahead,centre line,pop,bs,0,0,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score stress 57.98 [peak braid] [stand shield] [lead 3.5]
+36,3.9575,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"two waves across the rings: a line high on a gantry swept left to right, then a lower line swept right to left",,score duck 58.40
+36,4.9375,enemy,grunt,punch,0.2,0,1,,,,,P6b the path: a one-hit man rushing in,centre line,run,def,60,1,wide and far: out of the tier doors,,score punch 58.80
+37,3.069,enemy,grunt,shoot,-1.8,0,8,,,,,lane floor mark (take 11): drops in,ground mark,drop,drop,0,0,wide and far: out of the tier doors,,score shot 59.67
+37,3.461,enemy,grunt,shoot,-6.4,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,wide and far: out of the tier doors,,score shot 59.83 [peak braid] [no fire]
+37,4.931,obstacle,pillar,dodge,,,,R,rise:swing,False,L,,,,,,,wide and far: out of the tier doors,,score lean-left 60.43
+38,1.519,enemy,grunt,shoot,-3,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,wide and far: out of the tier doors,,score shot 60.67 [peak braid] [no fire]
+38,2.9155,enemy,grunt,shoot,-1.8,0,8,,,,,lane floor mark (take 11): drops in,ground mark,drop,drop,0,0,wide and far: out of the tier doors,,score shot 61.24
+38,3.43,enemy,grunt,shoot,-6.4,0,8,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,wide and far: out of the tier doors,,score shot 61.45 [peak braid] [no fire]
+38,4.9245,enemy,grunt,punch,0,0,1,,,,,P6b the path: a one-hit man rushing in,centre line,run,rfs,40,1,wide and far: out of the tier doors,,score lean-right 62.06
+39,2.9335,enemy,grunt,shoot,-1.8,2.6,9,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,wide and far: out of the tier doors,,score shot 62.88
+39,3.4725,enemy,grunt,shoot,-3,0,3.5,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,wide and far: out of the tier doors,,score shot 63.10 [peak braid] [no fire]
+39,4.9425,obstacle,pillar,dodge,,,,R,rise:swing,False,L,,,,,,,wide and far: out of the tier doors,,score lean-left 63.70
+40,1.506,enemy,grunt,shoot,-4.2,0,3.5,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,wide and far: out of the tier doors,,score shot 63.93 [peak braid] [no fire]
+40,2.927,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,wide and far: out of the tier doors,,score duck 64.51
+40,4.9115,enemy,jackal,punch,0.2,0,0.75,,,,,"P6b the path, a guard rushing in",centre line,guard,shield,60,1,wide and far: out of the tier doors,,score punch 65.32
+41,2.9205,obstacle,pillar,dodge,,,,L,rise:swing,False,R,,,,,,,wide and far: out of the tier doors,,score lean-right 66.14
+41,4.9295,enemy,grunt,punch,0,0,1,,,,,P7 the path: a one-hit man rushing in,centre line,run,def,40,1,down in the round pit below the track,,score lean-left 66.96
+42,2.9385,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,down in the round pit below the track,,score lean-right 67.78
+43,1.0455,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,down in the round pit below the track,,score lean-left 68.64
+43,3.2015,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,down in the round pit below the track,,score lean-right 69.52
+43,4.941,enemy,grunt,shoot,-4.8,-2.4,8,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 70.23 [lead 2.5]
+44,1.9455,enemy,grunt,shoot,2.4,-2.4,9,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 70.64
+44,3.244,enemy,grunt,shoot,-5.6,-2.4,8,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 71.17
+44,4.9835,enemy,elite,shoot,2.4,-2.4,8,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 71.88 [lead 2.5]
+45,2.9925,enemy,grunt,shoot,-2.4,-2.4,9,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 72.70
+46,1.1485,enemy,grunt,shoot,2.4,-2.4,7,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 73.58
+46,2.5695,enemy,grunt,shoot,-3.6,-2.4,9,,,,,lower deck (take 12),below,pop,bs,0,0,down in the round pit below the track,,score shot 74.16
+47,1.1665,enemy,elite,shoot,-1.8,2.6,8,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,down in the round pit below the track,,score shot 75.22 [lead 2.5]
+47,2.7835,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,down in the round pit below the track,,score lean-left 75.88
+47,3.935,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,down in the round pit below the track,,score duck 76.35
+47,4.9885,enemy,grunt,punch,-0.2,0,1,,,,,P7 the path: a one-hit man rushing in,centre line,run,def,75,-1,down in the round pit below the track,,score stress 76.78
+48,1,setpiece,blast door opens into sea,world,,,,,,,,,,,,,,SCENERY,,blast door opens into sea
+48,4.933,enemy,grunt,punch,-0.2,0,1,,,,,P9 the path: a one-hit man rushing in,centre line,run,def,30,-1,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score punch 78.39
+49,1.521,enemy,grunt,shoot,4.8,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 78.63 [peak braid]
+49,2,setpiece,sea-floor lift releases runner,world,,,,,,,,,,,,,,SCENERY,,sea-floor lift releases runner
+49,2.9175,obstacle,pillar,dodge,,,,L,steel lean pillar thin,False,R,,,,,,,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score lean-left 79.20
+49,3.53,enemy,grunt,shoot,5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 79.45 [peak braid]
+49,4.8775,enemy,grunt,shoot,-3.6,0,3.8,,,,,glass gallery floor: the ping-pong man,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 80.00 [lead 1.6] [pingpong]
+50,1.5145,enemy,grunt,shoot,-3,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 80.26 [peak braid]
+50,2.9355,obstacle,pillar,dodge,,,,R,steel lean pillar thin,False,L,,,,,,,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score lean-right 80.84
+50,3.5235,enemy,grunt,shoot,-5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 81.08 [peak braid]
+50,4.8955,enemy,grunt,punch,0,0,1,,,,,P9 the path: a one-hit man rushing in,centre line,run,def,40,1,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score stress 81.64 [peak braid] [pingpong punch]
+51,1.508,enemy,grunt,shoot,-4.8,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 81.89 [peak braid]
+51,2.929,obstacle,pillar,dodge,,,,L,steel lean pillar thin,False,R,,,,,,,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score lean-left 82.47
+51,3.517,enemy,grunt,shoot,5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 82.71 [peak braid]
+51,4.938,enemy,grunt,punch,0,0,1,,,,,P9 the path: a one-hit man rushing in,centre line,run,rfs,40,-1,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score stress 83.29 [peak braid] [pingpong punch]
+52,1.526,enemy,grunt,shoot,4.8,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 83.53 [peak braid]
+52,2.9225,obstacle,pillar,dodge,,,,R,steel lean pillar thin,False,L,,,,,,,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score lean-right 84.10
+52,3.4615,enemy,grunt,shoot,-5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,"the ping-pong: a post on one side, lean away, a close man about 43 degrees out on the POST's side; then the mirror (three swings)",,score shot 84.32 [peak braid]
+53,1.0785,obstacle,pillar,dodge,,,,L,steel lean pillar thin,False,R,,,,,,,narrow crowded corridor,,score lean-left 84.98
+53,1.5195,enemy,grunt,shoot,2.0,3.0,8.3,,,,,return balcony (take 15b) glass return 85.16,ledge,pop,bs,0,0,Inside gallery lip above the incoming right runner,,score shot 85.16 [peak braid]
+53,2,setpiece,submersible reveals gallery targets,world,,,,,,,,,,,,,,SCENERY,,submersible reveals gallery targets
+53,3.1365,enemy,jackal,punch,0.45,0,0.75,,,,,shield lane (take 15b),centre line,guard,shield,75,1,narrow crowded corridor,,score punch 85.82
+53,4.925,obstacle,duck,dodge,,,,,duck bar thin,False,,,,,,,,narrow crowded corridor,,score lean-left 86.55
+54,2.885,enemy,grunt,punch,0,0,1,,,,,P10 the path: a one-hit man rushing in,centre line,run,def,40,1,narrow crowded corridor,,score punch 87.35
+54,3.62,enemy,grunt,shoot,-4.8,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,narrow crowded corridor,,score shot 87.65 [peak braid]
+55,1.139,obstacle,pillar,dodge,,,,L,steel lean pillar thin,False,R,,,,,,,narrow crowded corridor,,score lean-left 88.27
+55,1.4575,enemy,grunt,shoot,2.0,3.0,8.3,,,,,return balcony (take 15b) glass return 88.40,ledge,pop,bs,0,0,Repeat on the next rib above the right shield,,score shot 88.40 [peak braid]
+55,3.0255,enemy,jackal,punch,0.45,0,0.75,,,,,"P10 the path, a guard rushing in",centre line,guard,shield,75,1,narrow crowded corridor,,score punch 89.04
+55,4.912,obstacle,duck,dodge,,,,,duck bar thin,False,,,,,,,,narrow crowded corridor,,score lean-left 89.81
+56,3.068,enemy,jackal,punch,-0.2,0,0.75,,,,,"P10 the path, a guard rushing in",centre line,guard,shield,30,-1,narrow crowded corridor,,score punch 90.69
+56,4.93,enemy,jackal,punch,0.2,0,0.75,,,,,P11 the path: a shield guard stands ahead,centre line,pop,bs,0,0,"ahead, then down from above",,score punch 91.45 [stand shield] [lead 2.9]
+57,3.87,enemy,grunt,shoot,-3.6,0,6.8,,,,,recess (take 15b) glass return 92.65,ground mark,pop,bs,0,0,Far lip on the low orchestral attack after the standing guard,,score shot 92.65
+58,2.516,enemy,jackal,punch,0.2,0,0.75,,,,,shield lane (take 15b),centre line,guard,shield,38,1,The second low attack closes from the right before the duck,,score punch 93.73
+59,2.24,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"ahead, then down from above",,score lean-left 95.25
+59,4.249,obstacle,pillar,dodge,,,,R,steel lean pillar,False,L,,,,,,,"ahead, then down from above",,score lean-right 96.07
+60,2.013,obstacle,pillar,dodge,,,,R,steel lean pillar,False,L,,,,,,,"ahead, then down from above",,score lean-left 96.79
+60,2.9685,enemy,grunt,shoot,-2.4,-1.6,10,,,,,row trench (take 13) S97,below,pop,bs,0,0,"ahead, then down from above",,score shot 97.18
+60,3.9975,enemy,grunt,shoot,-2,-1.6,11,,,,,row trench (take 13) S97,below,pop,bs,0,0,"ahead, then down from above",,score shot 97.60
+61,1.051,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"ahead, then down from above",,score duck 98.03
+61,3.4275,enemy,grunt,shoot,2,-2.4,8,,,,,row trench (take 13) S97,below,pop,bs,0,0,"ahead, then down from above",,score shot 99.00 [lead 1.6]
+62,1,setpiece,great fish passes,world,,,,,,,,,,,,,,SCENERY,,great fish passes
+63,1.9935,obstacle,pillar,dodge,,,,L,rise:swing,False,R,,,,,,,-,,score lean-right 101.68
+64,3.0405,obstacle,pillar,dodge,,,,R,rise:swing,False,L,,,,,,,-,,score lean-left 103.74
+64,4.9515,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,crossing ahead: runners cover to cover,,score lean-left 104.52
+65,1,setpiece,sea monster takes fish,world,,,,,,,,,,,,,,SCENERY,,sea monster takes fish
+65,1.956,enemy,grunt,punch,0.45,0,1,,,,,P13 the path: a one-hit man rushing in,centre line,run,def,45,1,crossing ahead: runners cover to cover,,score punch 104.93
+65,3.9405,enemy,grunt,shoot,-2.6,0,3.9,,,,,recess (take 15b) hunt return 105.74,ground mark,pop,bs,0,0,"Near lip in front of the first arch, then duck and rise into a runner",,score shot 105.74 [lead 1.55]
+66,3.4685,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,crossing ahead: runners cover to cover,,score lean-right 107.18
+67,1.9675,enemy,grunt,punch,0.2,0,1,,,,,P13 the path: a one-hit man rushing in,centre line,run,rfs,45,1,crossing ahead: runners cover to cover,,score punch 108.20
+68,2.4755,enemy,elite,shoot,-1.8,2.6,9,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,crossing ahead: runners cover to cover,,score shot 110.04 [lead 2.5]
+69,1.0725,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,crossing ahead: runners cover to cover,,score lean-left 111.12
+69,1.9545,enemy,grunt,punch,-0.45,0,1,,,,,P13 the path: a one-hit man rushing in,centre line,run,rfs,45,-1,crossing ahead: runners cover to cover,,score punch 111.46
+69,4.478,enemy,grunt,shoot,2.5,3.0,8.8,,,,,return balcony (take 15b) hunt return 112.49,ledge,pop,bs,0,0,Above the right flank between runner and paired guards,,score shot 112.49
+70,2.7075,enemy,jackal,punch,-0.3,0,0.75,,,,,P13 rank (R4 frame),centre line,guard,shield,45,-1,crossing ahead: runners cover to cover,R4,score punch 113.40
+70,2.7075,enemy,jackal,punch,0.3,0,0.75,,,,,P13 rank (R4 frame),centre line,guard,shield,45,1,crossing ahead: runners cover to cover,R4,score punch 113.40
+70,4.937,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,crossing ahead: runners cover to cover,,score lean-right 114.31
+71,1.4515,enemy,grunt,shoot,3.4,0,8,,,,,hunt floor mark (take 15): on the side the 114.31 lean took him,ground mark,pop,bs,0,0,crossing ahead: runners cover to cover,,score shot 114.52 [peak braid]
+71,2.015,enemy,grunt,shoot,2.7,2.6,10,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,crossing ahead: runners cover to cover,,score shot 114.75
+71,3.975,enemy,grunt,shoot,2.65,0,3.2,,,,,recess (take 15b) hunt return 115.55,ground mark,pop,bs,0,0,"Answer the upper deck on the right foot of the arch, then duck",,score shot 115.55
+72,2.9395,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,crossing ahead: runners cover to cover,,score duck 116.76
+73,1.12,enemy,grunt,punch,0,0,1,,,,,P14 the path: a one-hit man rushing in,centre line,run,def,75,1,"a wave high across the terraces, then a ladder climbing them",,score punch 117.65
+73,2,setpiece,terrace pods reveal target,world,,,,,,,,,,,,,,SCENERY,,terrace pods reveal target
+73,2.198,enemy,grunt,shoot,-6,3.4,12,,,,,row gantry (take 13) W3,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score shot 118.09 [drop sweep]
+73,3.9865,enemy,grunt,shoot,-3.6,3.4,11.4,,,,,row gantry (take 13) W3,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score lean-left 118.82 [drop sweep]
+74,1.9955,enemy,grunt,shoot,-1.2,3.4,10.8,,,,,row gantry (take 13) W3,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score lean-right 119.64 [drop sweep]
+74,2.951,enemy,jackal,punch,-0.2,0,0.75,,,,,"P14 the path, a guard out of the frame ahead",centre line,guard,shield,30,-1,"a wave high across the terraces, then a ladder climbing them",,score punch 120.03
+74,4.96,enemy,grunt,shoot,1.2,3.4,10.2,,,,,row gantry (take 13) W3,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score lean-left 120.85 [drop sweep]
+75,2.0625,enemy,grunt,shoot,3.6,3.4,9.6,,,,,row gantry (take 13) W3,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score shot 121.30 [drop sweep]
+75,2.9935,enemy,grunt,shoot,2.4,3.4,8,,,,,row gantry (take 13) W3drop: a pad on the terraces he drops onto,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score shot 121.68
+75,3.949,enemy,grunt,shoot,6,3.8,9,,,,,row gantry (take 13) W3,ledge (row gantry),drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score lean-right 122.07 [drop sweep]
+76,1.958,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"a wave high across the terraces, then a ladder climbing them",,score duck 122.89
+76,3.1095,enemy,jackal,punch,0.2,0,0.75,,,,,"P14 the path, a guard rushing in",centre line,guard,shield,60,1,"a wave high across the terraces, then a ladder climbing them",,score punch 123.36
+76,4.947,enemy,grunt,shoot,-1.8,0,8,,,,,lane floor mark (take 11): drops in,ground mark,drop,drop,0,0,"a wave high across the terraces, then a ladder climbing them",,score shot 124.11
+77,3.201,enemy,elite,shoot,-3.5,1.5,10.02,,,,,"terrace, climbing step 1.5 m",ledge,pop,bs,0,0,"a wave high across the terraces, then a ladder climbing them",,score shot 125.03 [lead 2.5]
+78,1.9695,obstacle,pillar,dodge,,,,R,rise:drop,False,L,,,,,,,"a wave high across the terraces, then a ladder climbing them",,score lean-left 126.16
+78,3.4395,obstacle,pillar,dodge,,,,L,rise:drop,False,R,,,,,,,"a wave high across the terraces, then a ladder climbing them",,score lean-right 126.76
+79,1.0075,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"a wave high across the terraces, then a ladder climbing them",,score duck 127.40
+79,1.963,enemy,grunt,punch,0.2,0,1,,,,,P14 the path: a one-hit man rushing in,centre line,run,def,60,1,"a wave high across the terraces, then a ladder climbing them",,score punch 127.79
+80,2.9855,enemy,grunt,shoot,1.8,3.2,8,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,"a wave high across the terraces, then a ladder climbing them",,score shot 129.84
+80,4.0145,enemy,grunt,punch,-0.2,0,1,,,,,P14 the path: a one-hit man rushing in,centre line,run,rfs,75,-1,"a wave high across the terraces, then a ladder climbing them",,score stress 130.26
+81,1.95,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"a wave high across the terraces, then a ladder climbing them",,score duck 131.05
+81,3.9345,enemy,jackal,punch,-0.2,0,0.75,,,,,"P14 the path, a guard rushing in",centre line,guard,shield,45,-1,"a wave high across the terraces, then a ladder climbing them",,score punch 131.86
+82,3.193,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,-,,score lean-left 133.19
+82,3.928,enemy,grunt,shoot,-3.4,0,8,,,,,terraces floor mark (take 15): on the side the 133.19 lean took him,ground mark,pop,bs,0,0,-,,score shot 133.49
+83,4.3135,enemy,grunt,shoot,-2.4,2.6,9.8,,,,,return balcony (take 15b) terraces return 135.28,ledge,pop,bs,0,0,First step along the dock gantry before the triple rank,,score shot 135.28
+84,1,setpiece,dock hatch reveals causeway target,world,,,,,,,,,,,,,,SCENERY,,dock hatch reveals causeway target
+84,1.514,enemy,grunt,shoot,-4.6,3.0,8.7,,,,,return balcony (take 15b) terraces return 135.77,ledge,pop,bs,0,0,"Higher outer lip of the same gantry, then turn to the middle",,score shot 135.77 [lead 1.55]
+84,4.993,enemy,jackal,punch,-0.3,0,0.75,,,,,P16 rank (R5 frame),centre line,guard,shield,60,-1,"wide open, men dropping in",R5,score punch 137.19
+84,4.993,enemy,jackal,punch,0,0,0.75,,,,,P16 rank (R5 frame),centre line,guard,shield,60,1,"wide open, men dropping in",R5,score punch 137.19
+84,4.993,enemy,jackal,punch,0.3,0,0.75,,,,,P16 rank (R5 frame),centre line,guard,shield,60,1,"wide open, men dropping in",R5,score punch 137.19
+85,1,setpiece,gantry falls beside lava,world,,,,,,,,,,,,,,SCENERY,,gantry falls beside lava
+85,2.022,enemy,jackal,punch,-0.45,0,0.75,,,,,P16 the path: a shield guard stands ahead,centre line,pop,bs,0,0,"wide open, men dropping in",,score stress 137.61 [peak braid] [stand shield] [lead 3.5]
+85,2.9285,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"wide open, men dropping in",,score lean-left 137.98
+85,3.9085,enemy,grunt,shoot,-3.0,2.55,10.5,,,,,return balcony (take 15b) causeway return 138.38,ledge,pop,bs,0,0,Near end of a two-step bridge rising from the left across to the right deck,,score shot 138.38 [peak braid]
+86,1.011,enemy,grunt,shoot,2.7,2.6,10,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,"wide open, men dropping in",,score shot 138.83 [lead 2]
+86,2.0155,enemy,jackal,punch,0,0,0.75,,,,,"P16 the path, a guard rushing in",centre line,guard,shield,52,1,"wide open, men dropping in",,score stress 139.24 [peak braid]
+86,3.02,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,"wide open, men dropping in",,score lean-right 139.65
+87,1.0045,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"wide open, men dropping in",,score duck 140.46
+87,2.009,enemy,grunt,punch,0.2,0,1,,,,,P16 the path: a one-hit man rushing in,centre line,run,def,45,1,"wide open, men dropping in",,score punch 140.87
+87,4.018,enemy,grunt,shoot,-4.2,0,9,,,,,lane floor mark (take 11): drops in,ground mark,drop,drop,0,0,"wide open, men dropping in",,score shot 141.69
+88,1.0225,enemy,jackal,punch,0.2,0,0.75,,,,,P16 the path: a shield guard stands ahead,centre line,pop,bs,0,0,"wide open, men dropping in",,score stress 142.10 [peak braid] [stand shield] [lead 2.9]
+88,2.0025,enemy,grunt,punch,0,0,1,,,,,P16 the path: a one-hit man rushing in,centre line,run,rfs,60,1,"wide open, men dropping in",,score lean-left 142.50
+88,3.007,enemy,jackal,punch,-0.2,0,0.75,,,,,P16 the path: a shield guard stands ahead,centre line,pop,bs,0,0,"wide open, men dropping in",,score stress 142.91 [peak braid] [stand shield] [lead 3.5]
+88,3.9135,enemy,jackal,punch,0.2,0,0.75,,,,,P16 the path: a shield guard stands ahead,centre line,pop,bs,0,0,"wide open, men dropping in",,score stress 143.28 [peak braid] [stand shield] [lead 3.5]
+89,1.1385,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"wide open, men dropping in",,score duck 143.80
+89,2,setpiece,crane lowers runner,world,,,,,,,,,,,,,,SCENERY,,crane lowers runner
+89,2.0205,enemy,jackal,punch,-0.2,0,0.75,,,,,"P16 the path, a guard rushing in",centre line,guard,shield,30,-1,"wide open, men dropping in",,score punch 144.14
+89,4.005,enemy,grunt,shoot,5,-1.6,11,,,,,row trench (take 13) S146,below,pop,bs,0,0,"wide open, men dropping in",,score shot 144.95
+90,2.014,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,"wide open, men dropping in",,score lean-right 145.77
+90,3.925,enemy,grunt,shoot,2,-2.4,10,,,,,row trench (take 13) S146,below,pop,bs,0,0,"wide open, men dropping in",,score shot 146.55
+91,1.003,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"wide open, men dropping in",,score duck 146.99
+91,1.934,enemy,grunt,punch,0.2,0,1,,,,,P16 the path: a one-hit man rushing in,centre line,run,def,45,1,"wide open, men dropping in",,score punch 147.37
+91,3.894,enemy,grunt,shoot,-4.5,-2.4,9,,,,,row trench (take 13) S146,below,pop,bs,0,0,"wide open, men dropping in",,score shot 148.17
+91,4.923,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"wide open, men dropping in",,score lean-left 148.59
+92,2.932,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,"wide open, men dropping in",,score lean-right 149.41
+92,4.9165,enemy,jackal,punch,0.45,0,0.75,,,,,P17a the path: a shield guard stands ahead,centre line,pop,bs,0,0,"the march: a line high across the works, left to right",,score punch 150.22 [stand shield] [lead 3.5]
+93,1,setpiece,shield platform releases guard,world,,,,,,,,,,,,,,SCENERY,,shield platform releases guard
+93,2.9255,enemy,grunt,shoot,-6,3.4,12,,,,,row gantry (take 13) W4,ledge (row gantry),pop,bs,0,0,"the march: a line high across the works, left to right",,score lean-left 151.04 [lead 2.94] [wave]
+93,3.93,enemy,jackal,punch,0.2,0,0.75,,,,,"P17a the path, a guard rushing in",centre line,guard,shield,38,1,"the march: a line high across the works, left to right",,score stress 151.45
+93,4.9345,enemy,grunt,shoot,-3.6,3.4,11.4,,,,,row gantry (take 13) W4,ledge (row gantry),pop,bs,0,0,"the march: a line high across the works, left to right",,score lean-right 151.86 [lead 4.80] [wave]
+94,2.0125,enemy,grunt,punch,-0.2,0,1,,,,,P17a the path: a one-hit man rushing in,centre line,run,def,40,-1,"the march: a line high across the works, left to right",,score stress 152.30 [peak braid]
+94,3.0905,enemy,grunt,shoot,-1.2,3.4,10.8,,,,,row gantry (take 13) W4,ledge (row gantry),pop,bs,0,0,"the march: a line high across the works, left to right",,score shot 152.74 [lead 6.81] [wave]
+94,4.928,enemy,grunt,shoot,1.2,3.4,10.2,,,,,row gantry (take 13) W4,ledge (row gantry),pop,bs,0,0,"the march: a line high across the works, left to right",,score lean-left 153.49 [second half] [lead 2.57] [wave]
+95,1.9325,enemy,grunt,shoot,3.6,3.4,9.6,,,,,row gantry (take 13) W4,ledge (row gantry),pop,bs,0,0,"the march: a line high across the works, left to right",,score shot 153.90 [second half] [lead 3.43] [wave]
+95,2.9125,enemy,jackal,punch,-0.2,0,0.75,,,,,"P17a the path, a guard rushing in",centre line,guard,shield,60,-1,"the march: a line high across the works, left to right",,score stress 154.30
+95,3.917,enemy,grunt,shoot,6,3.4,9,,,,,row gantry (take 13) W4,ledge (row gantry),pop,bs,0,0,"the march: a line high across the works, left to right",,score shot 154.71 [second half] [lead 5.27] [wave]
+95,4.9215,enemy,jackal,punch,-0.2,0,0.75,,,,,P17a the path: a shield guard stands ahead,centre line,pop,bs,0,0,"the march: a line high across the works, left to right",,score stress 155.12 [peak braid] [stand shield] [lead 3.5]
+96,1.926,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"the march: a line high across the works, left to right",,score duck 155.53
+96,4.9395,enemy,jackal,punch,-0.2,0,0.75,,,,,"P17b the path, a guard out of the frame ahead",centre line,guard,shield,20,-1,"a line BELOW in the works trench, right to left, answering the line above",,score punch 156.76
+97,2,setpiece,dipping boom reveals target,world,,,,,,,,,,,,,,SCENERY,,dipping boom reveals target
+97,2.9975,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"a line BELOW in the works trench, right to left, answering the line above",,score lean-left 157.60
+97,4.933,enemy,grunt,shoot,3.15,2.55,9.2,,,,,return balcony (take 15b) furnace turn,ledge,pop,bs,0,0,"a line BELOW in the works trench, right to left, answering the line above",,score shot 158.39 [peak braid]
+98,1.5455,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,"a line BELOW in the works trench, right to left, answering the line above",,score lean-right 158.64
+98,3.5055,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"a line BELOW in the works trench, right to left, answering the line above",,score lean-left 159.44
+98,4.9265,enemy,grunt,shoot,-1.8,2.6,10,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,"a line BELOW in the works trench, right to left, answering the line above",,score shot 160.02
+99,1.4165,enemy,grunt,shoot,-3,0,5.75,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"a line BELOW in the works trench, right to left, answering the line above",,score shot 160.22 [peak braid]
+99,2.9355,enemy,grunt,shoot,-1.8,2.6,9,,,,,raised deck (take 11),ledge (take 11 deck),pop,bs,0,0,"a line BELOW in the works trench, right to left, answering the line above",,score shot 160.84
+99,3.4255,enemy,grunt,shoot,3,0,3.5,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"a line BELOW in the works trench, right to left, answering the line above",,score shot 161.04 [peak braid]
+99,4.92,enemy,elite,shoot,-3,3.4,8.5,,,,,raised deck (take 11): over the trench row's end,ledge (take 11 deck),pop,bs,0,0,"a line BELOW in the works trench, right to left, answering the line above",,score shot 161.65 [lead 2.5]
+100,2.929,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"a line BELOW in the works trench, right to left, answering the line above",,score duck 162.47
+100,4.9135,enemy,jackal,punch,0.2,0,0.75,,,,,"P18 the path, a guard rushing in",centre line,guard,shield,60,1,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score punch 163.28
+101,2,setpiece,cargo raft releases runner,world,,,,,,,,,,,,,,SCENERY,,cargo raft releases runner
+101,2.9225,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-left 164.10
+101,3.927,enemy,grunt,shoot,-4.1,0,5.12,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 164.51 [peak braid]
+101,4.9315,enemy,grunt,punch,0,0,1,,,,,P18 the path: a one-hit man rushing in,centre line,run,def,40,1,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-right 164.92
+102,2.9405,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-left 165.74
+102,4.925,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-right 166.55
+103,2.934,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-left 167.37
+103,3,setpiece,breakaway barge releases runner,world,,,,,,,,,,,,,,SCENERY,,breakaway barge releases runner
+103,4.943,enemy,grunt,punch,0,0,1,,,,,P18 the path: a one-hit man rushing in,centre line,run,rfs,40,-1,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-right 168.19
+104,2.9275,obstacle,pillar,dodge,,,,R,rise:rise,False,L,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-left 169.00
+104,4.912,obstacle,pillar,dodge,,,,L,rise:rise,False,R,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score lean-right 169.81
+105,2.235,enemy,grunt,shoot,7.4,3.8,12,,,,,row gantry (take 13) W6,ledge (row gantry),pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 170.35 [lead 1.35] [wave]
+105,3.0435,enemy,grunt,shoot,6.1,3.8,11.4,,,,,row gantry (take 13) W6,ledge (row gantry),pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 170.68 [lead 2.01] [wave]
+105,4.0235,enemy,grunt,shoot,4.8,3.8,10.8,,,,,row gantry (take 13) W6,ledge (row gantry),pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 171.08 [lead 2.84] [wave]
+105,4.489,enemy,grunt,shoot,3,0,4.61,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 171.27 [peak braid]
+106,1.0035,enemy,grunt,shoot,3.5,3.8,10.2,,,,,row gantry (take 13) W6,ledge (row gantry),pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 171.48 [second half] [lead 2.50] [wave]
+106,2.0325,enemy,grunt,shoot,2.2,3.8,9.6,,,,,row gantry (take 13) W6,ledge (row gantry),pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 171.90 [second half] [lead 3.38] [wave]
+106,2.5715,enemy,grunt,shoot,3,0,3.5,,,,,peak floor mark (take 15),ground mark,pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 172.12 [peak braid]
+106,3,setpiece,skimmer reveals runner,world,,,,,,,,,,,,,,SCENERY,,skimmer reveals runner
+106,3.037,enemy,grunt,shoot,0.9,3.8,9,,,,,row gantry (take 13) W6,ledge (row gantry),pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 172.31 [second half] [lead 4.24] [wave]
+106,4.066,enemy,grunt,shoot,2,-2.4,8,,,,,row trench (take 13) S172,below,pop,bs,0,0,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score shot 172.73
+107,1.0705,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score duck 173.14
+107,1.928,enemy,jackal,punch,-0.2,0,0.75,,,,,"P18 the path, a guard rushing in",centre line,guard,shield,44,-1,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score stress 173.49
+108,1.456,enemy,jackal,punch,0.2,0,0.75,,,,,"P18 the path, a guard rushing in",centre line,guard,shield,38,1,"close in the run (two leans are rushers), then one straight line high across the barge, right to left (W6)",,score stress 174.93
+108,1.9705,enemy,grunt,shoot,-2.75,2.6,8.5,,,,,return balcony (take 15b) barge return 175.14,ledge,pop,bs,0,0,End of a side gantry opposite the right guard,,score shot 175.14 [peak braid]
+108,4.9105,enemy,grunt,punch,-0.2,0,1,,,,,P20 the path: a one-hit man rushing in,centre line,run,def,45,-1,crowded and close,,score punch 176.34
+109,1,setpiece,tower falls and ranks fold,world,,,,,,,,,,,,,,SCENERY,,tower falls and ranks fold
+109,1.474,enemy,grunt,shoot,4.4,0,6.65,,,,,anchor floor mark (take 15b),ground mark,pop,bs,0,0,crowded and close,,score shot 176.57 [peak braid] [lead 2.4] [no fire]
+109,2.9195,enemy,jackal,punch,0.2,0,0.75,,,,,P20 the path: a shield guard stands ahead,centre line,pop,bs,0,0,crowded and close,,score punch 177.16 [stand shield] [lead 3.5]
+109,3.581,enemy,grunt,shoot,-2.95,2.7,7.6,,,,,return balcony (take 15b) tower return 177.43,ledge,pop,bs,0,0,Left return ledge beyond the right shoulder of the stationary guard,,score shot 177.43 [peak braid] [fire early]
+109,4.9285,obstacle,pillar,dodge,,,,R,steel lean pillar thin,False,L,,,,,,,crowded and close,,score lean-left 177.98
+110,1.541,enemy,grunt,shoot,-7,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,crowded and close,,score shot 178.23 [peak braid] [fire early]
+110,3.011,enemy,jackal,punch,-0.45,0,0.75,,,,,"P20 the path, a guard rushing in",centre line,guard,shield,60,-1,crowded and close,,score punch 178.83
+110,4.922,obstacle,pillar,dodge,,,,L,steel lean pillar thin,False,R,,,,,,,crowded and close,,score lean-right 179.61
+111,1.461,enemy,grunt,shoot,5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,crowded and close,,score shot 179.83 [peak braid] [fire early]
+111,2.931,enemy,jackal,punch,0.45,0,0.75,,,,,"P20 the path, a guard rushing in",centre line,guard,shield,20,1,crowded and close,,score punch 180.43
+111,3.5435,enemy,grunt,shoot,-4.8,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,crowded and close,,score shot 180.68 [peak braid] [fire early]
+112,1.234,obstacle,pillar,dodge,,,,R,steel lean pillar thin,False,L,,,,,,,crowded and close,,score lean-left 181.37
+112,1.479,enemy,grunt,shoot,-5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,crowded and close,,score shot 181.47 [peak braid] [fire early]
+112,2.9245,enemy,grunt,punch,0,0,1,,,,,P20 the path: a one-hit man rushing in,centre line,run,rfs,45,-1,crowded and close,,score punch 182.06
+112,3.6105,enemy,grunt,shoot,3.6,0,3.8,,,,,anchor floor mark (take 15b): the post's side,ground mark,pop,bs,0,0,crowded and close,,score shot 182.34 [peak braid] [fire early] [lead 1.6]
+112,4.9335,obstacle,pillar,dodge,,,,L,steel lean pillar thin,False,R,,,,,,,crowded and close,,score lean-right 182.88
+113,1,setpiece,second gantry falls,world,,,,,,,,,,,,,,SCENERY,,second gantry falls
+113,1.5705,enemy,grunt,shoot,5.6,0,7,,,,,anchor floor mark (take 15b): the lean's side,ground mark,pop,bs,0,0,crowded and close,,score shot 183.14 [peak braid] [fire early]
+113,2.918,enemy,jackal,punch,0.45,0,0.75,,,,,"P20 the path, a guard rushing in",centre line,guard,shield,45,1,crowded and close,,score punch 183.69
+113,3.506,enemy,grunt,shoot,-4.8,0,6,,,,,anchor floor mark (take 15b): the coming lean's side,ground mark,pop,bs,0,0,crowded and close,,score shot 183.93 [peak braid] [fire early]
+113,4,setpiece,second gantry exposes dodge,world,,,,,,,,,,,,,,SCENERY,,second gantry exposes dodge
+114,1.025,obstacle,pillar,dodge,,,,R,steel lean pillar thin,False,L,,,,,,,crowded and close,,score lean-left 184.55
+114,1.5395,enemy,grunt,shoot,-2.6,3.0,8.3,,,,,return balcony (take 15b) tower return 184.76,ledge,pop,bs,0,0,Mirror the inner gallery on the left above the last diagonal,,score shot 184.76 [peak braid] [fire early]
+114,3.0095,enemy,jackal,punch,-0.45,0,0.75,,,,,shield lane (take 15b),centre line,guard,shield,75,-1,crowded and close,,score punch 185.36
+114,4.9205,obstacle,duck,dodge,,,,,duck bar thin,False,,,,,,,,crowded and close,,score duck 186.14
+115,3.15,enemy,jackal,punch,0.2,0,0.75,,,,,shield lane (take 15b),centre line,guard,shield,75,1,crowded and close,,score punch 187.05
+116,1.061,obstacle,duck,dodge,,,,,duck bar thin,False,,,,,,,,crowded and close,,score duck 187.83
+116,2.923,enemy,jackal,punch,-0.3,0,0.75,,,,,P20 rank (R6 frame),centre line,guard,shield,30,-1,crowded and close,R6,score punch 188.59
+116,2.923,enemy,jackal,punch,0,0,0.75,,,,,P20 rank (R6 frame),centre line,guard,shield,30,-1,crowded and close,R6,score punch 188.59
+116,2.923,enemy,jackal,punch,0.3,0,0.75,,,,,P20 rank (R6 frame),centre line,guard,shield,30,1,crowded and close,R6,score punch 188.59
+116,4.981,enemy,jackal,punch,-0.2,0,0.75,,,,,P21 the path: a shield guard stands ahead,centre line,pop,bs,0,0,close: the last blow,,score punch 189.43 [stand shield] [lead 2.9]
+117,1,setpiece,facility shutters reveal final openings,world,,,,,,,,,,,,,,SCENERY,,facility shutters reveal final openings
+117,1.912,enemy,grunt,shoot,5.6,0,7,,,,,exit floor mark (take 14),ground mark,pop,bs,0,0,close: the last blow,,score shot 189.81
+118,1.979,enemy,grunt,shoot,-2.2,0,6.5,,,,,recess (take 15b) exit return 191.47,ground mark,pop,bs,0,0,Low bass pickup on the open side before the last lean,,score shot 191.47
+118,4.968,obstacle,pillar,dodge,,,,R,steel lean pillar,False,L,,,,,,,close: the last blow,,score lean-left 192.69
+119,4.986,enemy,grunt,punch,0,0,1,,,,,P21 the path: a one-hit man rushing in,centre line,run,def,40,-1,close: the last blow,,score lean-right 194.33
+120,4.9305,obstacle,duck,dodge,,,,,duck bar,False,,,,,,,,close: the last blow,,score duck 195.94 [jaw]
+122,1,setpiece,helmet seals,world,,,,,,,,,,,,,,SCENERY,,helmet seals
